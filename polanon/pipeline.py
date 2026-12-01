@@ -499,7 +499,7 @@ def _mask_stage1(
         entity_type = type_of(token)
         if entity_type is not None and value != token:
             _remember(known, forms, value, entity_type, trusted=False)
-    absorbed = _absorbed(merged, detected, text, dict(known), tokens, haystack)
+    absorbed = _absorbed(merged, detected, text, tokens, haystack)
     for span in merged + absorbed:
         value = text[span.start : span.end]
         trusted = span.score >= _TRUSTED_SCORE
@@ -549,15 +549,17 @@ def _absorbed(
     merged: list[Span],
     detected: list[Span],
     text: str,
-    known: dict[tuple[str, bool], tuple[str, str]],
     tokens: list[tuple[int, int]],
     haystack: Haystack,
 ) -> list[Span]:
     """Return what the text would be masked with but for the spans only added, where they differ.
 
-    `merged` is what `detected` came to with them, and `known` the values the mapping brought. A
-    detection that would have given way to a known value, "Jan" to "Jan Kowalski", gives way here
-    too: remembered, it would mask every "Jan" of the conversation. Most texts hold no such span.
+    `merged` is what `detected` came to with them. A detection that would have given way to a value
+    of the same text, "Jan" to "Jan Kowalski", gives way here too: remembered, it would mask every
+    "Jan" of the conversation. It never gives way to a value the mapping brought, which an earlier
+    message may hold only because a span was added there: "Busk" gave way to a "Busk Zdrojowy" that
+    without the arbiter nobody would know, and went out on its own in the message after. Most texts
+    hold no such span.
     """
     without = [span for span in detected if span.source != ADDED_SOURCE]
     if len(without) == len(detected):
@@ -569,6 +571,7 @@ def _absorbed(
     ]
     if not differing:
         return []
+    known: dict[tuple[str, bool], tuple[str, str]] = {}
     for span in standing:
         trusted = span.score >= _TRUSTED_SCORE
         _remember(known, {}, text[span.start : span.end], span.entity_type, trusted=trusted)

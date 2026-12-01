@@ -277,23 +277,39 @@ async def test_an_added_span_on_its_own_is_masked_as_any_other_and_leaves_no_ext
     assert result.mapping == {"<OSOBA_1>": "pomidorek"}
 
 
-async def test_a_detection_inside_a_known_value_gives_way_to_it_with_an_added_span_too():
-    """Without the arbiter "Jan" of a known "Jan Wojnar" is no value of its own; nor with it."""
-    text = "Był Jan Wojnar i Jan Wojnar razem."
-    known = {"<OSOBA_1>": "Jan Wojnar"}
-    part = Span(4, 7, "PERSON", 0.85, "model")
-    without = await anonymize(
-        text, enabled=ALL, guards=[FixedGuard(part)], judge=None, existing_mapping=known
-    )
-    with_added = await anonymize(
-        text,
-        enabled=ALL,
-        guards=[FixedGuard(part, added(4, 14))],
-        judge=None,
-        existing_mapping=known,
-    )
-    assert with_added.mapping == without.mapping == known
-    assert with_added.anonymized == without.anonymized
+async def test_a_detection_gives_way_to_a_value_of_the_same_text_with_an_added_span_too():
+    """Without the arbiter the second "Jan" is part of the text's "Jan Wojnar"; with it as well."""
+    text = "Pisze Jan Wojnar. Był też Jan Wojnar wczoraj."
+    whole, part = Span(6, 16, "PERSON", 0.85, "model"), Span(26, 29, "PERSON", 0.85, "model")
+    results = [
+        await anonymize(
+            text, enabled=ALL, guards=[FixedGuard(*spans)], judge=None, existing_mapping={}
+        )
+        for spans in ((whole, part), (whole, part, added(26, 36)))
+    ]
+    assert results[0].mapping == results[1].mapping == {"<OSOBA_1>": "Jan Wojnar"}
+    assert results[0].anonymized == results[1].anonymized
+
+
+async def test_a_name_never_gives_way_to_a_longer_value_an_earlier_message_only_added():
+    """The first message holds "Busk Zdrojowy" only because it was added; in the second the model
+    finds "Busk", which gave way to it, and the third sent "Busk" in the clear."""
+    messages = [
+        ("Jedzie do Busk Zdrojowy.", [added(10, 23, "LOCATION")]),
+        (
+            "Był w Busk Zdrojowy.",
+            [Span(6, 10, "LOCATION", 0.85, "model"), added(6, 19, "LOCATION")],
+        ),
+        ("key: Busk ;", []),
+    ]
+    mapping: dict[str, str] = {}
+    for text, spans in messages:
+        result = await anonymize(
+            text, enabled=ALL, guards=[FixedGuard(*spans)], judge=None, existing_mapping=mapping
+        )
+        assert "Busk" not in result.anonymized
+        assert Anonymizer.restore(result.anonymized, result.mapping) == text
+        mapping = result.mapping
 
 
 def fullwidth(text):
