@@ -25,7 +25,7 @@ from polanon.guards.base import Guard
 from polanon.judge.base import Judge, JudgeError, JudgeFinding
 from polanon.pipeline import anonymize, mask_known_values
 from polanon.policy import ENTITY_TYPES
-from polanon.types import JudgeFallback, Span, _trim
+from polanon.types import ADDED_SCORE, ADDED_SOURCE, JudgeFallback, Span, _trim
 
 ALL = set(ENTITY_TYPES)
 NBSP = chr(0x00A0)
@@ -243,6 +243,57 @@ def test_the_view_reads_plain_runs_between_special_characters_as_written():
     assert [text[s:e] for s, e in zip(view.starts, view.ends, strict=True)][:3] == ["A", "l", "a"]
     at = view.text.index("é")
     assert text[view.starts[at] : view.ends[at]] == "e" + chr(0x301)
+
+
+def added(start, end, kind="PERSON"):
+    return Span(start, end, kind, ADDED_SCORE, ADDED_SOURCE)
+
+
+@pytest.mark.parametrize("kind", ["PERSON", "LOCATION"])
+async def test_a_name_an_added_span_takes_in_is_known_in_the_text_and_in_the_mapping(kind):
+    text = "Pan Wojnar razem z nim. Return Wojnar."
+    guard = FixedGuard(Span(4, 10, "PERSON", 0.85, "model"), added(4, 16, kind))
+    result = await anonymize(text, enabled=ALL, guards=[guard], judge=None, existing_mapping={})
+    assert "Wojnar" not in result.anonymized
+    assert "Wojnar" in result.mapping.values()
+    assert Anonymizer.restore(result.anonymized, result.mapping) == text
+    alone = FixedGuard(Span(4, 10, "PERSON", 0.85, "model"), added(4, 16, kind))
+    first = await anonymize(text[:23], enabled=ALL, guards=[alone], judge=None, existing_mapping={})
+    assert "Wojnar" in first.mapping.values()
+
+
+async def test_an_added_span_never_takes_the_type_or_the_place_of_another_detection():
+    text = "Kontakt: Zdrój Busko."
+    guard = FixedGuard(Span(9, 14, "PERSON", 0.8, "rule"), added(9, 20, "LOCATION"))
+    result = await anonymize(text, enabled=ALL, guards=[guard], judge=None, existing_mapping={})
+    assert result.anonymized == "Kontakt: <OSOBA_1> <MIEJSCE_1>."
+    assert result.mapping == {"<OSOBA_1>": "Zdrój", "<MIEJSCE_1>": "Busko"}
+
+
+async def test_an_added_span_on_its_own_is_masked_as_any_other_and_leaves_no_extra_value():
+    text = "Przyjął pomidorek wczoraj."
+    guard = FixedGuard(added(8, 17))
+    result = await anonymize(text, enabled=ALL, guards=[guard], judge=None, existing_mapping={})
+    assert result.mapping == {"<OSOBA_1>": "pomidorek"}
+
+
+async def test_a_detection_inside_a_known_value_gives_way_to_it_with_an_added_span_too():
+    """Without the arbiter "Jan" of a known "Jan Wojnar" is no value of its own; nor with it."""
+    text = "Był Jan Wojnar i Jan Wojnar razem."
+    known = {"<OSOBA_1>": "Jan Wojnar"}
+    part = Span(4, 7, "PERSON", 0.85, "model")
+    without = await anonymize(
+        text, enabled=ALL, guards=[FixedGuard(part)], judge=None, existing_mapping=known
+    )
+    with_added = await anonymize(
+        text,
+        enabled=ALL,
+        guards=[FixedGuard(part, added(4, 14))],
+        judge=None,
+        existing_mapping=known,
+    )
+    assert with_added.mapping == without.mapping == known
+    assert with_added.anonymized == without.anonymized
 
 
 def fullwidth(text):

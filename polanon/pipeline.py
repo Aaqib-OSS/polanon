@@ -45,7 +45,14 @@ from polanon.judge.base import Judge, JudgeError, JudgeFinding
 from polanon.judge.parsing import MIN_FINDING_CHARS
 from polanon.policy import ENTITY_TYPES, token_for
 from polanon.pseudonyms import Pseudonyms, owner_lookup
-from polanon.types import AnonymizationResult, JudgeFallback, Span, _trim, merge_spans
+from polanon.types import (
+    ADDED_SOURCE,
+    AnonymizationResult,
+    JudgeFallback,
+    Span,
+    _trim,
+    merge_spans,
+)
 
 
 class _TokenAllocator:
@@ -474,16 +481,17 @@ def _mask_stage1(
 
     A token the mapping already holds is left whole: neither a detection nor a known value cuts
     into it, and a detection that runs past it keeps what lies outside.
+
+    A span that a guard only adds (:data:`~polanon.types.ADDED_SOURCE`) may join a name that would
+    be masked without it into a longer value. The name is a known value all the same, here and in
+    the mapping: "Wojnar razem" alone left the "Wojnar" of another line, or of the conversation's
+    next message, in the clear.
     """
     tokens = _masked_already(text, existing_mapping)
     detected = _outside(detected, tokens, text)
     if allowlist is not None:
         detected = allowlist.drop_allowed(detected, text)
-    merged = merge_spans(detected, text)
-    stray = _stray_pieces(merged, detected, text)
-    merged = _one_type_per_value(
-        [span for span in merged if (span.start, span.end) not in stray], text
-    )
+    merged = _resolved(detected, text)
 
     known: dict[tuple[str, bool], tuple[str, str]] = {}
     forms: dict[str, str] = {}
@@ -491,7 +499,8 @@ def _mask_stage1(
         entity_type = type_of(token)
         if entity_type is not None and value != token:
             _remember(known, forms, value, entity_type, trusted=False)
-    for span in merged:
+    absorbed = _absorbed(merged, detected, text, dict(known), tokens, haystack)
+    for span in merged + absorbed:
         value = text[span.start : span.end]
         trusted = span.score >= _TRUSTED_SCORE
         _remember(known, forms, value, span.entity_type, trusted=trusted)
@@ -521,7 +530,54 @@ def _mask_stage1(
     spans = [span for span in spans if (span.start, span.end) not in stray]
 
     reserved = (base_token(match) for match in CASED_TOKEN_RE.finditer(text))
-    return _substitute(text, spans, _TokenAllocator(existing_mapping, reserved, pseudonyms))
+    masking = _substitute(text, spans, _TokenAllocator(existing_mapping, reserved, pseudonyms))
+    for span in absorbed:
+        masking.allocator.allocate(text[span.start : span.end], span.entity_type)
+    return masking
+
+
+def _resolved(detected: list[Span], text: str) -> list[Span]:
+    """Return the guards' detections merged, without stray pieces, each value of one type."""
+    merged = merge_spans(detected, text)
+    stray = _stray_pieces(merged, detected, text)
+    return _one_type_per_value(
+        [span for span in merged if (span.start, span.end) not in stray], text
+    )
+
+
+def _absorbed(
+    merged: list[Span],
+    detected: list[Span],
+    text: str,
+    known: dict[tuple[str, bool], tuple[str, str]],
+    tokens: list[tuple[int, int]],
+    haystack: Haystack,
+) -> list[Span]:
+    """Return what the text would be masked with but for the spans only added, where they differ.
+
+    `merged` is what `detected` came to with them, and `known` the values the mapping brought. A
+    detection that would have given way to a known value, "Jan" to "Jan Kowalski", gives way here
+    too: remembered, it would mask every "Jan" of the conversation. Most texts hold no such span.
+    """
+    without = [span for span in detected if span.source != ADDED_SOURCE]
+    if len(without) == len(detected):
+        return []
+    standing = _resolved(without, text)
+    places = {(span.start, span.end, span.entity_type) for span in merged}
+    differing = [
+        span for span in standing if (span.start, span.end, span.entity_type) not in places
+    ]
+    if not differing:
+        return []
+    for span in standing:
+        trusted = span.score >= _TRUSTED_SCORE
+        _remember(known, {}, text[span.start : span.end], span.entity_type, trusted=trusted)
+    occupied = [(span.start, span.end) for span in standing] + tokens
+    placement = place_known_values(
+        text, haystack, known.values(), occupied, absorb=True, cross_occupied=True
+    )
+    covered = Ranges((start, end) for start, end, _ in placement.matches)
+    return [span for span in differing if not covered.overlaps(span.start, span.end)]
 
 
 def _run_stage1(

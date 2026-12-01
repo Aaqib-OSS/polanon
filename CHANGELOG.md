@@ -7,6 +7,29 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ## [Unreleased]
 
+### Security
+
+- **With the arbiter, a name the spaCy guard masks could go out in the clear.** 0.4.5 said that a
+  person or a place the spaCy guard masks stays masked with `arbiter=True`. It did not. FastPDN's
+  "Wojnar razem" took in the spaCy model's "Wojnar", only the longer value was remembered, and the
+  name on an English line or in the conversation's next message went out; and a person FastPDN
+  read as a place was masked as one, or not at all with only people enabled. On the 1,000 texts of
+  OpenPII's test part and KPWr's 4,323 test sentences, of what the spaCy guard masks as a person
+  or a place and is named once more, where only the mapping protects it, 343 of 4,358 went out
+  (OpenPII 229 of 1,623, KPWr 114 of 2,735); in the text itself 2 of 3,946, and with only people
+  or only places enabled 88 of 2,191 and 43 of 1,936. Now none does. Without `arbiter=True`
+  nothing changes: this never concerned the default guards.
+
+### Changed
+
+- **What the arbiter only adds never takes the type or the place of another detection**, and a
+  name that such a span takes in stays a known value and joins the mapping, so its token may
+  not stand in the masked text. Spans it adds have the source `arbiter_added`. It masks 4,031
+  values whole on OpenPII's test part instead of 4,036 and 1,502 on KPWr's instead of 1,503, with
+  as many spans outside the values: over those 5,323 texts 6 letters fewer are masked than in
+  0.4.5, the "i", "Do" and "al." before a street's name and a Tibetan sign. The 13 documents and the
+  agent's calls give the same numbers.
+
 ## [0.4.5] - 2026-11-28
 
 A patch release with an option and a speed-up. The arbiter, off by default, reads Polish lines

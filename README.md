@@ -778,19 +778,21 @@ torch is needed for that one run only; the arbiter then reads FastPDN with onnxr
 does not ship FastPDN: it is CLARIN-PL's, licensed CC-BY-4.0, and the export writes that notice
 next to the model.
 
-Three rules keep it from masking less than the spaCy guard. A person or a place the spaCy guard
-masks stays masked: the arbiter only adds them. Organisations come from the spaCy model alone, so
+Three rules limit what it may change. A person or a place the spaCy guard masks stays masked, and
+known to the rest of the conversation: the arbiter only adds them. On OpenPII's and KPWr's test
+parts, 5,323 texts, it left none of 3,946 in the clear, nor any of them when named again; 0.4.5
+left 2, and 343 of 4,358 when named again. Companies may be fewer. Organisations come from the spaCy model alone, so
 a brand FastPDN sees in a Polish sentence about the stock market stays readable, and the arbiter
 may drop one of the spaCy model's that names nobody. A line that is not Polish, English prose,
 code or JSON, is decided as the spaCy guard decides it.
 
 | Benchmark | spaCy guard | Arbiter |
 |---|---:|---:|
-| OpenPII test part: values masked whole, of 5,255 | 3,764 | **4,036** |
+| OpenPII test part: values masked whole, of 5,255 | 3,764 | **4,031** |
 | the same: spans outside the values | 306 | **263** |
-| OpenPII, a part held out until it was done, measured once: values masked whole | 4,916 | **5,229** |
+| OpenPII, a part held out until it was done, measured once, with 0.4.5: values masked whole | 4,916 | **5,229** |
 | the same: spans outside the values | 401 | **346** |
-| KPWr test part: people, cities, streets and companies masked whole, of 1,557 | 1,393 | 1,503 |
+| KPWr test part: people, cities, streets and companies masked whole, of 1,557 | 1,393 | 1,502 |
 | The 13 documents of `benchmarks/samples/`: of 190 values, and spans over nothing | 188, 6 | 188, 6 |
 | An agent's calls: of 250 occurrences let through, and uses of tokens over nothing | 2, 5 | 2, 5 |
 
