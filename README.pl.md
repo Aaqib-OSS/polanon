@@ -811,8 +811,9 @@ CC-BY-4.0, a eksport zapisuje tę informację obok modelu.
 Trzy reguły ograniczają to, co może zmienić. Osoba albo miejsce, które strażnik spaCy maskuje,
 zostaje zamaskowane i znane w dalszej rozmowie: arbiter może je tylko dodawać. Na częściach
 testowych OpenPII i KPWr, 5 323 tekstach, nie zostawił jawnie żadnego z 3 946, także wtedy, gdy
-padają ponownie; wersja 0.4.5 zostawiała 2, a z nazwanych ponownie 343 z 4 358. Firm może być
-mniej. Organizacje proponuje
+padają ponownie; wersja 0.4.5 zostawiała 2, a z nazwanych ponownie 343 z 4 358. To pomiar, nie
+dowód, a przy stałych tokenach, które trzymają jedną pisownię osoby, zostawił 3 z 8 027: „Pani
+Lindqvist” zajęła miejsce „Lindqvist”. Firm może być mniej. Organizacje proponuje
 wyłącznie model spaCy, więc marka, którą FastPDN zobaczy w polskim zdaniu o giełdzie, zostaje
 czytelna, a arbiter może odrzucić organizację modelu spaCy, która nikogo nie nazywa. Linię, która
 nie jest polska, czyli angielski tekst, kod albo JSON, rozstrzyga się tak jak u strażnika spaCy.

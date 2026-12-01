@@ -781,7 +781,9 @@ next to the model.
 Three rules limit what it may change. A person or a place the spaCy guard masks stays masked, and
 known to the rest of the conversation: the arbiter only adds them. On OpenPII's and KPWr's test
 parts, 5,323 texts, it left none of 3,946 in the clear, nor any of them when named again; 0.4.5
-left 2, and 343 of 4,358 when named again. Companies may be fewer. Organisations come from the spaCy model alone, so
+left 2, and 343 of 4,358 when named again. That is a measurement, not a proof, and with stable
+tokens, which keep one spelling of a person, it left 3 of 8,027: "Pani Lindqvist" took the place
+of "Lindqvist". Companies may be fewer. Organisations come from the spaCy model alone, so
 a brand FastPDN sees in a Polish sentence about the stock market stays readable, and the arbiter
 may drop one of the spaCy model's that names nobody. A line that is not Polish, English prose,
 code or JSON, is decided as the spaCy guard decides it.

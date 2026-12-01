@@ -267,7 +267,10 @@ of FastPDN's takes in is a known value all the same. In 0.4.5 it was not. On the
 OpenPII's test part and KPWr's 4,323 test sentences, of the people and places the spaCy guard
 masks, named once more in a text no guard reads and masked by the conversation's mapping alone,
 0.4.5 left 229 of 1,623 and 114 of 2,735 in the clear; in the text itself, 2 of 3,946, and with
-only people or only places enabled 88 of 2,191 and 43 of 1,936. Now none. Organisations come from md only, and the arbiter may drop
+only people or only places enabled 88 of 2,191 and 43 of 1,936. Now none. Nor in the worst order of
+messages, when what only the arbiter finds is in the mapping before the text comes: 0 of 8,031 on
+those texts and 3,000 sentences of WikiANN. With stable tokens, which keep one spelling of a person,
+3 of 8,027 are left, each a name that a title in front took the place of. Organisations come from md only, and the arbiter may drop
 them: FastPDN masked public companies in Polish sentences about the news. FastPDN reads only the
 lines `_language()` calls Polish, and every other line is decided as the spaCy guard decides it:
 FastPDN reads the English of software as companies, and the spaCy guard's filters were written

@@ -66,9 +66,10 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   lowercase, and a town in capitals it does not know. A miss
   is a detection gap, not a bypass, but the value still reaches the provider. The stage-2 judge
   exists to narrow this gap, not to close it, and so does the arbiter (`arbiter=True`), which
-  reads Polish lines with FastPDN too and finds many of the names the spaCy model misses. It masks
-  no fewer people and places than the spaCy guard, but it may drop a company that guard masks, and
-  it misses names too. In 0.4.5 it could leave a person or a place in the clear that the spaCy
+  reads Polish lines with FastPDN too and finds many of the names the spaCy model misses. It is made
+  to mask no fewer people and places than the spaCy guard, which was measured and not proved, and
+  with stable tokens a name behind a title ("Pani Lindqvist") can still be an exception. It may drop
+  a company that guard masks, and it misses names too. In 0.4.5 it could leave a person or a place in the clear that the spaCy
   guard masks: use a later version with `arbiter=True`.
 - **A one-word name later written in lowercase.** A capitalised one-word name is not matched in all
   lowercase, because many Polish surnames are also ordinary words (Zima, Kot, Wilk): "kowalska
