@@ -9,7 +9,13 @@ of the benchmarks' texts, with the real FastPDN, with no difference.
 import pytest
 
 import polanon
-from polanon import Anonymizer, NerModelUnavailableError, arbiter_available, default_guards
+from polanon import (
+    Anonymizer,
+    NerModelUnavailableError,
+    Pseudonyms,
+    arbiter_available,
+    default_guards,
+)
 from polanon._detection import detect
 from polanon.guards import _arbiter_weights as fitted
 from polanon.guards._fastpdn import Entity
@@ -155,6 +161,27 @@ def test_a_person_fastpdn_reads_as_a_place_stays_the_person_the_spacy_guard_mask
     spacy, arbiter = both(found, enabled={"LOCATION"})
     assert spacy.anonymize_sync(text, {}).mapping == {}
     assert arbiter.anonymize_sync(text, {}).mapping == {"<MIEJSCE_1>": "Wojnar"}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("numbered", [True, False])
+def test_a_title_the_arbiter_adds_never_takes_the_place_of_the_name(monkeypatch, numbered):
+    """Stable tokens keep one spelling of a person: FastPDN's "Pani Lindqvist" in one message
+    took the place of the "Lindqvist" the spaCy guard masks in the next, and named once more,
+    "Lindqvist" went out in the clear."""
+    monkeypatch.setitem(fitted.THRESHOLDS, "PERSON", 0.0)
+    options = {} if numbered else {"pseudonyms": Pseudonyms(bytes(range(32)))}
+    messages = [
+        "Wczoraj w sprawie umowy dzwoniła Pani Lindqvist z działu kadr.",
+        "Odpisała nam wczoraj Lindqvist w sprawie umowy.",
+    ]
+    found = FastPDN(("Pani Lindqvist", "nam_liv_person", 0.99))
+    silent = Anonymizer(guards=[], **options)
+    for anonymizer in both(found, **options):
+        mapping: dict[str, str] = {}
+        for text in messages:
+            mapping = anonymizer.anonymize_sync(text, mapping).mapping
+        assert "Lindqvist" not in silent.anonymize_sync("key: Lindqvist ;", mapping).anonymized
 
 
 @pytest.mark.slow

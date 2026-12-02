@@ -31,12 +31,14 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 from bisect import bisect_left
 from collections import OrderedDict
-from itertools import accumulate
+from itertools import accumulate, pairwise
 from pathlib import Path
 from typing import Any
 
+from polanon._canonical import _is_title
 from polanon.guards import _arbiter_weights as fitted
 from polanon.guards import ner
 from polanon.guards._fastpdn import DEFAULT_DIRECTORY
@@ -437,14 +439,14 @@ class ArbiterGuard(Guard):
                 kept_at = self._decided.get(key)
                 if kept_at is not None:
                     self._decided.move_to_end(key)
-                    return _marked(spans, kept_at)
+                    return _marked(text, spans, kept_at)
         kept_at = self._decide(text, spans, others)
         if self.cache_texts > 0:
             with ner._CACHE_LOCK:
                 self._decided[key] = kept_at
                 while len(self._decided) > self.cache_texts:
                     self._decided.popitem(last=False)
-        return _marked(spans, kept_at)
+        return _marked(text, spans, kept_at)
 
     def _decide(
         self, text: str, spans: list[Span], others: list[Span]
@@ -488,11 +490,23 @@ class ArbiterGuard(Guard):
         return tuple(kept)
 
 
-def _marked(spans: list[Span], kept: tuple[tuple[int, bool], ...]) -> list[Span]:
+def _marked(text: str, spans: list[Span], kept: tuple[tuple[int, bool], ...]) -> list[Span]:
     """The spans to mask, those that are only added marked as such for the pipeline."""
-    return [
-        Span(spans[at].start, spans[at].end, spans[at].entity_type, ADDED_SCORE, ADDED_SOURCE)
-        if added
-        else spans[at]
-        for at, added in kept
-    ]
+    return [_added(text, spans[at]) if added else spans[at] for at, added in kept]
+
+
+def _added(text: str, span: Span) -> Span:
+    """A span only added, marked as such, and a person without the title in front of the name.
+
+    Stable tokens give "Pani Lindqvist" and "Lindqvist" one token, and the mapping keeps the first
+    spelling: once FastPDN's "Pani Lindqvist" held it, the "Lindqvist" the spaCy guard masks was
+    no value of its own, and named again it went out in the clear.
+    """
+    start = span.start
+    if span.entity_type == "PERSON":
+        words = list(re.finditer(r"\S+", text[span.start : span.end]))
+        for word, following in pairwise(words):
+            if not _is_title(word[0]):
+                break
+            start = span.start + following.start()
+    return Span(start, span.end, span.entity_type, ADDED_SCORE, ADDED_SOURCE)
