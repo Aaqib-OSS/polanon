@@ -13,8 +13,9 @@ piece of software.
 
 Three rules keep it from doing worse than the spaCy guard:
 
-- **people and places are never fewer**: one md finds and the ML filter keeps stays, so the
-  arbiter only adds them;
+- **people and places are never fewer**: one md finds and the ML filter keeps stays, as what md
+  reads it as, so the arbiter only adds them. What it adds is marked as added, and where a longer
+  span of FastPDN's takes such a name in, the pipeline remembers the name too;
 - **organisations come from md only**: FastPDN proposes none, so a brand in a Polish sentence
   about the stock market is not masked; the arbiter may drop one of md's, as it drops a news
   site's name taken for a company;
@@ -23,19 +24,21 @@ Three rules keep it from doing worse than the spaCy guard:
 
 It needs ``pip install "polanon[arbiter]"``, the spaCy model, and FastPDN exported once with
 ``python -m polanon.fastpdn``. On the benchmarks it masks more and raises fewer false alarms than
-the spaCy guard; on an agent's recorded calls it took 1.15 times as long. See the README.
+the spaCy guard; on an agent's recorded calls, 0.4.5 took 1.4 times as long. See the README.
 """
 
 from __future__ import annotations
 
 import hashlib
 import math
+import re
 from bisect import bisect_left
 from collections import OrderedDict
-from itertools import accumulate
+from itertools import accumulate, pairwise
 from pathlib import Path
 from typing import Any
 
+from polanon._canonical import _is_title
 from polanon.guards import _arbiter_weights as fitted
 from polanon.guards import ner
 from polanon.guards._fastpdn import DEFAULT_DIRECTORY
@@ -48,7 +51,7 @@ from polanon.guards._span_features import (
     span_vector,
 )
 from polanon.guards.base import Guard
-from polanon.types import Span
+from polanon.types import ADDED_SCORE, ADDED_SOURCE, Span
 
 #: The spaCy model the arbiter and its ML filter were fitted with: the only one it reads with.
 SPACY_MODEL = "pl_core_news_md"
@@ -71,8 +74,9 @@ def fastpdn_type(group: str) -> str | None:
     return None
 
 
-#: What FastPDN's pieces of a word carry at the edge of an entity: "Gdyni." and "**Do".
-_EDGE = frozenset(".,;:!?()[]{}\"'„”“«»*")
+#: What FastPDN's pieces of a word carry at the edge of an entity: "Gdyni.", "**Do", and the ">"
+#: closing "<OSOBA_1:Kowalski>".
+_EDGE = frozenset(".,;:!?()[]{}<>\"'„”“«»*")
 
 #: Words FastPDN takes for companies in an agent's calls that name nobody.
 _SOFTWARE = frozenset({"markdown", "nas"})
@@ -242,6 +246,18 @@ def probability(
     return 1 / (1 + math.exp(-max(-30.0, min(30.0, z))))
 
 
+def _kinds(info: dict[str, str]) -> list[str]:
+    """The types a candidate may be masked as: FastPDN's reading, and md's person or place.
+
+    Both, since what the spaCy guard keeps is masked as it masks it. Where only md's type is
+    enabled, a place FastPDN read it as instead left the person in the clear.
+    """
+    kinds = [info["type"]]
+    if info.get("md") in _NAMES and info["md"] != info["type"]:
+        kinds.append(info["md"])
+    return kinds
+
+
 class ArbiterGuard(Guard):
     """People, places and organisations from md and FastPDN, the arbiter deciding which stay."""
 
@@ -274,7 +290,7 @@ class ArbiterGuard(Guard):
         # reads the model through it, in the paranoid mode, which filters nothing itself.
         self._spacy = ner.NerGuard(SPACY_MODEL, cache_texts=0, mode="paranoid", ml_filter=False)
         self._read: OrderedDict[str, _Reading] = OrderedDict()
-        self._decided: OrderedDict[tuple[str, bytes], tuple[int, ...]] = OrderedDict()
+        self._decided: OrderedDict[tuple[str, bytes], tuple[tuple[int, bool], ...]] = OrderedDict()
         #: How benchmarks/arbiter_data.py reads the texts the arbiter learns from: FastPDN on
         #: every line, and its organisations proposed too, so the regression sees every
         #: candidate either model would make. Masking never reads that way.
@@ -301,7 +317,12 @@ class ArbiterGuard(Guard):
         if not wanted or not text.strip():
             return []
         reading = self._reading(text, reuse=self.cache_texts > 0)
-        return [span for span, _ in reading.candidates if span.entity_type in wanted]
+        return [
+            Span(span.start, span.end, kind, span.score, span.source)
+            for span, info in reading.candidates
+            for kind in _kinds(info)
+            if kind in wanted
+        ]
 
     def _reading(self, text: str, *, reuse: bool) -> _Reading:
         """What both models found in `text`, read again unless `reuse` and it was read lately.
@@ -419,25 +440,29 @@ class ArbiterGuard(Guard):
                 kept_at = self._decided.get(key)
                 if kept_at is not None:
                     self._decided.move_to_end(key)
-                    return [spans[at] for at in kept_at]
+                    return _marked(text, spans, kept_at)
         kept_at = self._decide(text, spans, others)
         if self.cache_texts > 0:
             with ner._CACHE_LOCK:
                 self._decided[key] = kept_at
                 while len(self._decided) > self.cache_texts:
                     self._decided.popitem(last=False)
-        return [spans[at] for at in kept_at]
+        return _marked(text, spans, kept_at)
 
-    def _decide(self, text: str, spans: list[Span], others: list[Span]) -> tuple[int, ...]:
-        """The positions in `spans` of the spans to mask."""
+    def _decide(
+        self, text: str, spans: list[Span], others: list[Span]
+    ) -> tuple[tuple[int, bool], ...]:
+        """The positions in `spans` of the spans to mask, and whether each is only added."""
         reading = self._reading(text, reuse=True)
         vocab = self._models()[0].vocab
         under_review = _Text(text, reading, others, vocab)
+        asked = {(span.start, span.end, span.entity_type) for span in spans}
         kept = []
         for at, span in enumerate(spans):
             info = reading.infos.get((span.start, span.end))
             if info is None:
-                kept.append(at)  # no candidate of this guard: more masked, nothing let through
+                # No candidate of this guard: more masked, nothing let through.
+                kept.append((at, False))
                 continue
             fragment = text[span.start : span.end]
             vector = span_vector(fragment, vocab)
@@ -445,16 +470,44 @@ class ArbiterGuard(Guard):
             if not reading.i_runs.any(span.start, span.end):
                 # A line FastPDN did not read: as the spaCy guard decides.
                 if ml_filter_keeps(under_review.features(span), span.entity_type, vector, context):
-                    kept.append(at)
+                    kept.append((at, False))
                 continue
-            md_type = info.get("md")
-            if md_type in _NAMES:
-                as_md = Span(span.start, span.end, md_type, span.score, span.source)
-                if ml_filter_keeps(under_review.features(as_md), md_type, vector, context):
-                    kept.append(at)  # one the spaCy guard keeps is never dropped
-                    continue
+            md_type = info.get("md", "")
+            as_md = Span(span.start, span.end, md_type, span.score, span.source)
+            standing = md_type != "" and ml_filter_keeps(
+                under_review.features(as_md), md_type, vector, context
+            )
+            if standing and md_type in _NAMES and (span.start, span.end, md_type) in asked:
+                # One the spaCy guard keeps is never dropped, and stays what that guard reads it as.
+                if span.entity_type == md_type:
+                    kept.append((at, False))
+                continue
+            if span.entity_type != info["type"]:
+                continue
             on, categories = describe(span, info, under_review)
             chance = probability(on, categories, context, span.entity_type, vector)
             if chance >= fitted.THRESHOLDS.get(span.entity_type, 0.5):
-                kept.append(at)
+                kept.append((at, not (standing and span.entity_type == md_type)))
         return tuple(kept)
+
+
+def _marked(text: str, spans: list[Span], kept: tuple[tuple[int, bool], ...]) -> list[Span]:
+    """The spans to mask, those that are only added marked as such for the pipeline."""
+    return [_added(text, spans[at]) if added else spans[at] for at, added in kept]
+
+
+def _added(text: str, span: Span) -> Span:
+    """A span only added, marked as such, and a person without the title in front of the name.
+
+    Stable tokens give "Pani Lindqvist" and "Lindqvist" one token, and the mapping keeps the first
+    spelling: once FastPDN's "Pani Lindqvist" held it, the "Lindqvist" the spaCy guard masks was
+    no value of its own, and named again it went out in the clear.
+    """
+    start = span.start
+    if span.entity_type == "PERSON":
+        words = list(re.finditer(r"\S+", text[span.start : span.end]))
+        for word, following in pairwise(words):
+            if not _is_title(word[0]):
+                break
+            start = span.start + following.start()
+    return Span(start, span.end, span.entity_type, ADDED_SCORE, ADDED_SOURCE)

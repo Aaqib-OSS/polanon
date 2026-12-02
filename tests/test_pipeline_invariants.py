@@ -25,7 +25,7 @@ from polanon.guards.base import Guard
 from polanon.judge.base import Judge, JudgeError, JudgeFinding
 from polanon.pipeline import anonymize, mask_known_values
 from polanon.policy import ENTITY_TYPES
-from polanon.types import JudgeFallback, Span, _trim
+from polanon.types import ADDED_SCORE, ADDED_SOURCE, JudgeFallback, Span, _trim
 
 ALL = set(ENTITY_TYPES)
 NBSP = chr(0x00A0)
@@ -243,6 +243,87 @@ def test_the_view_reads_plain_runs_between_special_characters_as_written():
     assert [text[s:e] for s, e in zip(view.starts, view.ends, strict=True)][:3] == ["A", "l", "a"]
     at = view.text.index("é")
     assert text[view.starts[at] : view.ends[at]] == "e" + chr(0x301)
+
+
+def added(start, end, kind="PERSON"):
+    return Span(start, end, kind, ADDED_SCORE, ADDED_SOURCE)
+
+
+@pytest.mark.parametrize("kind", ["PERSON", "LOCATION"])
+async def test_a_name_an_added_span_takes_in_is_known_in_the_text_and_in_the_mapping(kind):
+    text = "Pan Wojnar razem z nim. Return Wojnar."
+    guard = FixedGuard(Span(4, 10, "PERSON", 0.85, "model"), added(4, 16, kind))
+    result = await anonymize(text, enabled=ALL, guards=[guard], judge=None, existing_mapping={})
+    assert "Wojnar" not in result.anonymized
+    assert "Wojnar" in result.mapping.values()
+    assert Anonymizer.restore(result.anonymized, result.mapping) == text
+    alone = FixedGuard(Span(4, 10, "PERSON", 0.85, "model"), added(4, 16, kind))
+    first = await anonymize(text[:23], enabled=ALL, guards=[alone], judge=None, existing_mapping={})
+    assert "Wojnar" in first.mapping.values()
+
+
+async def test_an_added_span_never_takes_the_type_or_the_place_of_another_detection():
+    text = "Kontakt: Zdrój Busko."
+    guard = FixedGuard(Span(9, 14, "PERSON", 0.8, "rule"), added(9, 20, "LOCATION"))
+    result = await anonymize(text, enabled=ALL, guards=[guard], judge=None, existing_mapping={})
+    assert result.anonymized == "Kontakt: <OSOBA_1> <MIEJSCE_1>."
+    assert result.mapping == {"<OSOBA_1>": "Zdrój", "<MIEJSCE_1>": "Busko"}
+
+
+async def test_an_added_span_on_its_own_is_masked_as_any_other_and_leaves_no_extra_value():
+    text = "Przyjął pomidorek wczoraj."
+    guard = FixedGuard(added(8, 17))
+    result = await anonymize(text, enabled=ALL, guards=[guard], judge=None, existing_mapping={})
+    assert result.mapping == {"<OSOBA_1>": "pomidorek"}
+
+
+async def test_a_detection_gives_way_to_a_value_of_the_same_text_with_an_added_span_too():
+    """Without the arbiter the second "Jan" is part of the text's "Jan Wojnar"; with it as well."""
+    text = "Pisze Jan Wojnar. Był też Jan Wojnar wczoraj."
+    whole, part = Span(6, 16, "PERSON", 0.85, "model"), Span(26, 29, "PERSON", 0.85, "model")
+    results = [
+        await anonymize(
+            text, enabled=ALL, guards=[FixedGuard(*spans)], judge=None, existing_mapping={}
+        )
+        for spans in ((whole, part), (whole, part, added(26, 36)))
+    ]
+    assert results[0].mapping == results[1].mapping == {"<OSOBA_1>": "Jan Wojnar"}
+    assert results[0].anonymized == results[1].anonymized
+
+
+async def test_a_name_never_gives_way_to_a_longer_value_an_earlier_message_only_added():
+    """The first message holds "Busk Zdrojowy" only because it was added; in the second the model
+    finds "Busk", which gave way to it, and the third sent "Busk" in the clear."""
+    messages = [
+        ("Jedzie do Busk Zdrojowy.", [added(10, 23, "LOCATION")]),
+        (
+            "Był w Busk Zdrojowy.",
+            [Span(6, 10, "LOCATION", 0.85, "model"), added(6, 19, "LOCATION")],
+        ),
+        ("key: Busk ;", []),
+    ]
+    mapping: dict[str, str] = {}
+    for text, spans in messages:
+        result = await anonymize(
+            text, enabled=ALL, guards=[FixedGuard(*spans)], judge=None, existing_mapping=mapping
+        )
+        assert "Busk" not in result.anonymized
+        assert Anonymizer.restore(result.anonymized, result.mapping) == text
+        mapping = result.mapping
+
+
+def test_the_view_reads_the_colon_before_a_word_that_names_no_case_as_a_space():
+    """ "<OSOBA_1:Kowalski>" holds a surname, which the guards read apart from the token; a case
+    after the colon, in any letter case and with or without Polish letters, is token."""
+    text = r"Do <OSOBA_1:Kowalski>, <OSOBA_2:celownik>, <OSOBA_3:Wolacz>,\n<X_1:Nowak>."
+    view = detection_view(text)
+    assert view is not None
+    assert view.text == "Do <OSOBA_1 Kowalski>, <OSOBA_2:celownik>, <OSOBA_3:Wolacz>,\n<X_1 Nowak>."
+    at = view.text.index(" Kowalski")
+    assert text[view.starts[at] : view.ends[at]] == ":"
+    at = view.text.index("Nowak")
+    assert text[view.starts[at] : view.ends[at]] == "N"
+    assert detection_view("Do <OSOBA_2:celownik>.").text == "Do <OSOBA_2:celownik>."
 
 
 def fullwidth(text):
