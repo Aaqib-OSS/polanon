@@ -18,9 +18,10 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   or a place and is named once more, where only the mapping protects it, 343 of 4,358 went out
   (OpenPII 229 of 1,623, KPWr 114 of 2,735); in the text itself 2 of 3,946, and with only people
   or only places enabled 88 of 2,191 and 43 of 1,936. Now none does, nor any of 8,031 in the worst
-  order of messages, with what only the arbiter finds in the mapping already. With stable tokens,
-  which keep one spelling of a person, 3 of 8,027 still do: "Pani Lindqvist" took the place of
-  "Lindqvist". Without `arbiter=True` nothing changes.
+  order of messages, with what only the arbiter finds in the mapping already, nor of 8,027 with
+  stable tokens. These keep one spelling of a person, and the arbiter now adds a person without the
+  title in front: "Pani Lindqvist" took the place of "Lindqvist". Without `arbiter=True` nothing
+  changes.
 
 ### Changed
 
