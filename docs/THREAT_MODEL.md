@@ -69,7 +69,7 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   reads Polish lines with FastPDN too and finds many of the names the spaCy model misses. It is made
   to mask no fewer people and places than the spaCy guard, which was measured and not proved. It
   may drop a company that guard masks, and it misses names too. In 0.4.5 it could leave a person or a place in the clear that the spaCy
-  guard masks: use a later version with `arbiter=True`.
+  guard masks: use 0.4.6 or later with `arbiter=True`.
 - **A one-word name later written in lowercase.** A capitalised one-word name is not matched in all
   lowercase, because many Polish surnames are also ordinary words (Zima, Kot, Wilk): "kowalska
   dzwoniła" after "Pani Kowalska" goes out unless a detector recognises it on its own. Once one

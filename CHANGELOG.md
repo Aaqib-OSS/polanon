@@ -7,6 +7,14 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-02
+
+A patch release that fixes the arbiter: 0.4.5 could leave in the clear a person or a place that the
+spaCy guard masks. Upgrade if you use `arbiter=True` or the gateway's `--arbiter`; both are off by
+default. The guards also read a word after a token's colon that names no case. Without the arbiter
+the stable tokens and the benchmarks are otherwise those of 0.4.5; with it, a name the two models
+read as different types may have another stable token than in 0.4.5.
+
 ### Security
 
 - **With the arbiter, a name the spaCy guard masks could go out in the clear.** 0.4.5 said that a
