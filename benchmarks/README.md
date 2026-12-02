@@ -262,11 +262,20 @@ category, a street, a town, a company, a country or a piece of software.
   kept, times 0.75, and measures the final part once.
 
 When it masks, three rules come after the regression. A person or a place the spaCy guard keeps
-stays: the arbiter only adds them. Organisations come from md only, and the arbiter may drop
+stays, as what that guard reads it as: the arbiter only adds them, and a name that a longer span
+of FastPDN's takes in is a known value all the same. In 0.4.5 it was not. On the 1,000 texts of
+OpenPII's test part and KPWr's 4,323 test sentences, of the people and places the spaCy guard
+masks, named once more in a text no guard reads and masked by the conversation's mapping alone,
+0.4.5 left 229 of 1,623 and 114 of 2,735 in the clear; in the text itself, 2 of 3,946, and with
+only people or only places enabled 88 of 2,191 and 43 of 1,936. Now none. Nor in the worst order of
+messages, when what only the arbiter finds is in the mapping before the text comes: 0 of 8,031 on
+those texts and 3,000 sentences of WikiANN; with stable tokens and the gateway's allowlist, 0 of
+8,027. Stable tokens keep one spelling of a person, and the arbiter adds a person without the title
+in front: "Pani Lindqvist" otherwise took the place of "Lindqvist". Organisations come from md only, and the arbiter may drop
 them: FastPDN masked public companies in Polish sentences about the news. FastPDN reads only the
 lines `_language()` calls Polish, and every other line is decided as the spaCy guard decides it:
 FastPDN reads the English of software as companies, and the spaCy guard's filters were written
-for that. On the final part, measured once:
+for that. On the final part, measured once, with 0.4.5:
 
 | | Values masked whole | Spans outside the values |
 |---|---:|---:|
@@ -275,10 +284,11 @@ for that. On the final part, measured once:
 | KPWr, 316 sentences with values: the spaCy guard | 380 | 188 |
 | the same with the arbiter | 430 | 188 |
 
-On OpenPII's test part it masks 4,036 values whole instead of 3,764, with 263 spans outside the
-values instead of 306: 1,443 of 1,558 people instead of 1,231, 480 of 701 streets instead of
-451, 455 of 503 cities instead of 424. On KPWr's test part, 1,503 of 1,557 instead of 1,393: 920
-people instead of 856, 90 streets of 95 instead of 66. FastPDN learned KPWr's train part, so the
+On OpenPII's test part it masks 4,031 values whole instead of 3,764, with 263 spans outside the
+values instead of 306: 1,439 of 1,558 people instead of 1,231, 479 of 701 streets instead of
+451, 455 of 503 cities instead of 424. On KPWr's test part, 1,502 of 1,557 instead of 1,393: 920
+people instead of 856, 89 streets of 95 instead of 66. (0.4.5 masked 5 and 1 more whole: what is
+only added no longer takes the type or the place of what the spaCy guard masks.) FastPDN learned KPWr's train part, so the
 KPWr numbers flatter it. On the 13 documents and on the agent's calls it changes nothing: their
 names the spaCy guard already masks, and the agent's English, code and JSON are decided as the
 spaCy guard decides them. It costs time where the text is Polish: on a desktop the 1,000 OpenPII

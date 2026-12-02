@@ -48,6 +48,16 @@ class Span:
         return self.end - self.start
 
 
+#: The source of a span that a guard only adds to what would be masked without it, as the arbiter
+#: adds names to the spaCy guard's. Such a span may take a name in and make a longer value of it,
+#: and the pipeline then remembers the name as well: the longer value would not find it elsewhere.
+ADDED_SOURCE = "arbiter_added"
+
+#: Below every rule, list and model, so that a span only added never takes the type or the place
+#: of one that would be masked without it, and above the judge (0.5).
+ADDED_SCORE = 0.75
+
+
 @dataclass
 class AnonymizationResult:
     """Outcome of one `anonymize()` call."""

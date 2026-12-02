@@ -9,13 +9,20 @@ of the benchmarks' texts, with the real FastPDN, with no difference.
 import pytest
 
 import polanon
-from polanon import NerModelUnavailableError, arbiter_available, default_guards
+from polanon import (
+    Anonymizer,
+    NerModelUnavailableError,
+    Pseudonyms,
+    arbiter_available,
+    default_guards,
+)
 from polanon._detection import detect
 from polanon.guards import _arbiter_weights as fitted
 from polanon.guards._fastpdn import Entity
 from polanon.guards.arbiter import ArbiterGuard, fastpdn_type, polish_runs
 from polanon.guards.ner import NerGuard
 from polanon.policy import ENTITY_TYPES
+from polanon.types import ADDED_SOURCE
 
 ALL = set(ENTITY_TYPES)
 
@@ -40,7 +47,8 @@ class FastPDN:
 def masked(guard, text):
     rules = default_guards(with_ner=False)
     spans = detect(text, None, ALL, [*rules, guard])
-    return sorted((text[s.start : s.end], s.entity_type) for s in spans if s.source == guard.name)
+    own = {guard.name, ADDED_SOURCE}
+    return sorted((text[s.start : s.end], s.entity_type) for s in spans if s.source in own)
 
 
 def test_fastpdn_s_categories_become_polanon_s_types():
@@ -104,6 +112,87 @@ def test_a_person_the_spacy_guard_masks_stays_masked_whatever_the_arbiter_thinks
     text = "Wczoraj pisała do mnie Renata Kubiak w sprawie umowy najmu."
     guard = ArbiterGuard(fastpdn=FastPDN())
     assert ("Renata Kubiak", "PERSON") in masked(guard, text)
+
+
+def both(fastpdn, **options):
+    """The spaCy guard's anonymizer and the arbiter's, with the same rules."""
+    rules = default_guards(with_ner=False)
+    arbiter = Anonymizer(guards=[*rules, ArbiterGuard(fastpdn=fastpdn)], **options)
+    return Anonymizer(guards=[*rules, NerGuard()], **options), arbiter
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("category", ["nam_liv_person", "nam_loc_gpe_city"])
+def test_a_longer_span_of_fastpdn_s_never_hides_the_name_the_spacy_guard_masks(
+    monkeypatch, category
+):
+    """FastPDN's "Wojnar razem" took in md's "Wojnar", and the longer value was all polanon knew:
+    the name on an English line, and in the conversation's next message, went out in the clear."""
+    monkeypatch.setitem(fitted.THRESHOLDS, "PERSON", 0.0)
+    monkeypatch.setitem(fitted.THRESHOLDS, "LOCATION", 0.0)
+    text = (
+        "Umowę podpisał wczoraj Wojnar razem z działem kadr.\n"
+        "Return the keys Wojnar and value as JSON with the tool."
+    )
+    later = "key: Wojnar ;"
+    for anonymizer in both(FastPDN(("Wojnar razem", category, 0.99))):
+        result = anonymizer.anonymize_sync(text, {})
+        assert "Wojnar" not in result.anonymized
+        assert Anonymizer.restore(result.anonymized, result.mapping) == text
+        first = text.splitlines()[0]
+        known = anonymizer.anonymize_sync(first, {}).mapping
+        silent = Anonymizer(guards=[])
+        assert "Wojnar" not in silent.anonymize_sync(later, known).anonymized
+
+
+@pytest.mark.slow
+def test_a_person_fastpdn_reads_as_a_place_stays_the_person_the_spacy_guard_masks(monkeypatch):
+    """Masked as a place, its parts and forms were not known; with only people enabled, not at
+    all."""
+    monkeypatch.setitem(fitted.THRESHOLDS, "LOCATION", 0.0)
+    text = "Umowę podpisał wczoraj Wojnar razem z działem kadr."
+    found = FastPDN(("Wojnar", "nam_loc_gpe_city", 0.99))
+    for enabled in (None, {"PERSON"}):
+        spacy, arbiter = both(found, enabled=enabled)
+        expected = spacy.anonymize_sync(text, {})
+        assert expected.mapping == {"<OSOBA_1>": "Wojnar"}
+        assert arbiter.anonymize_sync(text, {}).mapping == expected.mapping
+    # Asked for places alone, the spaCy guard masks nothing here, and the place is FastPDN's to add.
+    spacy, arbiter = both(found, enabled={"LOCATION"})
+    assert spacy.anonymize_sync(text, {}).mapping == {}
+    assert arbiter.anonymize_sync(text, {}).mapping == {"<MIEJSCE_1>": "Wojnar"}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("numbered", [True, False])
+def test_a_title_the_arbiter_adds_never_takes_the_place_of_the_name(monkeypatch, numbered):
+    """Stable tokens keep one spelling of a person: FastPDN's "Pani Lindqvist" in one message
+    took the place of the "Lindqvist" the spaCy guard masks in the next, and named once more,
+    "Lindqvist" went out in the clear."""
+    monkeypatch.setitem(fitted.THRESHOLDS, "PERSON", 0.0)
+    options = {} if numbered else {"pseudonyms": Pseudonyms(bytes(range(32)))}
+    messages = [
+        "Wczoraj w sprawie umowy dzwoniła Pani Lindqvist z działu kadr.",
+        "Odpisała nam wczoraj Lindqvist w sprawie umowy.",
+    ]
+    found = FastPDN(("Pani Lindqvist", "nam_liv_person", 0.99))
+    silent = Anonymizer(guards=[], **options)
+    for anonymizer in both(found, **options):
+        mapping: dict[str, str] = {}
+        for text in messages:
+            mapping = anonymizer.anonymize_sync(text, mapping).mapping
+        assert "Lindqvist" not in silent.anonymize_sync("key: Lindqvist ;", mapping).anonymized
+
+
+@pytest.mark.slow
+def test_only_what_the_spacy_guard_would_not_mask_is_marked_as_added(monkeypatch):
+    monkeypatch.setitem(fitted.THRESHOLDS, "PERSON", 0.0)
+    text = "Wczoraj pisała do mnie Renata Kubiak, a zgłoszenie przyjął pomidorek z działu obsługi."
+    guard = ArbiterGuard(fastpdn=FastPDN(("pomidorek", "nam_liv_person", 0.99)))
+    for _ in range(2):  # decided, and remembered
+        spans = detect(text, None, ALL, [guard])
+        sources = {text[s.start : s.end]: s.source for s in spans}
+        assert sources == {"Renata Kubiak": guard.name, "pomidorek": ADDED_SOURCE}
 
 
 @pytest.mark.slow

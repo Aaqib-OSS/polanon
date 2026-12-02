@@ -808,19 +808,23 @@ torch jest potrzebny tylko do tego jednego uruchomienia; potem arbiter czyta Fas
 onnxruntime. polanon nie rozprowadza FastPDN: model należy do CLARIN-PL, jest na licencji
 CC-BY-4.0, a eksport zapisuje tę informację obok modelu.
 
-Trzy reguły pilnują, żeby nie maskował mniej niż strażnik spaCy. Osoba albo miejsce, które
-strażnik spaCy maskuje, zostaje zamaskowane: arbiter może je tylko dodawać. Organizacje proponuje
+Trzy reguły ograniczają to, co może zmienić. Osoba albo miejsce, które strażnik spaCy maskuje,
+zostaje zamaskowane i znane w dalszej rozmowie: arbiter może je tylko dodawać. Na częściach
+testowych OpenPII i KPWr, 5 323 tekstach, nie zostawił jawnie żadnego z 3 946, także wtedy, gdy
+padają ponownie; wersja 0.4.5 zostawiała 2, a z nazwanych ponownie 343 z 4 358. To pomiar, nie
+dowód; wyszedł tak samo przy najgorszej kolejności wiadomości i przy stałych tokenach. Firm może
+być mniej. Organizacje proponuje
 wyłącznie model spaCy, więc marka, którą FastPDN zobaczy w polskim zdaniu o giełdzie, zostaje
 czytelna, a arbiter może odrzucić organizację modelu spaCy, która nikogo nie nazywa. Linię, która
 nie jest polska, czyli angielski tekst, kod albo JSON, rozstrzyga się tak jak u strażnika spaCy.
 
 | Benchmark | Strażnik spaCy | Arbiter |
 |---|---:|---:|
-| OpenPII, część testowa: wartości zamaskowane w całości, z 5 255 | 3 764 | **4 036** |
+| OpenPII, część testowa: wartości zamaskowane w całości, z 5 255 | 3 764 | **4 031** |
 | to samo: fragmenty poza wartościami | 306 | **263** |
-| OpenPII, część odłożona do samego końca, zmierzona raz: wartości w całości | 4 916 | **5 229** |
+| OpenPII, część odłożona do samego końca, zmierzona raz, na 0.4.5: wartości w całości | 4 916 | **5 229** |
 | to samo: fragmenty poza wartościami | 401 | **346** |
-| KPWr, część testowa: osoby, miasta, ulice i firmy w całości, z 1 557 | 1 393 | 1 503 |
+| KPWr, część testowa: osoby, miasta, ulice i firmy w całości, z 1 557 | 1 393 | 1 502 |
 | 13 dokumentów z `benchmarks/samples/`: ze 190 wartości, i fragmenty nad niczym | 188, 6 | 188, 6 |
 | Wywołania agenta: z 250 wystąpień przepuszczone, i użycia tokenów nad niczym | 2, 5 | 2, 5 |
 
