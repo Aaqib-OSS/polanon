@@ -282,7 +282,8 @@ from the database. They are masked wherever they appear, also when they are on t
 as in a model's answer sent back with the next call. An application that keeps the conversation
 with real values and starts a turn per request passes `plain_input=True`: token-shaped text in its
 input, left from an earlier request or typed by a user, is then written `[FIRMA_1]` and never
-restored as whoever this turn gave `<FIRMA_1>`.
+restored as whoever this turn gave `<FIRMA_1>`. A name written after such a token's colon is still
+masked: `<OSOBA_4:Kubiak>` goes out as `[OSOBA_4:<OSOBA_1>]`.
 
 **Refusing instead of leaking.** Whatever fails while masking raises `MaskingUnavailableError`, and
 nothing half masked comes back. `default_guards()` raises `NerModelUnavailableError`, which is one,
@@ -496,7 +497,7 @@ Inside a container the gateway listens on every interface, so it starts only wit
 keeps the port on this machine. Every option of `polanon-gateway` goes after the image's
 name. A model on the same machine, such as Ollama, is `--upstream
 http://host.docker.internal:11434/v1`, on Linux with `--add-host=host.docker.internal:host-gateway`.
-The image is tagged with the version, such as `0.4.6`, the minor version, `0.4`, and `latest`.
+The image is tagged with the version, such as `0.4.7`, the minor version, `0.4`, and `latest`.
 
 | Tool | Where the base URL goes |
 |---|---|

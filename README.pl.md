@@ -293,7 +293,9 @@ nazwy klientów z bazy. Są maskowane wszędzie, gdzie się pojawią, także gdy
 tak jak w odpowiedzi modelu odesłanej z następnym wywołaniem. Aplikacja, która trzyma rozmowę
 z prawdziwymi wartościami i zaczyna turę na każde żądanie, podaje `plain_input=True`: tekst
 w kształcie tokenu, który został z wcześniejszego żądania albo wpisał go użytkownik, jest wtedy
-zapisany jako `[FIRMA_1]` i nigdy nie wraca jako ten, komu ta tura dała `<FIRMA_1>`.
+zapisany jako `[FIRMA_1]` i nigdy nie wraca jako ten, komu ta tura dała `<FIRMA_1>`. Nazwisko
+wpisane po dwukropku takiego tokenu jest i tak maskowane: `<OSOBA_4:Kubiak>` wychodzi jako
+`[OSOBA_4:<OSOBA_1>]`.
 
 **Odmowa zamiast wycieku.** Każdy błąd maskowania kończy się `MaskingUnavailableError` i nic
 zamaskowanego tylko w części nie wraca. `default_guards()` zgłasza `NerModelUnavailableError`, który
@@ -511,7 +513,7 @@ i potrzebuje `POLANON_UPSTREAM_KEY`, klucza dostawcy, który wysyła zamiast nie
 `-p 127.0.0.1:8787:8787` zostawia port na tym komputerze. Każda opcja `polanon-gateway` idzie
 po nazwie obrazu. Model na tym samym komputerze, na przykład Ollama, to `--upstream
 http://host.docker.internal:11434/v1`, a na Linuksie dodatkowo
-`--add-host=host.docker.internal:host-gateway`. Obraz ma tagi z wersją, na przykład `0.4.6`,
+`--add-host=host.docker.internal:host-gateway`. Obraz ma tagi z wersją, na przykład `0.4.7`,
 z wersją pomniejszą, `0.4`, i `latest`.
 
 | Narzędzie | Gdzie wpisać adres bazowy |
