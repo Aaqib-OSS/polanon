@@ -326,6 +326,18 @@ def test_the_view_reads_the_colon_before_a_word_that_names_no_case_as_a_space():
     assert detection_view("Do <OSOBA_2:celownik>.").text == "Do <OSOBA_2:celownik>."
 
 
+def test_the_view_reads_a_word_after_the_colon_in_square_brackets_too():
+    """A turn with plain_input writes token-shaped text as "[OSOBA_4:Kubiak]" before the guards
+    read it, and the surname glued to "OSOBA_4:" went out on every request. A bracket that does
+    not close the way the token opened is no token's, read as written."""
+    text = "Do [OSOBA_4:Kubiak], [OSOBA_2:celownik], <OSOBA_1:Nowak], [OSOBA_3:Lis>."
+    view = detection_view(text)
+    assert view is not None
+    assert view.text == "Do [OSOBA_4 Kubiak], [OSOBA_2:celownik], <OSOBA_1:Nowak], [OSOBA_3:Lis>."
+    at = view.text.index(" Kubiak")
+    assert text[view.starts[at] : view.ends[at]] == ":"
+
+
 def fullwidth(text):
     return "".join(chr(ord(character) + 0xFEE0) if character != " " else " " for character in text)
 

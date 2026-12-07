@@ -293,7 +293,9 @@ nazwy klientów z bazy. Są maskowane wszędzie, gdzie się pojawią, także gdy
 tak jak w odpowiedzi modelu odesłanej z następnym wywołaniem. Aplikacja, która trzyma rozmowę
 z prawdziwymi wartościami i zaczyna turę na każde żądanie, podaje `plain_input=True`: tekst
 w kształcie tokenu, który został z wcześniejszego żądania albo wpisał go użytkownik, jest wtedy
-zapisany jako `[FIRMA_1]` i nigdy nie wraca jako ten, komu ta tura dała `<FIRMA_1>`.
+zapisany jako `[FIRMA_1]` i nigdy nie wraca jako ten, komu ta tura dała `<FIRMA_1>`. Nazwisko
+wpisane po dwukropku takiego tokenu jest i tak maskowane: `<OSOBA_4:Kubiak>` wychodzi jako
+`[OSOBA_4:<OSOBA_1>]`.
 
 **Odmowa zamiast wycieku.** Każdy błąd maskowania kończy się `MaskingUnavailableError` i nic
 zamaskowanego tylko w części nie wraca. `default_guards()` zgłasza `NerModelUnavailableError`, który

@@ -45,8 +45,12 @@ _LOW_SURROGATES = range(0xDC00, 0xE000)
 #: A token with a word after its colon, as :data:`polanon.policy.CASED_TOKEN_PATTERN` reads one.
 #: A word that names no case is text, "<OSOBA_1:Kowalski>", and the guards read the colon before
 #: it as a space: glued to "OSOBA_1:" the Polish model found no surname, and what it found it
-#: read as an identifier, so the surname went out in the clear.
-_WORD_AFTER_THE_COLON = r"<[A-Z_]+_\d+(?P<colon>:)(?P<word>[^\W\d_]+)>"
+#: read as an identifier, so the surname went out in the clear. The same in square brackets,
+#: "[OSOBA_1:Kowalski]": that is how ``MaskedTurn(plain_input=True)`` writes token-shaped text
+#: before the guards read it, and there the surname went out on every request.
+_WORD_AFTER_THE_COLON = (
+    r"(?:<|(?P<bracket>\[))[A-Z_]+_\d+(?P<colon>:)(?P<word>[^\W\d_]+)(?(bracket)\]|>)"
+)
 #: A text containing none of these is read by the guards exactly as written, which is nearly always.
 _NEEDS_VIEW = re.compile(
     "[\u0300-\u036f\uff01-\uff5e"
@@ -97,7 +101,8 @@ def detection_view(text: str) -> View | None:
 
     In "<OSOBA_1:Kowalski>" the word after the colon names no case, so it is text, and the guards
     read the colon as a space; in "<OSOBA_1:celownik>" the whole token is masked text, read as
-    written.
+    written. Token-shaped text that a turn with ``plain_input`` wrote in square brackets,
+    "[OSOBA_1:Kowalski]", is read the same way.
     """
     special = _NEEDS_VIEW.search(text)
     if special is None:

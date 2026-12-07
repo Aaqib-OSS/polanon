@@ -282,7 +282,8 @@ from the database. They are masked wherever they appear, also when they are on t
 as in a model's answer sent back with the next call. An application that keeps the conversation
 with real values and starts a turn per request passes `plain_input=True`: token-shaped text in its
 input, left from an earlier request or typed by a user, is then written `[FIRMA_1]` and never
-restored as whoever this turn gave `<FIRMA_1>`.
+restored as whoever this turn gave `<FIRMA_1>`. A name written after such a token's colon is still
+masked: `<OSOBA_4:Kubiak>` goes out as `[OSOBA_4:<OSOBA_1>]`.
 
 **Refusing instead of leaking.** Whatever fails while masking raises `MaskingUnavailableError`, and
 nothing half masked comes back. `default_guards()` raises `NerModelUnavailableError`, which is one,

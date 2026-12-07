@@ -7,6 +7,19 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ## [Unreleased]
 
+### Security
+
+- **With `plain_input=True`, a name after a token's colon went out in the clear.** 0.4.6 taught
+  the guards to read `<OSOBA_4:Kubiak>` as a token and a surname, but a turn with `plain_input`
+  writes token-shaped text in square brackets before the guards read it, `[OSOBA_4:Kubiak]`, and
+  that form they still read as one word, so the surname reached the model on every request. They
+  read it the same way now: `[OSOBA_4:<OSOBA_1>]`, restored as `[OSOBA_4:Kubiak]`. A case after
+  the colon, `[OSOBA_4:celownik]`, stays as written. Of the 45 made-up sentences 0.4.6 measured
+  with a name after a token's colon, 0 were masked through a `plain_input` turn and 39 are now (24
+  of the 27 Polish, 15 of the 18 English), with the arbiter and without it; the default turn masks
+  40 as in 0.4.6. A value the turn already knew was masked there before too. PolCRM and PolSales
+  mask this way.
+
 ## [0.4.6] - 2026-12-02
 
 A patch release that fixes the arbiter: 0.4.5 could leave in the clear a person or a place that the

@@ -827,8 +827,33 @@ def test_a_name_written_after_a_token_s_colon_is_masked(text, word):
 
 
 @needs_model
+@pytest.mark.parametrize(
+    ("text", "word"),
+    [
+        ("Wczoraj zadzwoniła <OSOBA_4:Kubiak> z działu kadr w sprawie umowy.", "Kubiak"),
+        ("Umowę podpisał <OSOBA_1:Kowalski> w imieniu zarządu.", "Kowalski"),
+        ("Paczka pojedzie do <MIEJSCE_2:Gdynia> jutro rano.", "Gdynia"),
+    ],
+)
+def test_a_name_after_a_token_s_colon_is_masked_with_plain_input_too(text, word):
+    """With plain_input the turn writes the token in square brackets before the guards read it,
+    "[OSOBA_4:Kubiak]", and 0.4.6's reading of the colon knew only the angle brackets, so PolCRM
+    sent the surname out in the clear. The brackets reach the model and come back as they were."""
+    from polanon import Anonymizer, default_guards
+
+    turn = Anonymizer(guards=default_guards()).turn(plain_input=True)
+    masked = turn.mask(text)
+    assert word not in masked
+    assert f"[{text.split('<')[1].split(':')[0]}:<" in masked
+    assert turn.restore(masked) == text.replace("<", "[").replace(">", "]")
+
+
+@needs_model
 def test_a_case_after_a_token_s_colon_is_part_of_the_token():
     from polanon import Anonymizer, default_guards
 
     text = "Pismo do <OSOBA_7:celownik> wysłano wczoraj, a odpowiedź do <OSOBA_8:wolacz>."
-    assert Anonymizer(guards=default_guards()).anonymize_sync(text, {}).anonymized == text
+    anonymizer = Anonymizer(guards=default_guards())
+    assert anonymizer.anonymize_sync(text, {}).anonymized == text
+    defused = text.replace("<", "[").replace(">", "]")
+    assert anonymizer.turn(plain_input=True).mask(text) == defused
