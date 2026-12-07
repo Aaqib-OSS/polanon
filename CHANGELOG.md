@@ -7,6 +7,13 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ## [Unreleased]
 
+## [0.4.7] - 2026-12-07
+
+A patch release for applications that mask with `MaskedTurn(plain_input=True)`, as PolCRM and
+PolSales do: a name written after a token's colon went out in the clear there. Only text that
+holds a token-shaped word in square brackets, `[OSOBA_4:Kubiak]`, reads differently; the stable
+tokens and the benchmarks are those of 0.4.6.
+
 ### Security
 
 - **With `plain_input=True`, a name after a token's colon went out in the clear.** 0.4.6 taught
