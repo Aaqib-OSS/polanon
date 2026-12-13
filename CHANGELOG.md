@@ -7,6 +7,20 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ## [Unreleased]
 
+### Added
+
+- **A Polish judge of what the guards leave, trained and measured on public data**,
+  `benchmarks/judge_*.py`. `judge_data.py` masks OpenPII's Polish rows, KPWr and pl-pii-bench
+  with `default_guards()` and records every annotated value left in the clear, and
+  `judge_eval.py` scores a stage-2 judge on those texts through `RemoteJudge` or `OllamaJudge`.
+  `judge_train.py` teaches Bielik-1.5B-v3.0-Instruct (SpeakLeash, Apache-2.0) with LoRA to
+  answer polanon's own judge prompt, and `judge_synth.py` writes invented documents full of
+  numbers that identify no one for it to learn from. As Q4_K_M in llama.cpp, 973 MB, it names
+  90% of the leaks in the test part with 1.9 false alarms per 100 texts; Bielik as it is names 9
+  to 12%. Served with `llama-server --no-jinja` it works with `RemoteJudge` unchanged, in about
+  1.3 GB on six CPU cores. `judge_tagger.py` tries a token-classification head instead. polanon
+  does not ship the model; `benchmarks/README.md` has the numbers and the commands.
+
 ## [0.4.7] - 2026-12-07
 
 A patch release for applications that mask with `MaskedTurn(plain_input=True)`, as PolCRM and
