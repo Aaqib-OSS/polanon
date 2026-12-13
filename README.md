@@ -940,6 +940,13 @@ knows, such as a LinkedIn link with the name in it, as
 [Adding a detector](https://github.com/boromat/polanon#adding-a-detector) describes. polanon stays optional there: the app installs it on request, talks to it through a
 small JSON-lines bridge, and sends nothing at all while masking is on but polanon is not working.
 
+[AInonim](https://chromewebstore.google.com/detail/ainonim/amodncdmbdpdoljgebacpdhccmphlmgd), an
+independent Chrome extension by Dariusz Koryto ([source](https://github.com/dkoryto/ainonim)),
+masks Polish personal data in AI chats such as ChatGPT, Claude and Gemini, and in web forms, before
+the text is sent. It runs polanon's rule-based guards inside the browser through Pyodide
+(WebAssembly), with no server and no account, and shows the originals back in the chat's answers,
+in the right grammatical case, on the user's screen only.
+
 ## Written about
 
 - [unknowNews](https://news.mrugalski.pl/post/833420581541117952/13-listopada-2026), Jakub Mrugalski's newsletter, 13 November 2026: "polanon -
