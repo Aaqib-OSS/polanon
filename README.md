@@ -973,8 +973,10 @@ nothing and has no row.
 From the command line, `--save-key` keeps the mapping in a key file instead of printing it, and
 `--report` writes the report, as JSON for a name ending in `.json` and as CSV for any other.
 `--key` reads a key file back: `--restore` restores with its mapping, and masking starts from it,
-so the next document of the same case keeps the tokens of the first, and `--save-key` then saves
-the grown mapping, to the same file too:
+so the next document of the same case keeps the tokens of the first. Masking with `--key` needs
+`--save-key`, which saves the grown mapping, to the same file too, or `--mapping` for a copy in
+plain JSON: the mapping of a key file is never printed, so leaving out an option never puts it on
+the terminal or in a log.
 
 ```bash
 polanon --file umowa.txt --save-key sprawa.key --report umowa.csv > masked.txt
@@ -988,10 +990,9 @@ one; `--save-key` then saves under that password too. It is never an argument, w
 of the machine could read in the list of processes. A wrong password, or a file that is no key
 file, was cut short or was changed, stops the command before anything is masked or written, with
 a message that names the file and no value. The key file is replaced only once the new one is
-whole on disk, and nothing but `--save-key` may write over the file `--key` reads. Without
-`--save-key` the grown mapping goes where a mapping always goes, to stderr or to `--mapping`, in
-the clear. `--restore` takes its mapping from `--mapping` or from `--key`, never from both, and
-`--report` then counts the tokens of the masked text it restores, such as the model's answer.
+whole on disk, and nothing but `--save-key` may write over the file `--key` reads. `--restore`
+takes its mapping from `--mapping` or from `--key`, never from both, and `--report` then counts
+the tokens of the masked text it restores, such as the model's answer.
 
 ## Choosing what to mask
 

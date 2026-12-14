@@ -1007,8 +1007,10 @@ sobie, niczego nie zastąpił i nie ma wiersza.
 Z wiersza poleceń `--save-key` zapisuje mapowanie w pliku klucza, zamiast je wypisywać, a `--report`
 zapisuje raport: jako JSON dla nazwy kończącej się na `.json`, a jako CSV dla każdej innej.
 `--key` odczytuje plik klucza: `--restore` przywraca z jego mapowaniem, a maskowanie zaczyna od
-niego, więc kolejny dokument tej samej sprawy dostaje tokeny z pierwszego, a `--save-key` zapisuje
-potem powiększone mapowanie, także do tego samego pliku:
+niego, więc kolejny dokument tej samej sprawy dostaje tokeny z pierwszego. Maskowanie z `--key`
+wymaga `--save-key`, który zapisuje powiększone mapowanie, także do tego samego pliku, albo
+`--mapping`, który zapisuje jego kopię jako zwykły JSON: mapowanie z pliku klucza nigdy nie jest
+wypisywane, więc pominięcie jednej opcji nigdy nie wyrzuci go do terminala ani do logu.
 
 ```bash
 polanon --file umowa.txt --save-key sprawa.key --report umowa.csv > masked.txt
@@ -1023,10 +1025,9 @@ odczytać inni użytkownicy komputera z listy procesów. Błędne hasło albo pl
 plikiem klucza, jest ucięty albo został zmieniony, zatrzymuje polecenie, zanim cokolwiek zostanie
 zamaskowane czy zapisane, z komunikatem, który podaje nazwę pliku, ale żadnej wartości. Plik
 klucza jest zastępowany dopiero wtedy, gdy nowy jest w całości na dysku, a plik, który czyta
-`--key`, może nadpisać tylko `--save-key`. Bez `--save-key` powiększone mapowanie trafia tam, gdzie
-zawsze trafia mapowanie, na stderr albo do `--mapping`, jawnym tekstem. `--restore` bierze
-mapowanie z `--mapping` albo z `--key`, nigdy z obu naraz, a `--report` liczy wtedy tokeny
-przywracanego zamaskowanego tekstu, na przykład odpowiedzi modelu.
+`--key`, może nadpisać tylko `--save-key`. `--restore` bierze mapowanie z `--mapping` albo
+z `--key`, nigdy z obu naraz, a `--report` liczy wtedy tokeny przywracanego zamaskowanego tekstu,
+na przykład odpowiedzi modelu.
 
 ## Co maskować
 

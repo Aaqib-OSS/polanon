@@ -13,8 +13,9 @@ it writes one JSON object to stdout instead: the text, and the mapping unless --
 The mapping is what makes the masking reversible, so treat it the way you would treat the original
 document. --save-key keeps it in a file encrypted under a password instead, and --report writes
 what was replaced, for the records; the report holds the originals. --key reads such a file: to
-restore with it, or to mask a later document of the same case with the same tokens, after which
---save-key saves the grown mapping, to the same file too:
+restore with it, or to mask a later document of the same case with the same tokens. Masking with
+it needs --save-key, which saves the grown mapping, to the same file too, or --mapping: the
+mapping of a key file is never printed:
 
     polanon --file umowa.txt --save-key sprawa.key --report umowa.csv > masked.txt
     polanon --file aneks.txt --key sprawa.key --save-key sprawa.key > aneks-masked.txt
@@ -167,8 +168,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="read the mapping from a key file --save-key wrote, with the password from "
         f"{PASSWORD_VARIABLE} or asked for once at the terminal: --restore puts the originals "
         "back with it, and masking starts from it, so a later document of the same case keeps "
-        "its tokens; --save-key then saves the grown mapping under that password, to this file "
-        "too",
+        "its tokens. Masking then needs --save-key, which saves the grown mapping under that "
+        "password, to this file too, or --mapping: the mapping of a key file is never printed",
     )
     parser.add_argument(
         "--report",
@@ -232,6 +233,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.restore and args.save_key is not None:
         parser.error(
             "--save-key writes a mapping when masking; --restore reads one from --mapping or --key"
+        )
+    if args.key is not None and not args.restore and args.save_key is None and args.mapping is None:
+        # A case kept encrypted must not reach the terminal or a log for want of one option.
+        parser.error(
+            "--key needs --save-key or --mapping when masking: the file to keep the grown mapping "
+            "in, since the mapping of a key file is never printed"
         )
     if args.restore and args.out is not None:
         parser.error("--restore writes the text to stdout, so it takes no --out")

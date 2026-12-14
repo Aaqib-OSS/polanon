@@ -594,16 +594,47 @@ def test_key_starts_a_masked_copy_from_the_case_s_mapping(tmp_path, capsys):
 
 @needs_cryptography
 @pytest.mark.usefixtures("password_in_environment")
-def test_key_without_save_key_gives_the_grown_mapping_where_a_mapping_goes(tmp_path, capsys):
+def test_key_with_mapping_writes_the_grown_mapping_there_and_leaves_the_key_file(tmp_path, capsys):
     key, plain = tmp_path / "sprawa.key", tmp_path / "mapping.json"
     save_mapping({"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": "50810112354"}, key, PASSWORD)
     before = key.read_bytes()
     assert main(["--key", str(key), "--mapping", str(plain), SECOND]) == 0
-    assert capsys.readouterr().out.strip() == (
-        "Aneks podpisali <OSOBA_1> i <OSOBA_2>, mail <EMAIL_1>."
-    )
+    captured = capsys.readouterr()
+    assert captured.out.strip() == "Aneks podpisali <OSOBA_1> i <OSOBA_2>, mail <EMAIL_1>."
+    assert captured.err == ""
     assert json.loads(plain.read_text(encoding="utf-8")) == CASE
     assert key.read_bytes() == before
+
+
+@pytest.mark.usefixtures("password_in_environment")
+@pytest.mark.parametrize(
+    "argv",
+    [
+        pytest.param([TEXT], id="text"),
+        pytest.param(["--json", TEXT], id="json"),
+        pytest.param(["--report", "zamiany.csv", TEXT], id="report"),
+        pytest.param(["--file", "b.txt", "--out", "b-masked.txt"], id="masked copy"),
+    ],
+)
+def test_key_when_masking_needs_a_file_for_the_grown_mapping_and_never_prints_it(
+    argv, tmp_path, monkeypatch, capsys
+):
+    """A case kept encrypted never reaches the terminal or a log for want of one option: the
+    command is refused before the key file is read or anything is masked or written."""
+    monkeypatch.chdir(tmp_path)
+    key = tmp_path / "sprawa.key"
+    key.write_bytes(b"stands for a key file, which is never read")
+    (tmp_path / "b.txt").write_text(SECOND, encoding="utf-8")
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--key", str(key), *argv])
+    assert exit_info.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "--key needs --save-key or --mapping when masking" in captured.err
+    assert PASSWORD not in captured.err
+    assert not any(value in captured.err for value in (*CASE.values(), "Kowalski", "Nowak"))
+    assert key.read_bytes() == b"stands for a key file, which is never read"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["b.txt", "sprawa.key"]
 
 
 @needs_cryptography
@@ -661,7 +692,12 @@ def test_key_that_does_not_open_says_why_without_quoting_it(tmp_path, capsys, co
     if content is not None:
         key.write_bytes(content)
     document.write_text(SECOND, encoding="utf-8")
-    for argv in (["--restore", "<OSOBA_1>"], [TEXT], ["--file", str(document), "--out", str(copy)]):
+    saving = ["--save-key", str(key)]
+    for argv in (
+        ["--restore", "<OSOBA_1>"],
+        [*saving, TEXT],
+        [*saving, "--file", str(document), "--out", str(copy)],
+    ):
         assert main(["--key", str(key), *argv]) == 2
         captured = capsys.readouterr()
         assert reason in captured.err
@@ -669,6 +705,10 @@ def test_key_that_does_not_open_says_why_without_quoting_it(tmp_path, capsys, co
         assert not any(value in captured.err for value in MAPPING.values())
         assert captured.out == ""
     assert not copy.exists()
+    if content is None:
+        assert not key.exists()
+    else:
+        assert key.read_bytes() == content
 
 
 @pytest.mark.usefixtures("without_cryptography", "no_password_in_environment")
@@ -695,9 +735,10 @@ def test_restore_takes_its_mapping_from_mapping_or_key_never_both(capsys):
 @pytest.mark.parametrize("option", ["--mapping", "--report"])
 def test_nothing_but_save_key_writes_over_the_key_file(option, tmp_path, capsys):
     """--save-key puts the case's grown mapping in its place; anything else would lose it."""
-    key = str(tmp_path / "sprawa.key")
+    key, plain = str(tmp_path / "sprawa.key"), str(tmp_path / "mapping.json")
+    kept = [] if option == "--mapping" else ["--mapping", plain]
     with pytest.raises(SystemExit) as exit_info:
-        main(["--key", key, option, key, TEXT])
+        main(["--key", key, *kept, option, key, TEXT])
     assert exit_info.value.code == 2
     assert f"{option} {key} would be written over --key {key}" in capsys.readouterr().err
     with pytest.raises(SystemExit):
