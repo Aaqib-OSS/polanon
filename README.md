@@ -122,6 +122,7 @@ and the restored answer matter as much as the numbers.
 | Also places, and names and organisations no rule can see | `pip install "polanon[ner]"` then `python -m spacy download pl_core_news_md` |
 | More people and places, with FastPDN beside the spaCy model ([the arbiter](#more-names-the-arbiter)) | `pip install "polanon[arbiter]"`, the spaCy model, then `python -m polanon.fastpdn` once |
 | The stage-2 judges ([polanon's own](#a-second-opinion-the-judge) in llama.cpp, or another model) | `pip install "polanon[judge]"` |
+| The mapping in a [key file](#keeping-the-mapping-a-key-file-and-a-report) encrypted under a password | `pip install "polanon[keyfile]"` |
 | Components for [Haystack 3](#with-haystack) pipelines | `pip install "polanon[haystack]"` |
 | A [gateway](#a-gateway-for-any-openai-compatible-tool) for tools that use the OpenAI API | `pip install "polanon[gateway]"` |
 | The gateway as a Docker image, with the spaCy model inside | `docker pull ghcr.io/boromat/polanon-gateway:0.4` |
@@ -150,7 +151,9 @@ polanon --json "Jan Kowalski, PESEL 50810112354"  # {"text": "...", "mapping": {
 `--restore` puts the originals back into masked text, such as the model's answer, with the mapping
 `--mapping` wrote, a person named in another case included; a token the mapping does not hold
 stays as it is. `--json` writes one JSON object to stdout instead, for a script: the text, and the
-mapping unless `--mapping` takes it.
+mapping unless `--mapping` or `--save-key` takes it. `--save-key` keeps the mapping in a file
+encrypted under a password, and `--report` writes what was replaced: see
+[Keeping the mapping](#keeping-the-mapping-a-key-file-and-a-report).
 
 A non-zero exit status means something went wrong and stderr says what. `--file` reads the file's
 bytes itself and tells UTF-8, UTF-16 (what Windows PowerShell 5.1 writes with `>`) and cp1250
@@ -689,7 +692,8 @@ too.
 
 **The mapping is the sensitive half.** `result.anonymized` holds a token for everything the
 detectors found, and only what they missed in the clear; `result.mapping` is the key that undoes
-it. Store the mapping the way you would store the original document.
+it. Store the mapping the way you would store the original document; a
+[key file](#keeping-the-mapping-a-key-file-and-a-report) keeps it encrypted under a password.
 
 **Replaying a conversation?** `mask_known_values(text, mapping)` masks every value a mapping already
 holds in text that was masked earlier, such as history sent again after a new value got its token.
@@ -712,6 +716,62 @@ digits or more, such as a NIP, however its digits are grouped.
 **Checking the answer.** After restoring, `anonymizer.sweep(restored, mapping)` reports tokens the
 model invented and personal data its answer added: `report.is_clean`, or `report.unknown_tokens`
 and `report.new_spans` to look at.
+
+## Keeping the mapping: a key file and a report
+
+The mapping is what turns the tokens back into names, so it has to be kept as safely as the
+original document. `pip install "polanon[keyfile]"` adds a file for it, encrypted under a password,
+to keep, to back up or to move to another machine:
+
+```python
+from polanon.keyfile import load_mapping, save_mapping
+
+save_mapping(result.mapping, "umowa.key", password)
+mapping = load_mapping("umowa.key", password)  # on any machine, with the same password
+print(Anonymizer.restore(answer, mapping))
+```
+
+The mapping is encrypted with AES-256-GCM under a key that Argon2id derives from the password, with
+64 MiB of memory, 3 passes and 4 lanes, as RFC 9106 recommends. The salt and the nonce are new for
+every save and sit in the file's header, which the encryption authenticates along with the mapping.
+A wrong password raises `WrongPasswordError`; a file that is not a key file, is cut short or was
+changed after it was saved raises `CorruptKeyFileError`, and one a newer polanon wrote
+`UnsupportedKeyFileError`. All three are `KeyFileError`, a `ValueError`, and no message holds a
+value or the password. Whoever gets the file can try passwords against it at the cost of one
+Argon2id run each, so a long passphrase keeps it shut and a short one does not. A save replaces an
+existing file only once the new one is whole on disk.
+
+`replacement_report` lists what the masking replaced, for the records data protection asks you to
+keep: each token, its entity type, the original, and how many times the masked text holds it, a
+person's token in another case such as `<OSOBA_1:celownik>` included. It needs no extra:
+
+```python
+from pathlib import Path
+
+from polanon.report import replacement_report
+
+report = replacement_report(result)  # or replacement_report(mapping, masked_text)
+Path("zamiany.csv").write_text(report.to_csv(), encoding="utf-8-sig")  # opens in Excel
+report.to_json()  # [{"token": "<OSOBA_1>", "entity_type": "PERSON", "original": ..., "occurrences": 1}]
+```
+
+**The report holds the originals.** Keep it, send it and delete it as you would the mapping. In the
+CSV, a value a spreadsheet would read as a formula, such as a phone number starting with "+", is
+written after an apostrophe, so the spreadsheet shows it and runs nothing; the JSON holds every
+value exactly. A placeholder you wrote yourself, which stands for itself in the mapping, replaced
+nothing and has no row.
+
+From the command line, `--save-key` keeps the mapping in a key file instead of printing it, and
+`--report` writes the report, as JSON for a name ending in `.json` and as CSV for any other:
+
+```bash
+polanon --file umowa.txt --save-key umowa.key --report umowa.csv > masked.txt
+```
+
+The password comes from the `POLANON_KEY_PASSWORD` environment variable, or is asked for twice at
+the terminal. It is never an argument, which other users of the machine could read in the list of
+processes. With `--restore`, `--report` counts the tokens of the masked text it restores, such as
+the model's answer.
 
 ## Choosing what to mask
 
@@ -897,6 +957,8 @@ values a conversation has already masked stay masked.
 | `integrations/haystack.py` | Haystack components that mask documents and questions and restore answers |
 | `gateway/` | a gateway compatible with the OpenAI API, run on the operator's own machine |
 | `output_sweep.py` | flags invented tokens and personal data the answer introduced |
+| `keyfile.py` | saves the mapping to a file encrypted under a password, and reads it back (`polanon[keyfile]`) |
+| `report.py` | lists what was replaced, token by token, as CSV or JSON, for data-protection records |
 
 ## Adding a detector
 
