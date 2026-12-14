@@ -185,13 +185,13 @@ On the 1,000 OpenPII texts never read, with 5,255 values:
 
 | Configuration | Masked whole | Spans outside the values |
 |---|---:|---:|
-| polanon, guards only, no model | 2,795 (53%) | 104 |
-| polanon, guards + `pl_core_news_md` | **3,764 (72%)** | **306** |
-| the same with its ML filter off | 3,764 (72%) | 434 |
-| the same, `mode="paranoid"` | 3,811 (73%) | 868 |
-| guards + the [arbiter](#the-arbiter) | 4,031 (77%) | 263 |
-| guards + `pl_core_news_md` + polanon's [judge](#a-judge-of-what-is-left) | 4,850 (92%) | 309 |
-| guards + the arbiter + the judge | 4,968 (95%) | 277 |
+| polanon, guards only, no model | 2,795 (53%) | 105 |
+| polanon, guards + `pl_core_news_md` | **3,764 (72%)** | **305** |
+| the same with its ML filter off | 3,764 (72%) | 433 |
+| the same, `mode="paranoid"` | 3,811 (73%) | 867 |
+| guards + the [arbiter](#the-arbiter) | 4,031 (77%) | 262 |
+| guards + `pl_core_news_md` + polanon's [judge](#a-judge-of-what-is-left) | 4,850 (92%) | 308 |
+| guards + the arbiter + the judge | 4,968 (95%) | 276 |
 | Presidio 2.2.366, set up for Polish with the same model | 3,456 (66%) | 2,641 |
 
 | Value | Annotated | polanon, with the model | the same with the judge | Presidio |
@@ -220,7 +220,9 @@ that fail their checksum, and three spans more fall outside the values. That cos
 seconds for the 1,000 texts on an RTX 4070 Ti, against 15 without the judge and 22 for Presidio,
 and about 1.3 s a text on six CPU cores. The judge learned from the other parts of OpenPII and
 KPWr, never these, but OpenPII's texts all come from one generator, so its gain there flatters.
-On pl-pii-bench, which nothing here learned from, the judge names 77.5% of what the guards leave.
+On pl-pii-bench, which nothing here learned from, the judge names 78.1% of what 0.5.0's guards
+leave, 548 of 702 leaks, with 4.5 false alarms per 100 texts; with 0.4.8's guards it named 77.5%,
+the number the comparisons of judges below were made on.
 
 On KPWr only recall counts, since it names much more than these four kinds. Rules alone find 46%
 of the people; with the same spaCy model both find 90% of 949, and of the 1,557 values polanon
@@ -228,7 +230,7 @@ masks 1,393 (89.5%) and Presidio 1,384 (88.9%), ahead on streets, 66 of 95 again
 behind on companies, 63 of 76 against 65. With the judge polanon masks 1,495 (96.0%), 911 of the
 949 people; with the arbiter and the judge, 1,523 (97.8%).
 
-Of the 50,449 streets in TERYT, written with a house number in a form, before a postcode and in a
+Of the 50,512 streets in TERYT, written with a house number in a form, before a postcode and in a
 sentence, the rules mask 95.3% whole in all three, 98.0% of those with "ul.".
 
 ## The ML filter
@@ -255,8 +257,8 @@ above never use, and measured on data nothing else read:
 |---|---:|---:|
 | OpenPII held out, 1,290 texts: the hand-written filters alone | 4,878 | 539 |
 | the same with the ML filter | 4,878 | **400** |
-| OpenPII test part above: the hand-written filters alone | 3,764 | 434 |
-| the same with the ML filter | 3,764 | **306** |
+| OpenPII test part above: the hand-written filters alone | 3,764 | 433 |
+| the same with the ML filter | 3,764 | **305** |
 
 On KPWr's test part and its held-out documents it masks the same values whole, and on the sample
 documents it changes nothing. On the agent's calls it drops one token, "Przewodniczącego", the
@@ -317,8 +319,8 @@ for that. On the final part, measured once, with 0.4.5:
 | KPWr, 316 sentences with values: the spaCy guard | 380 | 188 |
 | the same with the arbiter | 430 | 188 |
 
-On OpenPII's test part it masks 4,031 values whole instead of 3,764, with 263 spans outside the
-values instead of 306: 1,439 of 1,558 people instead of 1,231, 479 of 701 streets instead of
+On OpenPII's test part it masks 4,031 values whole instead of 3,764, with 262 spans outside the
+values instead of 305: 1,439 of 1,558 people instead of 1,231, 479 of 701 streets instead of
 451, 455 of 503 cities instead of 424. On KPWr's test part, 1,502 of 1,557 instead of 1,393: 920
 people instead of 856, 89 streets of 95 instead of 66. (0.4.5 masked 5 and 1 more whole: what is
 only added no longer takes the type or the place of what the spaCy guard masks.) FastPDN learned KPWr's train part, so the
