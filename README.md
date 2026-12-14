@@ -510,6 +510,7 @@ The image is tagged with the version, such as `0.4.8`, the minor version, `0.4`,
 | Open WebUI | the URL of an OpenAI API connection; a team already on it can start both with [deploy/open-webui](deploy/open-webui/), and one choosing a chat now has [PolGate](#used-by) |
 | LibreChat | the `baseURL` of a custom endpoint in `librechat.yaml` |
 | an app on Anthropic's SDK, Claude Code | `base_url`, or `ANTHROPIC_BASE_URL`, as `http://127.0.0.1:8787` |
+| Obsidian, with Copilot or AI Providers | the Base URL of the plugin's provider, with the gateway started with `--cors-origin app://obsidian.md`: [Obsidian](#obsidian) |
 
 A tool that speaks Anthropic's Messages API needs a gateway of its own, started with
 `--upstream https://api.anthropic.com/v1`; its key, sent as `x-api-key` or as a bearer token, is
@@ -556,6 +557,11 @@ What it does with a call:
   the call's mapping: with `"return_pii_map": true` in the request, the answer carries
   `"return_pii_map": {"<OSOBA_1>": "Jan Kowalski"}`, and a stream carries it in its last event.
   The provider never sees the field. Without the switch such a request is refused.
+- `--cors-origin ORIGIN`, given once for each origin, lets a browser call the gateway from that
+  origin, such as `app://obsidian.md`, the window Obsidian's plugins run in: its preflight is
+  answered without the gateway key, which the call itself still needs, and every answer names the
+  origin. A call from any other web page is refused with a 403 before it is read, and the
+  provider's own CORS headers never pass. `*` and `null` are refused: any page can call from them.
 - It keeps nothing on disk. A tool sends the whole conversation with every call, and each call is
   masked and restored on its own. With `POLANON_KEY` set to 64 hexadecimal characters, a person
   keeps one token in every call and in every grammatical case.
@@ -594,6 +600,45 @@ There is no hosted service: the gateway runs where it is installed, and whoever 
 for that machine, its keys and the provider the calls go to. The
 [threat model](https://github.com/boromat/polanon/blob/main/docs/THREAT_MODEL.md#the-gateway) says
 what the gateway protects and what it does not.
+
+### Obsidian
+
+Obsidian's AI plugins send the open note to the model with the question: through the gateway it
+leaves masked, and the answer comes back with the real names in it. No plugin of polanon's own is
+needed. Tested with Obsidian 1.15.1 and Copilot for Obsidian 4.1.2 in front of OpenRouter, and
+with AI Providers 1.13.0:
+
+```bash
+polanon-gateway --upstream https://openrouter.ai/api/v1 --cors-origin app://obsidian.md --allow Obsidian
+```
+
+`--cors-origin app://obsidian.md` lets Obsidian's window call the gateway. `--allow Obsidian`
+keeps the app's name readable: Copilot's system prompt names it, and the Polish model takes it for
+a company. In Copilot, Settings → Copilot → BYOK → Add a provider → Add a custom provider:
+
+| Field | Value |
+|---|---|
+| Base URL | `http://127.0.0.1:8787/v1` |
+| API key | the provider's key, which the gateway passes on, or `POLANON_GATEWAY_KEY` when the gateway has one, as in Docker |
+| Enable CORS | off |
+| Model ID | the provider's name for the model, such as `anthropic/claude-haiku-5.5` |
+
+Then pick the model in Copilot's Quick Chat, the command "Copilot: Open Copilot Quick Chat window":
+the open note goes with the question, masked, and the answer streams back restored. The title
+Copilot asks the model for is masked the same way.
+
+- Without `--cors-origin` Copilot reports "Connection error … Failed to fetch": Obsidian's window
+  asks the gateway first, with a CORS preflight, and gets no answer it accepts.
+- Copilot's own "Enable CORS" works without `--cors-origin`, since the call then leaves through
+  Obsidian rather than its window, but the answer appears only once it is whole, not streamed.
+- AI Providers takes a provider of the type OpenAI with the Provider URL
+  `http://127.0.0.1:8787/v1`. Its calls leave through Electron and need no `--cors-origin`, unless
+  its developer option "Use native Fetch" is on. Its "Check" asks about vision with an image, which
+  the gateway refuses unless started with `--drop-unsupported` or `--pass-unsupported`.
+- Smart Connections 4.7.2 embeds notes with its own local model; embedding through an API is in
+  its Pro version, which was not tested.
+- Every plugin in Obsidian calls from `app://obsidian.md`, so naming it lets each of them use the
+  gateway. A page in a web browser cannot: its call is refused.
 
 ## What it detects
 

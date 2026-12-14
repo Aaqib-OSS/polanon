@@ -5,6 +5,10 @@ and refuses every other endpoint: a request the gateway cannot mask is never for
 Each call is masked by its own :class:`~polanon.MaskedTurn`, checked once more for any original
 value, sent to the provider and restored on the way back, streamed or not.
 
+A browser calls it only from the origins the operator names, such as Obsidian's
+``app://obsidian.md``: their preflights are answered, their answers name them, and a call from any
+other web page is refused before it is read.
+
 The application keeps nothing between calls and writes nothing to disk. It logs the path, the
 status, the time taken and how many values of each type were masked, never a value. It masks one
 call at a time in its own process, or, with ``workers`` above one, N calls at once in the
@@ -17,6 +21,7 @@ import asyncio
 import hmac
 import json
 import logging
+import re
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
@@ -45,15 +50,27 @@ Receive = Callable[[], Awaitable[dict[str, Any]]]
 Send = Callable[[dict[str, Any]], Awaitable[None]]
 
 #: Headers of the client's request that are never passed on: the connection's own, the body's,
-#: cookies, and the client's credentials, which the gateway handles itself.
+#: cookies, the client's credentials, which the gateway handles itself, and the page a browser
+#: calls from: the call to the provider is the gateway's own, and the browser's origin is the
+#: gateway's to answer, not the provider's.
 _NOT_FORWARDED = frozenset(
     {"host", "content-length", "connection", "keep-alive", "transfer-encoding", "te", "upgrade"}
     | {"accept-encoding", "authorization", "proxy-authorization", "cookie", "x-api-key"}
+    | {"origin", "referer"}
 )
 #: Headers of the provider's response that describe a body the gateway rewrites.
 _NOT_RETURNED = frozenset(
     {"content-length", "content-encoding", "transfer-encoding", "connection", "keep-alive"}
 )
+#: What a browser's preflight learns of the gateway: the methods its endpoints take, and how many
+#: seconds it may keep the answer before it asks again.
+_CORS_METHODS = b"GET, POST"
+_CORS_MAX_AGE = b"600"
+#: The headers a preflight asks to send: HTTP's names, separated by commas.
+_HEADER_NAME = r"[-!#$%&'*+.^_`|~0-9A-Za-z]+"
+_HEADER_NAMES = re.compile(rf"{_HEADER_NAME}(?:[ \t]*,[ \t]*{_HEADER_NAME})*")
+#: An origin as a browser sends it: a scheme, a host, and a port if there is one.
+_ORIGIN = re.compile(r"[a-z][a-z0-9+.-]*://(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::[0-9]{1,5})?")
 
 
 @dataclass(frozen=True)
@@ -79,6 +96,12 @@ class GatewayConfig:
         workers: how many calls are masked at once. 1 masks one at a time in the gateway's own
             process; more mask in as many processes of their own, each with its own anonymizer
             and language model, which the gateway's `build` makes.
+        cors_origins: the origins a browser may call the gateway from, such as
+            ``app://obsidian.md``, the window of Obsidian's plugins. A preflight from one of them
+            is answered without the gateway key, which the call that follows still needs, and
+            every answer names it. A call from any other web page is refused, so by default, with
+            none, no page can use the gateway or the key it holds. ``*`` and ``null`` are refused:
+            any page can call from one.
     """
 
     upstream: str
@@ -90,11 +113,47 @@ class GatewayConfig:
     timeout: float = 600.0
     pii_map: bool = False
     workers: int = 1
+    cors_origins: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        """Refuse a number of workers that is not one or more."""
+        """Refuse a number of workers that is not one or more, and an origin a browser never sends.
+
+        The origins are kept as a browser sends them: in lower case, without a slash at the end.
+        """
         if isinstance(self.workers, bool) or not isinstance(self.workers, int) or self.workers < 1:
             raise ValueError(f"workers is 1 or more, not {self.workers!r}")
+        origins: object = self.cors_origins
+        if isinstance(origins, str):
+            raise ValueError("cors_origins is a tuple of origins, such as ('app://obsidian.md',)")
+        object.__setattr__(self, "cors_origins", tuple(map(cors_origin, self.cors_origins)))
+
+
+def cors_origin(value: str) -> str:
+    """An origin a browser may call the gateway from, written as a browser sends it.
+
+    Args:
+        value: a scheme and a host, with a port if it has one, such as ``app://obsidian.md`` or
+            ``http://localhost:3000``; case and a slash at the end do not matter.
+
+    Returns:
+        The origin in lower case, without the slash.
+
+    Raises:
+        ValueError: for ``*`` and ``null``, which would let any web page use the gateway, and for
+            anything that is not an origin, such as an address with a path.
+    """
+    origin = value.strip().rstrip("/").lower()
+    if origin in ("*", "null"):
+        raise ValueError(
+            "a CORS origin names the pages that may call the gateway, such as app://obsidian.md, "
+            f"never {origin}: any web page could then use it and the key it holds"
+        )
+    if not _ORIGIN.fullmatch(origin):
+        raise ValueError(
+            f"{value!r} is not an origin: a CORS origin is a scheme and a host, with a port if it "
+            "has one, such as app://obsidian.md or http://localhost:3000"
+        )
+    return origin
 
 
 class _RefusalError(Exception):
@@ -144,6 +203,7 @@ class Gateway:
         """
         self._anonymizer = anonymizer
         self._config = config
+        self._cors = frozenset(config.cors_origins)
         self._instructions = (
             token_instructions(config.instructions) if config.instructions else None
         )
@@ -180,8 +240,22 @@ class Gateway:
         method, path = scope["method"], _route(scope["path"])
         status = 200
         counts: dict[str, int] = {}
+        # A browser names the page it calls from; other clients send no origin at all.
+        origin = _header(scope, "origin")
+        named = origin is not None and origin.lower() in self._cors
+        if named:
+            send = _naming_origin(send, str(origin))
         try:
-            if path == "/health" and method == "GET":
+            if origin is not None and not named:
+                raise _RefusalError(
+                    403,
+                    "the gateway does not answer web pages of this origin: its operator can start "
+                    "it with --cors-origin for them",
+                    "origin_not_allowed",
+                )
+            if method == "OPTIONS" and named and _header(scope, "access-control-request-method"):
+                status = await _preflight(scope, send)
+            elif path == "/health" and method == "GET":
                 await _send_json(send, 200, {"status": "ok"})
             elif not self._authorised(scope):
                 raise _RefusalError(401, "the gateway key is missing or wrong", "invalid_api_key")
@@ -548,6 +622,54 @@ def _header(scope: Scope, name: str) -> str | None:
     return None
 
 
+def _naming_origin(send: Send, origin: str) -> Send:
+    """`send`, with every answer naming the origin a browser may read it from.
+
+    The error the gateway answers with too, a 401 for a missing key say, so the page can tell
+    what went wrong rather than that the browser blocked the answer.
+    """
+    names = [(b"access-control-allow-origin", origin.encode("latin-1")), (b"vary", b"Origin")]
+
+    async def send_naming(message: dict[str, Any]) -> None:
+        if message["type"] == "http.response.start":
+            message = {**message, "headers": [*message.get("headers", []), *names]}
+        await send(message)
+
+    return send_naming
+
+
+async def _preflight(scope: Scope, send: Send) -> int:
+    """Answer a browser's preflight from an origin the operator named.
+
+    A browser asks first, before a call that sends a key or JSON, and sends no key with the
+    question. The answer lets through the methods the gateway serves and the headers the browser
+    asked about; :func:`_naming_origin` names the origin. The call that follows needs the gateway
+    key all the same.
+    """
+    headers = [
+        (b"access-control-allow-methods", _CORS_METHODS),
+        (b"access-control-max-age", _CORS_MAX_AGE),
+        (b"vary", b"Access-Control-Request-Method, Access-Control-Request-Headers"),
+        (b"content-length", b"0"),
+    ]
+    asked = (_header(scope, "access-control-request-headers") or "").strip()
+    if _HEADER_NAMES.fullmatch(asked):
+        headers.append((b"access-control-allow-headers", asked.encode("latin-1")))
+    await send({"type": "http.response.start", "status": 204, "headers": headers})
+    await send({"type": "http.response.body", "body": b""})
+    return 204
+
+
+def _passed_back(name: str) -> bool:
+    """Whether a header of the provider's answer goes back to the client.
+
+    The provider's CORS headers never do: which web pages may read the gateway's answers is the
+    operator's to say, with ``--cors-origin``, and a provider's ``*`` would let any page read them.
+    """
+    name = name.lower()
+    return name not in _NOT_RETURNED and not name.startswith("access-control-")
+
+
 def _json_of(response: httpx.Response) -> Any:
     try:
         return response.json()
@@ -689,7 +811,7 @@ async def _send_json(
         headers += [
             (name.encode("latin-1"), value.encode("latin-1"))
             for name, value in upstream.items()
-            if name.lower() not in _NOT_RETURNED and name.lower() != "content-type"
+            if _passed_back(name) and name.lower() != "content-type"
         ]
     headers.append((b"content-length", str(len(body)).encode()))
     await send({"type": "http.response.start", "status": status, "headers": headers})
@@ -702,7 +824,7 @@ async def _send_raw(send: Send, response: httpx.Response) -> None:
     headers = [
         (name.encode("latin-1"), value.encode("latin-1"))
         for name, value in response.headers.items()
-        if name.lower() not in _NOT_RETURNED
+        if _passed_back(name)
     ]
     headers.append((b"content-length", str(len(body)).encode()))
     await send({"type": "http.response.start", "status": response.status_code, "headers": headers})

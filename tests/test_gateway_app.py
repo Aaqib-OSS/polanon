@@ -248,6 +248,154 @@ async def test_with_a_gateway_key_and_no_operator_key_the_provider_gets_no_key()
     assert "authorization" not in provider.requests[0][0].headers
 
 
+#: The origin of Obsidian's window, where its plugins call from.
+OBSIDIAN = "app://obsidian.md"
+
+
+def _preflight(origin=OBSIDIAN, asked="authorization,content-type,x-stainless-os"):
+    """The headers of a browser's preflight, as Obsidian sends one before a call to the gateway."""
+    return {
+        "origin": origin,
+        "access-control-request-method": "POST",
+        "access-control-request-headers": asked,
+    }
+
+
+def _streamed_text(response):
+    text = ""
+    for line in response.text.splitlines():
+        if line.startswith("data: {"):
+            text += json.loads(line[6:])["choices"][0]["delta"].get("content", "")
+    return text
+
+
+async def test_a_preflight_from_a_named_origin_is_answered_without_the_gateway_key():
+    """A browser asks before a call that sends a key or JSON, and cannot send the key itself."""
+    provider = Provider()
+    async with client(provider, gateway_key="local-secret", cors_origins=(OBSIDIAN,)) as gw:
+        response = await gw.options("/v1/chat/completions", headers=_preflight())
+    assert response.status_code == 204
+    assert response.headers["access-control-allow-origin"] == OBSIDIAN
+    assert response.headers["access-control-allow-methods"] == "GET, POST"
+    assert response.headers["access-control-allow-headers"] == (
+        "authorization,content-type,x-stainless-os"
+    )
+    assert int(response.headers["access-control-max-age"]) > 0
+    assert "access-control-allow-credentials" not in response.headers
+    assert response.content == b""
+    assert provider.requests == []
+
+
+async def test_a_call_from_a_named_origin_is_masked_and_every_answer_names_the_origin():
+    """The answer, streamed or not, and the gateway's own error, which the page can then read."""
+    provider = Provider()
+    key = {"authorization": "Bearer local-secret"}
+    async with client(provider, gateway_key="local-secret", cors_origins=(OBSIDIAN,)) as gw:
+        url = "/v1/chat/completions"
+        page = {"origin": OBSIDIAN}
+        plain = await gw.post(url, json=chat("Jan Kowalski dzwonił."), headers={**page, **key})
+        streamed = await gw.post(
+            url, json=chat("Jan Kowalski dzwonił.", stream=True), headers={**page, **key}
+        )
+        refused = await gw.post(url, json=chat("Jan Kowalski dzwonił."), headers=page)
+    for response in (plain, streamed, refused):
+        assert response.headers.get_list("access-control-allow-origin") == [OBSIDIAN]
+        assert "Origin" in response.headers.get_list("vary")
+    assert plain.json()["choices"][0]["message"]["content"] == "Echo: Jan Kowalski dzwonił."
+    assert _streamed_text(streamed) == "Echo: Jan Kowalski dzwonił."
+    assert refused.status_code == 401
+    assert "Kowalski" not in provider.sent()
+    for request, _ in provider.requests:
+        assert "origin" not in request.headers
+
+
+async def test_without_named_origins_no_web_page_may_use_the_gateway_and_nothing_is_sent():
+    """Not with a preflight, and not with a call a page sends without one, as text/plain, which
+    would spend the operator's key even though the page could not read the answer."""
+    provider = Provider()
+    async with client(provider, upstream_key="sk-operator") as gw:
+        preflight = await gw.options("/v1/chat/completions", headers=_preflight())
+        simple = await gw.post(
+            "/v1/chat/completions",
+            content=json.dumps(chat("Jan Kowalski dzwonił.")),
+            headers={"origin": "https://example.com", "content-type": "text/plain"},
+        )
+    for response in (preflight, simple):
+        assert response.status_code == 403
+        assert response.json()["error"]["code"] == "origin_not_allowed"
+        assert "--cors-origin" in response.json()["error"]["message"]
+        assert "access-control-allow-origin" not in response.headers
+    assert provider.requests == []
+
+
+@pytest.mark.parametrize("origin", ["https://example.com", "null", "app://obsidian.md.example.com"])
+async def test_a_page_of_an_origin_not_named_is_refused_when_others_are(origin):
+    provider = Provider()
+    async with client(provider, cors_origins=(OBSIDIAN,)) as gw:
+        preflight = await gw.options("/v1/chat/completions", headers=_preflight(origin))
+        call = await gw.post(
+            "/v1/chat/completions", json=chat("Jan Kowalski"), headers={"origin": origin}
+        )
+    assert preflight.status_code == call.status_code == 403
+    assert "access-control-allow-origin" not in preflight.headers
+    assert "access-control-allow-origin" not in call.headers
+    assert provider.requests == []
+
+
+async def test_a_preflight_that_asks_for_a_header_http_cannot_name_gets_no_headers_back():
+    async with client(Provider(), cors_origins=(OBSIDIAN,)) as gw:
+        response = await gw.options(
+            "/v1/chat/completions", headers=_preflight(asked="content-type, (x)")
+        )
+    assert response.status_code == 204
+    assert "access-control-allow-headers" not in response.headers
+
+
+@pytest.mark.parametrize("origins", [(), (OBSIDIAN,)], ids=["none named", "one named"])
+async def test_the_provider_s_cors_headers_never_reach_the_client(origins):
+    """A provider that lets any page read its answers does not decide for the gateway."""
+    cors = {"access-control-allow-origin": "*", "access-control-expose-headers": "x-request-id"}
+
+    def provider(request):
+        if request.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [{"id": "gpt-test"}]}, headers=cors)
+        message = {"role": "assistant", "content": "Dobrze."}
+        answer = {"id": "r1", "choices": [{"index": 0, "message": message}]}
+        return httpx.Response(200, json=answer, headers=cors)
+
+    page = {"origin": OBSIDIAN} if origins else {}
+    async with client(provider, cors_origins=origins) as gw:
+        models = await gw.get("/v1/models", headers=page)
+        answer = await gw.post("/v1/chat/completions", json=chat("Hej."), headers=page)
+    for response in (models, answer):
+        assert response.status_code == 200
+        assert response.headers.get_list("access-control-allow-origin") == list(origins)
+        assert "access-control-expose-headers" not in response.headers
+
+
+@pytest.mark.parametrize(
+    "origin",
+    ["*", "null", "obsidian.md", "app://obsidian.md/vault", "http://*.example.com", "http://u@h"],
+)
+def test_an_origin_any_page_can_send_or_that_is_not_one_is_refused(origin):
+    with pytest.raises(ValueError, match="origin"):
+        GatewayConfig(upstream="https://provider.test/v1", cors_origins=(origin,))
+
+
+def test_an_origin_is_kept_as_a_browser_sends_it():
+    config = GatewayConfig(
+        upstream="https://provider.test/v1",
+        cors_origins=("APP://Obsidian.md/", "http://localhost:3000", "http://[::1]:8080"),
+    )
+    assert config.cors_origins == (
+        "app://obsidian.md",
+        "http://localhost:3000",
+        "http://[::1]:8080",
+    )
+    with pytest.raises(ValueError, match="tuple"):
+        GatewayConfig(upstream="https://provider.test/v1", cors_origins="app://obsidian.md")
+
+
 @pytest.mark.parametrize(
     ("content", "status", "code"),
     [

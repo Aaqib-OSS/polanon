@@ -7,6 +7,18 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ## [Unreleased]
 
+### Security
+
+- **The gateway refuses a call from a web page it was not told to answer.** A request with an
+  `Origin` header that `--cors-origin` does not name gets a 403, and nothing is sent. A page open
+  in the operator's browser could send a call without a preflight, as `text/plain`, and spend the
+  key the gateway holds for its provider, even though it could not read the answer. Clients that
+  are not browsers send no origin, and are served as before.
+- **The provider's CORS headers no longer reach the client.** OpenRouter, for one, answers with
+  `access-control-allow-origin: *`, which the gateway passed on with every answer that was not
+  streamed, and which would have doubled the gateway's own. The browser's `Origin` and `Referer`
+  no longer go on to the provider either.
+
 ### Added
 
 - **The external benchmark measures polanon with its judge**: `benchmarks/run_external.py --judge
@@ -16,6 +28,14 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   without, with 309 and 277 spans outside the values against 306; Presidio masks 3,456 (65.8%)
   with 2,641. On KPWr's 1,557 values it masks 1,495 (96.0%) with the judge, against 1,393 (89.5%)
   without and Presidio's 1,384 (88.9%).
+- **The gateway answers the browsers its operator names, such as Obsidian's window**:
+  `--cors-origin ORIGIN`, once for each origin, such as `app://obsidian.md`, answers a browser's
+  preflight from that origin without the gateway key, which the call that follows still needs,
+  and names the origin in every answer, streamed or not, an error too. Copilot for Obsidian 4.1.2
+  then streams its answers through the gateway; without it, it reported "Failed to fetch", and its
+  own "Enable CORS" switch, which worked, gave each answer only once it was whole. `*` and `null`
+  are refused. The README has a section on Obsidian, tested with Obsidian 1.15.1 and Copilot
+  4.1.2 in front of OpenRouter, and with AI Providers 1.13.0.
 
 ### Changed
 
