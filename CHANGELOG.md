@@ -13,7 +13,9 @@ A minor release, since masked text changes: six new types are masked by default 
 are built in, the names of courts, prosecutors' offices and public authorities stay readable, and a
 surname written alone goes out as its person's token with a part, `<OSOBA_1:nazwisko:celownik>`.
 "Upgrading to 0.5" in the README says what that means for code with a token pattern of its own, for
-custom guards and for a search index built with 0.4; stable tokens are those of 0.4. Documents come
+custom guards and for a search index built with 0.4; stable tokens are those of 0.4, and
+`--institutions masked` and `--skip` bring the old masking back on the command line and in the
+gateway. Documents come
 in and go out in their own format with the `docs` and `ocr` extras, the mapping can be kept in a
 key file encrypted under a password, a replacement report lists what was masked, and the gateway
 answers the browsers and browser extensions its operator names. On OpenPII's test part polanon
