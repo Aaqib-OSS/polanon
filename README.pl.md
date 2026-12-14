@@ -625,8 +625,8 @@ pocztowe i miejscowość po kodzie, linki do profilu osoby (LinkedIn, GitHub, Gi
 media społecznościowe) aż po nazwę użytkownika, IPv4 i IPv6, adresy MAC, numery rejestracyjne pojazdów po etykiecie
 („nr rej.”), numery VIN, numery paszportów, numery praw jazdy po etykiecie, numery ksiąg
 wieczystych sprawdzane cyfrą kontrolną, numery działek ewidencyjnych po etykiecie i pełne
-identyfikatory działek, sygnatury akt sądowych, komorniczych i prokuratorskich oraz numery
-repertorium A, daty urodzenia, klucze API, tokeny i hasła, polskie
+identyfikatory działek, sygnatury akt sądowych, komorniczych i prokuratorskich, znaki spraw
+urzędów oraz numery repertorium A, daty urodzenia, klucze API, tokeny i hasła, polskie
 imiona razem z nazwiskami oraz nazwy firm rozpoznawane po formie prawnej („Sp. z o.o.”, „S.A.”,
 „Ltd”, „GmbH”). Gdy zamaskowana zostanie osoba albo link do profilu, wszędzie w tym samym tekście
 maskowane jest też samo nazwisko albo sama nazwa użytkownika: „Kowalski” po „Jan Kowalski”, także
@@ -638,7 +638,9 @@ wskazuje imię lub nazwisko: wewnątrz zdania i nie w nazwie miejsca, więc „Z
 miejsca poza adresem i polem formularza oraz nazwy, których nie wykrywa nic innego. Opcjonalny
 drugi etap pozwala małemu lokalnemu modelowi przejrzeć *zamaskowany* tekst pod kątem tego, co
 z kontekstu wciąż pozwala kogoś zidentyfikować. Pozostałe daty też są rozpoznawane, ale zostają
-czytelne, chyba że poprosisz o ich maskowanie.
+czytelne, chyba że poprosisz o ich maskowanie; czytelne zostają też nazwy sądów, prokuratur
+i urzędów, jak opisuje rozdział
+[Nazwy, które mają zostać czytelne](#nazwy-które-mają-zostać-czytelne).
 
 Tekst skopiowany z PDF-ów, Worda albo macOS jest czytany tak, jak przeczytałby go człowiek: litery
 zapisane jako litera bazowa plus znak diakrytyczny, spacje niełamiące i półpauzy wewnątrz liczb oraz
@@ -977,6 +979,36 @@ Roborock. Jednowyrazowa nazwa pasuje też do swoich polskich form
 fleksyjnych („Facebooku”, „Canvie”, „ZUS-ie”). Odrzucane są tylko wykrycia nazw i tylko wtedy, gdy każde ich słowo jest na liście; identyfikatory,
 wpisy z denylisty i wartości zamaskowane już wcześniej w rozmowie pozostają zamaskowane.
 
+Nazwy sądów, prokuratur i urzędów zostają czytelne bez żadnej listy: sąd, jego wydział czy urząd
+skarbowy nikogo nie identyfikują, a model piszący do nich pismo potrzebuje ich nazwy. Miejscowość
+w takiej nazwie domyślnie zostaje zamaskowana jako miejsce, bo sąd jest tam, gdzie mieszkają
+strony, a jego miejscowość podpowiada, gdzie ich szukać:
+
+```python
+from polanon import Anonymizer, default_guards
+
+text = "Sąd Rejonowy w Rzeszowie, I Wydział Cywilny, sygn. akt I C 1234/25, sędzia Anna Nowak"
+Anonymizer(default_guards()).anonymize_sync(text).anonymized
+# "Sąd Rejonowy w <MIEJSCE_1>, I Wydział Cywilny, sygn. akt <SYGNATURA_1>, sędzia <OSOBA_1>"
+Anonymizer(default_guards(), institutions="readable_with_town")  # "Sąd Rejonowy w Rzeszowie, ..."
+Anonymizer(default_guards(), institutions="masked")  # "<FIRMA_1>, <FIRMA_2>, ...", jak dotąd
+```
+
+Rozpoznawane są sądy wszystkich rodzajów razem z wydziałami, „Sąd Rejonowy dla
+Krakowa-Śródmieścia w Krakowie, XI Wydział Gospodarczy Krajowego Rejestru Sądowego”, „Naczelny
+Sąd Administracyjny”, „Trybunał Konstytucyjny”, a także prokuratury, komornik przy sądzie, urzędy
+skarbowe, miast i gmin, starostwa, samorządowe kolegia odwoławcze, policja i Zakład Ubezpieczeń
+Społecznych, we wszystkich przypadkach, wielkimi literami i bez polskich znaków. Czytelne zostaje
+tylko to, co detektor albo sędzia uznał za organizację lub miejsce w całości wewnątrz takiej
+nazwy. Osoba obok niej („sędzia Anna Nowak”, „komornik Jan Kowalski”), sygnatura, każdy inny
+identyfikator, firma, której nazwa tylko zawiera taką nazwę („Urząd Skarbowy Consulting Sp. z
+o.o.”), wpisy z denylisty i każda wartość zamaskowana już wcześniej w rozmowie zostają
+zamaskowane: miejscowość zamaskowana jako czyjeś miejsce zamieszkania jest zamaskowana także
+w nazwie sądu. Znak sprawy urzędu, „GK.6730.123.2024.AB”, jest sygnaturą. Na OpenPII i KPWr
+ustawienie domyślne maskuje każdą wartość, którą maskowało wcześniej, przy 2 fałszywych alarmach
+mniej; `"readable_with_town"` zostawia jawnymi 3 z 437 miejscowości KPWr, miejscowości sądów i
+urzędów, które KPWr oznacza jako miejscowości, i dlatego nie jest domyślne.
+
 ## Z czego się składa
 
 | Moduł | Do czego służy |
@@ -985,6 +1017,7 @@ wpisy z denylisty i wartości zamaskowane już wcześniej w rozmowie pozostają 
 | `fastpdn.py` | jednorazowy eksport FastPDN dla arbitra z `guards/arbiter.py` |
 | `pipeline.py` | uruchamia detektory w wątku, rozstrzyga nakładające się wykrycia, przydziela stabilne tokeny |
 | `policy.py` | taksonomia typów encji i nazewnictwo tokenów (`<OSOBA_1>`, `<PESEL_1>`) |
+| `institutions.py` | znajduje nazwy sądów, prokuratur i urzędów, które zostają czytelne |
 | `judge/` | opcjonalny drugi etap: model przegląda zamaskowany tekst pod kątem tego, co wciąż pozwala kogoś zidentyfikować |
 | `stream_restore.py` | wstawia oryginały z powrotem do odpowiedzi przesyłanej strumieniowo, nie rozcinając tokenu |
 | `turn.py` | maskuje jednym mapowaniem wszystko, co wysyła jedno wywołanie modelu, i przywraca to, co wraca |

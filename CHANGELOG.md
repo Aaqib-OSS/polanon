@@ -54,8 +54,36 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   `--report PATH` writes it from the command line, as JSON for a name ending in `.json` and as CSV
   with a byte order mark for Excel otherwise; with `--restore` it counts the tokens of the answer.
   The report holds the originals: keep it as safe as the mapping.
+- **An office's case reference is masked as a case number**, `<SYGNATURA_1>`: the department's
+  symbol, the class of the uniform list of files (JRWA), the case's number and year, and the
+  initials of whoever handles it, as filing instructions build it, "GK.6730.123.2024.AB",
+  "ZP.271.1.2024", "SO-I.6740.12.2023". The Polish model read "GK" as a company and sent the
+  rest. A year has to end the numbers, so "ISO.9001.2015" or a version number is no reference.
 
 ### Changed
+
+- **The names of courts, prosecutors' offices and public authorities stay readable**, so a
+  model drafting a letter knows where it goes: "Sąd Rejonowy w Rzeszowie, I Wydział Cywilny"
+  went out as "<FIRMA_1>, <FIRMA_2>" and goes out as "Sąd Rejonowy w <MIEJSCE_1>, I Wydział
+  Cywilny". `polanon.institutions` finds courts of every kind with their departments,
+  prosecutors' offices, a bailiff at a court, tax, city and municipal offices, county offices,
+  the self-government appeal boards, the police and the Zakład Ubezpieczeń Społecznych with its
+  branches, in every grammatical case, in capitals and without Polish letters; every word of
+  such a name but its town comes from a closed list, so a person written after the town ends the
+  name. The pipeline, the judge's findings and the output sweep then leave readable what a guard
+  took for an organisation or a place wholly inside one. A person next to it ("sędzia Jan
+  Nowak", "komornik Anna Kowalska"), every identifier, a company whose name merely holds one
+  ("Urząd Skarbowy Consulting Sp. z o.o."), the denylist and a value the conversation has already
+  masked stay masked, a town masked as where somebody lives included. The town of a court or an
+  office stays masked as a place, since a court sits where the parties live:
+  `Anonymizer(institutions="readable_with_town")` leaves it readable too, and
+  `institutions="masked"` masks the names as before. On OpenPII's
+  1,000 texts and KPWr's 1,557 values polanon masks every value it masked before, with 304 spans
+  outside the values instead of 306 ("Urzędzie Miasta", "Ministerstwa Zdrowia"); with the town
+  readable it leaves 3 of KPWr's 437 towns in the clear, the towns of a prosecutor's office, a
+  county office and a court that KPWr annotates as towns, which is why that is not the default.
+  The 13 sample documents and the agent's calls are masked as before. `benchmarks/run.py`,
+  `run_external.py` and `run_agent.py` take `--institutions` to measure each choice.
 
 - **The comparison chart and the terminal demo show polanon three ways next to Presidio**: with
   `pl_core_news_md`, with the arbiter, and with the arbiter and its judge, all from the run above.

@@ -116,6 +116,10 @@ tokens reach the provider, and puts the originals back into the answer, also whi
 - **An allowlist that is too generous.** A name on the allowlist reaches the provider whenever a
   model or the judge takes it for a name. The list cannot release an identifier, an e-mail address,
   a denylisted word or a value that already has a token; a client's name added to it is sent.
+- **The names of courts and offices.** They go out as written, departments included, and a
+  department of a small court or an office of a few clerks narrows down who handled a case. The
+  town in such a name stays masked unless `institutions="readable_with_town"`, since a court
+  sits where its parties live; `institutions="masked"` masks the names as any organisation.
 - **The provider's side.** Masked text and its context are still processed and probably logged by
   the provider, and message sizes and timing are visible to it.
 - **The law.** Masking is pseudonymisation, not anonymisation in the GDPR sense: whoever holds the
