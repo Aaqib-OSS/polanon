@@ -146,6 +146,30 @@ def is_valid_plate(s: str) -> bool:
     return any(c.isdigit() for c in tail)
 
 
+#: The value of each character of a land register number for its check digit: the digits their
+#: own, then X, then the letters of the court codes in order, Q and V left out.
+_LAND_REGISTER_VALUES = {char: n for n, char in enumerate("0123456789XABCDEFGHIJKLMNOPRSTUWYZ")}
+
+
+def is_valid_land_register(s: str) -> bool:
+    """Return True for a land register (księga wieczysta) number whose check digit is right.
+
+    The number is the four-character code of the court's land register division (two letters, a
+    digit, a letter), eight digits and a check digit: "WA1M/00012345/6" in shape. Each of the
+    first twelve characters is weighted 1, 3, 7 in turn, and the sum modulo 10 is the check digit.
+    Spaces around the slashes and letter case are ignored.
+    """
+    compact = re.sub(r"\s", "", s).upper()
+    match = re.fullmatch(r"([A-Z]{2}\d[A-Z])/(\d{8})/(\d)", compact)
+    if match is None:
+        return False
+    characters = match.group(1) + match.group(2)
+    if any(char not in _LAND_REGISTER_VALUES for char in characters):
+        return False
+    total = sum(_LAND_REGISTER_VALUES[char] * (1, 3, 7)[n % 3] for n, char in enumerate(characters))
+    return total % 10 == int(match.group(3))
+
+
 #: Short Polish words that stand between a registration label and a year or an amount:
 #: "Rejestracja od 2025 roku", "Tablica na 2024 rok". "po" is left out, because PO is Poznań.
 _NOT_A_PLATE_AREA = frozenset({"na", "do", "od", "za", "we", "ze", "ku"})
@@ -478,6 +502,71 @@ _PLATE_LABEL = (
     r"(?:\s+(?:pojazdu|samochodu|auta|motocykla|przyczepy))?"
 )
 
+#: A land register number in its electronic form, the slashes perhaps spaced: "WA1M/00012345/6".
+_LAND_REGISTER_VALUE = r"[A-Za-z]{2}\d[A-Za-z]\s?/\s?\d{8}\s?/\s?\d"
+#: Words that end right before a land register number: "KW", "nr KW:", "księga wieczysta nr",
+#: "w księdze wieczystej KW o numerze".
+_LAND_REGISTER_LABEL = (
+    r"(?i:(?:\b(?:nr|numer)\.?\s+)?(?:\bKW\b|\bksi[ęe]g\w*\s+wieczyst\w*)"
+    r"(?:\s+(?:KW|nr|numer\w*|o\s+numerze)\.?)*)\s*[:-]?\s*"
+)
+
+#: One parcel number: the parcel and its divisions, "123", "123/4" or "123/4/2". Not the start of
+#: a date or an amount: "15.03.2024" after a list of parcels is no parcel.
+_PARCEL_NUMBER = r"\d+(?:/\d+)*(?![\d/]|[.,]\d)"
+#: A list of parcel numbers: "12/3, 12/4 i 15/1".
+_PARCEL_LIST = rf"{_PARCEL_NUMBER}(?:\s*(?:,|;|\bi\b|\boraz\b)\s*{_PARCEL_NUMBER})*"
+#: Words describing a parcel between its name and its number: "działka gruntu", "ewidencyjna".
+_PARCEL_KIND = r"(?:\s+(?:gruntu|ewidencyjn\w*|budowlan\w*|roln\w*|le[śs]n\w*|zabudowan\w*))*"
+#: Words that end right before a parcel's number: "nr", "numer", "o numerze", "oznaczona numerem".
+_PARCEL_NUMBER_WORD = r"\s+(?:o\s+)?(?:nr|numer\w*|oznaczon\w*\s+(?:nr|numer\w*)|ozn\.)\.?"
+#: A parcel's number after the word "działka" and the word for a number, or right after
+#: "działka" when the number has a slash: "działka nr 123", "działki ewidencyjne nr 12/3, 12/4",
+#: "działka 123/4". The word alone is also a share or a field of work, so a bare number after it,
+#: often its area ("działka 1200 m2"), is no parcel's.
+_PARCEL_AFTER_NAME = (
+    rf"(?i:\bdzia[łl]k\w*{_PARCEL_KIND})"
+    rf"(?:(?i:{_PARCEL_NUMBER_WORD})\s*:?\s*(?P<value>{_PARCEL_LIST})"
+    rf"|\s+(?P<slashed>\d+/\d+(?:/\d+)*(?![\d/]|[.,]\d)))"
+)
+#: The abbreviation and the reversed order: "dz. nr 123/4", "dz. ew. 12/3", "nr działki 45/6".
+_PARCEL_AFTER_ABBREVIATION = (
+    r"(?i:\bdz\.\s*(?:ew\.\s*)?(?:nr\.?\s*)?"
+    r"|\b(?:nr|numer\w*)\.?\s+dzia[łl]k\w*(?:\s+ewidencyjn\w*)?\s*:?\s*)"
+    rf"(?P<value>{_PARCEL_LIST})"
+)
+#: A parcel's full identifier from the land and building register: the TERYT code of the
+#: municipality, the precinct's number, an optional map sheet and the parcel's number:
+#: "146501_8.0101.123/4", "146501_8.0101.AR_12.123/4".
+_PARCEL_IDENTIFIER = r"(?<![\w.])\d{6}_\d\.\d{4}(?:\.AR_\d+)?\.\d+(?:/\d+)*(?![\w/])"
+
+#: A case's number and year: "1234/25", "12/2024". Not the start of a date or of a longer number.
+_CASE_TAIL = r"\d{1,6}/\d{2}(?:\d{2})?(?![\d/]|[.,]\d)"
+#: A repertory's symbol: "C", "Ca", "AKa", "GNc", "Nc-e", "Km", and an administrative court's
+#: seat after a slash: "SA/Wa".
+_CASE_REPERTORY = r"[A-Z][A-Za-z]{0,4}(?:-[a-z]{1,3})?(?:/[A-Z][a-z]{1,2})?\.?"
+#: A court case number: the department's Roman numeral, the repertory and the number with its
+#: year: "I C 1234/25", "II AKa 12/24", "XII GC 456/2024", "I Nc-e 1234/25", "II SA/Wa 123/23".
+#: The numeral is what tells it from an abbreviation followed by a fraction.
+_COURT_CASE = rf"\b[IVX]{{1,5}}\s+{_CASE_REPERTORY}\s*{_CASE_TAIL}"
+#: A prosecutor's case number, with the office, its department, the repertory and number.year:
+#: "PR 1 Ds. 1234.2024", "PO V Ds 12.2023".
+_PROSECUTOR_CASE = (
+    r"\bP[ORK]\s+(?:\d{1,2}|[IVX]{1,5})\s+[A-Z][A-Za-z]{0,3}\.?\s*\d{1,6}\.\d{4}(?!\d|[.,]\d)"
+)
+#: Words that end right before a case number: "sygn. akt", "sygnatura akt:", "syg.", "pod
+#: sygnaturą", "nr akt".
+_CASE_LABEL = (
+    r"(?i:\bsyg(?:n|natur\w*)?\.?(?:\s+akt)?(?:\s+(?:sprawy|post[ęe]powania))?"
+    r"(?:\s+(?:nr|numer))?|\bnr\s+akt)\.?\s*[:-]?\s*"
+)
+#: After its label a case number needs no Roman numeral: a bailiff's "Km 123/24", a
+#: Constitutional Tribunal's "K 12/23", an electronic writ's "Nc-e 1234/25".
+_LABELLED_CASE = rf"(?:[IVX]{{1,5}}\s+)?{_CASE_REPERTORY}\s*{_CASE_TAIL}"
+#: A notarial deed's number in the notary's repertory A: "Repertorium A nr 1234/2024", "Rep. A
+#: 1234/2024".
+_NOTARIAL_DEED = r"(?i:\brep(?:ertorium)?\.?\s*A)\s*(?i:nr|numer)?\.?\s*(?P<value>\d{1,6}/\d{4})"
+
 
 def _boxed(digits: int) -> str:
     """Return a pattern for `digits` digits written one per box, as text extraction spaces them.
@@ -628,6 +717,35 @@ PATTERNS: list[Rule] = [
         ),
         _is_plate_value,
     ),
+    # A land register number carries a check digit, so it is found anywhere. After its name the
+    # shape is enough: a number copied with a wrong check digit still points at the property.
+    (
+        "LAND_REGISTER",
+        re.compile(rf"(?<![\w/])(?:{_LAND_REGISTER_VALUE})(?![\w/])"),
+        is_valid_land_register,
+    ),
+    (
+        "LAND_REGISTER",
+        re.compile(rf"{_LAND_REGISTER_LABEL}(?P<value>{_LAND_REGISTER_VALUE})(?![\w/])"),
+        None,
+    ),
+    # A register kept before the electronic one has a plain number. Only the words "księga
+    # wieczysta" and a number word make it one: "KW nr 1234" is also a cash voucher.
+    (
+        "LAND_REGISTER",
+        re.compile(
+            r"(?i:\bksi[ęe]g\w*\s+wieczyst\w*(?:\s+KW)?\s+(?:nr|numer\w*|o\s+numerze)\.?)"
+            r"\s*:?\s*(?P<value>\d{3,8})(?![\w/]|[.,]\d)"
+        ),
+        None,
+    ),
+    ("PARCEL", re.compile(_PARCEL_AFTER_NAME), None),  # see _LOCATORS
+    ("PARCEL", re.compile(_PARCEL_AFTER_ABBREVIATION), None),  # see _LOCATORS
+    ("PARCEL", re.compile(_PARCEL_IDENTIFIER), None),
+    ("CASE_NUMBER", re.compile(_COURT_CASE), None),
+    ("CASE_NUMBER", re.compile(_PROSECUTOR_CASE), None),
+    ("CASE_NUMBER", re.compile(rf"{_CASE_LABEL}(?P<value>{_LABELLED_CASE})"), None),
+    ("CASE_NUMBER", re.compile(_NOTARIAL_DEED), None),
     # Before the DATE rule, so a birth date read by both keeps this type. A deadline identifies
     # nobody, but a birth date next to a name does, so this type stays on where dates are off.
     # A date ends where its digits do: Polish glues the year's abbreviation on, "1985r.", and a
@@ -960,8 +1078,34 @@ def profile_handle(link: str) -> str | None:
     return None if match is None else _handle_of(match)
 
 
+#: One parcel number inside a list of them.
+_ONE_PARCEL = re.compile(r"\d+(?:/\d+)*")
+#: A parcel number without a slash needs this many digits. A value is masked wherever it appears
+#: again, and "działka nr 12" would take every later "12" with it: "12 miesięcy", "12 zł".
+_SHORTEST_PARCEL = 3
+
+
+def _locate_parcels(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
+    """Return each parcel number of a list after its label, or a parcel's full identifier.
+
+    "działki nr 12/3, 12/4 i 15" are two parcels and a 15, which, too short to be told from any
+    other number, stays readable.
+    """
+    groups = match.re.groupindex
+    for group in ("slashed", "value"):
+        if group in groups and match.group(group) is not None:
+            start = match.start(group)
+            return [
+                (start + number.start(), start + number.end())
+                for number in _ONE_PARCEL.finditer(match.group(group))
+                if "/" in number.group() or len(number.group()) >= _SHORTEST_PARCEL
+            ]
+    return [match.span()]  # a TERYT identifier
+
+
 _LOCATORS: dict[str, Locator] = {
     "ADDRESS": _locate_address,
+    "PARCEL": _locate_parcels,
     "LINK": _locate_profile_link,
     "LOCATION": _locate_town,
     "PESEL": _locate_pesel,

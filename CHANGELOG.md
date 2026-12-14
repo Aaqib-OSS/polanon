@@ -9,6 +9,24 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Added
 
+- **Land registers, land parcels and case numbers are masked**, as three new types on by default.
+  `LAND_REGISTER`, token `<KW_1>`: a land register (księga wieczysta) number, "WA1M/00012345/1",
+  found anywhere when its check digit is right (the court code and the eight digits weighted 1,
+  3, 7 in turn, the sum modulo 10), in lowercase or with the slashes spaced too, and after "KW" or
+  "księga wieczysta" with any check digit, since a typo still points at the property; a register
+  from before the electronic one, a plain number, only after "księga wieczysta nr", because "KW nr
+  1234" is also a cash voucher. `PARCEL`, token `<DZIALKA_1>`: a parcel's number after "działka
+  nr", "działka ewidencyjna oznaczona numerem", "dz. ew." or "nr działki", every number of a list
+  ("działki nr 12/3, 12/4 i 15/1"), a number with a slash right after "działka", and a parcel's
+  full identifier from the land register, "146501_8.0101.123/4". A parcel number without a slash
+  needs three digits: a masked value is masked wherever it appears again, and "działka nr 12"
+  would take every later "12" with it. `CASE_NUMBER`, token `<SYGNATURA_1>`: a court case number
+  with its department's Roman numeral, "I C 1234/25", "II AKa 12/24", "I Nc-e 1234/25", "II SA/Wa
+  123/23"; after "sygn. akt" or "sygnatura" one without it as well, a bailiff's "Km 123/24" or the
+  Constitutional Tribunal's "K 12/23"; a prosecutor's "PR 1 Ds. 1234.2024"; and a notarial deed's
+  "Repertorium A nr 1234/2024". On OpenPII and KPWr, the 13 sample documents and the agent's calls
+  nothing masked or left changes.
+
 - **The external benchmark measures polanon with its judge**: `benchmarks/run_external.py --judge
   URL` scores what the anonymized text hides, stage 1 and the judge's findings, as it scores every
   other configuration. On OpenPII's 1,000 texts never read, polanon masks 4,850 of 5,255 values
