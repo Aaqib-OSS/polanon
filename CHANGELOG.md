@@ -39,6 +39,31 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   "Repertorium A nr 1234/2024". On OpenPII and KPWr, the 13 sample documents and the agent's calls
   nothing masked or left changes.
 
+- **GPS coordinates, KSeF invoice numbers and offices' case references are masked**, as three new
+  types on by default. `COORDINATES`, token `<GPS_1>`: a point's latitude and longitude to the
+  third decimal or finer, about a hundred metres, which points at a house: a pair of decimals,
+  "50.0413, 21.9990", with the hemispheres' letters or degree signs, "50.0413N 21.9990E", in
+  degrees, minutes and seconds or in decimal minutes, "50°02'28.7"N 21°59'56.4"E", "N 50°02.478'
+  E 021°59.940'", in a map's link, "maps?q=50.0413,21.9990", "@50.0413,21.9990,17z", and under
+  keys of their own, `"lat": 50.0413, "lng": 21.9990`, where, as in "mlat=…&mlon=…", each number
+  is masked apart and the keys stay readable. After "GPS", "współrzędne", "lokalizacja" or
+  "lat/lng" a Polish decimal comma and a space alone between the numbers are taken too, "50,0413
+  21,9990". A latitude is within 90 degrees and a longitude within 180; two decimals, degrees and
+  minutes alone, a pair in a list of numbers, "0.1234, 0.5678, 0.9012", and a pair before a
+  currency, "1.200, 3.400 zł", are no point. `KSEF`, token `<KSEF_1>`: an invoice's number in the
+  National e-Invoice System, "5260000005-20250626-0A1B2C3D4E5F-F9", masked whole with the seller's
+  NIP it starts with, found anywhere when its checksum is right (the CRC-8 of its first 32
+  characters with the polynomial 0x07 and the initial value 0x00, as the Ministry of Finance
+  documents the number) and after "KSeF" with any checksum. `CASE_REFERENCE`, token
+  `<ZNAK_SPRAWY_1>`: an office's case reference in the shape the uniform filing plan (JRWA) gives
+  it, the department's symbol, the class of three or four digits, the case's number, the year and
+  the clerk's initials, "GK.6730.123.2024.AB", "OR.0012.3.2024", "ZP.271.1.2024", found anywhere,
+  and after "znak sprawy", "nasz znak", "wasz znak" or "znak:" in lowercase, without the
+  department or with a two-digit year as well. The 13 sample documents, the agent's calls and KPWr
+  give the same results as before. On OpenPII one point its annotations leave out, "(50.061,
+  19.938)", is masked as well: one more span outside the values in each configuration measured,
+  307 with `pl_core_news_md` instead of 306.
+
 - **The external benchmark measures polanon with its judge**: `benchmarks/run_external.py --judge
   URL` scores what the anonymized text hides, stage 1 and the judge's findings, as it scores every
   other configuration. On OpenPII's 1,000 texts never read, polanon masks 4,850 of 5,255 values
