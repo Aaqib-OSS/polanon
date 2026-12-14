@@ -134,8 +134,30 @@ def test_each_passage_with_a_case_restores_exactly_with_its_own_mapping(passages
     masked = numbered().mask_chunks(passages, mapping)
     assert any(match["case"] for text in masked.texts for match in CASED.finditer(text))
     for text, written, original in zip(masked.texts, masked.mappings, passages, strict=True):
-        assert all(TOKEN.fullmatch(token) for token in written)  # as a mapping holds tokens
+        assert all(TOKEN.fullmatch(token) for token in written)  # a case is never in a key
         assert Anonymizer.restore(text, written) == original
+
+
+#: A person named in full, and in the next passage by the surname alone, in another case.
+SURNAME_LATER = ["Jan Kowalski podpisał umowę.", "Aneks przekazano Kowalskiemu wczoraj."]
+
+
+@pytest.mark.parametrize("anonymizer", [numbered, stable])
+def test_a_surname_alone_in_another_case_is_masked_and_each_passage_restores(anonymizer):
+    """Numbered tokens write it "<OSOBA_1:nazwisko:celownik>", which cutting took for no token."""
+    masked = anonymizer().mask_chunks(SURNAME_LATER)
+    assert "Kowalski" not in masked.texts[1]
+    for text, written, original in zip(masked.texts, masked.mappings, SURNAME_LATER, strict=True):
+        assert Anonymizer.restore(text, written) == original
+
+
+def test_a_surname_alone_is_kept_under_its_own_token_as_the_passage_wrote_it():
+    """Read through the person's "Jan Kowalski", it would come back "Kowalskiemu"."""
+    passages = ["Jan Kowalski podpisał umowę.", "Aneks przekazano KOWALSKIEMU wczoraj."]
+    masked = numbered().mask_chunks(passages)
+    assert masked.texts[1] == "Aneks przekazano <OSOBA_1:nazwisko:celownik> wczoraj."
+    assert masked.mappings[1]["<OSOBA_1:nazwisko:celownik>"] == "KOWALSKIEMU"
+    assert Anonymizer.restore(masked.texts[1], masked.mappings[1]) == passages[1]
 
 
 def test_indexing_writes_nothing_that_names_a_value_to_the_passages():
