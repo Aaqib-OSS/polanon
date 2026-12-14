@@ -117,7 +117,7 @@ and the restored answer matter as much as the numbers.
 | Identifiers, contacts, secrets, Polish names, companies by legal form | `pip install polanon` |
 | Also places, and names and organisations no rule can see | `pip install "polanon[ner]"` then `python -m spacy download pl_core_news_md` |
 | More people and places, with FastPDN beside the spaCy model ([the arbiter](#more-names-the-arbiter)) | `pip install "polanon[arbiter]"`, the spaCy model, then `python -m polanon.fastpdn` once |
-| The stage-2 judges (a local Ollama model, or a remote one) | `pip install "polanon[judge]"` |
+| The stage-2 judges ([polanon's own](#a-second-opinion-the-judge) in llama.cpp, or another model) | `pip install "polanon[judge]"` |
 | Components for [Haystack 3](#with-haystack) pipelines | `pip install "polanon[haystack]"` |
 | A [gateway](#a-gateway-for-any-openai-compatible-tool) for tools that use the OpenAI API | `pip install "polanon[gateway]"` |
 | The gateway as a Docker image, with the spaCy model inside | `docker pull ghcr.io/boromat/polanon-gateway:0.4` |
@@ -810,17 +810,24 @@ tell how it was fitted and measured. The gateway takes it as `--arbiter`.
 
 Rules and a language model miss what identifies someone only by context: "the finance director of
 the only steelworks in town". A judge is a small model that reads the *masked* text after stage 1
-and flags such fragments. Run it locally with Ollama, so the review never leaves your network:
+and flags such fragments. polanon has its own, for Polish:
+[polanon-judge-1.5B](https://huggingface.co/Boromat/polanon-judge-1.5B-GGUF), Bielik 1.5B trained
+on what the guards leave in the clear. Serve it on your own machine with llama.cpp, so the review
+never leaves your network:
+
+```bash
+llama-server -hf Boromat/polanon-judge-1.5B-GGUF:Q4_K_M --no-jinja -c 2048
+```
 
 ```python
 import asyncio
 
 from polanon import Anonymizer, JudgeError, default_guards
-from polanon.judge import OllamaJudge
+from polanon.judge import RemoteJudge
 
 anonymizer = Anonymizer(
     default_guards(),
-    judge=OllamaJudge(model="qwen2.5:1.5b"),
+    judge=RemoteJudge(base_url="http://127.0.0.1:8080/v1", api_key="local", model="polanon-judge"),
     judge_fallback="block",  # refuse to go on if the judge is down
 )
 
@@ -835,13 +842,19 @@ async def main(text: str) -> None:
 asyncio.run(main("..."))
 ```
 
-It needs `pip install "polanon[ner,judge]"`, the spaCy model, a running Ollama and
-`ollama pull qwen2.5:1.5b`. With `judge_fallback="send_stage1"` the call goes on when the judge
-is down, and `result.judge_failed` says that stage 1 went out alone.
+It needs `pip install "polanon[ner,judge]"`, the spaCy model and llama.cpp's `llama-server`, which
+downloads the model, 973 MB, on its first start. Keep `--no-jinja`: with llama.cpp's Jinja
+templates, every request for JSON fails on this model. On public test data it never saw, it names
+90% of what the default guards leave in the clear, with 1.9 false alarms per 100 texts. On six CPU
+cores it takes about 1.3 s a text and under 2 GB of memory. The
+[benchmark notes](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#a-judge-of-what-is-left)
+tell how it was trained and measured. With `judge_fallback="send_stage1"` the call goes on when the
+judge is down, and `result.judge_failed` says that stage 1 went out alone.
 
-Judges are asynchronous, so `anonymize_sync` refuses an anonymizer that has one. `RemoteJudge` asks an
-OpenAI-compatible endpoint instead; the masked text then leaves your network, which makes it a
-testing aid rather than a privacy control.
+Judges are asynchronous, so `anonymize_sync` refuses an anonymizer that has one. `RemoteJudge`
+takes any OpenAI-compatible endpoint, and `OllamaJudge` a model in Ollama. Pointed at a server
+outside your network, a judge sends the masked text out of it, which makes it a testing aid rather
+than a privacy control.
 
 ## Names that should stay readable
 
