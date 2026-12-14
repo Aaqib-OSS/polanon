@@ -24,6 +24,7 @@ from polanon.institutions import (
     check_institutions,
     find_institutions,
     institutions_in,
+    towns_of_places,
     without_institutions,
 )
 from polanon.policy import ENTITY_TYPES
@@ -329,6 +330,126 @@ def test_a_town_masked_elsewhere_is_masked_in_a_court_too():
     )
 
 
+APPEAL = (
+    "Pan Teodor Jasiński, ul. Brzozowa 7/2, 84-230 Rumia, odwołuje się od decyzji Urzędu "
+    "Miasta Rumi z 12 lutego 2026 r."
+)
+OFFICE = WordGuard("ORG", "Urzędu Miasta Rumi")
+
+
+@pytest.mark.parametrize(
+    ("mode", "model"),
+    [
+        ("readable", [OFFICE]),
+        ("readable", []),
+        ("readable_with_town", [OFFICE]),
+        ("readable_with_town", []),  # no guard finds the town, the rules alone
+    ],
+)
+def test_a_town_masked_where_somebody_lives_is_masked_in_an_office_in_another_case(mode, model):
+    """The address writes "Rumia", the office's name "Rumi": the name may not give the town away."""
+    result = anonymizer(*model, mode=mode).anonymize_sync(APPEAL)
+    assert result.anonymized == (
+        "Pan <OSOBA_1>, <ADRES_1>, <KOD_POCZTOWY_1> <MIEJSCE_1>, odwołuje się od decyzji Urzędu "
+        "Miasta <MIEJSCE_2> z 12 lutego 2026 r."
+    )
+    assert result.mapping["<MIEJSCE_2>"] == "Rumi"  # a token of its own restores the genitive
+    assert Anonymizer.restore(result.anonymized, result.mapping) == APPEAL
+
+
+def test_with_names_masked_the_office_is_masked_whole_as_before():
+    result = anonymizer(OFFICE, mode="masked").anonymize_sync(APPEAL)
+    assert result.anonymized.endswith("odwołuje się od decyzji <FIRMA_1> z 12 lutego 2026 r.")
+
+
+@pytest.mark.parametrize(
+    ("address", "court", "masked"),
+    [
+        ("84-200 Wejherowo", "Sądu Rejonowego w Wejherowie", "Sądu Rejonowego w <MIEJSCE_2>"),
+        ("15-950 Białystok", "Sądu Okręgowego w Białymstoku", "Sądu Okręgowego w <MIEJSCE_2>"),
+        ("33-300 Nowy Sącz", "Sądu Okręgowego w Nowym Sączu", "Sądu Okręgowego w <MIEJSCE_2>"),
+        (
+            "90-001 Łódź",
+            "Sądu Rejonowego dla Łodzi-Śródmieścia w Łodzi",
+            "Sądu Rejonowego dla <MIEJSCE_2> w <MIEJSCE_3>",
+        ),
+        (
+            "83-300 Kartuzy",
+            "Komornika Sądowego przy Sądzie Rejonowym w Kartuzach",
+            "Komornika Sądowego przy Sądzie Rejonowym w <MIEJSCE_2>",
+        ),
+    ],
+)
+def test_a_court_names_the_town_of_an_address_in_the_locative(address, court, masked):
+    text = f"Jan Kowalski, ul. Lipowa 4, {address}, wnosi pozew do {court}."
+    result = anonymizer(mode="readable_with_town").anonymize_sync(text)
+    assert result.anonymized == (
+        f"<OSOBA_1>, <ADRES_1>, <KOD_POCZTOWY_1> <MIEJSCE_1>, wnosi pozew do {masked}."
+    )
+
+
+@pytest.mark.parametrize(
+    ("address", "court"),
+    [
+        ("84-230 Rumia", "Sądu Rejonowego w Wejherowie"),  # another town
+        ("76-200 Słupsk", "Sądu Rejonowego w Słupcy"),  # alike in spelling, another stem
+        ("20-001 Lublin", "Sądu Rejonowego w Lublińcu"),
+        ("56-120 Brzeg Dolny", "Sądu Rejonowego w Brzegu"),  # a town of more words
+    ],
+)
+def test_the_town_of_another_place_stays_readable(address, court):
+    text = f"Jan Kowalski, ul. Lipowa 4, {address}, wnosi pozew do {court}."
+    result = anonymizer(mode="readable_with_town").anonymize_sync(text)
+    assert result.anonymized == (
+        f"<OSOBA_1>, <ADRES_1>, <KOD_POCZTOWY_1> <MIEJSCE_1>, wnosi pozew do {court}."
+    )
+
+
+def test_a_town_masked_earlier_in_the_conversation_is_masked_in_another_case():
+    text = "Decyzja Urzędu Miasta Rumi jest ostateczna."
+    result = anonymizer(mode="readable_with_town").anonymize_sync(text, {"<MIEJSCE_1>": "Rumia"})
+    assert result.anonymized == "Decyzja Urzędu Miasta <MIEJSCE_2> jest ostateczna."
+    assert Anonymizer.restore(result.anonymized, result.mapping) == text
+
+
+def test_a_town_named_before_the_address_is_masked_once_the_address_is_read():
+    turn = anonymizer(mode="readable_with_town").turn()
+    masked = turn.mask_messages(
+        [
+            {"role": "user", "content": "Klient dostał decyzję Urzędu Miasta Rumi."},
+            {"role": "user", "content": "Adres klienta: ul. Brzozowa 7/2, 84-230 Rumia."},
+        ]
+    )
+    assert [message["content"] for message in masked] == [
+        "Klient dostał decyzję Urzędu Miasta <MIEJSCE_2>.",
+        "Adres klienta: <ADRES_1>, <KOD_POCZTOWY_1> <MIEJSCE_1>.",
+    ]
+
+
+def test_the_towns_read_for_a_call_are_forgotten_with_its_values():
+    """Where somebody lives is a value: `forget`, which the gateway calls after each call, drops
+    the words of towns read for it too."""
+    from polanon import _matching, _places
+
+    _matching.forget()
+    anonymizer(mode="readable_with_town").anonymize_sync(APPEAL)
+    assert _places._readings.cache_info().currsize > 0
+    _matching.forget()
+    assert _places._readings.cache_info().currsize == 0
+
+
+def test_towns_of_places_reads_no_name_when_names_are_masked_and_skips_what_is_taken():
+    text = "Urząd Miasta Rumi i Sąd Rejonowy w Rumi"
+    first = text.index("Rumi")
+    second = text.rindex("Rumi")
+    found = towns_of_places(text, detection_view(text), "readable_with_town", ["Rumia"], [])
+    assert found == [(first, first + 4), (second, second + 4)]
+    taken = [(second, second + 4)]
+    assert towns_of_places(text, None, "readable", ["Rumia"], taken) == [(first, first + 4)]
+    assert towns_of_places(text, None, "masked", ["Rumia"], []) == []
+    assert towns_of_places(text, None, "readable", [], []) == []
+
+
 def test_a_court_masked_earlier_in_the_conversation_stays_masked():
     mapping = {"<FIRMA_1>": "Sąd Rejonowy w Rzeszowie"}
     result = anonymizer(MODEL).anonymize_sync(LETTER, mapping)
@@ -461,3 +582,12 @@ def test_the_polish_model_leaves_the_town_readable_when_asked(polish):
     assert Anonymizer(polish, institutions="readable_with_town").anonymize_sync(
         text
     ).anonymized == (text)
+
+
+@pytest.mark.slow
+@needs_model
+def test_the_polish_model_keeps_the_town_of_an_address_masked_in_an_office(polish):
+    """The model's "Rumi" in the office's name is left readable; the address masks it anyway."""
+    result = Anonymizer(polish, institutions="readable_with_town").anonymize_sync(APPEAL)
+    assert "Rumi" not in result.anonymized
+    assert "odwołuje się od decyzji Urzędu Miasta <MIEJSCE_" in result.anonymized

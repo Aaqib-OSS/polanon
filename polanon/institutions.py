@@ -26,6 +26,9 @@ capitals, "SĄD REJONOWY W RZESZOWIE".
 By default the town stays masked where a guard found one, as a place: "Sąd Rejonowy w
 <MIEJSCE_1>". A court sits where the parties live, so its town tells where to look for them, and
 annotated Polish corpora mark it as a town. ``"readable_with_town"`` leaves it readable as well.
+In both, a town that is a place masked elsewhere in the text or the conversation stays masked, in
+whatever case either writes it: "84-230 Rumia" in an address masks the "Rumi" of "Urząd Miasta
+Rumi", where no guard found it too (see :func:`towns_of_places`).
 """
 
 from __future__ import annotations
@@ -36,6 +39,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
+from polanon._matching import Ranges, reading
+from polanon._places import same_town
 from polanon._view import View
 from polanon.allowlist import PROTECTED_SOURCES
 from polanon.guards.names_pl import fold
@@ -43,7 +48,8 @@ from polanon.types import Span
 
 #: What the names of courts, prosecutors' offices and public authorities become. "readable" leaves
 #: them readable but for the town in them, which stays masked as a place where a guard found it;
-#: "readable_with_town" leaves the town readable too; "masked" masks them as any organisation.
+#: "readable_with_town" leaves the town readable too; "masked" masks them as any organisation. A
+#: town that is a place masked elsewhere stays masked in the first two, in any case.
 Institutions = Literal["readable", "readable_with_town", "masked"]
 INSTITUTION_MODES: tuple[Institutions, ...] = ("readable", "readable_with_town", "masked")
 
@@ -564,3 +570,47 @@ def _releasable(span: Span) -> bool:
     A person, an identifier, the denylist and what an index holds a token for never are.
     """
     return span.entity_type in READABLE_TYPES and span.source not in PROTECTED_SOURCES
+
+
+def towns_of_places(
+    text: str,
+    view: View | None,
+    institutions: Institutions,
+    places: Iterable[str],
+    taken: Iterable[tuple[int, int]],
+) -> list[tuple[int, int]]:
+    """Return the towns in the names of institutions that name a place masked elsewhere.
+
+    The search for known values finds a place as written, and an address writes its town in the
+    nominative where a court's or an office's name declines it: "84-230 Rumia" and "Urząd Miasta
+    Rumi", "84-200 Wejherowo" and "Sąd Rejonowy w Wejherowie". A town that names such a place in
+    another case, as :func:`polanon._places.same_town` reads it, is returned so that it is masked
+    as the place is, with "readable_with_town" too and where no guard found it: the name would
+    give away where somebody lives. With "masked" no name is read, and nothing is returned.
+
+    Args:
+        text: the text, as written.
+        view: its detection view, as :func:`polanon._view.detection_view` gives it.
+        institutions: one of :data:`INSTITUTION_MODES`.
+        places: the places masked in the text or the conversation, as written.
+        taken: ranges of `text` masked or detected already; a town that overlaps one is left out.
+
+    Returns:
+        The towns, in the coordinates of `text`.
+    """
+    if institutions == "masked":
+        return []
+    seen = text if view is None else view.text
+    towns = [town for institution in find_institutions(seen) for town in institution.towns]
+    wanted = list(dict.fromkeys(reading(place) for place in places)) if towns else []
+    if not wanted:
+        return []
+    blocked = Ranges.joined(taken)
+    found: list[tuple[int, int]] = []
+    for start, end in towns:
+        town = (start, end) if view is None else (view.starts[start], view.ends[end - 1])
+        if not blocked.overlaps(*town) and any(
+            same_town(seen[start:end], place) for place in wanted
+        ):
+            found.append(town)
+    return found

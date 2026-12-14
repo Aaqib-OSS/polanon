@@ -233,6 +233,22 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   under its own token as the passage wrote it, so `Anonymizer.restore(texts[i], mappings[i])`
   gives the passage back exactly. `index_chunks` and `mask_query` need stable tokens, which carry
   neither, and were not affected.
+- **A town masked as where somebody lives stays masked in a court's or an office's name in
+  another case.** An address writes its town in the nominative, "84-230 Rumia", the town's office
+  in the genitive, "Urząd Miasta Rumi", and a court in the locative, "Sąd Rejonowy w Wejherowie"
+  for "84-200 Wejherowo". A known value is found only as written, so with
+  `institutions="readable_with_town"` the town went out in the name, and with the rules alone it
+  did by default too, since no rule finds a town there. A town in such a name that is a place
+  masked in the text or the conversation, in its own case or another, is now masked as a place,
+  with a token of its own that restores the case the name wrote: "Urząd Miasta <MIEJSCE_2>". The
+  words of Polish towns' names are declined for it, nouns and adjectives, "Krakowie", "Łodzi",
+  "Kartuzach", "Nowym Sączu", "Białymstoku", and two spellings are one town only where, word for
+  word, they read as forms of one nominative: "Słupcy" is not "Słupsk", nor "Lublińcu" "Lublin",
+  nor "Brzegu Dolnym" "Brzeg", while a district after a hyphen, "Łodzi-Śródmieścia", is its
+  town's. `institutions="masked"` reads no names and is unchanged. On OpenPII's 1,000 texts,
+  KPWr's 1,557 values, the 13 documents and the agent's calls every number stays the same in every
+  mode, with the model and without it: none of them names a masked place in another case in a
+  court's or an office's name.
 
 ## [0.4.8] - 2026-12-14
 
