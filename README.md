@@ -708,9 +708,18 @@ that may be a man's or a woman's, a foreign name, a company and a place come bac
 the case is dropped. The other cases of a person who already has a token keep the person's
 number and carry their case: after "Jan Kowalski", "Janowi Kowalskiemu" goes out as
 `<OSOBA_1:celownik>`, so the model sees one person, and restoring declines the name back into
-exactly the form the text wrote. A form that declining does not give back letter for letter, such
-as one in capitals, keeps a token of its own, and a stable token from a key carries no case.
-`CASED_TOKEN_PATTERN` matches a token with a case or without. Spellings that differ only in letter
+exactly the form the text wrote. A form that declining does not give back letter for letter, such as
+one in capitals, keeps a token of its own, and a stable token from a key carries no case. A surname
+written alone takes its person's token as well, with `nazwisko` and its case after it: after "Jan
+Kowalski", "Kowalskiemu" goes out as `<OSOBA_1:nazwisko:celownik>` and "Kowalski" as
+`<OSOBA_1:nazwisko>`. It does so only where one person of the conversation has that surname in that
+form, the first name telling the gender: "Nowakowi" is Jan Nowak's, never Anna Nowak's, and a
+surname two people share keeps a token of its own, also from the moment a second person with it
+joins the conversation. The mapping keeps the surname under that token as the text wrote it,
+`{"<OSOBA_1:nazwisko:celownik>": "Kowalskiemu"}`, so restoring gives it back exactly and the surname
+is masked wherever it comes later. A model may write such a token itself and gets the surname alone,
+declined. `CASED_TOKEN_PATTERN` matches a token with a case or without, and a surname's token.
+Spellings that differ only in letter
 case, in the kind of whitespace (a no-break space, a line break, a run of spaces) or in invisible
 characters are the same value, and so are an identifier's groups written apart or together: they
 share its token, and restore writes the spelling seen first. Passwords and custom types are the
@@ -788,7 +797,10 @@ existing file only once the new one is whole on disk.
 
 `replacement_report` lists what the masking replaced, for the records data protection asks you to
 keep: each token, its entity type, the original, and how many times the masked text holds it, a
-person's token in another case such as `<OSOBA_1:celownik>` included. It needs no extra:
+person's token in another case such as `<OSOBA_1:celownik>` included. A surname written alone has a
+row of its own under the token the mapping holds it with, `<OSOBA_1:nazwisko:celownik>` for
+"Kowalskiemu", as a `PERSON`. Each token in the text counts toward the token whose value restoring
+puts back for it, so the counts are what restoring replaces. It needs no extra:
 
 ```python
 from pathlib import Path

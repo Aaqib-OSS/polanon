@@ -9,12 +9,21 @@ Only a name the rules read for sure is declined: one or two words, a first name 
 and a surname of a shape they know (Kowalski, Nowak, Bednarek, Mickiewicz, Duda), agreeing in
 gender. Anything else, a surname alone that could be a man's or a woman's, a foreign name, a
 company or a place, gives None, and the value comes back as written.
+
+A person's surname written alone takes the person's token with "nazwisko" after it, and its case
+if it needs one: "Kowalskiemu" after "Jan Kowalski" is ``<OSOBA_1:nazwisko:celownik>``. The
+surname is declined with the first name beside it, which tells the gender: see :func:`surname`.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from functools import lru_cache
+from types import MappingProxyType
+from typing import NamedTuple
+
 from polanon import _canonical as canonical
-from polanon._matching import reading
+from polanon._matching import reading, token_keys
 from polanon.guards import names_pl as names
 from polanon.guards.names_pl import Tag
 
@@ -63,6 +72,106 @@ def inflected(value: str, entity_type: str, case_name: str) -> str | None:
     case = case_of(case_name)
     if entity_type != "PERSON" or case is None:
         return None
+    name = _name(value)
+    if name is None:
+        return None
+    words = _declined_words(name, case)
+    return None if words is None else " ".join([*name.titles, *words])
+
+
+def surname(value: str, case_name: str | None = None) -> str | None:
+    """Return the surname of a person's `value`, as the value writes it or declined, or None.
+
+    It is what a token with "nazwisko" stands for: "Kowalski" of "Jan Kowalski" for
+    ``<OSOBA_1:nazwisko>``, "Kowalskiemu" for ``<OSOBA_1:nazwisko:celownik>``. The name is read as
+    :func:`inflected` reads it, so its first name tells the gender: a woman's "Nowak" stays
+    "Nowak" in every case, a man's is "Nowakowi" in the dative.
+
+    Args:
+        value: the value a person's token stands for, as the text wrote it.
+        case_name: the case in Polish, as :func:`inflected` takes it, or None for the surname as
+            the value writes it: "Wróblewską" of "Zofią Wróblewską".
+
+    Returns:
+        The surname, written as the value writes it. None when the name cannot be read for sure,
+        holds no surname, or the case is no case.
+    """
+    case = None if case_name is None else case_of(case_name)
+    if case_name is not None and case is None:
+        return None
+    name = _name(value)
+    if name is None or "surname" not in name.kinds:
+        return None
+    words = name.words if case is None else _declined_words(name, case)
+    return None if words is None else _surname_in(words, name.kinds)
+
+
+#: How many people's surnames stay declined: every text of a call is masked against the whole
+#: mapping, and each person of it is declined for every surname written alone.
+_DECLINED_PEOPLE = 4096
+
+
+@lru_cache(maxsize=_DECLINED_PEOPLE)
+def surname_forms(value: str) -> tuple[tuple[str | None, str], ...]:
+    """Return the surname of a person named with a first name, as written and in every case.
+
+    Each form comes with the Polish name of its case, None first for the surname as the value
+    writes it: ``(None, "Kowalski"), ("mianownik", "Kowalski"), ("dopełniacz", "Kowalskiego")``.
+    A value the rules do not read for sure as a first name and a surname gives none.
+    """
+    name = _name(value)
+    if name is None or set(name.kinds) != {"first", "surname"}:
+        return ()
+    forms: list[tuple[str | None, str]] = [(None, _surname_in(name.words, name.kinds))]
+    for case_name, case in CASE_NAMES.items():
+        words = _declined_words(name, case)
+        if words is not None:
+            forms.append((case_name, _surname_in(words, name.kinds)))
+    return tuple(forms)
+
+
+def _surname_in(words: list[str], kinds: list[str]) -> str:
+    return " ".join(word for word, kind in zip(words, kinds, strict=True) if kind == "surname")
+
+
+@lru_cache(maxsize=_DECLINED_PEOPLE)
+def surname_cases(value: str) -> Mapping[tuple[str, str], tuple[str | None, ...]]:
+    """Return the cases of the surname of a person named `value`, by the keys of its forms.
+
+    The keys are :func:`~polanon._matching.token_keys`, which make two spellings of a value one,
+    so "KOWALSKIEMU" is found where "Kowalskiemu" is. A form that is several cases, "Wróblewskiej",
+    has them all, in the order of :func:`surname_forms`.
+    """
+    cases: dict[tuple[str, str], list[str | None]] = {}
+    for case_name, form in surname_forms(value):
+        for key in token_keys(form, "PERSON"):
+            found = cases.setdefault(key, [])
+            if case_name not in found:
+                found.append(case_name)
+    return MappingProxyType({key: tuple(found) for key, found in cases.items()})
+
+
+def forget() -> None:
+    """Drop the surnames declined for the latest people, and the people with them."""
+    surname_forms.cache_clear()
+    surname_cases.cache_clear()
+
+
+class _Name(NamedTuple):
+    """A person's name as the rules read it: its titles, words, their kinds and nominatives."""
+
+    titles: list[str]
+    words: list[str]
+    #: "first" or "surname", for each of `words`.
+    kinds: list[str]
+    gender: str
+    lemmas: list[str]
+    #: Whether the value is written without Polish letters, as its declined forms are then.
+    plain: bool
+
+
+def _name(value: str) -> _Name | None:
+    """Read a person's `value` for declining, or None when the rules cannot read it for sure."""
     words = reading(value).split(" ")
     titles: list[str] = []
     while len(words) > 1 and canonical._is_title(words[0]):
@@ -73,17 +182,22 @@ def inflected(value: str, entity_type: str, case_name: str) -> str | None:
     if reading_of is None:
         return None
     gender, lemmas, kinds = reading_of
+    plain = not any(letter in _POLISH_LETTERS for letter in value)
+    return _Name(titles, words, kinds, gender, lemmas, plain)
+
+
+def _declined_words(name: _Name, case: str) -> list[str] | None:
+    """Return the words of a name declined into `case`, each written as the value wrote it."""
     forms = [
-        _declined(lemma, kind, gender, case) for lemma, kind in zip(lemmas, kinds, strict=True)
+        _declined(lemma, kind, name.gender, case)
+        for lemma, kind in zip(name.lemmas, name.kinds, strict=True)
     ]
     declined = [form for form in forms if form is not None]
     if len(declined) < len(forms):
         return None
-    plain = not any(letter in _POLISH_LETTERS for letter in value)
-    if plain and any(letter in _POLISH_LETTERS for lemma in lemmas for letter in lemma):
+    if name.plain and any(letter in _POLISH_LETTERS for lemma in name.lemmas for letter in lemma):
         declined = [form.translate(canonical._PLAIN) for form in declined]
-    written = [_written_like(form, word) for form, word in zip(declined, words, strict=True)]
-    return " ".join([*titles, *written])
+    return [_written_like(form, word) for form, word in zip(declined, name.words, strict=True)]
 
 
 def _reading(words: list[str]) -> tuple[str, list[str], list[str]] | None:

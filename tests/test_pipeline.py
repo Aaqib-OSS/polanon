@@ -161,6 +161,166 @@ def test_a_token_with_a_case_in_the_input_is_left_alone_and_its_number_is_not_gi
     assert Anonymizer.restore(result.anonymized, result.mapping) == text
 
 
+@pytest.mark.parametrize(
+    ("text", "anonymized", "mapping"),
+    [
+        (
+            "Dzwonił Jan Kowalski w sprawie faktury. Przekazałem Kowalskiemu ofertę "
+            "i umówiłem się z Janem Kowalskim na piątek.",
+            "Dzwonił <OSOBA_1> w sprawie faktury. Przekazałem <OSOBA_1:nazwisko:celownik> ofertę "
+            "i umówiłem się z <OSOBA_1:narzędnik> na piątek.",
+            {"<OSOBA_1>": "Jan Kowalski", "<OSOBA_1:nazwisko:celownik>": "Kowalskiemu"},
+        ),
+        (
+            "rozmawiałam z panią Zofią Wróblewską, ona mówi że Wróblewskiej nie było",
+            "rozmawiałam z panią <OSOBA_1>, ona mówi że <OSOBA_1:nazwisko:dopełniacz> nie było",
+            {"<OSOBA_1>": "Zofią Wróblewską", "<OSOBA_1:nazwisko:dopełniacz>": "Wróblewskiej"},
+        ),
+        (
+            "Jan Nowak dzwonił. Nowak prosi o kontakt, przekaż Nowakowi ofertę.",
+            "<OSOBA_1> dzwonił. <OSOBA_1:nazwisko> prosi o kontakt, przekaż "
+            "<OSOBA_1:nazwisko:celownik> ofertę.",
+            {
+                "<OSOBA_1>": "Jan Nowak",
+                "<OSOBA_1:nazwisko>": "Nowak",
+                "<OSOBA_1:nazwisko:celownik>": "Nowakowi",
+            },
+        ),
+        (
+            "Jan Kowalski dzwonił. KOWALSKI prosi o kontakt.",
+            "<OSOBA_1> dzwonił. <OSOBA_1:nazwisko> prosi o kontakt.",
+            {"<OSOBA_1>": "Jan Kowalski", "<OSOBA_1:nazwisko>": "KOWALSKI"},
+        ),
+    ],
+)
+def test_a_surname_written_alone_takes_its_person_s_token(text, anonymized, mapping):
+    """A CRM note named "Jan Kowalski" and then "Kowalskiemu", and the model read two people:
+    the surname went out as <OSOBA_2>. It takes the person's token with "nazwisko" and its case,
+    and the mapping keeps it under that token as written, so restoring gives the text back."""
+    result = Anonymizer(default_guards(with_ner=False)).anonymize_sync(text)
+
+    assert result.anonymized == anonymized
+    assert result.mapping == mapping
+    assert Anonymizer.restore(result.anonymized, result.mapping) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "anonymized"),
+    [
+        (
+            "Jan Nowak i Anna Nowak dzwonili. Nowak prosi o ofertę, Nowakowi ją wyślij.",
+            "<OSOBA_1> i <OSOBA_2> dzwonili. <OSOBA_3> prosi o ofertę, "
+            "<OSOBA_1:nazwisko:celownik> ją wyślij.",
+        ),
+        (
+            "Jan Kowalski i Piotr Kowalski dzwonili. Kowalskiemu wyślij ofertę.",
+            "<OSOBA_1> i <OSOBA_2> dzwonili. <OSOBA_3> wyślij ofertę.",
+        ),
+        (
+            "Anna Nowak dzwoniła. Przekaż Nowakowi ofertę.",
+            "<OSOBA_1> dzwoniła. Przekaż <OSOBA_2> ofertę.",
+        ),
+    ],
+)
+def test_a_surname_is_given_to_a_person_only_when_one_person_s_name_gives_it(text, anonymized):
+    """ "Nowak" is Jan's or Anna's, so it keeps a token of its own; "Nowakowi" is a man's dative,
+    so it is Jan's and never Anna's, whose surname stays "Nowak" in every case."""
+    result = Anonymizer(default_guards(with_ner=False)).anonymize_sync(text)
+
+    assert result.anonymized == anonymized
+    assert Anonymizer.restore(result.anonymized, result.mapping) == text
+
+
+def test_a_surname_before_the_person_s_name_takes_the_number_the_person_gets():
+    text = "Kowalski dzwonił wczoraj. Jan Kowalski prosi o ofertę, a Anna Nowak o fakturę."
+    result = Anonymizer(default_guards(with_ner=False)).anonymize_sync(text)
+
+    assert result.anonymized == (
+        "<OSOBA_1:nazwisko> dzwonił wczoraj. <OSOBA_1> prosi o ofertę, a <OSOBA_2> o fakturę."
+    )
+    assert Anonymizer.restore(result.anonymized, result.mapping) == text
+
+
+def test_a_surname_masked_once_is_masked_wherever_it_comes_later_under_the_same_token():
+    """A form that does not begin with the surname, "Wróbla" of "Wróbel", is found only where a
+    capital tells a name, which it does not at the start of a sentence. Once masked, it is a
+    value of the mapping, as it was when it went out as a second person, and so it is masked
+    there too: in the next text, and in the same one when it is masked again."""
+    anonymizer = Anonymizer(default_guards(with_ner=False))
+    first = anonymizer.anonymize_sync("Dzwonił Paweł Wróbel. Nie zastałem Wróbla w biurze.")
+    second = anonymizer.anonymize_sync("Wróbla nie było też wczoraj.", mapping=first.mapping)
+
+    assert first.mapping["<OSOBA_1:nazwisko:dopełniacz>"] == "Wróbla"
+    assert second.anonymized == "<OSOBA_1:nazwisko:dopełniacz> nie było też wczoraj."
+    text = "Nie zastałem Wróbla w biurze. Wróbla nie było też wczoraj. Dzwonił Paweł Wróbel."
+    assert anonymizer.turn().mask_data([text]) == [
+        "Nie zastałem <OSOBA_1:nazwisko:dopełniacz> w biurze. "
+        "<OSOBA_1:nazwisko:dopełniacz> nie było też wczoraj. Dzwonił <OSOBA_1>."
+    ]
+
+
+def test_a_surname_a_second_person_comes_to_share_is_nobody_s_in_particular_from_then_on():
+    """Ewa Wójcik's "Wójcik" is hers until Katarzyna Wójcik joins the conversation; after that a
+    "Wójcik" written alone may be either's, and calling it Ewa's would tell the model a guess."""
+    anonymizer = Anonymizer(default_guards(with_ner=False))
+    first = anonymizer.anonymize_sync("Dzwoniła Ewa Wójcik. Wójcik oddzwoni jutro.")
+    text = "Dzwoniła Katarzyna Wójcik. Wójcik nie było w biurze."
+    second = anonymizer.anonymize_sync(text, mapping=first.mapping)
+
+    assert first.anonymized == "Dzwoniła <OSOBA_1>. <OSOBA_1:nazwisko> oddzwoni jutro."
+    assert second.anonymized == "Dzwoniła <OSOBA_2>. <OSOBA_3> nie było w biurze."
+    assert Anonymizer.restore(second.anonymized, second.mapping) == text
+    assert Anonymizer.restore(first.anonymized, second.mapping) == first.original
+    assert mask_known_values("Wójcik dzwoniła.", second.mapping) == "<OSOBA_3> dzwoniła."
+    messages = [{"role": "user", "content": first.original}, {"role": "user", "content": text}]
+    turn = anonymizer.turn()
+    assert [message["content"] for message in turn.mask_messages(messages)] == [
+        "Dzwoniła <OSOBA_1>. <OSOBA_3> oddzwoni jutro.",
+        "Dzwoniła <OSOBA_2>. <OSOBA_3> nie było w biurze.",
+    ]
+    assert turn.counts() == {"PERSON": 3}
+
+
+def test_a_surname_that_had_a_token_of_its_own_in_an_earlier_turn_keeps_it():
+    mapping = {"<OSOBA_1>": "Jan Kowalski", "<OSOBA_2>": "Kowalskiemu"}
+    result = Anonymizer(default_guards(with_ner=False)).anonymize_sync(
+        "Kowalskiemu wyślij ofertę, a Kowalskiego zaproś.", mapping=mapping
+    )
+
+    assert result.anonymized == "<OSOBA_2> wyślij ofertę, a <OSOBA_1:nazwisko:dopełniacz> zaproś."
+
+
+def test_with_a_key_a_surname_keeps_a_stable_token_of_its_own():
+    from polanon import Pseudonyms
+
+    anonymizer = Anonymizer(default_guards(with_ner=False), pseudonyms=Pseudonyms(bytes(range(32))))
+    result = anonymizer.anonymize_sync("Jan Kowalski dzwonił. Kowalskiemu wyślij ofertę.")
+
+    assert ":" not in result.anonymized
+    assert len(result.mapping) == 2
+
+
+def test_a_surname_s_token_in_the_input_is_left_alone_and_its_number_is_not_given_out():
+    text = "Szablon: odpisz <OSOBA_1:nazwisko:celownik>. Pisze Jan Kowalski."
+    result = Anonymizer(default_guards(with_ner=False)).anonymize_sync(text)
+
+    assert result.anonymized == "Szablon: odpisz <OSOBA_1:nazwisko:celownik>. Pisze <OSOBA_2>."
+    assert Anonymizer.restore(result.anonymized, result.mapping) == text
+
+
+def test_mask_known_values_and_the_last_check_find_a_surname_under_its_token():
+    from polanon import leaked_tokens
+
+    mapping = {"<OSOBA_1>": "Paweł Wróbel", "<OSOBA_1:nazwisko:dopełniacz>": "Wróbla"}
+    text = "Wróbla nie było, a <OSOBA_1> dzwonił."
+
+    assert mask_known_values(text, mapping) == (
+        "<OSOBA_1:nazwisko:dopełniacz> nie było, a <OSOBA_1> dzwonił."
+    )
+    assert leaked_tokens({"content": text}, mapping) == ["<OSOBA_1:nazwisko:dopełniacz>"]
+    assert leaked_tokens({"content": mask_known_values(text, mapping)}, mapping) == []
+
+
 def test_a_token_number_containing_an_identifier_does_not_seed_new_numbers():
     text = "Pole <OSOBA_50810112354> wypełnia Jan Kowalski."
     result = Anonymizer(default_guards(with_ner=False)).anonymize_sync(text)
