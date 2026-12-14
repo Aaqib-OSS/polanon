@@ -63,6 +63,17 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   alarms where the run gave 8.6×; every number in it now comes from one measurement, and a share
   just short of 100% shows as 99.5%.
 
+### Fixed
+
+- **`mask_chunks` without stable tokens masks a person named in a second case.** Without
+  `pseudonyms=`, a person named again in another case is written with that case,
+  `<OSOBA_1:dopełniacz>`, and cutting the passages apart looked for a token without one there, so
+  "Jan Kowalski" in one passage and "Jana Kowalskiego" in the next failed with an `AssertionError`.
+  Each passage's mapping holds such a token under `<OSOBA_1>`, with the form its case is declined
+  from, so `Anonymizer.restore(texts[i], mappings[i])` gives the passage back exactly.
+  `index_chunks` and `mask_query` need stable tokens, which never carry a case, and were not
+  affected.
+
 ## [0.4.8] - 2026-12-14
 
 A release that changes no masking: polanon now has a Polish stage-2 judge of its own, a model on

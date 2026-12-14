@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, NamedTuple, Protocol
 from polanon import _canonical
 from polanon._canonical import base_form
 from polanon._known_parts import known_forms, known_parts
-from polanon._matching import Ranges, type_of
+from polanon._matching import CASED_TOKEN_RE, Ranges, base_token, type_of
 from polanon._view import detection_view
 from polanon.guards.base import Guard
 from polanon.guards.names_pl import capital_tells_a_name, noun_surname_nominatives
@@ -120,9 +120,11 @@ class MaskedChunks:
 
     Attributes:
         texts: the masked passages, in order: what goes to the embedder and the index.
-        mappings: for each passage, token -> the value as written in that passage. Kept with the
-            passage (encrypted, outside the index), it restores the passage exactly as it was
-            written, including the case a name stood in.
+        mappings: for each passage, token -> the value as written in that passage. A person the
+            passage first names in another case, ``<OSOBA_1:dopełniacz>``, holds the spelling
+            `mapping` keeps, which restoring declines into that case. Kept with the passage
+            (encrypted, outside the index), it restores the passage exactly as it was written,
+            including the case a name stood in.
         mapping: every token of the document -> its first spelling.
     """
 
@@ -319,32 +321,40 @@ def _joined(texts: Sequence[str]) -> str:
 
 
 class _Replaced(NamedTuple):
-    """Every masked range of a document, in order, with the token that replaced it."""
+    """Every masked range of a document, in order, with the token written in its place.
 
-    ranges: list[tuple[int, int, str]]
+    Each range is (start, end, the token as written, the token as the mapping holds it); the two
+    differ for a person named in another case, ``<OSOBA_1:dopełniacz>`` and ``<OSOBA_1>``.
+    """
+
+    ranges: list[tuple[int, int, str, str]]
     starts: list[int]
     ends: list[int]
 
-    def within(self, start: int, end: int) -> list[tuple[int, int, str]]:
+    def within(self, start: int, end: int) -> list[tuple[int, int, str, str]]:
         """Return the ranges that overlap `start`..`end`, found by halving, not by reading all."""
         return self.ranges[bisect_right(self.ends, start) : bisect_left(self.starts, end)]
 
 
 def _replaced(result: AnonymizationResult) -> _Replaced:
-    """Return every masked range of the original text with the token that replaced it.
+    """Return every masked range of the original text with the token written in its place.
+
+    Without pseudonyms, a person named in another case than the form the mapping keeps is written
+    with that case, ``<OSOBA_1:dopełniacz>``. Looked for as a token without one, it was not found
+    where its span was, and a document that named a person in a second case failed to mask.
 
     Read once per document: each passage reading them all made a document of 3,200 passages
     take 19 s to cut where 800 took 1.4 s.
     """
-    ranges: list[tuple[int, int, str]] = []
+    ranges: list[tuple[int, int, str, str]] = []
     shift = 0
     for span in result.spans:
-        match = _TOKEN_RE.match(result.anonymized, span.start + shift)
+        match = CASED_TOKEN_RE.match(result.anonymized, span.start + shift)
         if match is None:  # pragma: no cover - every span was replaced by a token
             raise AssertionError("a masked span is not where its token is")
-        ranges.append((span.start, span.end, match.group(0)))
+        ranges.append((span.start, span.end, match.group(0), base_token(match)))
         shift += len(match.group(0)) - (span.end - span.start)
-    return _Replaced(ranges, [first for first, _, _ in ranges], [last for _, last, _ in ranges])
+    return _Replaced(ranges, [first for first, *_ in ranges], [last for _, last, *_ in ranges])
 
 
 def _cut(
@@ -355,13 +365,19 @@ def _cut(
     pieces: list[str] = []
     written: dict[str, str] = {}
     cursor = start
-    for first, last, token in replaced.within(start, end):
+    for first, last, token, base in replaced.within(start, end):
         first, last = max(first, start), min(last, end)
         if first >= last or not original[first:last].strip():
             continue  # outside the passage, or only the blank line between two
         pieces.append(original[cursor:first])
         pieces.append(token)
-        written.setdefault(token, original[first:last])
+        # Restoring reads a token with a case, "<OSOBA_1:dopełniacz>", by its base token and
+        # declines the value held for it, and masking writes the case only where declining the
+        # form the document's mapping keeps gives exactly the words written. So the passage keeps
+        # that form under the base token and comes back as written. Kept as written, the words
+        # would stand for the plain token after them too: "<OSOBA_1:mianownik> podpisał umowę
+        # <OSOBA_1>", where the document keeps "Jana Kowalskiego", would give "Jan Kowalski" twice.
+        written.setdefault(base, original[first:last] if token == base else result.mapping[base])
         cursor = last
     pieces.append(original[cursor:end])
     passage = "".join(pieces)
