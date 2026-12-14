@@ -2,11 +2,13 @@
 
     python benchmarks/comparison_chart.py
 
-writes docs/comparison.svg and docs/comparison.pl.svg. The numbers are fixed here, as measured on
-data never used to tune polanon: the Polish rows of ai4privacy's OpenPII held out for testing and
-the test part of CLARIN-PL's KPWr, both tools with spaCy's pl_core_news_md, Presidio as
-benchmarks/compare_presidio.py sets it up. The SVG animates with CSS alone, so GitHub shows it as
-an image; with reduced motion asked for, the first scene stands still.
+writes docs/comparison.svg and docs/comparison.pl.svg. The numbers are fixed here, as
+benchmarks/run_external.py --presidio --arbiter --judge measured them on data never used to tune
+polanon: the Polish rows of ai4privacy's OpenPII held out for testing and the test part of
+CLARIN-PL's KPWr. polanon is shown three ways: with spaCy's pl_core_news_md, with the arbiter
+(FastPDN beside it) and with the arbiter and polanon's judge; Presidio with the same spaCy model,
+as benchmarks/compare_presidio.py sets it up. The SVG animates with CSS alone, so GitHub shows it
+as an image; with reduced motion asked for, the first scene stands still.
 """
 
 from __future__ import annotations
@@ -16,33 +18,52 @@ from xml.sax.saxutils import escape
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
 
-WIDTH, HEIGHT = 960, 540
-SCENE = 6.0  # seconds each scene is shown
+WIDTH, HEIGHT = 960, 700
+SCENE = 7.0  # seconds each scene is shown
 SCENES = 3
 LOOP = SCENE * SCENES
 
-#: (label key, polanon, Presidio): fully masked shares in percent, as measured.
+#: The series, in the order of their bars: polanon three ways, then Presidio.
+SERIES = ("spacy", "arbiter", "judge", "presidio")
+CLASSES = ("p1", "p2", "p3", "pre")
+
+#: OpenPII's held-out part, 5,255 values: masked whole, and spans over nothing annotated.
+VALUES = 5255
+WHOLE = (3764, 4031, 4968, 3456)
+FALSE_ALARMS = (306, 263, 277, 2641)
+
+#: (label key, annotated, masked whole per series) on OpenPII's held-out part.
 BY_TYPE = [
-    ("postcodes", 98, 0),
-    ("addresses", 64, 33),
-    ("phones", 60, 34),
-    ("people", 79, 70),
-    ("places", 78, 81),
-    ("licences", 51, 89),
+    ("postcodes", 300, (295, 295, 296, 1)),
+    ("addresses", 701, (451, 479, 581, 231)),
+    ("phones", 437, (262, 262, 364, 149)),
+    ("people", 1558, (1231, 1439, 1514, 1087)),
+    ("places", 503, (424, 455, 462, 408)),
+    ("licences", 189, (97, 97, 189, 168)),
 ]
-KPWR = [("people", 90, 90), ("streets", 69, 59), ("cities", 93, 93), ("companies", 83, 86)]
-WHOLE = (100 * 3733 / 5255, 100 * 3456 / 5255)  # OpenPII test part: values masked whole
-FALSE_ALARMS = (306, 2641)  # spans over nothing the annotations mark
+#: The same on KPWr's test part, real Polish text, where only recall counts.
+KPWR = [
+    ("people", 949, (856, 920, 932, 856)),
+    ("streets", 95, (66, 89, 90, 56)),
+    ("cities", 437, (408, 431, 435, 407)),
+    ("companies", 76, (63, 62, 66, 65)),
+]
 
 TEXT = {
     "en": {
         "title": "polanon vs Presidio on Polish personal data",
+        "spacy": "polanon + spaCy",
+        "arbiter": "+ arbiter",
+        "judge": "+ arbiter + judge",
+        "presidio": "Presidio",
         "s1": "Held-out Polish texts: 1,000 from ai4privacy OpenPII, 5,255 values",
         "whole": "Values masked whole",
         "alarms": "False alarms: spans over nothing personal",
-        "more": "points more masked whole",
-        "fewer": "6× fewer",  # noqa: RUF001 - the multiplication sign, meant
-        "fewer_note": "false alarms than Presidio",
+        "more": "points more masked whole than Presidio,",
+        "more2": "with the arbiter and the judge",
+        "fewer": "{ratio}× fewer",  # noqa: RUF001 - the multiplication sign, meant
+        "fewer_note": "false alarms than Presidio,",
+        "fewer2": "with the arbiter and the judge",
         "s2": "The same texts, by kind of value",
         "postcodes": "Postcodes",
         "addresses": "Street addresses",
@@ -54,20 +75,27 @@ TEXT = {
         "cities": "Cities",
         "companies": "Companies",
         "s3": "Real Polish text: CLARIN-PL KPWr, 4,323 sentences",
-        "tie": "A tie where the same spaCy model does the work",
-        "footer": "Data never used for tuning. Both tools with spaCy pl_core_news_md; "
-        "presidio-analyzer 2.2.366 set up for Polish.",
+        "tie": "With the same spaCy model a tie; the arbiter and the judge pull ahead",
+        "footer": "Data never used to tune polanon. All with spaCy pl_core_news_md; the arbiter "
+        "adds CLARIN-PL's FastPDN, the judge is polanon-judge-1.5B.",
+        "footer2": "presidio-analyzer 2.2.366 set up for Polish. Measured on 14 December 2026.",
         "thousands": ",",
         "decimal": ".",
     },
     "pl": {
         "title": "polanon i Presidio na polskich danych osobowych",
+        "spacy": "polanon + spaCy",
+        "arbiter": "+ arbiter",
+        "judge": "+ arbiter + sędzia",
+        "presidio": "Presidio",
         "s1": "Polskie teksty odłożone do testu: 1000 z ai4privacy OpenPII, 5255 wartości",
         "whole": "Wartości zamaskowane w całości",
         "alarms": "Fałszywe alarmy: zamaskowane coś, co nie jest daną osobową",
         "more": "punktu procentowego więcej w całości",
-        "fewer": "6× mniej",  # noqa: RUF001 - the multiplication sign, meant
-        "fewer_note": "fałszywych alarmów niż Presidio",
+        "more2": "niż Presidio, z arbitrem i sędzią",
+        "fewer": "{ratio}× mniej",  # noqa: RUF001 - the multiplication sign, meant
+        "fewer_note": "fałszywych alarmów niż Presidio,",
+        "fewer2": "z arbitrem i sędzią",
         "s2": "Te same teksty według rodzaju danych",
         "postcodes": "Kody pocztowe",
         "addresses": "Adresy",
@@ -79,24 +107,23 @@ TEXT = {
         "cities": "Miasta",
         "companies": "Firmy",
         "s3": "Prawdziwe polskie teksty: CLARIN-PL KPWr, 4323 zdania",
-        "tie": "Remis tam, gdzie pracuje ten sam model spaCy",
-        "footer": "Dane, na których polanon nie był strojony. Oba narzędzia z modelem spaCy "
-        "pl_core_news_md; presidio-analyzer 2.2.366 ustawiony dla polskiego.",
+        "tie": "Z tym samym modelem spaCy remis; arbiter i sędzia wychodzą na prowadzenie",
+        "footer": "Dane, na których polanon nie był strojony. Wszystkie z modelem spaCy "
+        "pl_core_news_md; arbiter dokłada FastPDN, sędzia to polanon-judge-1.5B.",
+        "footer2": "presidio-analyzer 2.2.366 ustawiony dla polskiego. Pomiar z 14 grudnia 2026 r.",
         "thousands": " ",
         "decimal": ",",
     },
 }
 
-POLANON, PRESIDIO = "polanon", "Presidio"
-
 STYLE = """
 .bg{fill:#ffffff}.edge{stroke:#d0d7de}.fg{fill:#1f2328}.muted{fill:#59636e}
-.track{fill:#eff2f5}.pol{fill:url(#pol)}.pre{fill:#8c959f}.win{fill:#1a7f37}.lose{fill:#59636e}
-.dot{fill:#d0d7de}.on{fill:#2da44e}
+.track{fill:#eff2f5}.p1{fill:#aee5bb}.p2{fill:#4ac26b}.p3{fill:#1a7f37}.pre{fill:#8c959f}
+.win{fill:#1a7f37}.lose{fill:#59636e}.dot{fill:#d0d7de}.on{fill:#2da44e}
 @media (prefers-color-scheme:dark){
 .bg{fill:#0d1117}.edge{stroke:#30363d}.fg{fill:#e6edf3}.muted{fill:#9198a1}
-.track{fill:#161b22}.pre{fill:#6e7681}.win{fill:#3fb950}.lose{fill:#9198a1}.dot{fill:#30363d}
-.on{fill:#3fb950}}
+.track{fill:#161b22}.p1{fill:#245c34}.p2{fill:#2ea043}.p3{fill:#6fdd8b}.pre{fill:#6e7681}
+.win{fill:#3fb950}.lose{fill:#9198a1}.dot{fill:#30363d}.on{fill:#3fb950}}
 text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,
 sans-serif}
 .bar{transform-box:fill-box;transform-origin:0 50%}
@@ -148,7 +175,7 @@ class Chart:
         self.t = TEXT[language]
         self.parts: list[str] = []
         self.styles: list[str] = [STYLE]
-        self.count = 0
+        self.timings: dict[tuple[int, int, bool], str] = {}
 
     def text(self, x: float, y: float, content: str, cls: str, size: int, **attrs: str) -> None:
         """Add a line of text; attributes are written with hyphens for underscores."""
@@ -158,15 +185,22 @@ class Chart:
             f"{escape(content)}</text>"
         )
 
+    def _timing(self, scene: int, delay: float, *, fade: bool) -> str:
+        """The class that animates at this moment, its keyframes written once."""
+        key = (scene, round(delay * 100), fade)
+        if key not in self.timings:
+            name = f"{'f' if fade else 'g'}{len(self.timings) + 1}"
+            self.timings[key] = name
+            self.styles.append(_grow(name, scene, delay, fade=fade))
+        return self.timings[key]
+
     def bar(
         self, x: float, y: float, w: float, h: float, cls: str, scene: int, delay: float
     ) -> None:
         """Add a bar that grows from the left when its scene comes up."""
-        self.count += 1
-        name = f"g{self.count}"
-        self.styles.append(_grow(name, scene, delay))
+        name = self._timing(scene, delay, fade=False)
         self.parts.append(
-            f'<rect x="{x}" y="{y}" width="{max(w, 0.01):.1f}" height="{h}" rx="{min(h / 2, 5)}" '
+            f'<rect x="{x}" y="{y}" width="{max(w, 0.01):.1f}" height="{h}" rx="{min(h / 2, 4)}" '
             f'class="bar {cls} {name}"/>'
         )
 
@@ -182,21 +216,24 @@ class Chart:
         **attrs: str,
     ) -> None:
         """Add text that fades in when its scene comes up."""
-        self.count += 1
-        name = f"f{self.count}"
-        self.styles.append(_grow(name, scene, delay, fade=True))
+        name = self._timing(scene, delay, fade=True)
         self.text(x, y, content, f"{cls} {name}", size, **attrs)
 
     def number(self, value: float) -> str:
         """A whole number with the language's thousands separator."""
         return f"{value:,.0f}".replace(",", self.t["thousands"])
 
-    def pair(
+    def share(self, value: float) -> str:
+        """A percentage, whole unless that would round a near miss up to 100%."""
+        if 99.5 <= value < 100:
+            return f"{value:.1f}%".replace(".", self.t["decimal"])
+        return f"{value:.0f}%"
+
+    def group(
         self,
         y: float,
         label: str,
-        ours: float,
-        theirs: float,
+        values: tuple[float, ...],
         top: float,
         scene: int,
         delay: float,
@@ -204,29 +241,42 @@ class Chart:
         unit: str = "%",
         lower_is_better: bool = False,
     ) -> None:
-        """One comparison: a label and two bars, polanon above Presidio, the winner in green."""
-        left, width, h = 300, 520, 18
-        self.text(left - 16, y + 24, label, "fg", 17, text_anchor="end", font_weight="600")
-        for row, (value, cls) in enumerate(((ours, "pol"), (theirs, "pre"))):
-            other = theirs if row == 0 else ours
-            top_y = y + row * (h + 6)
+        """One comparison: a label and a bar per series, the best value in green."""
+        left, width, h, gap = 300, 500, 12, 4
+        block = len(values) * h + (len(values) - 1) * gap
+        self.text(
+            left - 16, y + block / 2 + 6, label, "fg", 17, text_anchor="end", font_weight="600"
+        )
+        best = min(values) if lower_is_better else max(values)
+        for row, (value, cls) in enumerate(zip(values, CLASSES, strict=True)):
+            top_y = y + row * (h + gap)
             self.parts.append(
-                f'<rect x="{left}" y="{top_y}" width="{width}" height="{h}" rx="5" class="track"/>'
+                f'<rect x="{left}" y="{top_y}" width="{width}" height="{h}" rx="4" class="track"/>'
             )
-            self.bar(left, top_y, width * value / top, h, cls, scene, delay + row * 0.15)
-            better = value < other if lower_is_better else value > other
-            shown = f"{value:.0f}{unit}" if unit == "%" else self.number(value)
-            tone = "win" if better else ("fg" if value == other else "lose")
+            self.bar(left, top_y, width * value / top, h, cls, scene, delay + row * 0.12)
+            shown = self.share(value) if unit == "%" else self.number(value)
+            winner = round(value) == round(best)
             self.label(
                 left + width + 12,
-                top_y + h - 3,
+                top_y + h - 1,
                 shown,
-                tone,
-                15,
+                "win" if winner else "lose",
+                13,
                 scene,
                 delay + 0.8,
-                font_weight="700" if better else "500",
+                font_weight="700" if winner else "500",
             )
+
+    def legend(self, y: float) -> None:
+        """The series' colours, in the order of their bars."""
+        x = 40.0
+        for key, cls in zip(SERIES, CLASSES, strict=True):
+            self.parts.append(
+                f'<rect x="{x}" y="{y}" width="14" height="14" rx="3" class="{cls}"/>'
+            )
+            name = self.t[key]
+            self.text(x + 20, y + 12, name, "fg", 15, font_weight="600")
+            x += 20 + 8.4 * len(name) + 26
 
     def draw(self) -> str:
         """The whole SVG document."""
@@ -236,70 +286,62 @@ class Chart:
             'class="bg edge" stroke-width="1.5"/>'
         )
         self.text(40, 52, t["title"], "fg", 26, font_weight="700")
-        self.parts.append('<rect x="40" y="70" width="14" height="14" rx="3" class="pol"/>')
-        self.text(60, 82, POLANON, "fg", 15, font_weight="600")
-        self.parts.append('<rect x="150" y="70" width="14" height="14" rx="3" class="pre"/>')
-        self.text(170, 82, PRESIDIO, "fg", 15, font_weight="600")
+        self.legend(70)
 
         # scene 1: the whole held-out set
         self.parts.append('<g class="s1">')
         self.text(40, 130, t["s1"], "muted", 16)
-        self.pair(165, t["whole"], WHOLE[0], WHOLE[1], 100, 0, 0.0)
+        whole = tuple(100 * value / VALUES for value in WHOLE)
+        self.group(160, t["whole"], whole, 100, 0, 0.0)
         name, note = (part.strip() for part in t["alarms"].split(":", 1))
-        self.pair(
-            255,
-            name,
-            FALSE_ALARMS[0],
-            FALSE_ALARMS[1],
-            FALSE_ALARMS[1],
-            0,
-            0.6,
-            unit="",
-            lower_is_better=True,
+        self.group(
+            270, name, FALSE_ALARMS, max(FALSE_ALARMS), 0, 0.7, unit="", lower_is_better=True
         )
-        self.text(284, 300, note, "muted", 13, text_anchor="end")
-        points = f"+{WHOLE[0] - WHOLE[1]:.1f}".replace(".", t["decimal"])
-        self.label(300, 380, points, "win", 40, 0, 1.5, font_weight="800")
-        self.label(300, 408, t["more"], "muted", 14, 0, 1.6)
-        self.label(620, 380, t["fewer"], "win", 40, 0, 1.9, font_weight="800")
-        self.label(620, 408, t["fewer_note"], "muted", 14, 0, 2.0)
+        self.text(284, 336, note, "muted", 13, text_anchor="end")
+        points = f"+{whole[2] - whole[3]:.1f}".replace(".", t["decimal"])
+        ratio = f"{FALSE_ALARMS[3] / FALSE_ALARMS[2]:.1f}".replace(".", t["decimal"])
+        self.label(300, 430, points, "win", 40, 0, 1.6, font_weight="800")
+        self.label(300, 458, t["more"], "muted", 14, 0, 1.7)
+        self.label(300, 478, t["more2"], "muted", 14, 0, 1.7)
+        self.label(630, 430, t["fewer"].format(ratio=ratio), "win", 40, 0, 2.0, font_weight="800")
+        self.label(630, 458, t["fewer_note"], "muted", 14, 0, 2.1)
+        self.label(630, 478, t["fewer2"], "muted", 14, 0, 2.1)
         self.parts.append("</g>")
 
         # scene 2: by kind of value
         self.parts.append('<g class="s2">')
         self.text(40, 130, t["s2"], "muted", 16)
-        for row, (key, ours, theirs) in enumerate(BY_TYPE):
-            self.pair(145 + row * 51, t[key], ours, theirs, 100, 1, row * 0.25)
+        for row, (key, annotated, masked) in enumerate(BY_TYPE):
+            shares = tuple(100 * value / annotated for value in masked)
+            self.group(150 + row * 76, t[key], shares, 100, 1, row * 0.25)
         self.parts.append("</g>")
 
         # scene 3: real Polish text
         self.parts.append('<g class="s3">')
         self.text(40, 130, t["s3"], "muted", 16)
-        for row, (key, ours, theirs) in enumerate(KPWR):
-            self.pair(165 + row * 62, t[key], ours, theirs, 100, 2, row * 0.3)
-        self.label(40, 445, t["tie"], "muted", 15, 2, 1.8, font_style="italic")
+        for row, (key, annotated, masked) in enumerate(KPWR):
+            shares = tuple(100 * value / annotated for value in masked)
+            self.group(160 + row * 86, t[key], shares, 100, 2, row * 0.3)
+        self.label(40, 530, t["tie"], "muted", 15, 2, 1.8, font_style="italic")
         self.parts.append("</g>")
 
         # progress dots and footer
         for index in range(SCENES):
             x = WIDTH / 2 - 20 + index * 20
-            self.parts.append(f'<circle cx="{x}" cy="478" r="5" class="dot"/>')
-            self.parts.append(f'<circle cx="{x}" cy="478" r="5" class="on s{index + 1}"/>')
-        self.text(40, 515, t["footer"], "muted", 12)
+            self.parts.append(f'<circle cx="{x}" cy="618" r="5" class="dot"/>')
+            self.parts.append(f'<circle cx="{x}" cy="618" r="5" class="on s{index + 1}"/>')
+        self.text(40, 656, t["footer"], "muted", 12)
+        self.text(40, 674, t["footer2"], "muted", 12)
 
         self.styles += [_scene_keyframes(i) for i in range(SCENES)]
         self.styles.append(
             "@media (prefers-reduced-motion:reduce){*{animation:none!important}"
             ".s1{opacity:1}.s2,.s3{opacity:0}}"
         )
-        gradient = (
-            '<defs><linearGradient id="pol" x1="0" x2="1"><stop offset="0" stop-color="#2da44e"/>'
-            '<stop offset="1" stop-color="#1f883d"/></linearGradient></defs>'
-        )
         return (
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" '
             f'viewBox="0 0 {WIDTH} {HEIGHT}" role="img" aria-label="{escape(t["title"])}">'
-            f"<title>{escape(t['title'])}</title>{gradient}"
+            f"<title>{escape(t['title'])}</title>"
             f"<style>{''.join(self.styles)}</style>{''.join(self.parts)}</svg>\n"
         )
 

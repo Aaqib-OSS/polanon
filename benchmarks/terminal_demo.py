@@ -6,9 +6,9 @@ writes docs/demo.svg and docs/demo.pl.svg, and the button to the demo in the bro
 docs/try-demo.svg and docs/try-demo.pl.svg. Three scenes play in a loop: the library in Python,
 the gateway in Docker in front of a tool, and the comparison with Presidio. Every output shown is
 what polanon prints: the masked texts and the restored answers come from Anonymizer, the banner
-and the log line from polanon-gateway, the scores from benchmarks/run_external.py --presidio. The
-SVG animates with CSS alone, so GitHub shows it as an image; with reduced motion asked for, the
-first scene stands still, complete.
+and the log line from polanon-gateway, the scores from benchmarks/run_external.py --presidio
+--arbiter --judge. The SVG animates with CSS alone, so GitHub shows it as an image; with reduced
+motion asked for, the first scene stands still, complete.
 """
 
 from __future__ import annotations
@@ -194,13 +194,21 @@ def _scenes(language: str) -> list[list[Line]]:
     header = (
         "OpenPII, 1,000 held-out Polish texts" if en else "OpenPII, 1000 polskich tekstów do testu"
     )
+    alarms = "2,641" if en else "2 641"
+    # polanon with spaCy's model, then with the arbiter, then with the arbiter and the judge;
+    # Presidio last. The best of each row is green.
     rows = [
-        ("values masked whole" if en else "zamaskowane w całości", "71%", "66%", True),
-        ("false alarms" if en else "fałszywe alarmy", "306", "2,641" if en else "2 641", True),
-        ("postcodes" if en else "kody pocztowe", "98%", "0%", True),
-        ("street addresses" if en else "adresy", "64%", "33%", True),
-        ("phone numbers" if en else "telefony", "60%", "34%", True),
+        ("values masked whole" if en else "zamaskowane w całości", "72%", "77%", "95%", "66%"),
+        ("false alarms" if en else "fałszywe alarmy", "306", "263", "277", alarms),
+        ("postcodes" if en else "kody pocztowe", "98%", "98%", "99%", "0%"),
+        ("street addresses" if en else "adresy", "64%", "68%", "83%", "33%"),
+        ("phone numbers" if en else "telefony", "60%", "60%", "83%", "34%"),
     ]
+    widths = (9, 10, 9, 11)
+    names = ("polanon", "+arbiter", "+judge" if en else "+sędzia", "Presidio")
+    command = (
+        "python benchmarks/run_external.py --presidio --arbiter --judge http://127.0.0.1:8080/v1"
+    )
     compare: list[Line] = [
         (
             False,
@@ -214,39 +222,49 @@ def _scenes(language: str) -> list[list[Line]]:
                 )
             ],
         ),
-        (True, [("$ ", "p"), ("python benchmarks/run_external.py --presidio", "c")]),
-        (False, [(f"{header:<44}", "w"), (f"{'polanon':>10}", "g"), (f"{'Presidio':>12}", "m")]),
+        (True, [("$ ", "p"), (command, "c")]),
+        (
+            False,
+            [(f"{header:<40}", "w")]
+            + [
+                (f"{name:>{width}}", "m" if name == "Presidio" else "g")
+                for name, width in zip(names, widths, strict=True)
+            ],
+        ),
     ]
-    for label, ours, theirs, better in rows:
+    kpwr = ("people" if en else "osoby", "90%", "97%", "98%", "90%")
+    for index, (label, *values) in enumerate([*rows, kpwr]):
+        if index == len(rows):
+            title = "KPWr, " + ("real Polish text" if en else "prawdziwe polskie teksty")
+            compare.append((False, [(title, "w")]))
+        numbers = [float(value.rstrip("%").replace(",", "").replace(" ", "")) for value in values]
+        best = min(numbers) if label in ("false alarms", "fałszywe alarmy") else max(numbers)
         compare.append(
             (
                 False,
-                [
-                    (f"  {label:<42}", "c"),
-                    (f"{ours:>10}", "g" if better else "c"),
-                    (f"{theirs:>12}", "m"),
+                [(f"  {label:<38}", "c")]
+                + [
+                    (
+                        f"{value:>{width}}",
+                        "g" if number == best else ("m" if column == 3 else "c"),
+                    )
+                    for column, (value, number, width) in enumerate(
+                        zip(values, numbers, widths, strict=True)
+                    )
                 ],
             )
         )
     compare += [
-        (False, [("KPWr, " + ("real Polish text" if en else "prawdziwe polskie teksty"), "w")]),
-        (
-            False,
-            [
-                (f"  {'people' if en else 'osoby':<42}", "c"),
-                (f"{'90%':>10}", "c"),
-                (f"{'90%':>12}", "c"),
-            ],
-        ),
         (False, [("", "c")]),
         (
             False,
             [
                 (
-                    "# 8x fewer false alarms, and a tie where the same spaCy model does the work"
+                    "# with the arbiter and the judge: 9.5x fewer false alarms, "
+                    "98% of people in real text"
                     if en
-                    else "# 8 razy mniej fałszywych alarmów, "
-                    "remis tam, gdzie pracuje ten sam spaCy",
+                    else "# z arbitrem i sędzią: 9,5 raza mniej fałszywych alarmów, "
+                    "98% osób w prawdziwych tekstach",
                     "m",
                 )
             ],

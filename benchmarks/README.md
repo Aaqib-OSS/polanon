@@ -171,20 +171,23 @@ On the 1,000 OpenPII texts never read, with 5,255 values:
 | polanon, guards + `pl_core_news_md` | **3,764 (72%)** | **306** |
 | the same with its ML filter off | 3,764 (72%) | 434 |
 | the same, `mode="paranoid"` | 3,811 (73%) | 868 |
+| guards + the [arbiter](#the-arbiter) | 4,031 (77%) | 263 |
+| guards + `pl_core_news_md` + polanon's [judge](#a-judge-of-what-is-left) | 4,850 (92%) | 309 |
+| guards + the arbiter + the judge | 4,968 (95%) | 277 |
 | Presidio 2.2.366, set up for Polish with the same model | 3,456 (66%) | 2,641 |
 
-| Value | Annotated | polanon, with the model | Presidio |
-|---|---:|---:|---:|
-| People | 1,558 | 79% | 70% |
-| Streets with their house numbers | 701 | 64% | 33% |
-| E-mail addresses | 554 | 99% | 99% |
-| Cities | 503 | 84% | 81% |
-| Phone numbers | 437 | 60% | 34% |
-| Postcodes | 300 | 98% | 0% |
-| Driving licences | 189 | 51% | 89% |
-| Passports | 145 | 98% | 100% |
-| PESEL, NIP, ID card and payment card numbers that pass their checksum | 74 | 100% | 85% |
-| The same that fail it | 794 | 30% | 82% |
+| Value | Annotated | polanon, with the model | the same with the judge | Presidio |
+|---|---:|---:|---:|---:|
+| People | 1,558 | 79% | 92% | 70% |
+| Streets with their house numbers | 701 | 64% | 81% | 33% |
+| E-mail addresses | 554 | 99% | 99% | 99% |
+| Cities | 503 | 84% | 86% | 81% |
+| Phone numbers | 437 | 60% | 83% | 34% |
+| Postcodes | 300 | 98% | 99% | 0% |
+| Driving licences | 189 | 51% | 100% | 89% |
+| Passports | 145 | 98% | 100% | 100% |
+| PESEL, NIP, ID card and payment card numbers that pass their checksum | 74 | 100% | 100% | 85% |
+| The same that fail it | 794 | 30% | 100% | 82% |
 
 Most of OpenPII's numbers are random digits. A real PESEL, NIP, ID card or card number always
 passes its checksum, so the two are counted apart: polanon masks every valid one, and one that
@@ -193,12 +196,22 @@ too, which wins it the driving licences, with patterns of low score that also ta
 and order numbers. A span outside the values is not always an error: dates and ages are left out
 of the values, so a masked date of birth counts there for both.
 
+polanon's judge, the model that reads the masked text after the guards, takes those codes from
+their context instead. With it polanon masks every driving licence and 793 of the 794 numbers
+that fail their checksum, and three spans more fall outside the values. That costs time: 257
+seconds for the 1,000 texts on an RTX 4070 Ti, against 15 without the judge and 22 for Presidio,
+and about 1.3 s a text on six CPU cores. The judge learned from the other parts of OpenPII and
+KPWr, never these, but OpenPII's texts all come from one generator, so its gain there flatters.
+On pl-pii-bench, which nothing here learned from, the judge names 77.5% of what the guards leave.
+
 On KPWr only recall counts, since it names much more than these four kinds. Rules alone find 46%
 of the people; with the same spaCy model both find 90% of 949, and of the 1,557 values polanon
 masks 1,393 (89.5%) and Presidio 1,384 (88.9%), ahead on streets, 66 of 95 against 56, and
-behind on companies, 63 of 76 against 65. Of the 50,449 streets in TERYT, written with a house
-number in a form, before a postcode and in a sentence, the rules mask 95.3% whole in all three,
-98.0% of those with "ul.".
+behind on companies, 63 of 76 against 65. With the judge polanon masks 1,495 (96.0%), 911 of the
+949 people; with the arbiter and the judge, 1,523 (97.8%).
+
+Of the 50,449 streets in TERYT, written with a house number in a form, before a postcode and in a
+sentence, the rules mask 95.3% whole in all three, 98.0% of those with "ul.".
 
 ## The ML filter
 
@@ -533,6 +546,8 @@ The data polanon was never tuned on is downloaded into `~/.cache/polanon/benchma
 python benchmarks/run_external.py              # OpenPII and KPWr
 python benchmarks/run_external.py --presidio   # and Presidio
 python benchmarks/run_external.py --teryt      # and every TERYT street
+llama-server -hf Boromat/polanon-judge-1.5B-GGUF:Q4_K_M --no-jinja -c 8192 -n 512 -ngl 99
+python benchmarks/run_external.py --arbiter --judge http://127.0.0.1:8080/v1   # and polanon's judge
 ```
 
 The arbiter needs `pip install "polanon[arbiter]"` and FastPDN exported once (see the README):
