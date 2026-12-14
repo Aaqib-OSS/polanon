@@ -635,6 +635,59 @@ def test_a_picture_without_ocr_is_refused(tmp_path, anonymizer, monkeypatch):
         mask_file(source, tmp_path / "skan.txt", anonymizer)
 
 
+def test_a_copy_reads_tokens_by_the_pattern_restoring_reads_them_by():
+    """A new shape of token, such as a surname's, reaches the copies when it reaches restoring."""
+    from polanon.docs._segments import MASKED_TOKEN_RE
+    from polanon.policy import CASED_TOKEN_PATTERN
+
+    assert MASKED_TOKEN_RE.pattern == CASED_TOKEN_PATTERN
+    assert MASKED_TOKEN_RE.fullmatch("<OSOBA_1:nazwisko:celownik>")
+
+
+def test_a_surname_alone_keeps_its_persons_token_in_documents_and_workbooks(tmp_path, anonymizer):
+    """ "Kowalskiemu" after "Jan Kowalski" is the same person, in a DOCX and an XLSX of one case.
+
+    The surname is split across two runs of different formatting, so its token goes into the
+    first of them, and the copies restore, with the case's one mapping, to what the files said.
+    """
+    pytest.importorskip("openpyxl")
+
+    def build_contract(document):
+        document.add_paragraph(f"Umowę podpisał Jan Kowalski, PESEL {PESEL}.")
+        handed = document.add_paragraph("Przekazano dokumenty ")
+        handed.add_run("Kowal").italic = True
+        handed.add_run("skiemu w biurze.")
+
+    def build_clients(workbook):
+        workbook.active.append(["Jan Kowalski", "Wysłano Kowalskiemu fakturę."])
+
+    contract = _docx(tmp_path, build_contract)
+    clients = _workbook(tmp_path, build_clients)
+    surname = "<OSOBA_1:nazwisko:celownik>"
+
+    alone = mask_file(contract, tmp_path / "umowa-zamaskowana.docx", anonymizer)
+    assert alone.mapping[surname] == "Kowalskiemu"
+    out = tmp_path / "sprawa"
+    mapping = mask_files([contract, clients], out, anonymizer)
+
+    assert mapping == {
+        "<OSOBA_1>": "Jan Kowalski",
+        "<PESEL_1>": PESEL,
+        surname: "Kowalskiemu",
+    }
+    from docx import Document
+    from openpyxl import load_workbook
+
+    runs = [(run.text, run.italic) for run in Document(out / "umowa.docx").paragraphs[1].runs]
+    assert runs == [("Przekazano dokumenty ", None), (surname, True), (" w biurze.", None)]
+    row = [cell.value for cell in load_workbook(out / "klienci.xlsx").active[1]]
+    assert row == ["<OSOBA_1>", f"Wysłano {surname} fakturę."]
+    for source in (contract, clients):
+        copy = out / source.name
+        assert "Kowal" not in archive_text(copy)
+        assert _restored(extract_text(copy), mapping) == extract_text(source)
+
+
 # --- several files of one case ---
 
 

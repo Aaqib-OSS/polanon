@@ -13,16 +13,23 @@ and the others lose the part of it they held.
 
 from __future__ import annotations
 
+import re
 from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from polanon._matching import CASED_TOKEN_RE
+from polanon.policy import CASED_TOKEN_PATTERN
 from polanon.types import AnonymizationResult, MaskingUnavailableError
 
 if TYPE_CHECKING:
     from polanon import Anonymizer
+
+
+#: A token as masked text holds it, a person's case and a surname's included: ``<OSOBA_1>``,
+#: ``<OSOBA_1:dopełniacz>``, ``<OSOBA_1:nazwisko:celownik>``. The pattern restoring reads tokens
+#: with, so a copy is cut and its links escaped by the shape restoring knows, whatever it becomes.
+MASKED_TOKEN_RE = re.compile(CASED_TOKEN_PATTERN)
 
 
 @dataclass
@@ -119,12 +126,13 @@ def _replaced(result: AnonymizationResult) -> list[tuple[int, int, str]]:
     """Return every masked range of the original text with the token that replaced it.
 
     A token may carry a person's case, ``<OSOBA_1:dopełniacz>``, where the text names the person
-    in another case than the mapping holds; it is written back as it is, and restores declined.
+    in another case than the mapping holds, or stand for the surname alone,
+    ``<OSOBA_1:nazwisko:celownik>``; it is written back as it is, and restores as the text was.
     """
     ranges: list[tuple[int, int, str]] = []
     shift = 0
     for span in sorted(result.spans):
-        match = CASED_TOKEN_RE.match(result.anonymized, span.start + shift)
+        match = MASKED_TOKEN_RE.match(result.anonymized, span.start + shift)
         if match is None:
             raise MaskingUnavailableError(
                 "the masked text does not hold a token where a value was masked, so nothing of "

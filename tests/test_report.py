@@ -5,12 +5,13 @@ import csv
 import io
 import json
 import os
+import re
 import stat
 from pathlib import Path
 
 import pytest
 
-from polanon import Anonymizer, RegexGuard, default_guards
+from polanon import CASED_TOKEN_PATTERN, Anonymizer, RegexGuard, default_guards
 from polanon.__main__ import main
 from polanon.report import FIELDS, Replacement, ReplacementReport, replacement_report
 
@@ -160,6 +161,70 @@ def test_a_report_from_rules_alone_has_no_names_the_rules_miss():
     assert [row.token for row in replacement_report(result)] == ["<PESEL_1>"]
 
 
+# A surname written alone, which the mapping holds under its person's token.
+
+LONE = (
+    "Umowę podpisał Jan Kowalski. Kowalskiemu przekazano klucze, a Jan Kowalski potwierdził odbiór."
+)
+
+
+def test_a_surname_written_alone_is_a_person_with_a_row_of_its_own(anonymizer):
+    result = anonymizer.anonymize_sync(LONE)
+    assert result.anonymized == (
+        "Umowę podpisał <OSOBA_1>. <OSOBA_1:nazwisko:celownik> przekazano klucze, a <OSOBA_1> "
+        "potwierdził odbiór."
+    )
+    assert list(replacement_report(result)) == [
+        Replacement("<OSOBA_1>", "PERSON", "Jan Kowalski", 2),
+        Replacement("<OSOBA_1:nazwisko:celownik>", "PERSON", "Kowalskiemu", 1),
+    ]
+    assert replacement_report(result).to_csv().splitlines()[2] == (
+        "<OSOBA_1:nazwisko:celownik>,PERSON,Kowalskiemu,1"
+    )
+
+
+def test_a_surname_s_token_counts_where_restoring_takes_its_value_from():
+    """The mapping's own key where it holds the token, in any spelling; the person's otherwise."""
+    mapping = {"<OSOBA_1>": "Jan Kowalski", "<OSOBA_1:nazwisko:celownik>": "Kowalskiemu"}
+    answer = (
+        "Klucze przekazano <OSOBA_1:nazwisko:celownik>, a <OSOBA_1:NAZWISKO:Celownik> umowę. "
+        "Zaprosiliśmy <OSOBA_1:nazwisko:biernik>; <OSOBA_1:nazwisko> potwierdził. "
+        "<OSOBA_2:nazwisko:celownik> nic nie wysłano."
+    )
+    assert Anonymizer.restore(answer, mapping) == (
+        "Klucze przekazano Kowalskiemu, a Kowalskiemu umowę. Zaprosiliśmy Kowalskiego; Kowalski "
+        "potwierdził. <OSOBA_2:nazwisko:celownik> nic nie wysłano."
+    )
+    counts = {row.token: row.occurrences for row in replacement_report(mapping, answer)}
+    assert counts == {"<OSOBA_1>": 2, "<OSOBA_1:nazwisko:celownik>": 2}
+
+
+def test_a_surname_the_mapping_holds_twice_counts_under_the_token_each_text_wrote(anonymizer):
+    """Ewa Wójcik's "Wójcik" is hers until Katarzyna Wójcik joins; then it takes its own token."""
+    first = anonymizer.anonymize_sync("Dzwoniła Ewa Wójcik. Wójcik oddzwoni jutro.")
+    second = anonymizer.anonymize_sync(
+        "Dzwoniła Katarzyna Wójcik. Wójcik nie było w biurze.", mapping=first.mapping
+    )
+    masked = f"{first.anonymized} {second.anonymized}"
+    assert [
+        (row.token, row.entity_type, row.original, row.occurrences)
+        for row in replacement_report(second.mapping, masked)
+    ] == [
+        ("<OSOBA_1>", "PERSON", "Ewa Wójcik", 1),
+        ("<OSOBA_1:nazwisko>", "PERSON", "Wójcik", 1),
+        ("<OSOBA_2>", "PERSON", "Katarzyna Wójcik", 1),
+        ("<OSOBA_3>", "PERSON", "Wójcik", 1),
+    ]
+
+
+@pytest.mark.parametrize("text", [SIGNED, LONE])
+def test_the_counts_add_up_to_the_tokens_restoring_replaces(anonymizer, text):
+    result = anonymizer.anonymize_sync(text)
+    assert Anonymizer.restore(result.anonymized, result.mapping) == text
+    tokens = len(re.findall(CASED_TOKEN_PATTERN, result.anonymized))
+    assert sum(row.occurrences or 0 for row in replacement_report(result)) == tokens
+
+
 # The command line.
 
 TEXT = "Jan Kowalski, PESEL 50810112354, tel. +48 600 100 200"
@@ -204,6 +269,40 @@ def test_report_with_restore_counts_the_tokens_of_the_answer(tmp_path, capsys):
     assert "Janie Kowalski" in capsys.readouterr().out
     rows = json.loads(report_path.read_text(encoding="utf-8"))
     assert {row["token"]: row["occurrences"] for row in rows} == {"<OSOBA_1>": 2, "<PESEL_1>": 1}
+
+
+def test_report_from_the_command_line_gives_a_surname_written_alone_its_own_row(tmp_path, capsys):
+    mapping_path, report_path = tmp_path / "mapping.json", tmp_path / "zamiany.csv"
+    assert main([LONE, "--mapping", str(mapping_path), "--report", str(report_path)]) == 0
+    masked = capsys.readouterr().out.strip()
+    rows = _read_csv(report_path)
+    assert rows[1:] == [
+        ["<OSOBA_1>", "PERSON", "Jan Kowalski", "2"],
+        ["<OSOBA_1:nazwisko:celownik>", "PERSON", "Kowalskiemu", "1"],
+    ]
+    for token, _, _, count in rows[1:]:
+        assert int(count) == masked.count(token)
+    mapping = json.loads(mapping_path.read_text(encoding="utf-8"))
+    assert mapping == {token: original for token, _, original, _ in rows[1:]}
+
+
+def test_report_with_restore_counts_a_surname_s_token_where_restoring_takes_it_from(
+    tmp_path, capsys
+):
+    mapping_path, report_path = tmp_path / "mapping.json", tmp_path / "odpowiedz.json"
+    mapping = {"<OSOBA_1>": "Jan Kowalski", "<OSOBA_1:nazwisko:celownik>": "Kowalskiemu"}
+    mapping_path.write_text(json.dumps(mapping), encoding="utf-8")
+    answer = "Klucze przekazano <OSOBA_1:nazwisko:celownik>; <OSOBA_1:nazwisko:biernik> zaproszono."
+    args = [answer, "--restore", "--mapping", str(mapping_path), "--report", str(report_path)]
+    assert main(args) == 0
+    assert capsys.readouterr().out.strip() == (
+        "Klucze przekazano Kowalskiemu; Kowalskiego zaproszono."
+    )
+    rows = json.loads(report_path.read_text(encoding="utf-8"))
+    assert [(row["token"], row["entity_type"], row["occurrences"]) for row in rows] == [
+        ("<OSOBA_1>", "PERSON", 1),
+        ("<OSOBA_1:nazwisko:celownik>", "PERSON", 1),
+    ]
 
 
 def test_a_report_that_cannot_be_written_prints_no_masked_text(tmp_path, capsys):

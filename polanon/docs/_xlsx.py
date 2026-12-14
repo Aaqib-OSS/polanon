@@ -23,8 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from polanon._matching import CASED_TOKEN_RE
-from polanon.docs._segments import Run, Segment, single
+from polanon.docs._segments import MASKED_TOKEN_RE, Run, Segment, single
 
 #: A string in a formula, its quotes doubled inside: ``"Jan ""Janek"" Kowalski"``.
 _FORMULA_STRING = re.compile(r'"((?:[^"]|"")*)"')
@@ -206,7 +205,7 @@ def _link_part(link: Any, name: str) -> Callable[[str], None]:
     def write(text: str) -> None:
         if name == "target":
             # A token is no part of an address: it is escaped so the link stays a valid one.
-            text = CASED_TOKEN_RE.sub(lambda match: quote(match[0], safe=""), text)
+            text = MASKED_TOKEN_RE.sub(lambda match: quote(match[0], safe=""), text)
         setattr(link, name, text)
 
     return write

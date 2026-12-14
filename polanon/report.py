@@ -2,7 +2,9 @@
 
 Each row is one token of the mapping: the token, the entity type it stands for, the original value
 and how many times the masked text holds it. A person's token with a case after a colon,
-``<OSOBA_1:celownik>``, counts toward ``<OSOBA_1>``, the token it declines::
+``<OSOBA_1:celownik>``, counts toward ``<OSOBA_1>``, the token it declines. A surname written
+alone has a row of its own, a ``PERSON``, under the token the mapping holds it with,
+``<OSOBA_1:nazwisko:celownik>`` for "Kowalskiemu"::
 
     from polanon.report import replacement_report
 
@@ -26,11 +28,12 @@ from collections import Counter
 from collections.abc import Iterator, Mapping
 from dataclasses import asdict, dataclass
 
-from polanon.policy import CASED_TOKEN_PATTERN, TOKEN_PATTERN, entity_type_for_token
+from polanon._matching import held_type
+from polanon.stream_restore import RESTORED_TOKEN_PATTERN, restoring_key
 from polanon.types import AnonymizationResult
 
-_CASED_TOKEN_RE = re.compile(CASED_TOKEN_PATTERN)
-_TOKEN_RE = re.compile(TOKEN_PATTERN)
+#: A token as restoring reads one in a text, with a case or a surname's word after it.
+_TOKEN_RE = re.compile(RESTORED_TOKEN_PATTERN)
 
 #: The columns of a report, in the order :meth:`ReplacementReport.to_csv` writes them.
 FIELDS = ("token", "entity_type", "original", "occurrences")
@@ -44,12 +47,13 @@ class Replacement:
     """One token of the mapping and what it replaced.
 
     Attributes:
-        token: the token as the mapping holds it, such as ``<OSOBA_1>``.
-        entity_type: the type it stands for, such as ``PERSON``; a custom guard's own type for
-            its tokens, and ``UNKNOWN`` for a key that is no token.
+        token: the token as the mapping holds it, such as ``<OSOBA_1>``, or a surname's,
+            ``<OSOBA_1:nazwisko:celownik>``.
+        entity_type: the type it stands for, such as ``PERSON``, a surname's token's too; a
+            custom guard's own type for its tokens, and ``UNKNOWN`` for a key that is no token.
         original: the value the token replaced, as the mapping holds it.
-        occurrences: how many times the masked text holds the token, its cases included; None
-            when there was no masked text to count in.
+        occurrences: how many tokens of the masked text restoring puts this value back for, the
+            token's cases included; None when there was no masked text to count in.
     """
 
     token: str
@@ -107,10 +111,16 @@ def replacement_report(
 ) -> ReplacementReport:
     """List what the masking replaced: each token, its type, the original and its occurrences.
 
-    The occurrences are counted in the masked text, every case of a person's token with it:
-    ``<OSOBA_1>`` and ``<OSOBA_1:celownik>`` are two occurrences of ``<OSOBA_1>``. A token of the
-    mapping the text does not hold has a count of 0. A placeholder the caller wrote, which stands
-    for itself in the mapping, replaced nothing and has no row.
+    The occurrences are counted in the masked text, each token toward the token of the mapping
+    whose value restoring puts back in its place, so the counts are what :meth:`Anonymizer.restore`
+    replaces. Every case of a person's token counts with it: ``<OSOBA_1>`` and
+    ``<OSOBA_1:celownik>`` are two occurrences of ``<OSOBA_1>``. A surname written alone, which
+    the mapping holds under its person's token with ``nazwisko`` and its case, such as
+    ``<OSOBA_1:nazwisko:celownik>`` for "Kowalskiemu", is a ``PERSON`` with a row of its own and
+    counts there, not toward ``<OSOBA_1>``. A surname's token the mapping does not hold, such as one
+    a model wrote in another case, is put back from the person's value and counts toward the
+    person's token. A token of the mapping the text does not hold has a count of 0. A placeholder
+    the caller wrote, which stands for itself in the mapping, replaced nothing and has no row.
 
     The report holds the originals: keep it as safely as the mapping.
 
@@ -135,7 +145,7 @@ def replacement_report(
             "replacement_report takes an AnonymizationResult or a mapping, "
             f"not {type(result_or_mapping).__name__}"
         )
-    counts = None if masked_text is None else _token_counts(masked_text)
+    counts = None if masked_text is None else _token_counts(masked_text, mapping)
     rows = []
     for token, original in mapping.items():
         if not isinstance(token, str) or not isinstance(original, str):
@@ -148,22 +158,23 @@ def replacement_report(
     return ReplacementReport(tuple(rows))
 
 
-def _token_counts(text: str) -> Counter[str]:
-    """How many times `text` holds each token, a token with a case counted as the one it declines.
+def _token_counts(text: str, mapping: Mapping[str, str]) -> Counter[str]:
+    """How many tokens of `text` restoring puts back the value of each key of `mapping` for.
 
-    The same pattern as restoring, so a token counts here exactly when restoring would replace it.
+    The pattern and the choice of key are restoring's own, so a token counts here exactly when
+    restoring replaces it, and toward the key whose value it gets.
     """
-    return Counter(f"<{match['label']}_{match['n']}>" for match in _CASED_TOKEN_RE.finditer(text))
+    keys = (restoring_key(match, mapping) for match in _TOKEN_RE.finditer(text))
+    return Counter(key for key in keys if key is not None)
 
 
 def _entity_type(token: str) -> str:
-    """The entity type a token stands for; a custom guard's type labels its tokens itself."""
-    entity_type = entity_type_for_token(token)
-    if entity_type == "UNKNOWN":
-        match = _TOKEN_RE.fullmatch(token)
-        if match is not None:
-            return match["label"]
-    return entity_type
+    """The entity type a token of the mapping stands for, ``UNKNOWN`` for a key that is no token.
+
+    A custom guard's type labels its tokens itself, and a surname's token stands for its person:
+    ``<OSOBA_1:nazwisko:celownik>`` is a ``PERSON``.
+    """
+    return held_type(token) or "UNKNOWN"
 
 
 def _as_text(value: str) -> str:

@@ -23,8 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from polanon._matching import CASED_TOKEN_RE
-from polanon.docs._segments import Run, Segment, single
+from polanon.docs._segments import MASKED_TOKEN_RE, Run, Segment, single
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _W15 = "{http://schemas.microsoft.com/office/word/2012/wordml}"
@@ -308,7 +307,7 @@ def _external_targets(root: Any, touch: Callable[[], None]) -> Iterator[Segment]
 
             def write(text: str, element: Any = relationship) -> None:
                 # A token is no part of an address: it is escaped so the link stays a valid one.
-                element.set("Target", CASED_TOKEN_RE.sub(lambda m: quote(m[0], safe=""), text))
+                element.set("Target", MASKED_TOKEN_RE.sub(lambda m: quote(m[0], safe=""), text))
                 touch()
 
             yield single(target, write)
