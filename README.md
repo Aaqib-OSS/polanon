@@ -806,12 +806,12 @@ values and the rules with `pl_core_news_md` mask 99%, with nothing left half-mas
 documents are a regression check, not a research benchmark: see the
 [benchmark notes](https://github.com/boromat/polanon/blob/main/benchmarks/README.md) for what is
 missed and why, and for Presidio on them with the same model: 67% fully masked, 77% at its
-most lenient. Eight invented calls of an AI agent, with its English prompt,
-its tools and their JSON, code, logs, a lease and mail in three languages, measure what an
-agent's traffic costs: with `pl_core_news_md`, 2 of the 250 marked occurrences reach the model,
-and 5 of 316 uses of a token hide nothing, a word the model could not read. The model's answers
-to them come back with every token restored, as text, as a response and as a stream, and 39 of
-their 40 lines read exactly as a person would write them.
+most lenient. Nine invented calls of an AI agent, with its English prompt,
+its tools and their JSON, code, logs, a lease, a court's summons and mail in three languages,
+measure what an agent's traffic costs: with `pl_core_news_md`, 2 of the 284 marked occurrences
+reach the model, and 6 of 361 uses of a token hide nothing, a word the model could not read. The
+model's answers to them come back with every token restored, as text, as a response and as a
+stream, and 46 of their 47 lines read exactly as a person would write them.
 
 ## Worth knowing
 
@@ -990,7 +990,7 @@ which go out as written. `mode="paranoid"` masks all of it:
 guards = default_guards(mode="paranoid")
 ```
 
-On the calls of an AI agent in `benchmarks/`, "normal" lets 2 of 250 marked occurrences through,
+On the calls of an AI agent in `benchmarks/`, "normal" lets 2 of 284 marked occurrences through,
 and 2% of the token uses hide nothing; "paranoid" lets 1 through, a name in Cyrillic no guard
 finds, and more than half of the token uses hide nothing. The rules are the same in both, so without the model
 the mode changes nothing.
@@ -1050,7 +1050,7 @@ code or JSON, is decided as the spaCy guard decides it.
 | the same: spans outside the values | 401 | **346** |
 | KPWr test part: people, cities, streets and companies masked whole, of 1,557 | 1,393 | 1,502 |
 | The 13 documents of `benchmarks/samples/`: of 190 values, and spans over nothing | 188, 6 | 188, 6 |
-| An agent's calls: of 250 occurrences let through, and uses of tokens over nothing | 2, 5 | 2, 5 |
+| An agent's calls: of 284 occurrences let through, and uses of tokens over nothing | 2, 6 | 2, 6 |
 
 FastPDN learned KPWr's train part, so its KPWr numbers flatter it, and the arbiter was fitted on
 OpenPII rows like those it is measured on, as the ML filter was. On an ordinary desktop the 1,000
@@ -1156,7 +1156,10 @@ Sp. z o.o."), the denylist and every value the conversation has already masked s
 town masked as where somebody lives is masked in a court's name too. On OpenPII and KPWr the
 default masks every value it masked before, with 2 fewer false alarms; `"readable_with_town"`
 leaves 3 of KPWr's 437 towns in the clear, towns of courts and offices that KPWr annotates as
-towns, and so is not the default.
+towns, and so is not the default. In the court's summons among the agent's calls in
+`benchmarks/`, `"masked"` hides the court, its department, a bailiff and his court, a city office
+and a prosecutor's office behind 9 tokens that hide nothing, used 12 times; the default sends
+every one of them as written but for its town.
 
 ## The pieces
 

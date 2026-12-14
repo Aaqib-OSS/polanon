@@ -11,9 +11,10 @@ for the Responses API, :func:`~polanon.gateway.payloads.mask_responses_request`,
     occurrences of a marked value in the masked request, read string by string, JSON in a string
     included. Every one of them would reach the model.
 ``for nothing``
-    tokens whose value is no marked value, nor part of one, nor holds one, and how many times the
-    masked request uses them. Each of them hides a word the model needed to read, "Uncheck" of a
-    button or "Max" of a chip, and the more often it stands, the worse the model's answer.
+    tokens whose value is no marked value, nor part of one, nor holds one that must be masked,
+    and how many times the masked request uses them. Each of them hides a word the model needed
+    to read, "Uncheck" of a button, "Max" of a chip or the court a letter goes to, and the more
+    often it stands, the worse the model's answer.
 ``restored``
     the model's answer of :data:`agent_corpus.ANSWERS`, written with the call's tokens, some with
     a case after them, put back three ways: :meth:`polanon.MaskedTurn.restore` and
@@ -145,9 +146,17 @@ def occurrences(texts: list[str], values: list[str]) -> Counter[str]:
 
 
 def _related(value: str, marked: list[Marked]) -> bool:
-    """Return whether a masked value is a marked one, a part of one, or holds one."""
+    """Return whether a masked value is a marked one or a part of one, or holds a required one.
+
+    A value that may be masked or not excuses a token over itself, never one over the words
+    around it: "Sąd Rejonowy w Wejherowie" made one token hides the court for the sake of a town
+    that could have gone out as written.
+    """
     key = fold(value.lower())
-    return any(key in fold(m.value.lower()) or fold(m.value.lower()) in key for m in marked)
+    return any(
+        key in fold(m.value.lower()) or (m.required and fold(m.value.lower()) in key)
+        for m in marked
+    )
 
 
 def _forms(template: str, tokens: dict[str, str]) -> tuple[str, str, str]:
