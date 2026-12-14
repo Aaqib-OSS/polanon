@@ -80,10 +80,11 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   "mapping": {...}}` and answers the masked text, the thread's mapping grown by its values and
   the note about tokens for the model; `POST /polanon/restore` takes a text with tokens and the
   mapping and answers it restored, a person's name declined into the case the model wrote,
-  `<OSOBA_1:wołacz>`. An extension masks what its user types into a web chat with the first and
-  shows the chat's answer restored with the second, keeping each thread's mapping in its own
-  storage: the gateway keeps nothing, and the full engine masks, the spaCy model and the arbiter
-  included. Every masked text is searched once more for every value of the mapping before it is
+  `<OSOBA_1:wołacz>`, and a surname's token, `<OSOBA_1:nazwisko:celownik>`, as the surname
+  alone. A mapping is taken with the keys the masking writes, a surname's among them. An
+  extension masks what its user types into a web chat with the first and shows the chat's answer
+  restored with the second, keeping each thread's mapping in its own storage: the gateway keeps
+  nothing, and the full engine masks, the spaCy model and the arbiter included. Every masked text is searched once more for every value of the mapping before it is
   answered. `--upstream` is now optional: without it the gateway serves this API and `/health`
   only, and every endpoint of a provider answers `404 no_upstream`. A browser calls it from the
   origins `--cors-origin` names, `chrome-extension://<id>` or `moz-extension://<uuid>`; other

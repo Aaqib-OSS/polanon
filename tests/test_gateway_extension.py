@@ -63,13 +63,13 @@ async def test_mask_then_restore_across_two_turns_of_one_thread_with_one_mapping
         thread = first.json()["mapping"]
         answer = "Dzień dobry <OSOBA_1:wołacz>, faktura dla PESEL <PESEL_1> jest gotowa."
         shown = await gw.post(RESTORE, json={"text": answer, "mapping": thread}, headers=AUTH)
-        second = await gw.post(
-            MASK,
-            json={"text": "Anna Nowak pyta, czy Jan Kowalski dostał fakturę.", "mapping": thread},
-            headers=AUTH,
-        )
+        typed = "Anna Nowak pyta, czy Jan Kowalski dostał fakturę. Kowalskiemu wyślij też kopię."
+        second = await gw.post(MASK, json={"text": typed, "mapping": thread}, headers=AUTH)
         thread = second.json()["mapping"]
-        answer = "<OSOBA_2:mianownik> dostanie kopię faktury <OSOBA_1:dopełniacz> (<PESEL_1>)."
+        answer = (
+            "<OSOBA_2:mianownik> dostanie kopię faktury <OSOBA_1:dopełniacz>, "
+            "a <OSOBA_1:nazwisko:celownik> wyślę oryginał (<PESEL_1>)."
+        )
         shown_again = await gw.post(RESTORE, json={"text": answer, "mapping": thread}, headers=AUTH)
     assert first.status_code == second.status_code == 200
     assert first.json()["text"] == "<OSOBA_1>, PESEL <PESEL_1>, prosi o fakturę."
@@ -77,10 +77,21 @@ async def test_mask_then_restore_across_two_turns_of_one_thread_with_one_mapping
     assert shown.json() == {
         "text": f"Dzień dobry Janie Kowalski, faktura dla PESEL {PESEL} jest gotowa."
     }
-    assert second.json()["text"] == "<OSOBA_2> pyta, czy <OSOBA_1> dostał fakturę."
-    assert thread == {"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": PESEL, "<OSOBA_2>": "Anna Nowak"}
+    # The surname alone takes its person's token, and the mapping keeps it under that token.
+    assert second.json()["text"] == (
+        "<OSOBA_2> pyta, czy <OSOBA_1> dostał fakturę. "
+        "<OSOBA_1:nazwisko:celownik> wyślij też kopię."
+    )
+    assert thread == {
+        "<OSOBA_1>": "Jan Kowalski",
+        "<PESEL_1>": PESEL,
+        "<OSOBA_2>": "Anna Nowak",
+        "<OSOBA_1:nazwisko:celownik>": "Kowalskiemu",
+    }
+    assert shown_again.status_code == 200
     assert shown_again.json() == {
-        "text": f"Anna Nowak dostanie kopię faktury Jana Kowalskiego ({PESEL})."
+        "text": f"Anna Nowak dostanie kopię faktury Jana Kowalskiego, a Kowalskiemu wyślę "
+        f"oryginał ({PESEL})."
     }
 
 
@@ -104,6 +115,22 @@ async def test_a_token_typed_back_stays_the_thread_s_and_a_placeholder_stands_fo
         "<PESEL_2>": PESEL,
     }
     assert shown.json() == {"text": f"Wpisałem <PESEL_1> i {PESEL}."}
+
+
+async def test_a_mapping_that_holds_a_surname_s_key_is_taken_as_the_masking_wrote_it():
+    """A surname written alone is kept under its person's token, ``<OSOBA_1:nazwisko>``: such a
+    key comes back with the next message of the thread and is taken like any other."""
+    thread = {"<OSOBA_1>": "Jan Kowalski", "<OSOBA_1:nazwisko>": "Kowalski"}
+    async with client() as gw:
+        masked = await gw.post(MASK, json={"text": "Kowalski dzwonił.", "mapping": thread})
+        shown = await gw.post(
+            RESTORE,
+            json={"text": "<OSOBA_1:nazwisko> oddzwoni.", "mapping": masked.json()["mapping"]},
+        )
+    assert masked.status_code == 200
+    assert masked.json()["text"] == "<OSOBA_1:nazwisko> dzwonił."
+    assert masked.json()["mapping"] == thread
+    assert shown.json() == {"text": "Kowalski oddzwoni."}
 
 
 async def test_a_token_the_mapping_does_not_hold_stays_as_the_model_wrote_it():

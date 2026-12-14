@@ -39,7 +39,7 @@ import httpx
 
 from polanon import Anonymizer, MaskedTurn, MaskingUnavailableError, token_instructions
 from polanon._matching import forget as forget_prepared_searches
-from polanon._matching import type_of
+from polanon._matching import held_type, type_of
 from polanon.gateway.payloads import (
     ChatStream,
     GatewayRequestError,
@@ -51,7 +51,6 @@ from polanon.gateway.payloads import (
     restore_responses_response,
 )
 from polanon.gateway.workers import Build, Kind, MaskingPool, masked_request, new_turn
-from polanon.policy import TOKEN_PATTERN
 from polanon.stream_restore import restored, tokens_written
 
 logger = logging.getLogger("polanon.gateway")
@@ -92,8 +91,6 @@ _EXTENSION_RESTORE = "/polanon/restore"
 #: The fields a request of the extension API has. Any other is refused, so a client never takes a
 #: field it sent, one a later version may add, for one that took effect.
 _EXTENSION_FIELDS = frozenset({"text", "mapping"})
-#: A token as a mapping holds it: ``<OSOBA_1>``, with no case.
-_MAPPED_TOKEN = re.compile(TOKEN_PATTERN)
 #: A field's name as an API writes one, which a refusal may name; anything else it does not quote.
 _FIELD_NAME = re.compile(r"[a-z_][a-z0-9_]{0,39}")
 #: A bearer token as HTTP writes one (RFC 6750): letters, digits and ``-._~+/``, ``=`` at the end.
@@ -865,9 +862,13 @@ def _text_and_mapping(body: dict[str, Any]) -> tuple[str, dict[str, str]]:
             "invalid_request",
         )
     for token, value in mapping.items():
-        if not _MAPPED_TOKEN.fullmatch(token):
+        # As a mapping holds them: <OSOBA_1>, with no case, and a surname written alone under its
+        # person's token, <OSOBA_1:nazwisko> or <OSOBA_1:nazwisko:celownik>.
+        if held_type(token) is None:
             raise _RefusalError(
-                400, "every key of mapping is a token such as <OSOBA_1>", "invalid_request"
+                400,
+                "every key of mapping is a token such as <OSOBA_1> or <OSOBA_1:nazwisko>",
+                "invalid_request",
             )
         if not isinstance(value, str) or not value.strip():
             raise _RefusalError(

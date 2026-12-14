@@ -112,6 +112,9 @@ The next message of the same thread:
 - A person named in another grammatical case than the form the mapping keeps may be written with
   the case after a colon, `<OSOBA_1:narzędnik>`: the model reads one person, and restoring
   declines the name back.
+- A person's surname written alone takes the person's token with `nazwisko` after the colon, and
+  its case after that when it needs one: "Kowalskiemu" after "Jan Kowalski" is
+  `<OSOBA_1:nazwisko:celownik>`. The mapping keeps such a surname under that token.
 - A token the mapping holds, written in the text, stays as it is: the user copied it from the
   chat. Token-shaped text the mapping does not hold, such as `<PESEL_7>`, is the user's own
   placeholder: it stays as it is and joins the mapping standing for itself,
@@ -149,7 +152,9 @@ The answer:
 
 - Every token the mapping holds is replaced by its value. A person's token with a Polish case
   after a colon, which the Polish note asks the model to write, comes back declined into that
-  case when the rules can decline the name for sure, and as the mapping holds it otherwise.
+  case when the rules can decline the name for sure, and as the mapping holds it otherwise. A
+  surname's token gives the surname alone: `<OSOBA_1:nazwisko:celownik>` is "Kowalskiemu" for
+  "Jan Kowalski".
 - A token the mapping does not hold, one the model made up, and a placeholder standing for itself
   stay as they are written.
 - A token cut short, `<OSOBA_1` at the end of an answer that is still streaming, stays as it is:
@@ -160,8 +165,11 @@ The answer:
 
 A JSON object of tokens and the values they stand for. A key is a token without a case: `<`, a
 label in capital letters and `_`, `_`, a number, `>`, such as `<OSOBA_1>`, or
-`<OSOBA_482193047556>` from a server that gives stable tokens. A value is the text the token
-stands for, never empty. A server refuses any other mapping with `400 invalid_request`.
+`<OSOBA_482193047556>` from a server that gives stable tokens; or a person's surname written
+alone, under the person's token with `:nazwisko` and the surname's case if it has one,
+`<OSOBA_1:nazwisko>` or `<OSOBA_1:nazwisko:celownik>`. A value is the text the token stands for,
+never empty. A server refuses any other mapping with `400 invalid_request`. A client need not read
+the keys: it keeps them as they came and sends them back.
 
 The mapping undoes the masking, so it is as sensitive as what the user typed. Keep it in the
 extension's own storage, `chrome.storage.local` or `browser.storage.local`, one per thread, and
@@ -207,16 +215,17 @@ A client treats a code it does not know by its status.
 
 This is version 1, served at `/polanon/mask` and `/polanon/restore`.
 
-- Within version 1 a server may add fields to its answers, error codes and endpoints. A client
-  ignores fields it does not know.
+- Within version 1 a server may add fields to its answers, error codes and endpoints, and give
+  tokens of a new form, as `<OSOBA_1:nazwisko>` came in. A client ignores fields it does not
+  know, and keeps and sends back a mapping's keys whatever their form.
 - A server refuses a request field it does not know with `400 invalid_request`, so a client
   never takes a field it sent for one that took effect: a field that changes what is masked,
   ignored by an older server, would let a value out. A field added later is optional, and a
   client that sends it to a server that predates it learns so from that error.
 - A change that would break a version-1 client, a field removed, a field that means something
-  else, another shape of token in a mapping, comes under new paths, `/polanon/v2/mask` and
-  `/polanon/v2/restore`, served next to these for at least one minor release, and the changelog
-  says when.
+  else, a mapping that is no longer an object of strings, comes under new paths,
+  `/polanon/v2/mask` and `/polanon/v2/restore`, served next to these for at least one minor
+  release, and the changelog says when.
 
 ## Serving it from your own server
 
