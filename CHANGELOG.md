@@ -74,6 +74,23 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   own "Enable CORS" switch, which worked, gave each answer only once it was whole. `*` and `null`
   are refused. The README has a section on Obsidian, tested with Obsidian 1.15.1 and Copilot
   4.1.2 in front of OpenRouter, and with AI Providers 1.13.0.
+- **An API for browser extensions in the gateway**: `POST /polanon/mask` takes `{"text": ...,
+  "mapping": {...}}` and answers the masked text, the thread's mapping grown by its values and
+  the note about tokens for the model; `POST /polanon/restore` takes a text with tokens and the
+  mapping and answers it restored, a person's name declined into the case the model wrote,
+  `<OSOBA_1:wołacz>`. An extension masks what its user types into a web chat with the first and
+  shows the chat's answer restored with the second, keeping each thread's mapping in its own
+  storage: the gateway keeps nothing, and the full engine masks, the spaCy model and the arbiter
+  included. Every masked text is searched once more for every value of the mapping before it is
+  answered. `--upstream` is now optional: without it the gateway serves this API and `/health`
+  only, and every endpoint of a provider answers `404 no_upstream`. A browser calls it from the
+  origins `--cors-origin` names, `chrome-extension://<id>` or `moz-extension://<uuid>`; other
+  programs on the machine, which CORS does not stop, are kept out by `POLANON_EXTENSION_TOKEN`,
+  sent as a bearer token, which opens this API and nothing else, and which `--token` requires.
+  Without it the API takes the gateway key. `docs/EXTENSION_API.md` is the contract, versioned,
+  with its errors, so a self-hosted server can serve the same endpoints and an extension changes
+  only its URL; the README has a section with the calls an extension makes, and the threat model
+  says what stays the extension's part.
 
 ### Changed
 

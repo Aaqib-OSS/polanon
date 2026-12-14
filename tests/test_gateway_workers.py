@@ -236,6 +236,27 @@ async def test_each_call_gets_back_from_its_worker_a_mapping_of_its_own(pooled):
     assert second.json()["return_pii_map"] == {"<PESEL_1>": PESEL}
 
 
+async def test_the_extension_api_masks_in_a_worker_from_the_thread_s_mapping(pooled):
+    """The extension keeps the thread's mapping and sends it with every call: the worker's turn
+    starts from it, so a person keeps the token of the thread whichever worker masks the call."""
+    gateway, echo = pooled
+    echo.received.clear()
+    async with client(gateway) as gw:
+        first = await gw.post("/polanon/mask", json={"text": f"Jan Kowalski, PESEL {PESEL}."})
+        second = await gw.post(
+            "/polanon/mask",
+            json={"text": "Anna Nowak i Jan Kowalski.", "mapping": first.json()["mapping"]},
+        )
+    assert first.json()["text"] == "<OSOBA_1>, PESEL <PESEL_1>."
+    assert second.json()["text"] == "<OSOBA_2> i <OSOBA_1>."
+    assert second.json()["mapping"] == {
+        "<OSOBA_1>": "Jan Kowalski",
+        "<PESEL_1>": PESEL,
+        "<OSOBA_2>": "Anna Nowak",
+    }
+    assert echo.received == []
+
+
 async def test_stable_tokens_are_the_same_in_every_worker_as_in_the_gateway(monkeypatch):
     """Each process builds its anonymizer from the gateway's options and reads POLANON_KEY from
     the environment it inherits; the key itself never travels to it."""
@@ -441,6 +462,14 @@ def test_a_worker_masks_its_call_and_forgets_the_call_s_values(monkeypatch):
     assert began.value == 7
     assert forgotten == [True, True]
     assert workers._ready() == os.getpid()
+    thread = {"<OSOBA_1>": "Jan Kowalski"}
+    masked, mapping = workers._mask(
+        8, "text", {"text": "Anna Nowak i Jan Kowalski."}, None, "refuse", thread
+    )
+    assert masked == {"text": "<OSOBA_2> i <OSOBA_1>."}
+    assert mapping == {"<OSOBA_1>": "Jan Kowalski", "<OSOBA_2>": "Anna Nowak"}
+    assert thread == {"<OSOBA_1>": "Jan Kowalski"}
+    assert forgotten == [True, True, True]
 
 
 def test_a_worker_watches_the_process_that_started_it(monkeypatch):

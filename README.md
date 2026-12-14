@@ -514,6 +514,7 @@ The image is tagged with the version, such as `0.4.8`, the minor version, `0.4`,
 | LibreChat | the `baseURL` of a custom endpoint in `librechat.yaml` |
 | an app on Anthropic's SDK, Claude Code | `base_url`, or `ANTHROPIC_BASE_URL`, as `http://127.0.0.1:8787` |
 | Obsidian, with Copilot or AI Providers | the Base URL of the plugin's provider, with the gateway started with `--cors-origin app://obsidian.md`: [Obsidian](#obsidian) |
+| a browser extension for a web chat | its server address, `http://127.0.0.1:8787`, with the gateway started with `--cors-origin chrome-extension://<id> --token`: [A browser extension](#a-browser-extension) |
 
 A tool that speaks Anthropic's Messages API needs a gateway of its own, started with
 `--upstream https://api.anthropic.com/v1`; its key, sent as `x-api-key` or as a bearer token, is
@@ -524,7 +525,8 @@ What it does with a call:
 - It serves `/v1/chat/completions`, the Responses API, `/v1/responses`, and Anthropic's
   Messages API, `/v1/messages`, streamed or not, with `/v1/messages/count_tokens`,
   `/v1/embeddings` and `/v1/models`, and refuses every other endpoint, so nothing it cannot
-  mask leaves as it came.
+  mask leaves as it came. `/polanon/mask` and `/polanon/restore` serve
+  [a browser extension](#a-browser-extension) and send nothing on.
 - With the Messages API the system prompt, the messages, the tools and the metadata are
   masked, and the note about tokens joins the system prompt. A thinking block passes as the
   model wrote it, from masked text: the provider checks its signature. The last check still
@@ -642,6 +644,69 @@ Copilot asks the model for is masked the same way.
   its Pro version, which was not tested.
 - Every plugin in Obsidian calls from `app://obsidian.md`, so naming it lets each of them use the
   gateway. A page in a web browser cannot: its call is refused.
+
+### A browser extension
+
+A web chat in the browser, such as ChatGPT, Claude or Gemini, cannot be pointed at a base URL.
+An extension can still mask what the user types before the chat sends it, and restore the
+chat's answer on the user's screen. The gateway gives it the whole engine, the spaCy model and
+the arbiter included, through two endpoints, `POST /polanon/mask` and `POST /polanon/restore`:
+[docs/EXTENSION_API.md](https://github.com/boromat/polanon/blob/main/docs/EXTENSION_API.md) is
+their contract, which a self-hosted server can serve as well. Started without `--upstream`, the
+gateway serves them and `/health` alone, and sends nothing anywhere:
+
+```bash
+export POLANON_EXTENSION_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+polanon-gateway --cors-origin chrome-extension://abcdefghijklmnopabcdefghijklmnop --token
+```
+
+In PowerShell the first line is:
+
+```powershell
+$env:POLANON_EXTENSION_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+The extension gets the same token in its options. It calls from its background script or
+service worker, whose origin is `chrome-extension://<id>`, or `moz-extension://<uuid>` in
+Firefox, which gives every installation a UUID of its own, the "Internal UUID" of
+`about:debugging`. A call that names any other origin, the chat's own page among them, is refused
+before it is read. Other programs on the machine send no origin, so CORS does not stop them: the
+extension token does, sent as a bearer token, and `--token` keeps the gateway from starting
+without it. The extension keeps the mapping of each thread itself and sends it with every call:
+
+```js
+const BASE = "http://127.0.0.1:8787";
+async function polanon(path, body) {
+  const response = await fetch(`${BASE}/polanon/${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` },
+    body: JSON.stringify(body),
+  });
+  const answer = await response.json();
+  if (!response.ok) throw new Error(answer.error.code); // send nothing to the chat
+  return answer;
+}
+
+// The user sends "Jan Kowalski, PESEL 50810112354, prosi o fakturę."
+const masked = await polanon("mask", { text: typed, mapping: thread.mapping ?? {} });
+thread.mapping = masked.mapping; // in chrome.storage.local, under the thread's id
+// The chat gets masked.text, "<OSOBA_1>, PESEL <PESEL_1>, prosi o fakturę.", and before the
+// first message of a thread masked.instructions, the note that tells the model what tokens are.
+
+// The chat answers "Dzień dobry <OSOBA_1:wołacz>, …": restored for the user's eyes only.
+const shown = await polanon("restore", { text: answer, mapping: thread.mapping });
+// shown.text is "Dzień dobry Janie Kowalski, …"
+```
+
+- A value keeps its token through the thread: each message is masked with the mapping the one
+  before came back with. Mask the messages of a thread one at a time, not at once.
+- The mapping undoes the masking. Keep it in the extension's `storage.local`, never in
+  `storage.sync` or where the chat's page can read it, and delete it with the thread. What else
+  is the extension's part is in the
+  [threat model](https://github.com/boromat/polanon/blob/main/docs/THREAT_MODEL.md#the-extension-api).
+- A gateway started with `--upstream` serves the extension API too, so one gateway serves the
+  tools and the extension; the extension token opens that API and nothing else. Without one the
+  extension API takes the gateway key.
 
 ## What it detects
 

@@ -168,6 +168,52 @@ def test_a_browser_calls_a_real_server_from_a_named_origin_and_reads_the_stream(
     assert PESEL not in sent
 
 
+def test_an_extension_masks_and_restores_through_a_real_server_without_an_upstream():
+    """What a browser extension does: a preflight from its origin, the user's message masked with
+    its token, the chat's answer restored with the thread's mapping it keeps. The server has no
+    provider, so nothing it gets can be sent anywhere."""
+    origin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop"
+    token = "t0ken-for-the-tests_only"
+    config = GatewayConfig(cors_origins=(origin,), extension_token=token)
+    headers = {"origin": origin, "authorization": f"Bearer {token}"}
+    with _served(Gateway(BUILD(), config)) as url:
+        root = url.removesuffix("/v1")
+        preflight = httpx.options(
+            f"{root}/polanon/mask",
+            headers={
+                "origin": origin,
+                "access-control-request-method": "POST",
+                "access-control-request-headers": "authorization,content-type",
+            },
+            timeout=10,
+        )
+        masked = httpx.post(
+            f"{root}/polanon/mask",
+            json={"text": f"Jan Kowalski, PESEL {PESEL}."},
+            headers=headers,
+            timeout=10,
+        )
+        shown = httpx.post(
+            f"{root}/polanon/restore",
+            json={"text": "Dzień dobry <OSOBA_1:wołacz>.", "mapping": masked.json()["mapping"]},
+            headers=headers,
+            timeout=10,
+        )
+        refused = httpx.post(
+            f"{root}/polanon/restore",
+            json={"text": "<OSOBA_1>", "mapping": masked.json()["mapping"]},
+            timeout=10,
+        )
+        provider = httpx.post(f"{url}/chat/completions", json={"messages": []}, timeout=10)
+    assert preflight.status_code == 204
+    assert preflight.headers["access-control-allow-origin"] == origin
+    assert masked.headers["access-control-allow-origin"] == origin
+    assert masked.json()["text"] == "<OSOBA_1>, PESEL <PESEL_1>."
+    assert shown.json() == {"text": "Dzień dobry Janie Kowalski."}
+    assert refused.status_code == 401
+    assert (provider.status_code, provider.json()["error"]["code"]) == (404, "no_upstream")
+
+
 _PEOPLE = ("Jan Kowalski", "Anna Nowak", "Piotr Wiśniewski", "Ewa Zielińska")
 _PLACES = ("Gdańska", "Krakowa", "Poznania", "Lublina")
 

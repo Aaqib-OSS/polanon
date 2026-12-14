@@ -6,12 +6,13 @@ keeps serving HTTP, streams and restoring in its own process and hands the maski
 to one of N processes of its own, each with an anonymizer and a model of its own. A process that
 is free takes the next call, so N calls at once are masked on N cores.
 
-A process gets the request and sends back the masked request with the call's mapping, through
-a pipe on the same machine; nothing is written to disk, and the process forgets the values when
-the call is masked, as the gateway does when it is answered. Each process builds its anonymizer
-itself, from the same settings as the gateway's own, and reads ``POLANON_KEY`` from the
-environment it inherits: :class:`~polanon.Pseudonyms` are never pickled, so the key never travels,
-and the same key gives the same stable tokens in every process.
+A process gets the request, with the mapping of the thread a call of the extension API continues,
+and sends back the masked request with the call's mapping, through a pipe on the same machine;
+nothing is written to disk, and the process forgets the values when the call is masked, as the
+gateway does when it is answered. Each process builds its anonymizer itself, from the same
+settings as the gateway's own, and reads ``POLANON_KEY`` from the environment it inherits:
+:class:`~polanon.Pseudonyms` are never pickled, so the key never travels, and the same key gives
+the same stable tokens in every process.
 
 Each process is a pool of one of its own, and the calls that wait for a process wait in the
 gateway: so a process that stops takes with it at most the call it was masking, never another
@@ -51,12 +52,16 @@ logger = logging.getLogger("polanon.gateway")
 #: Builds the anonymizer of one process. It is pickled, so it is a function importable by its
 #: name, or a :func:`functools.partial` of one, never a lambda.
 Build = Callable[[], Anonymizer]
-#: The endpoint a request was sent to: what decides how it is masked.
-Kind = Literal["chat", "responses", "embeddings", "messages"]
+#: The endpoint a request was sent to: what decides how it is masked. "text" is the extension
+#: API's ``/polanon/mask``: a request ``{"text": ...}``, masked as one plain text.
+Kind = Literal["chat", "responses", "embeddings", "messages", "text"]
 #: What to do with content that cannot be masked, as :class:`~polanon.gateway.app.GatewayConfig`
 #: says.
 Unsupported = Literal["refuse", "drop", "pass"]
 Masked = tuple[dict[str, Any], dict[str, str]]
+#: One call as a process gets it: its number, the endpoint, the request, the note about tokens,
+#: what to do with content that cannot be masked, and the mapping the call starts from.
+_Call = tuple[int, Kind, Mapping[str, Any], str | None, Unsupported, Mapping[str, str] | None]
 
 #: An invented text each process masks before its first call, so the call does not wait for the
 #: language model to load.
@@ -95,6 +100,8 @@ def masked_request(
         GatewayRequestError: for a request the gateway refuses to forward.
         MaskingUnavailableError: when masking fails, or for content that cannot be masked.
     """
+    if kind == "text":
+        return {"text": turn.mask(body["text"])}
     if kind == "chat":
         return mask_chat_request(turn, body, instructions=instructions)
     if kind == "responses":
@@ -163,8 +170,17 @@ class MaskingPool:
         *,
         instructions: str | None,
         unsupported: Unsupported,
+        mapping: Mapping[str, str] | None = None,
     ) -> Masked:
         """Mask one request in the next free process: the masked request and the call's mapping.
+
+        Args:
+            kind: the endpoint the request was sent to.
+            body: the request.
+            instructions: the note about tokens, for the endpoints that add it.
+            unsupported: what to do with content that cannot be masked.
+            mapping: token -> original value of the thread a request of the extension API
+                continues, which the call's mapping starts from; None starts it empty.
 
         Raises:
             GatewayRequestError: for a request the gateway refuses to forward.
@@ -173,9 +189,10 @@ class MaskingPool:
                 the pool is closed.
         """
         number = next(self._numbers)
+        call = (number, kind, body, instructions, unsupported, mapping)
         slot = await self._take()
         try:
-            return await self._mask_in(slot, number, kind, body, instructions, unsupported)
+            return await self._mask_in(slot, call)
         finally:
             self._give(slot)
 
@@ -187,17 +204,9 @@ class MaskingPool:
         for worker in slots:
             worker.executor.shutdown(wait=True, cancel_futures=True)
 
-    async def _mask_in(
-        self,
-        slot: int,
-        number: int,
-        kind: Kind,
-        body: Mapping[str, Any],
-        instructions: str | None,
-        unsupported: Unsupported,
-    ) -> Masked:
-        """Mask the call numbered `number` in the process of `slot`, or in the one after it."""
-        call = (number, kind, body, instructions, unsupported)
+    async def _mask_in(self, slot: int, call: _Call) -> Masked:
+        """Mask the call, its number first, in the process of `slot`, or in the one after it."""
+        number = call[0]
         stopped: BrokenProcessPool | None = None
         for _ in range(_TRIES):
             worker = self._running()[slot]
@@ -315,13 +324,14 @@ def _mask(
     body: Mapping[str, Any],
     instructions: str | None,
     unsupported: Unsupported,
+    mapping: Mapping[str, str] | None = None,
 ) -> Masked:
     """Mask one request in a worker, and forget the call's values once it is masked."""
     if _state is None:
         raise MaskingUnavailableError("the masking process has no anonymizer")
     anonymizer, began = _state
     began.value = number
-    turn = new_turn(anonymizer, unsupported)
+    turn = new_turn(anonymizer, unsupported, mapping)
     try:
         masked = masked_request(
             turn, kind, body, instructions=instructions, unsupported=unsupported

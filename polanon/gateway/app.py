@@ -5,9 +5,16 @@ and refuses every other endpoint: a request the gateway cannot mask is never for
 Each call is masked by its own :class:`~polanon.MaskedTurn`, checked once more for any original
 value, sent to the provider and restored on the way back, streamed or not.
 
+It also serves the extension API, ``POST /polanon/mask`` and ``POST /polanon/restore``, which
+``docs/EXTENSION_API.md`` describes: a browser extension masks what its user types into a web chat
+and restores the chat's answers on the user's screen. The extension keeps the mapping of each
+thread and sends it with every call, so the gateway keeps nothing here either. Started without an
+upstream, the gateway serves that API and its health check only.
+
 A browser calls it only from the origins the operator names, such as Obsidian's
-``app://obsidian.md``: their preflights are answered, their answers name them, and a call from any
-other web page is refused before it is read.
+``app://obsidian.md`` or an extension's ``chrome-extension://<id>``: their preflights are
+answered, their answers name them, and a call from any other web page is refused before it is
+read. Other programs on the machine send no origin, so the extension API takes a token of its own.
 
 The application keeps nothing between calls and writes nothing to disk. It logs the path, the
 status, the time taken and how many values of each type were masked, never a value. It masks one
@@ -23,6 +30,7 @@ import json
 import logging
 import re
 import time
+from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -31,6 +39,7 @@ import httpx
 
 from polanon import Anonymizer, MaskedTurn, MaskingUnavailableError, token_instructions
 from polanon._matching import forget as forget_prepared_searches
+from polanon._matching import type_of
 from polanon.gateway.payloads import (
     ChatStream,
     GatewayRequestError,
@@ -42,6 +51,8 @@ from polanon.gateway.payloads import (
     restore_responses_response,
 )
 from polanon.gateway.workers import Build, Kind, MaskingPool, masked_request, new_turn
+from polanon.policy import TOKEN_PATTERN
+from polanon.stream_restore import restored, tokens_written
 
 logger = logging.getLogger("polanon.gateway")
 
@@ -72,13 +83,32 @@ _HEADER_NAMES = re.compile(rf"{_HEADER_NAME}(?:[ \t]*,[ \t]*{_HEADER_NAME})*")
 #: An origin as a browser sends it: a scheme, a host, and a port if there is one.
 _ORIGIN = re.compile(r"[a-z][a-z0-9+.-]*://(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::[0-9]{1,5})?")
 
+#: The extension API: a browser extension masks what its user types into a web chat with the
+#: first, and restores the chat's answer on the user's screen with the second. docs/EXTENSION_API.md
+#: is the contract, which a self-hosted server may serve too.
+_EXTENSION = "/polanon"
+_EXTENSION_MASK = "/polanon/mask"
+_EXTENSION_RESTORE = "/polanon/restore"
+#: The fields a request of the extension API has. Any other is refused, so a client never takes a
+#: field it sent, one a later version may add, for one that took effect.
+_EXTENSION_FIELDS = frozenset({"text", "mapping"})
+#: A token as a mapping holds it: ``<OSOBA_1>``, with no case.
+_MAPPED_TOKEN = re.compile(TOKEN_PATTERN)
+#: A field's name as an API writes one, which a refusal may name; anything else it does not quote.
+_FIELD_NAME = re.compile(r"[a-z_][a-z0-9_]{0,39}")
+#: A bearer token as HTTP writes one (RFC 6750): letters, digits and ``-._~+/``, ``=`` at the end.
+_BEARER_TOKEN = re.compile(r"[A-Za-z0-9\-._~+/]+=*")
+
 
 @dataclass(frozen=True)
 class GatewayConfig:
     """Where the gateway sends calls, and who may use it.
 
     Attributes:
-        upstream: the provider's API root, such as ``https://api.openai.com/v1``.
+        upstream: the provider's API root, such as ``https://api.openai.com/v1``. None makes the
+            gateway a masking service for a browser extension on this machine: it serves the
+            extension API and ``/health``, sends nothing anywhere, and answers every endpoint of a
+            provider with an error.
         upstream_key: a key sent to the provider in place of the client's own; None passes the
             client's key on, unless `gateway_key` is set.
         gateway_key: a key every client must send; the client's key then never reaches the
@@ -101,10 +131,17 @@ class GatewayConfig:
             is answered without the gateway key, which the call that follows still needs, and
             every answer names it. A call from any other web page is refused, so by default, with
             none, no page can use the gateway or the key it holds. ``*`` and ``null`` are refused:
-            any page can call from one.
+            any page can call from one. An extension calls from ``chrome-extension://<id>``, or
+            in Firefox from ``moz-extension://<uuid>``.
+        extension_token: a token every call of the extension API, ``/polanon/mask`` and
+            ``/polanon/restore``, must send as ``Authorization: Bearer <token>``. It opens those
+            two endpoints and nothing else. CORS keeps web pages out, not the other programs on
+            the machine, which send no origin: the token does. None leaves the extension API to
+            the gateway key when there is one, and open to every program that reaches the gateway
+            when there is not.
     """
 
-    upstream: str
+    upstream: str | None = None
     upstream_key: str | None = field(default=None, repr=False)
     gateway_key: str | None = field(default=None, repr=False)
     instructions: str | None = "pl"
@@ -114,9 +151,10 @@ class GatewayConfig:
     pii_map: bool = False
     workers: int = 1
     cors_origins: tuple[str, ...] = ()
+    extension_token: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
-        """Refuse a number of workers that is not one or more, and an origin a browser never sends.
+        """Refuse workers fewer than one, an origin no browser sends, a token no client can send.
 
         The origins are kept as a browser sends them: in lower case, without a slash at the end.
         """
@@ -126,6 +164,14 @@ class GatewayConfig:
         if isinstance(origins, str):
             raise ValueError("cors_origins is a tuple of origins, such as ('app://obsidian.md',)")
         object.__setattr__(self, "cors_origins", tuple(map(cors_origin, self.cors_origins)))
+        token = self.extension_token
+        if token is not None and not (isinstance(token, str) and _BEARER_TOKEN.fullmatch(token)):
+            # The token itself stays out of the message, as every key does.
+            raise ValueError(
+                "the extension token is what a bearer token may hold: letters, digits and "
+                "- . _ ~ + /, such as the output of "
+                'python -c "import secrets; print(secrets.token_urlsafe(32))"'
+            )
 
 
 def cors_origin(value: str) -> str:
@@ -169,10 +215,11 @@ class _RefusalError(Exception):
 class Gateway:
     """An ASGI application that masks calls to an OpenAI-compatible API and restores the answers.
 
-    Build it once per process, with the anonymizer that masks every call; serve it with any ASGI
-    server, as ``polanon-gateway`` does with uvicorn. With ``config.workers`` above one, the
-    server's lifespan events start the masking processes and stop them; without them the first
-    call starts them, and :meth:`aclose` stops them.
+    It serves the extension API as well, and with no upstream that API alone. Build it once per
+    process, with the anonymizer that masks every call; serve it with any ASGI server, as
+    ``polanon-gateway`` does with uvicorn. With ``config.workers`` above one, the server's
+    lifespan events start the masking processes and stop them; without them the first call
+    starts them, and :meth:`aclose` stops them.
     """
 
     def __init__(
@@ -207,9 +254,11 @@ class Gateway:
         self._instructions = (
             token_instructions(config.instructions) if config.instructions else None
         )
-        self._client = httpx.AsyncClient(
-            base_url=config.upstream, timeout=config.timeout, transport=transport
-        )
+        self._client: httpx.AsyncClient | None = None
+        if config.upstream is not None:
+            self._client = httpx.AsyncClient(
+                base_url=config.upstream, timeout=config.timeout, transport=transport
+            )
         # With one worker, one call is masked at a time: the language model is not shared safely
         # between threads, and masking runs in a thread so the event loop keeps serving streams
         # meanwhile. With more, each process masks one call at a time.
@@ -227,7 +276,8 @@ class Gateway:
         """Stop the masking processes and close the connections to the provider."""
         if self._pool is not None:
             await asyncio.to_thread(self._pool.close)
-        await self._client.aclose()
+        if self._client is not None:
+            await self._client.aclose()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Serve one ASGI connection."""
@@ -257,8 +307,17 @@ class Gateway:
                 status = await _preflight(scope, send)
             elif path == "/health" and method == "GET":
                 await _send_json(send, 200, {"status": "ok"})
+            elif path == _EXTENSION or path.startswith(f"{_EXTENSION}/"):
+                status, counts = await self._extension(scope, receive, send)
             elif not self._authorised(scope):
                 raise _RefusalError(401, "the gateway key is missing or wrong", "invalid_api_key")
+            elif self._client is None:
+                raise _RefusalError(
+                    404,
+                    "the gateway was started without --upstream, so it sends nothing to a model: "
+                    "it serves POST /polanon/mask, POST /polanon/restore and GET /health only",
+                    "no_upstream",
+                )
             elif path == "/chat/completions" and method == "POST":
                 status, counts = await self._chat(scope, receive, send)
             elif path == "/responses" and method == "POST":
@@ -275,7 +334,8 @@ class Gateway:
                 raise _RefusalError(
                     404,
                     f"the polanon gateway does not serve {method} {scope['path']}: it masks "
-                    "/v1/chat/completions, /v1/responses, /v1/embeddings and /v1/messages only",
+                    "/v1/chat/completions, /v1/responses, /v1/embeddings and /v1/messages, and "
+                    "serves /polanon/mask and /polanon/restore to extensions",
                     "unsupported_endpoint",
                 )
         except _RefusalError as refusal:
@@ -363,7 +423,7 @@ class Gateway:
 
     async def _models(self, scope: Scope, send: Send, path: str) -> int:
         try:
-            response = await self._client.get(
+            response = await self._provider.get(
                 path.lstrip("/"), headers=self._upstream_headers(scope)
             )
         except httpx.HTTPError as exc:
@@ -387,7 +447,9 @@ class Gateway:
         """
         started = False
         try:
-            async with self._client.stream("POST", path, json=masked, headers=headers) as response:
+            async with self._provider.stream(
+                "POST", path, json=masked, headers=headers
+            ) as response:
                 if not response.is_success:
                     await response.aread()
                     await _send_raw(send, response)
@@ -423,9 +485,89 @@ class Gateway:
         self, path: str, payload: dict[str, Any], headers: dict[str, str]
     ) -> httpx.Response:
         try:
-            return await self._client.post(path, json=payload, headers=headers)
+            return await self._provider.post(path, json=payload, headers=headers)
         except httpx.HTTPError as exc:
             raise _unreachable(exc) from exc
+
+    @property
+    def _provider(self) -> httpx.AsyncClient:
+        """What calls the provider; a gateway without one refuses those calls before this."""
+        if self._client is None:  # pragma: no cover - refused with no_upstream before
+            raise _RefusalError(404, "the gateway has no upstream", "no_upstream")
+        return self._client
+
+    async def _extension(
+        self, scope: Scope, receive: Receive, send: Send
+    ) -> tuple[int, dict[str, int]]:
+        """The extension API: ``POST /polanon/mask`` and ``POST /polanon/restore``.
+
+        Both read ``{"text": ..., "mapping": {...}}``: the mapping of the chat thread, which the
+        extension keeps and sends back with every call, so the gateway keeps nothing between them.
+        The token is checked before anything is read.
+        """
+        if not self._extension_authorised(scope):
+            what = "extension token" if self._config.extension_token else "gateway key"
+            raise _RefusalError(
+                401,
+                f"the {what} is missing or wrong: send it as Authorization: Bearer <token>",
+                "invalid_token",
+            )
+        method, path = scope["method"], _route(scope["path"])
+        if method == "POST" and path == _EXTENSION_MASK:
+            return await self._extension_mask(receive, send)
+        if method == "POST" and path == _EXTENSION_RESTORE:
+            return await self._extension_restore(receive, send)
+        raise _RefusalError(
+            404,
+            f"the extension API has no {method} {scope['path']}: it serves POST /polanon/mask "
+            "and POST /polanon/restore",
+            "unsupported_endpoint",
+        )
+
+    async def _extension_mask(self, receive: Receive, send: Send) -> tuple[int, dict[str, int]]:
+        """Mask one text with the thread's mapping; answer the text, the grown mapping and the note.
+
+        The text is masked as the gateway masks every call, by a turn that starts from the
+        thread's mapping, so a value keeps its token from one message of the thread to the next,
+        and checked once more for every original value the mapping holds before it is answered.
+        The note about tokens is the operator's, ``--instructions``: the extension puts it before
+        the first message of a thread, so the model copies tokens and writes a person's case.
+        """
+        text, mapping = _text_and_mapping(await self._body(receive))
+        turn, masked = await self._mask("text", {"text": text}, mapping)
+        answer = {
+            "text": masked["text"],
+            "mapping": turn.mapping,
+            "instructions": self._instructions,
+        }
+        await _send_json(send, 200, answer)
+        return 200, _counted(masked["text"], turn.mapping)
+
+    async def _extension_restore(self, receive: Receive, send: Send) -> tuple[int, dict[str, int]]:
+        """Put the thread's values back into a text, as the chat's answer is shown to the user.
+
+        A person's name is declined into the case the model wrote after a colon,
+        ``<OSOBA_1:wołacz>``; a token the mapping lacks stays as it is.
+        """
+        text, mapping = _text_and_mapping(await self._body(receive))
+        try:
+            answer = {"text": restored(text, mapping)}
+        except Exception as exc:
+            # The server would log the error with its message, which may quote the text.
+            logger.error("restoring failed with %s", type(exc).__name__)
+            raise _RefusalError(
+                500, "restoring the text failed; nothing was restored", "restore_failed"
+            ) from None
+        await _send_json(send, 200, answer)
+        return 200, {}
+
+    def _extension_authorised(self, scope: Scope) -> bool:
+        """Whether a call of the extension API sent its token, or the gateway key without one."""
+        token = self._config.extension_token
+        if token is None:
+            return self._authorised(scope)
+        bearer = _header(scope, "authorization") or ""
+        return hmac.compare_digest(bearer.encode(), f"Bearer {token}".encode())
 
     async def _body(self, receive: Receive) -> dict[str, Any]:
         """Read the request's JSON object, refusing one larger than the limit."""
@@ -474,17 +616,20 @@ class Gateway:
             )
         return {key: value for key, value in body.items() if key != "return_pii_map"}, wanted
 
-    async def _mask(self, kind: Kind, body: dict[str, Any]) -> tuple[MaskedTurn, dict[str, Any]]:
+    async def _mask(
+        self, kind: Kind, body: dict[str, Any], mapping: Mapping[str, str] | None = None
+    ) -> tuple[MaskedTurn, dict[str, Any]]:
         """Mask one request, check it, and turn a refusal into an error for the client.
 
         With one worker the request is masked in a thread of this process, one call at a time;
         with more, in the next free masking process, which sends back the call's mapping, and the
-        turn that restores the answer is made here from it.
+        turn that restores the answer is made here from it. `mapping` is the mapping of the thread
+        a call of the extension API continues, which the call's mapping starts from.
         """
         unsupported = self._config.unsupported
         try:
             if self._pool is None:
-                turn = new_turn(self._anonymizer, unsupported)
+                turn = new_turn(self._anonymizer, unsupported, mapping)
                 async with self._masking:
                     masked = await asyncio.to_thread(
                         masked_request,
@@ -495,10 +640,14 @@ class Gateway:
                         unsupported=unsupported,
                     )
             else:
-                masked, mapping = await self._pool.mask(
-                    kind, body, instructions=self._instructions, unsupported=unsupported
+                masked, called = await self._pool.mask(
+                    kind,
+                    body,
+                    instructions=self._instructions,
+                    unsupported=unsupported,
+                    mapping=mapping,
                 )
-                turn = new_turn(self._anonymizer, unsupported, mapping)
+                turn = new_turn(self._anonymizer, unsupported, called)
         except GatewayRequestError as exc:
             raise _RefusalError(400, str(exc), "invalid_request") from exc
         except MaskingUnavailableError as exc:
@@ -684,6 +833,55 @@ def _unreachable(exc: httpx.HTTPError) -> _RefusalError:
     return _RefusalError(
         502, f"the provider could not be reached ({type(exc).__name__})", "bad_upstream"
     )
+
+
+def _text_and_mapping(body: dict[str, Any]) -> tuple[str, dict[str, str]]:
+    """The text and the thread's mapping of a request of the extension API.
+
+    A missing or null mapping is an empty one, the start of a thread. A refusal names what is
+    wrong and never quotes a value, which may be personal data.
+
+    Raises:
+        _RefusalError: for a field the API does not take, a text that is not a string, or a
+            mapping that is not one of tokens to the non-empty values they stand for.
+    """
+    unknown = sorted(set(body) - _EXTENSION_FIELDS)
+    if unknown:
+        message = "the extension API takes text and mapping only"
+        if all(_FIELD_NAME.fullmatch(name) for name in unknown):
+            message += f", not {', '.join(unknown)}"
+        raise _RefusalError(400, message, "invalid_request")
+    text = body.get("text")
+    if not isinstance(text, str):
+        raise _RefusalError(400, "text is a string, the text to mask or restore", "invalid_request")
+    mapping = body.get("mapping")
+    if mapping is None:
+        return text, {}
+    if not isinstance(mapping, dict):
+        raise _RefusalError(
+            400,
+            "mapping is an object of tokens and the values they stand for, as the last mask of "
+            "the thread answered it",
+            "invalid_request",
+        )
+    for token, value in mapping.items():
+        if not _MAPPED_TOKEN.fullmatch(token):
+            raise _RefusalError(
+                400, "every key of mapping is a token such as <OSOBA_1>", "invalid_request"
+            )
+        if not isinstance(value, str) or not value.strip():
+            raise _RefusalError(
+                400,
+                "every value of mapping is the text its token stands for, never empty",
+                "invalid_request",
+            )
+    return text, mapping
+
+
+def _counted(text: str, mapping: Mapping[str, str]) -> dict[str, int]:
+    """How many values of each type a masked text holds tokens of, as the log names them."""
+    held = {token for token in tokens_written(text) if mapping.get(token, token) != token}
+    return dict(Counter(type_of(token) or token for token in held))
 
 
 def _returned(turn: MaskedTurn) -> dict[str, str]:
