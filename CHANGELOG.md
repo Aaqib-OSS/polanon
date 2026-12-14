@@ -169,8 +169,8 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   office stays masked as a place, since a court sits where the parties live:
   `Anonymizer(institutions="readable_with_town")` leaves it readable too, and
   `institutions="masked"` masks the names as before. On OpenPII's 1,000 texts and KPWr's 1,557
-  values polanon masks every value it masked before, with 304 spans outside the values instead of
-  306 ("Urzędzie Miasta", "Ministerstwa Zdrowia"); with the town readable it leaves 3 of KPWr's
+  values polanon masks every value it masked before, with 305 spans outside the values instead of
+  307 ("Urzędzie Miasta", "Ministerstwa Zdrowia"); with the town readable it leaves 3 of KPWr's
   437 towns in the clear, the towns of a prosecutor's office, a county office and a court that
   KPWr annotates as towns, which is why that is not the default. The 13 sample documents and the
   agent's calls are masked as before. `benchmarks/run.py`, `run_external.py` and `run_agent.py`

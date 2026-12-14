@@ -19,7 +19,9 @@ in all its cases, with or without Polish letters and in any letter case, so noth
 can hide in one. The town is the one word from outside: the word with a capital letter after "w",
 "we" or "dla", or after "Miasta" or "Gminy", or a district joined with a hyphen, "Gdańsk-Północ".
 A second and a third word of a town, "Nowym Targu" or "Gorzowie Wielkopolskim", come from a list
-as well, so a person named after the town ends the name there.
+as well, so a person named after the town ends the name there. A word that runs on into a code,
+"GK" of "GK.6730.123.2024", is no town, and a word in capitals is one only in a name written in
+capitals, "SĄD REJONOWY W RZESZOWIE".
 
 By default the town stays masked where a guard found one, as a place: "Sąd Rejonowy w
 <MIEJSCE_1>". A court sits where the parties live, so its town tells where to look for them, and
