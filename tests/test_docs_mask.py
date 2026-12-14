@@ -1,0 +1,880 @@
+"""Masked copies of files in their own format: polanon.docs.mask_file and mask_files.
+
+Every document is built here, with invented people and numbers. A copy is checked the way someone
+who receives it would read it, and also byte by byte: no original value may be left anywhere in
+the archive a DOCX or XLSX file is, formatting, properties and hidden parts included.
+"""
+
+import json
+import zipfile
+
+import pytest
+
+from polanon import Anonymizer, MockJudge, default_guards
+from polanon.docs import (
+    MASKABLE_SUFFIXES,
+    UNREADABLE,
+    UNSUPPORTED,
+    UnsupportedFileError,
+    extract_text,
+    mask_file,
+    mask_files,
+    masked_name,
+    ocr,
+)
+from polanon.docs import extract as extract_module
+from polanon.types import MaskingUnavailableError
+from tests.docs_files import archive_text, pdf_with_text
+
+PESEL = "50810112354"
+OTHER_PESEL = "55831212340"
+NIP = "5260000005"
+EMAIL = "jan.kowalski@example.com"
+
+
+@pytest.fixture(scope="module")
+def anonymizer():
+    return Anonymizer(default_guards(with_ner=False))
+
+
+def _restored(text: str, mapping: dict[str, str]) -> str:
+    return Anonymizer.restore(text, mapping)
+
+
+# --- plain text and CSV, which need no extra ---
+
+
+def test_a_text_file_is_masked_as_text_and_its_line_endings_kept(tmp_path, anonymizer):
+    source = tmp_path / "notatka.txt"
+    source.write_bytes(f"Dzwonił Jan Kowalski.\r\nPESEL {PESEL}\r\n".encode("cp1250"))
+    target = tmp_path / "notatka-zamaskowana.txt"
+
+    result = mask_file(source, target, anonymizer)
+
+    written = target.read_bytes().decode("utf-8")
+    assert written == "Dzwonił <OSOBA_1>.\r\nPESEL <PESEL_1>\r\n"
+    assert written == result.anonymized
+    assert result.mapping == {"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": PESEL}
+
+
+def test_bytes_that_are_no_text_are_refused_and_nothing_is_written(tmp_path, anonymizer):
+    """A masked copy written from text decoded with replacements would not hold the file."""
+    source = tmp_path / "smieci.txt"
+    source.write_bytes(b"PESEL \x81\x90 " + PESEL.encode())
+    target = tmp_path / "smieci-zamaskowane.txt"
+
+    with pytest.raises(UnsupportedFileError, match=UNREADABLE) as caught:
+        mask_file(source, target, anonymizer)
+
+    assert caught.value.filename == str(source)
+    assert not target.exists()
+
+
+def test_a_csv_is_masked_cell_by_cell_with_its_delimiter_and_quotes(tmp_path, anonymizer):
+    source = tmp_path / "lista.csv"
+    source.write_bytes(
+        "imię;pesel;uwagi\r\n"
+        f'Jan Kowalski;{PESEL};"Dzwonić: {EMAIL}; pilne"\r\n'
+        f"Anna Nowak;{OTHER_PESEL};\r\n".encode("cp1250")
+    )
+    target = tmp_path / "lista-zamaskowana.csv"
+
+    result = mask_file(source, target, anonymizer)
+
+    assert target.read_bytes().decode("utf-8") == (
+        "imię;pesel;uwagi\r\n"
+        '<OSOBA_1>;<PESEL_1>;"Dzwonić: <EMAIL_1>; pilne"\r\n'
+        "<OSOBA_2>;<PESEL_2>;\r\n"
+    )
+    assert result.mapping["<EMAIL_1>"] == EMAIL
+
+
+def test_a_value_across_two_cells_of_a_csv_is_masked_in_both(tmp_path, anonymizer):
+    """The cells of a row are read as one line, as a model reads them, and cut apart again."""
+    source = tmp_path / "osoby.csv"
+    source.write_text(f"imie,nazwisko,pesel\nJan,Kowalski,{PESEL}\n", encoding="utf-8")
+    target = tmp_path / "osoby-zamaskowane.csv"
+
+    mask_file(source, target, anonymizer)
+
+    masked = target.read_text(encoding="utf-8")
+    assert "Kowalski" not in masked
+    assert masked.splitlines()[1].split(",")[2] == "<PESEL_1>"
+    assert len(masked.splitlines()[1].split(",")) == 3
+
+
+def test_a_json_file_is_masked_as_text(tmp_path, anonymizer):
+    source = tmp_path / "klient.json"
+    source.write_text(json.dumps({"pesel": PESEL, "mail": EMAIL}), encoding="utf-8")
+    target = tmp_path / "klient-zamaskowany.json"
+
+    mask_file(source, target, anonymizer)
+
+    assert json.loads(target.read_text(encoding="utf-8")) == {
+        "pesel": "<PESEL_1>",
+        "mail": "<EMAIL_1>",
+    }
+
+
+def test_the_mapping_given_is_carried_into_the_result(tmp_path, anonymizer):
+    source = tmp_path / "notatka.txt"
+    source.write_text(f"PESEL {PESEL}, potem {OTHER_PESEL}", encoding="utf-8")
+    given = {"<PESEL_1>": OTHER_PESEL}
+
+    result = mask_file(source, tmp_path / "out.txt", anonymizer, given)
+
+    assert (tmp_path / "out.txt").read_text(encoding="utf-8") == "PESEL <PESEL_2>, potem <PESEL_1>"
+    assert result.mapping == {"<PESEL_1>": OTHER_PESEL, "<PESEL_2>": PESEL}
+    assert given == {"<PESEL_1>": OTHER_PESEL}
+
+
+# --- what mask_file refuses ---
+
+
+def test_an_unknown_kind_of_file_is_refused_with_its_name(tmp_path, anonymizer):
+    source = tmp_path / "notatka.rtf"
+    source.write_text("Jan Kowalski", encoding="utf-8")
+    with pytest.raises(UnsupportedFileError) as caught:
+        mask_file(source, tmp_path / "out.rtf", anonymizer)
+    assert caught.value.reason == UNSUPPORTED
+    assert caught.value.filename == str(source)
+    assert ".rtf" not in MASKABLE_SUFFIXES
+
+
+@pytest.mark.parametrize(
+    ("name", "copy"),
+    [("umowa.docx", "umowa.txt"), ("lista.csv", "lista.xlsx"), ("skan.pdf", "skan.pdf")],
+)
+def test_a_copy_in_another_format_is_refused(tmp_path, anonymizer, name, copy):
+    source = tmp_path / name
+    source.write_bytes(b"x")
+    with pytest.raises(ValueError, match="masked into"):
+        mask_file(source, tmp_path / "out" / copy, anonymizer)
+
+
+def test_the_copy_is_never_written_over_the_original(tmp_path, anonymizer):
+    source = tmp_path / "notatka.txt"
+    source.write_text(f"PESEL {PESEL}", encoding="utf-8")
+    with pytest.raises(ValueError, match="over the file"):
+        mask_file(source, source, anonymizer)
+    assert source.read_text(encoding="utf-8") == f"PESEL {PESEL}"
+
+
+def test_an_anonymizer_with_a_judge_is_refused(tmp_path):
+    source = tmp_path / "notatka.txt"
+    source.write_text("Jan", encoding="utf-8")
+    with pytest.raises(ValueError, match="judge"):
+        mask_file(source, tmp_path / "out.txt", Anonymizer([], MockJudge()))
+
+
+def test_a_document_without_the_extra_says_what_to_install(tmp_path, anonymizer, monkeypatch):
+    monkeypatch.setattr(extract_module.importlib.util, "find_spec", lambda name: None)
+    source = tmp_path / "umowa.docx"
+    source.write_bytes(b"x")
+    with pytest.raises(ModuleNotFoundError, match=r"polanon\[docs\]"):
+        mask_file(source, tmp_path / "out.docx", anonymizer)
+
+
+def test_a_failure_while_masking_leaves_no_copy_behind(tmp_path, monkeypatch):
+    class Broken:
+        name = "zepsuty"
+        entity_types = frozenset()
+
+        def detect(self, text, view, enabled):
+            raise RuntimeError(f"cannot read {text}")
+
+    source = tmp_path / "notatka.txt"
+    source.write_text(f"PESEL {PESEL}", encoding="utf-8")
+    target = tmp_path / "wynik" / "notatka.txt"
+    target.parent.mkdir()
+
+    with pytest.raises(MaskingUnavailableError) as caught:
+        mask_file(source, target, Anonymizer([Broken()]))
+
+    assert PESEL not in str(caught.value)
+    assert list(target.parent.iterdir()) == []
+
+
+# --- DOCX ---
+
+
+def _docx(tmp_path, build):
+    pytest.importorskip("docx")
+    from docx import Document
+
+    document = Document()
+    build(document)
+    path = tmp_path / "umowa.docx"
+    document.save(str(path))
+    return path
+
+
+def _paragraph_xml(paragraph, xml: str) -> None:
+    """Append raw WordprocessingML to a paragraph, for what python-docx cannot write."""
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls
+
+    namespaces = nsdecls("w", "r") + ' xmlns:v="urn:schemas-microsoft-com:vml"'
+    paragraph._p.append(parse_xml(xml.replace("<NS>", namespaces)))
+
+
+def test_a_value_split_across_runs_goes_into_the_first_runs_formatting(tmp_path, anonymizer):
+    def build(document):
+        paragraph = document.add_paragraph("Umowę zawarto z ")
+        paragraph.add_run("Janem ").bold = True
+        paragraph.add_run("Kowalskim").italic = True
+        paragraph.add_run(f", PESEL {PESEL}.").underline = True
+
+    source = _docx(tmp_path, build)
+    target = tmp_path / "zamaskowana.docx"
+
+    result = mask_file(source, target, anonymizer)
+
+    from docx import Document
+
+    runs = [
+        (run.text, run.bold, run.italic, run.underline)
+        for run in Document(target).paragraphs[0].runs
+    ]
+    assert runs == [
+        ("Umowę zawarto z ", None, None, None),
+        ("<OSOBA_1>", True, None, None),
+        ("", None, True, None),
+        (", PESEL <PESEL_1>.", None, None, True),
+    ]
+    assert result.mapping == {"<OSOBA_1>": "Janem Kowalskim", "<PESEL_1>": PESEL}
+
+
+def test_a_value_recognised_late_in_a_document_is_masked_before_it_too(tmp_path, anonymizer):
+    """The document is masked as one text, not paragraph by paragraph."""
+
+    def build(document):
+        document.add_paragraph("Kowalski potwierdził termin.")
+        document.add_paragraph("Umowę podpisał Jan Kowalski.")
+
+    target = tmp_path / "zamaskowana.docx"
+    mask_file(_docx(tmp_path, build), target, anonymizer)
+
+    assert "Kowalski" not in extract_text(target)
+
+
+def test_every_part_of_a_document_that_holds_text_is_masked(tmp_path, anonymizer):
+    """Tables, headers, footers, comments, text boxes, deleted text, field codes, link targets,
+    alternative text and properties: nothing of the originals is left in the archive."""
+
+    def build(document):
+        from docx.opc.constants import RELATIONSHIP_TYPE
+
+        document.add_paragraph(f"Umowa z Janem Kowalskim, PESEL {PESEL}, NIP {NIP}.")
+        table = document.add_table(rows=1, cols=2)
+        table.rows[0].cells[0].text = "Klient"
+        table.rows[0].cells[1].text = "Jan Kowalski"
+        section = document.sections[0]
+        section.header.paragraphs[0].text = f"Sprawa Jana Kowalskiego, PESEL {PESEL}"
+        section.footer.paragraphs[0].text = f"Kontakt: {EMAIL}"
+        commented = document.add_paragraph("Do sprawdzenia.")
+        if hasattr(document, "add_comment"):  # python-docx 1.2 writes comments, 1.1 does not
+            document.add_comment(
+                commented.runs, text=f"Zadzwoń do {EMAIL}", author="Anna Nowak", initials="AN"
+            )
+        relationship = document.part.relate_to(
+            f"mailto:{EMAIL}", RELATIONSHIP_TYPE.HYPERLINK, is_external=True
+        )
+        linked = document.add_paragraph("Pisz na ")
+        _paragraph_xml(
+            linked,
+            f'<w:hyperlink <NS> r:id="{relationship}" w:tooltip="Napisz do Jana Kowalskiego">'
+            f"<w:r><w:t>{EMAIL}</w:t></w:r></w:hyperlink>",
+        )
+        changed = document.add_paragraph("Strona: ")
+        _paragraph_xml(
+            changed,
+            '<w:del <NS> w:id="1" w:author="Anna Nowak" w:date="2026-01-01T00:00:00Z">'
+            f"<w:r><w:delText>Jan Kowalski, PESEL {PESEL}</w:delText></w:r></w:del>",
+        )
+        _paragraph_xml(
+            changed,
+            '<w:r <NS>><w:instrText xml:space="preserve">'
+            f' HYPERLINK "mailto:{EMAIL}" </w:instrText></w:r>',
+        )
+        boxed = document.add_paragraph()
+        _paragraph_xml(
+            boxed,
+            "<w:r <NS>><w:pict><v:shape><v:textbox><w:txbxContent><w:p><w:r>"
+            f"<w:t>W ramce: Jan Kowalski, PESEL {PESEL}</w:t>"
+            "</w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r>",
+        )
+        properties = document.core_properties
+        properties.author = "Anna Nowak"
+        properties.last_modified_by = "Anna Nowak"
+        properties.title = "Umowa z Janem Kowalskim"
+        properties.subject = f"PESEL {PESEL}"
+        properties.comments = f"Kontakt {EMAIL}"
+
+    target = tmp_path / "zamaskowana.docx"
+    result = mask_file(_docx(tmp_path, build), target, anonymizer)
+
+    archive = archive_text(target)
+    for original in (PESEL, NIP, EMAIL, "Kowalsk", "Anna Nowak", 'AN"'):
+        assert original not in archive, original
+    from docx import Document
+
+    masked = Document(target)
+    assert masked.tables[0].rows[0].cells[1].text == "<OSOBA_1:mianownik>"
+    assert masked.sections[0].header.paragraphs[0].text.startswith("Sprawa <OSOBA_1:dopełniacz>")
+    assert masked.sections[0].footer.paragraphs[0].text == "Kontakt: <EMAIL_1>"
+    assert masked.core_properties.author == ""
+    assert masked.core_properties.title == "Umowa z <OSOBA_1>"
+    assert "mailto:%3CEMAIL_1%3E" in archive
+    assert set(result.mapping) == {"<OSOBA_1>", "<PESEL_1>", "<NIP_1>", "<EMAIL_1>"}
+
+
+def _with_parts(path, parts: dict[str, str], overrides: dict[str, str]) -> None:
+    """Add parts to a DOCX archive, and their content types, as Word would have written them."""
+    rewritten = path.with_name("przepisany.docx")
+    with zipfile.ZipFile(path) as source, zipfile.ZipFile(rewritten, "w") as target:
+        for member in source.infolist():
+            data = source.read(member)
+            if member.filename in parts:
+                continue
+            if member.filename == "[Content_Types].xml":
+                extra = "".join(
+                    f'<Override PartName="/{name}" ContentType="{kind}"/>'
+                    for name, kind in overrides.items()
+                )
+                data = data.replace(b"</Types>", extra.encode() + b"</Types>")
+            target.writestr(member, data)
+        for name, text in parts.items():
+            target.writestr(name, text.encode())
+    rewritten.replace(path)
+
+
+W15 = "http://schemas.microsoft.com/office/word/2012/wordml"
+WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+
+
+def test_what_word_keeps_beside_the_text_is_masked_or_cleared(tmp_path, anonymizer):
+    """A picture's alternative text, a simple field, a name broken across lines, the people who
+    edited the document and the data its content controls are bound to."""
+
+    def build(document):
+        broken = document.add_paragraph()
+        _paragraph_xml(
+            broken,
+            "<w:r <NS>><w:t>Jan</w:t><w:br/><w:t>Kowalski</w:t><w:tab/><w:t>PESEL</w:t></w:r>",
+        )
+        _paragraph_xml(broken, f'<w:r <NS>><w:t xml:space="preserve"> {PESEL}</w:t></w:r>')
+        field = document.add_paragraph()
+        _paragraph_xml(
+            field,
+            f'<w:fldSimple <NS> w:instr=" HYPERLINK &quot;mailto:{EMAIL}&quot; ">'
+            "<w:r><w:t>napisz</w:t></w:r></w:fldSimple>",
+        )
+        picture = document.add_paragraph()
+        _paragraph_xml(
+            picture,
+            f'<w:r <NS>><w:drawing><wp:inline xmlns:wp="{WP}">'
+            f'<wp:docPr id="1" name="Jan Kowalski.jpg" descr="Dowód, PESEL {PESEL}"/>'
+            "</wp:inline></w:drawing></w:r>",
+        )
+
+    source = _docx(tmp_path, build)
+    people = (
+        f'<w15:people xmlns:w15="{W15}"><w15:person w15:author="Anna Nowak">'
+        '<w15:presenceInfo w15:providerId="AD" w15:userId="anna.nowak@example.com"/>'
+        "</w15:person></w15:people>"
+    )
+    bound = f"<dane><klient>Jan Kowalski</klient><pesel>{PESEL}</pesel></dane>"
+    people_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.people+xml"
+    _with_parts(
+        source,
+        {"word/people.xml": people, "customXml/item1.xml": bound},
+        {"word/people.xml": people_type},
+    )
+    target = tmp_path / "zamaskowana.docx"
+
+    result = mask_file(source, target, anonymizer)
+
+    archive = archive_text(target)
+    for original in (PESEL, EMAIL, "Kowalski", "Anna Nowak", "anna.nowak"):
+        assert original not in archive, original
+    assert "<w:br/>" in archive
+    assert set(result.mapping) == {"<OSOBA_1>", "<PESEL_1>", "<EMAIL_1>"}
+
+
+def test_every_token_in_a_masked_document_restores_to_its_original(tmp_path, anonymizer):
+    def build(document):
+        document.add_paragraph(f"Jan Kowalski, PESEL {PESEL}")
+        document.add_paragraph(f"Anna Nowak, PESEL {OTHER_PESEL}, {EMAIL}")
+
+    source = _docx(tmp_path, build)
+    target = tmp_path / "zamaskowana.docx"
+    result = mask_file(source, target, anonymizer)
+
+    assert _restored(extract_text(target), result.mapping) == extract_text(source)
+
+
+def test_a_damaged_document_is_reported_without_quoting_it(tmp_path, anonymizer, caplog):
+    pytest.importorskip("docx")
+    source = tmp_path / "umowa.docx"
+    source.write_bytes(f"Jan Kowalski {PESEL}, not an archive".encode())
+    with caplog.at_level("DEBUG"), pytest.raises(UnsupportedFileError, match=UNREADABLE):
+        mask_file(source, tmp_path / "out.docx", anonymizer)
+    assert "Kowalski" not in caplog.text
+    assert not (tmp_path / "out.docx").exists()
+
+
+def test_pictures_and_the_other_parts_of_a_document_are_copied_as_they_were(tmp_path, anonymizer):
+    def build(document):
+        document.add_paragraph(f"PESEL {PESEL}")
+
+    source = _docx(tmp_path, build)
+    target = tmp_path / "zamaskowana.docx"
+    mask_file(source, target, anonymizer)
+
+    with zipfile.ZipFile(source) as before, zipfile.ZipFile(target) as after:
+        assert after.namelist() == before.namelist()
+        assert after.read("word/styles.xml") == before.read("word/styles.xml")
+
+
+# --- XLSX ---
+
+
+def _workbook(tmp_path, build, name="klienci.xlsx"):
+    pytest.importorskip("openpyxl")
+    from openpyxl import Workbook
+
+    workbook = Workbook()
+    build(workbook)
+    path = tmp_path / name
+    workbook.save(str(path))
+    return path
+
+
+def test_a_workbook_is_masked_cell_by_cell_with_one_mapping(tmp_path, anonymizer):
+    def build(workbook):
+        first = workbook.active
+        first.title = "Klienci"
+        first.append(["Klient", "PESEL", "NIP", "Kwota"])
+        first.append(["Jan Kowalski", int(PESEL), NIP, 1250.5])
+        second = workbook.create_sheet("Faktury")
+        second.append(["Faktura 1/2026", f"dla PESEL {PESEL}"])
+
+    target = tmp_path / "zamaskowane.xlsx"
+    result = mask_file(_workbook(tmp_path, build), target, anonymizer)
+
+    from openpyxl import load_workbook
+
+    masked = load_workbook(target)
+    assert [cell.value for cell in masked["Klienci"][2]] == [
+        "<OSOBA_1>",
+        "<PESEL_1>",
+        "<NIP_1>",
+        1250.5,
+    ]
+    assert masked["Faktury"]["B1"].value == "dla PESEL <PESEL_1>"
+    assert masked["Klienci"]["A1"].value == "Klient"
+    assert result.mapping == {"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": PESEL, "<NIP_1>": NIP}
+
+
+def test_comments_links_headers_formulas_and_properties_of_a_workbook_are_masked(
+    tmp_path, anonymizer
+):
+    def build(workbook):
+        from openpyxl.comments import Comment
+        from openpyxl.packaging.custom import StringProperty
+        from openpyxl.worksheet.formula import ArrayFormula
+
+        sheet = workbook.active
+        sheet["A1"] = "Jan Kowalski"
+        sheet["A1"].comment = Comment(f"PESEL {PESEL}, dzwonić rano", "Anna Nowak")
+        sheet["B1"] = EMAIL
+        sheet["B1"].hyperlink = f"mailto:{EMAIL}"
+        sheet["C1"] = f'=CONCATENATE("Jan Kowalski", " ", "{PESEL}")'
+        sheet.oddHeader.center.text = f"Klient: Jan Kowalski, NIP {NIP}"
+        sheet["D1"] = True
+        sheet["E1"] = ArrayFormula("E1", f'=CONCATENATE("PESEL ", "{PESEL}")')
+        workbook.custom_doc_props.append(StringProperty(name="Klient", value="Jan Kowalski"))
+        workbook.properties.creator = "Anna Nowak"
+        workbook.properties.title = f"Rozliczenie PESEL {PESEL}"
+
+    target = tmp_path / "zamaskowane.xlsx"
+    mask_file(_workbook(tmp_path, build), target, anonymizer)
+
+    archive = archive_text(target)
+    for original in (PESEL, NIP, EMAIL, "Kowalski", "Anna Nowak"):
+        assert original not in archive, original
+    from openpyxl import load_workbook
+
+    sheet = load_workbook(target).active
+    assert sheet["C1"].value == '=CONCATENATE("<OSOBA_1>", " ", "<PESEL_1>")'
+    assert sheet["A1"].comment.text == "PESEL <PESEL_1>, dzwonić rano"
+    assert sheet["B1"].hyperlink.target == "mailto:%3CEMAIL_1%3E"
+
+
+def test_formatting_inside_a_cell_is_kept_run_by_run(tmp_path, anonymizer):
+    def build(workbook):
+        from openpyxl.cell.rich_text import CellRichText, TextBlock
+        from openpyxl.cell.text import InlineFont
+
+        workbook.active["A1"] = CellRichText(
+            [
+                "Klient: ",
+                TextBlock(InlineFont(b=True), "Jan "),
+                TextBlock(InlineFont(i=True), "Kowalski"),
+            ]
+        )
+
+    target = tmp_path / "zamaskowane.xlsx"
+    mask_file(_workbook(tmp_path, build), target, anonymizer)
+
+    from openpyxl import load_workbook
+
+    value = load_workbook(target, rich_text=True).active["A1"].value
+    assert str(value) == "Klient: <OSOBA_1>"
+    assert value[1].font.b is True
+    assert value[1].text == "<OSOBA_1>"
+
+
+def test_a_chart_keeps_no_copy_of_the_cells_it_draws(tmp_path, anonymizer):
+    def build(workbook):
+        from openpyxl.chart import BarChart, Reference, Series
+        from openpyxl.chart.data_source import StrData, StrRef, StrVal
+
+        sheet = workbook.active
+        sheet.append(["Klient", "Kwota"])
+        sheet.append(["Jan Kowalski", 100])
+        chart = BarChart()
+        chart.title = "Wydatki Jana Kowalskiego"
+        chart.y_axis.title = f"PESEL {PESEL}"
+        series = Series(Reference(sheet, min_col=2, min_row=2, max_row=2), title="Kwota")
+        series.tx.strRef = StrRef("'Sheet'!$A$2", strCache=StrData(pt=[StrVal(v="Jan Kowalski")]))
+        chart.series.append(series)
+        chart.series.append(
+            Series(Reference(sheet, min_col=2, min_row=2, max_row=2), title="Anna Nowak")
+        )
+        sheet.add_chart(chart, "D2")
+
+    target = tmp_path / "zamaskowane.xlsx"
+    mask_file(_workbook(tmp_path, build), target, anonymizer)
+
+    archive = archive_text(target)
+    for original in ("Kowalski", "Nowak", PESEL):
+        assert original not in archive, original
+
+
+def test_a_workbook_that_claims_the_whole_sheet_is_masked_in_moments(tmp_path, anonymizer):
+    """Cells in A1 and XFD1048576: only the cells the sheet holds are walked through."""
+    import time
+
+    def build(workbook):
+        workbook.active["A1"] = f"PESEL {PESEL}"
+        workbook.active["XFD1048576"] = "koniec"
+
+    started = time.monotonic()
+    target = tmp_path / "zamaskowane.xlsx"
+    mask_file(_workbook(tmp_path, build), target, anonymizer)
+
+    assert time.monotonic() - started < 30
+    from openpyxl import load_workbook
+
+    sheet = load_workbook(target).active
+    assert sheet["A1"].value == "PESEL <PESEL_1>"
+    assert sheet["XFD1048576"].value == "koniec"
+
+
+# --- PDF and pictures, written as text ---
+
+
+def test_a_pdf_is_written_as_text(tmp_path, anonymizer):
+    pytest.importorskip("pypdf")
+    source = tmp_path / "aneks.pdf"
+    pdf_with_text(source, f"Aneks: Jan Kowalski, PESEL {PESEL}")
+
+    mask_file(source, tmp_path / "aneks.txt", anonymizer)
+
+    assert (tmp_path / "aneks.txt").read_text(encoding="utf-8") == (
+        "--- strona 1 ---\nAneks: <OSOBA_1>, PESEL <PESEL_1>"
+    )
+
+
+def test_a_pdf_is_written_as_a_docx_file_a_paragraph_a_line(tmp_path, anonymizer):
+    pytest.importorskip("pypdf")
+    pytest.importorskip("docx")
+    from docx import Document
+
+    source = tmp_path / "aneks.pdf"
+    pdf_with_text(source, f"Aneks: Jan Kowalski, PESEL {PESEL}")
+
+    mask_file(source, tmp_path / "aneks.docx", anonymizer)
+
+    paragraphs = [paragraph.text for paragraph in Document(tmp_path / "aneks.docx").paragraphs]
+    assert paragraphs == ["--- strona 1 ---", "Aneks: <OSOBA_1>, PESEL <PESEL_1>"]
+
+
+def test_a_picture_is_read_by_ocr_and_written_as_text(tmp_path, anonymizer, monkeypatch):
+    monkeypatch.setattr(ocr, "is_available", lambda: True)
+    monkeypatch.setattr(ocr, "ocr_image", lambda path: f"Dowód: Jan Kowalski, PESEL {PESEL}")
+    source = tmp_path / "skan.jpg"
+    source.write_bytes(b"\xff\xd8")
+
+    mask_file(source, tmp_path / "skan.txt", anonymizer)
+
+    assert (tmp_path / "skan.txt").read_text(
+        encoding="utf-8"
+    ) == "Dowód: <OSOBA_1>, PESEL <PESEL_1>"
+
+
+def test_a_picture_without_ocr_is_refused(tmp_path, anonymizer, monkeypatch):
+    monkeypatch.setattr(ocr, "is_available", lambda: False)
+    source = tmp_path / "skan.png"
+    source.write_bytes(b"\x89PNG")
+    with pytest.raises(UnsupportedFileError, match="ocr_unavailable"):
+        mask_file(source, tmp_path / "skan.txt", anonymizer)
+
+
+# --- several files of one case ---
+
+
+def test_the_files_of_one_case_share_their_tokens(tmp_path, anonymizer):
+    def build(document):
+        document.add_paragraph(f"Umowę podpisał Jan Kowalski, PESEL {PESEL}.")
+
+    contract = _docx(tmp_path, build)
+    note = tmp_path / "notatka.txt"
+    note.write_text(f"Jan Kowalski dzwonił. PESEL {PESEL}, mail {EMAIL}.", encoding="utf-8")
+    out = tmp_path / "zamaskowane"
+
+    mapping = mask_files([contract, note], out, anonymizer)
+
+    assert sorted(path.name for path in out.iterdir()) == ["notatka.txt", "umowa.docx"]
+    assert extract_text(out / "umowa.docx") == "Umowę podpisał <OSOBA_1>, PESEL <PESEL_1>."
+    assert (out / "notatka.txt").read_text(encoding="utf-8") == (
+        "<OSOBA_1> dzwonił. PESEL <PESEL_1>, mail <EMAIL_1>."
+    )
+    assert mapping == {"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": PESEL, "<EMAIL_1>": EMAIL}
+
+
+def test_a_value_first_recognised_in_a_later_file_is_masked_in_the_earlier_ones(
+    tmp_path, anonymizer
+):
+    first = tmp_path / "1-notatka.txt"
+    first.write_text("Kowalski potwierdził termin.", encoding="utf-8")
+    second = tmp_path / "2-umowa.txt"
+    second.write_text("Umowę podpisał Jan Kowalski.", encoding="utf-8")
+    out = tmp_path / "zamaskowane"
+
+    mapping = mask_files([first, second], out, anonymizer)
+
+    assert "Kowalski" not in (out / "1-notatka.txt").read_text(encoding="utf-8")
+    assert "Jan Kowalski" in mapping.values()
+
+
+def test_a_pdf_of_the_case_is_written_as_text_under_its_own_name(tmp_path, anonymizer):
+    pytest.importorskip("pypdf")
+    source = tmp_path / "aneks.pdf"
+    pdf_with_text(source, f"PESEL {PESEL}")
+
+    mask_files([source], tmp_path / "out", anonymizer, text_format="docx")
+
+    assert (tmp_path / "out" / "aneks.docx").is_file()
+    assert masked_name(source) == "aneks.txt"
+
+
+def test_two_files_that_would_be_written_under_one_name_are_refused(tmp_path, anonymizer):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    for folder in ("a", "b"):
+        (tmp_path / folder / "notatka.txt").write_text("Jan", encoding="utf-8")
+    with pytest.raises(ValueError, match="both be written"):
+        mask_files(
+            [tmp_path / "a" / "notatka.txt", tmp_path / "b" / "notatka.txt"],
+            tmp_path / "out",
+            anonymizer,
+        )
+    assert not (tmp_path / "out").exists()
+
+
+def test_the_copies_are_never_written_over_the_originals(tmp_path, anonymizer):
+    source = tmp_path / "notatka.txt"
+    source.write_text(f"PESEL {PESEL}", encoding="utf-8")
+    with pytest.raises(ValueError, match="one of the files to mask"):
+        mask_files([source], tmp_path, anonymizer)
+    assert source.read_text(encoding="utf-8") == f"PESEL {PESEL}"
+
+
+def test_every_file_is_checked_before_the_first_is_written(tmp_path, anonymizer):
+    good = tmp_path / "notatka.txt"
+    good.write_text(f"PESEL {PESEL}", encoding="utf-8")
+    bad = tmp_path / "notatka.rtf"
+    bad.write_text("x", encoding="utf-8")
+    out = tmp_path / "out"
+
+    with pytest.raises(UnsupportedFileError) as caught:
+        mask_files([good, bad], out, anonymizer)
+
+    assert caught.value.filename == str(bad)
+    assert not out.exists()
+
+
+def test_an_unknown_text_format_is_refused(tmp_path, anonymizer):
+    with pytest.raises(ValueError, match="text_format"):
+        mask_files([], tmp_path / "out", anonymizer, text_format="pdf")
+
+
+# --- the command line ---
+
+
+def _cli(*args):
+    from polanon.__main__ import main
+
+    return main([str(arg) for arg in args])
+
+
+def test_a_document_is_printed_masked_without_out(tmp_path, capsys):
+    def build(document):
+        document.add_paragraph(f"Umowę podpisał Jan Kowalski, PESEL {PESEL}.")
+
+    assert _cli("--file", _docx(tmp_path, build)) == 0
+    captured = capsys.readouterr()
+    assert captured.out.strip() == "Umowę podpisał <OSOBA_1>, PESEL <PESEL_1>."
+    assert json.loads(captured.err) == {"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": PESEL}
+
+
+def test_out_writes_a_masked_copy_and_its_mapping(tmp_path, capsys):
+    def build(document):
+        paragraph = document.add_paragraph("Umowę podpisał ")
+        paragraph.add_run("Jan Kowalski").bold = True
+        paragraph.add_run(f", PESEL {PESEL}.")
+
+    source = _docx(tmp_path, build)
+    target = tmp_path / "zamaskowana.docx"
+    mapping_file = tmp_path / "mapping.json"
+
+    assert _cli("--file", source, "--out", target, "--mapping", mapping_file) == 0
+
+    assert capsys.readouterr().out.strip() == str(target)
+    mapping = json.loads(mapping_file.read_text(encoding="utf-8"))
+    masked = extract_text(target)
+    assert masked == "Umowę podpisał <OSOBA_1>, PESEL <PESEL_1>."
+    assert _restored(masked, mapping) == extract_text(source)
+    assert PESEL not in archive_text(target)
+
+
+def test_several_files_go_into_a_directory_with_one_mapping(tmp_path, capsys):
+    pytest.importorskip("pypdf")
+
+    def build(workbook):
+        workbook.active.append(["Jan Kowalski", PESEL])
+
+    workbook = _workbook(tmp_path, build)
+    scan = tmp_path / "aneks.pdf"
+    pdf_with_text(scan, f"Aneks dla Jan Kowalski, PESEL {PESEL}")
+    out = tmp_path / "zamaskowane"
+
+    assert _cli("--file", workbook, "--file", scan, "--out", out, "--json") == 0
+
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["files"] == [str(out / "klienci.xlsx"), str(out / "aneks.txt")]
+    assert printed["mapping"] == {"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": PESEL}
+    assert "<PESEL_1>" in (out / "aneks.txt").read_text(encoding="utf-8")
+
+
+def test_one_file_goes_into_a_directory_that_exists(tmp_path, capsys):
+    source = tmp_path / "notatka.txt"
+    source.write_text(f"PESEL {PESEL}", encoding="utf-8")
+    out = tmp_path / "zamaskowane"
+    out.mkdir()
+
+    assert _cli("--file", source, "--out", out) == 0
+
+    assert (out / "notatka.txt").read_text(encoding="utf-8") == "PESEL <PESEL_1>"
+    assert json.loads(capsys.readouterr().err) == {"<PESEL_1>": PESEL}
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--file", "a.docx", "--file", "b.docx"], "several --file need --out"),
+        (["--out", "zamaskowane", "Jan Kowalski"], "--out writes masked copies"),
+        (["--restore", "--mapping", "m.json", "--file", "a.txt", "--out", "b.txt"], "--restore"),
+    ],
+)
+def test_options_that_do_not_go_together_are_refused(capsys, args, message):
+    with pytest.raises(SystemExit) as exit_info:
+        _cli(*args)
+    assert exit_info.value.code == 2
+    assert message in capsys.readouterr().err
+
+
+def test_a_file_that_cannot_be_masked_is_named_and_fails(tmp_path, capsys):
+    source = tmp_path / "notatka.rtf"
+    source.write_text("Jan Kowalski", encoding="utf-8")
+    assert _cli("--file", source, "--out", tmp_path / "out.rtf") == 2
+    err = capsys.readouterr().err
+    assert f"cannot mask {source}" in err
+    assert ".docx" in err
+
+
+def test_a_missing_extra_exits_with_three_and_says_what_to_install(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(extract_module.importlib.util, "find_spec", lambda name: None)
+    source = tmp_path / "umowa.docx"
+    source.write_bytes(b"x")
+    assert _cli("--file", source, "--out", tmp_path / "out.docx") == 3
+    assert "polanon[docs]" in capsys.readouterr().err
+    assert _cli("--file", source) == 3
+
+
+def test_a_scan_without_ocr_exits_with_three(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(ocr, "is_available", lambda: False)
+    source = tmp_path / "skan.png"
+    source.write_bytes(b"\x89PNG")
+    assert _cli("--file", source) == 3
+    assert "polanon[ocr]" in capsys.readouterr().err
+
+
+def test_a_missing_file_is_read_as_missing(tmp_path, capsys):
+    assert _cli("--file", tmp_path / "brak.txt", "--out", tmp_path / "out.txt") == 2
+    assert "cannot read" in capsys.readouterr().err
+
+
+# --- the example in both READMEs ---
+
+README_DOCUMENTS = {
+    "README.md": "## Documents: PDF, DOCX, XLSX and scans",
+    "README.pl.md": "## Dokumenty: PDF, DOCX, XLSX i skany",
+}
+
+
+@pytest.mark.parametrize("name", sorted(README_DOCUMENTS))
+def test_the_readme_example_runs_as_written(tmp_path, monkeypatch, name):
+    """The documents example of each README, run on files of an invented case."""
+    pytest.importorskip("pypdf")
+    from pathlib import Path
+
+    from docx import Document
+
+    readme = (Path(__file__).parent.parent / name).read_text(encoding="utf-8")
+    section = readme[readme.index(README_DOCUMENTS[name]) :]
+    code = section.split("```python\n", 1)[1].split("\n```", 1)[0]
+
+    monkeypatch.chdir(tmp_path)
+    document = Document()
+    document.add_paragraph(f"Umowę podpisał Jan Kowalski, PESEL {PESEL}.")
+    document.save("umowa.docx")
+    pdf_with_text(tmp_path / "umowa.pdf", f"Umowa: Jan Kowalski, PESEL {PESEL}")
+    pdf_with_text(tmp_path / "aneks.pdf", f"Aneks dla Jan Kowalski, PESEL {PESEL}")
+    _workbook(tmp_path, lambda workbook: workbook.active.append(["Jan Kowalski", PESEL]))
+
+    namespace: dict[str, object] = {}
+    exec(compile(code, name, "exec"), namespace)  # noqa: S102 - the README's own code
+
+    assert PESEL in namespace["text"]
+    assert namespace["result"].mapping["<PESEL_1>"] == PESEL
+    assert namespace["mapping"]["<PESEL_1>"] == PESEL
+    for copy in ("umowa.docx", "aneks.txt", "klienci.xlsx"):
+        assert PESEL not in archive_text_or_text(tmp_path / "zamaskowane" / copy), copy
+
+
+def archive_text_or_text(path):
+    return archive_text(path) if zipfile.is_zipfile(path) else path.read_text(encoding="utf-8")

@@ -9,6 +9,32 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Added
 
+- **Documents, with `pip install "polanon[docs]"`**: `polanon.docs.extract_text(path)` reads a PDF,
+  DOCX or XLSX file, a CSV, JSON or plain text file, and with `polanon[ocr]` and tesseract's Polish
+  data a scan or a photo, as plain text for a model, cut at `max_chars` (200,000 by default; None
+  keeps it all). An Office file that declares it unpacks past 200 MB, or past 64 MB of XML read
+  whole, is refused unread, a picture of more than 50 million pixels is not given to OCR, and a
+  damaged file raises `UnsupportedFileError` with its `reason` and `filename`, never quoting it. A
+  text file that is not UTF-8 as a whole is decoded line by line, and a CSV file's delimiter is the
+  one its rows agree on, a quoted semicolon inside a field included. The core still needs nothing
+  beyond the standard library.
+- **Masked copies of files, in their own format**: `polanon.docs.mask_file(src, dst, anonymizer)`
+  writes one and returns the `AnonymizationResult` of the file's text. A DOCX file keeps its
+  formatting run by run, a value split across runs going into the first one's formatting, and
+  its headers, footers, footnotes, comments, text boxes, properties, deleted text, field codes and
+  link targets are masked as well; the authors of the file, its changes and comments are cleared.
+  A workbook is masked cell by cell with one mapping, numbers and the text in formulas' quotes
+  included, and so are its comments, headers and links; a pivot table, which keeps a copy of its
+  source rows, is left out, its cells kept as values, and charts drop their copies of the cells.
+  Text and CSV files stay text, a CSV cell by cell; a PDF or a picture is written as `.txt` or
+  `.docx`. Each file is masked as one text, so a value recognised anywhere in it is masked
+  everywhere in it. `mask_files(paths, out_dir, anonymizer)` masks the files of one case with one
+  mapping, masking a file again when a later one taught the mapping a value, and returns the
+  mapping.
+- **The command line masks documents**: `polanon --file umowa.docx` prints the masked text of a
+  PDF, DOCX or XLSX file or a scan; `--out PATH` writes a masked copy instead, and with several
+  `--file`, `--out DIR` writes them all with one mapping, which goes to `--mapping` as for a text.
+  The exit status is 3 when a file needs the `docs` extra or OCR that is not installed.
 - **The external benchmark measures polanon with its judge**: `benchmarks/run_external.py --judge
   URL` scores what the anonymized text hides, stage 1 and the judge's findings, as it scores every
   other configuration. On OpenPII's 1,000 texts never read, polanon masks 4,850 of 5,255 values

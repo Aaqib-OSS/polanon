@@ -7,6 +7,13 @@ token mapping to stderr, or to a file with --mapping, so a pipeline can keep the
     polanon --file umowa.txt --ner --mapping mapping.json > masked.txt
     polanon --restore --mapping mapping.json --file answer.txt
 
+A PDF, DOCX or XLSX file, and a scan with OCR, is read as text too, with the docs extra. With --out
+a masked copy of the file is written in its own format instead, and with several --file the copies
+go to the directory --out names, masked with one mapping:
+
+    polanon --file umowa.docx --out umowa-zamaskowana.docx --mapping mapping.json
+    polanon --file umowa.docx --file aneks.pdf --out zamaskowane --mapping mapping.json
+
 With --restore it puts the originals back into masked text, such as a model's answer. With --json
 it writes one JSON object to stdout instead: the text, and the mapping unless --mapping takes it.
 
@@ -25,14 +32,45 @@ from pathlib import Path
 from typing import TextIO
 
 from polanon import Anonymizer, __version__, default_guards
+from polanon.docs import (
+    IMAGE_TOO_LARGE,
+    MASKABLE_SUFFIXES,
+    OCR_UNAVAILABLE,
+    UNPACKS_TOO_LARGE,
+    UNREADABLE,
+    UNSUPPORTED,
+    UnsupportedFileError,
+    extract_text,
+    mask_file,
+    mask_files,
+    masked_name,
+)
+from polanon.docs.extract import IMAGE_SUFFIXES
+from polanon.types import MaskingUnavailableError
 
 DESCRIPTION = (
     "Mask personal data in text before it goes to an LLM; the mapping goes to stderr. With "
     "--restore, put the originals back into masked text."
 )
 
-#: Exit status when the language model was asked for but is not installed.
+#: Exit status when a piece the input needs is not installed: spaCy for --ner, the docs extra for
+#: a PDF, DOCX or XLSX file, OCR for a scan.
 MISSING_MODEL = 3
+
+#: Files read as documents rather than as text, with the docs extra or OCR.
+_DOCUMENTS = frozenset({".pdf", ".docx", ".xlsx", ".xlsm"}) | IMAGE_SUFFIXES
+
+#: Why a file could not be read or masked, as the command says it.
+_FILE_PROBLEMS = {
+    UNSUPPORTED: "polanon masks "
+    + ", ".join(sorted(MASKABLE_SUFFIXES))
+    + " files; save it as one of them",
+    UNREADABLE: "the file is damaged, protected with a password, or not what its name says",
+    OCR_UNAVAILABLE: 'it is a scan, and OCR is not installed: pip install "polanon[ocr]", and '
+    "tesseract with its Polish language data",
+    UNPACKS_TOO_LARGE: "it unpacks to more than polanon reads",
+    IMAGE_TOO_LARGE: "its picture has more pixels than OCR reads",
+}
 
 # Longer byte order marks first: the UTF-32 LE mark starts with the UTF-16 LE one.
 _BYTE_ORDER_MARKS = (
@@ -53,7 +91,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     Returns:
         0 on success, 2 when there was no text or it could not be read or decoded, or the mapping
-        could not be written or read, 3 when --ner is given without spaCy.
+        could not be written or read, or a file could not be masked, 3 when --ner is given without
+        spaCy, or a file needs the docs extra or OCR that is not installed.
     """
     parser = argparse.ArgumentParser(prog="polanon", description=DESCRIPTION)
     parser.add_argument("--version", action="version", version=f"polanon {__version__}")
@@ -61,7 +100,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--file",
         metavar="PATH",
-        help="read the text from this file: UTF-8, UTF-16 or cp1250, told apart by its bytes",
+        action="append",
+        help="read the text from this file: UTF-8, UTF-16 or cp1250, told apart by its bytes; a "
+        "PDF, DOCX or XLSX file needs the docs extra, a scan OCR as well. Give it again for "
+        "several files, with --out",
+    )
+    parser.add_argument(
+        "--out",
+        metavar="PATH",
+        help="write a masked copy of the --file there, in its own format (a PDF or a scan as "
+        ".txt or .docx), and print where; with several --file, the directory for their copies, "
+        "all masked with one mapping",
     )
     parser.add_argument(
         "--mapping",
@@ -94,7 +143,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="with --ner, mask every name the model finds, also in English prose and code",
     )
     args = parser.parse_args(argv)
-    if args.file is not None and args.text:
+    files: list[str] = args.file or []
+    if files and args.text:
         parser.error("--file cannot be combined with text arguments")
     if args.paranoid and not args.ner:
         parser.error("--paranoid needs --ner: it sets what the spaCy model may leave out")
@@ -102,17 +152,32 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--restore needs --mapping: the file the masking wrote the mapping to")
     if args.restore and args.ner:
         parser.error("--restore finds nothing, so it takes no --ner or --paranoid")
+    if args.restore and args.out is not None:
+        parser.error("--restore writes the text to stdout, so it takes no --out")
+    if args.out is not None and not files:
+        parser.error("--out writes masked copies of files: name them with --file")
+    if len(files) > 1 and args.out is None:
+        parser.error("several --file need --out: the directory to write their masked copies to")
 
     _write_utf8(sys.stdout)
     _write_utf8(sys.stderr)
+    if args.out is not None:
+        masker = _anonymizer(args)
+        return MISSING_MODEL if masker is None else _mask_files(files, args.out, masker, args)
+    source = files[0] if files else None
     try:
-        text = _read_input(args.file, args.text)
+        text = _read_input(source, args.text)
     except OSError as exc:
-        print(f"polanon: cannot read {args.file}: {_reason(exc)}", file=sys.stderr)
+        print(f"polanon: cannot read {source}: {_reason(exc)}", file=sys.stderr)
         return 2
     except UndecodableInputError as exc:
         print(f"polanon: {exc}; save the text as UTF-8 and try again", file=sys.stderr)
         return 2
+    except ModuleNotFoundError as exc:
+        print(f"polanon: {exc}", file=sys.stderr)
+        return MISSING_MODEL
+    except UnsupportedFileError as exc:
+        return _file_problem(exc, "read")
     if not text.strip():
         print(
             f"nothing to {'restore' if args.restore else 'mask'}: pass text as arguments, with "
@@ -122,17 +187,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     if args.restore:
         return _restore(text, args.mapping, as_json=args.json)
-    try:
-        guards = default_guards(
-            with_ner=args.ner,
-            spacy_model=args.spacy_model,
-            mode="paranoid" if args.paranoid else "normal",
-        )
-    except ModuleNotFoundError as exc:
-        print(f"polanon: {exc}", file=sys.stderr)
+    anonymizer = _anonymizer(args)
+    if anonymizer is None:
         return MISSING_MODEL
 
-    result = Anonymizer(guards).anonymize_sync(text)
+    result = anonymizer.anonymize_sync(text)
     if args.mapping is None:
         if args.json:
             print(_object({"text": result.anonymized, "mapping": result.mapping}))
@@ -149,6 +208,78 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     print(_object({"text": result.anonymized}) if args.json else result.anonymized)
     return 0
+
+
+def _anonymizer(args: argparse.Namespace) -> Anonymizer | None:
+    """The anonymizer the options ask for, or None once it has said what to install."""
+    try:
+        guards = default_guards(
+            with_ner=args.ner,
+            spacy_model=args.spacy_model,
+            mode="paranoid" if args.paranoid else "normal",
+        )
+    except ModuleNotFoundError as exc:
+        print(f"polanon: {exc}", file=sys.stderr)
+        return None
+    return Anonymizer(guards)
+
+
+def _mask_files(
+    files: Sequence[str], out: str, anonymizer: Anonymizer, args: argparse.Namespace
+) -> int:
+    """Write masked copies of the files with one mapping, and print where each one went.
+
+    One file goes to the path --out names, or into it when it is a directory; several go into
+    the directory, which is made when it is missing.
+    """
+    sources = [Path(name) for name in files]
+    target = Path(out)
+    into_directory = len(sources) > 1 or target.is_dir() or out.endswith(("/", "\\"))
+    try:
+        if into_directory:
+            mapping = mask_files(sources, target, anonymizer)
+            written = [target / masked_name(source) for source in sources]
+        else:
+            mapping = mask_file(sources[0], target, anonymizer).mapping
+            written = [target]
+    except ModuleNotFoundError as exc:
+        print(f"polanon: {exc}", file=sys.stderr)
+        return MISSING_MODEL
+    except UnsupportedFileError as exc:
+        return _file_problem(exc, "mask")
+    except OSError as exc:
+        name = str(exc.filename or out)
+        doing = "read" if name in {str(source) for source in sources} else "write"
+        print(f"polanon: cannot {doing} {name}: {_reason(exc)}", file=sys.stderr)
+        return 2
+    except (ValueError, MaskingUnavailableError) as exc:
+        print(f"polanon: {exc}", file=sys.stderr)
+        return 2
+    names = [str(path) for path in written]
+    if args.mapping is not None:
+        try:
+            _write_mapping(args.mapping, mapping)
+        except OSError as exc:
+            print(f"polanon: cannot write {args.mapping}: {_reason(exc)}", file=sys.stderr)
+            return 2
+        print(_object({"files": names}) if args.json else "\n".join(names))
+        return 0
+    if args.json:
+        print(_object({"files": names, "mapping": mapping}))
+        return 0
+    print("\n".join(names), flush=True)
+    print(json.dumps(mapping, ensure_ascii=False, indent=2), file=sys.stderr)
+    return 0
+
+
+def _file_problem(exc: UnsupportedFileError, doing: str) -> int:
+    """Say why a file could not be read or masked; OCR that is not installed is a missing piece."""
+    which = exc.filename or "the file"
+    print(
+        f"polanon: cannot {doing} {which}: {_FILE_PROBLEMS.get(exc.reason, exc.reason)}",
+        file=sys.stderr,
+    )
+    return MISSING_MODEL if exc.reason == OCR_UNAVAILABLE else 2
 
 
 def _restore(text: str, path: str, *, as_json: bool) -> int:
@@ -191,8 +322,13 @@ def _object(fields: Mapping[str, object]) -> str:
 
 
 def _read_input(path: str | None, words: Sequence[str]) -> str:
-    """Return the text to mask from the file, the arguments or standard input, in that order."""
+    """Return the text to mask from the file, the arguments or standard input, in that order.
+
+    A PDF, DOCX or XLSX file, or a picture, is read as a document, whole.
+    """
     if path is not None:
+        if Path(path).suffix.lower() in _DOCUMENTS:
+            return extract_text(path, max_chars=None)
         return _decode(Path(path).read_bytes())
     if words:
         return " ".join(words)

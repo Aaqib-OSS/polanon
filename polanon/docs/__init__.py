@@ -1,0 +1,57 @@
+"""Documents: their text for a model, and masked copies of the files themselves.
+
+    pip install "polanon[docs]"         # PDF, DOCX and XLSX; text, CSV and JSON need nothing
+    pip install "polanon[docs,ocr]"     # scans and photos too, with tesseract and its Polish data
+
+    from polanon import Anonymizer, default_guards
+    from polanon.docs import extract_text, mask_file, mask_files
+
+    text = extract_text("umowa.pdf")    # plain text, cut at 200,000 characters by default
+
+    anonymizer = Anonymizer(default_guards(with_ner=False))
+    result = mask_file("umowa.docx", "umowa-zamaskowana.docx", anonymizer)
+    result.mapping                      # {"<OSOBA_1>": "Jan Kowalski", ...}, as for a text
+    mapping = mask_files(["umowa.docx", "aneks.pdf"], "zamaskowane", anonymizer)
+
+:func:`mask_file` writes a masked copy in the file's own format: a DOCX file keeps its formatting
+run by run, a workbook is masked cell by cell, a text or CSV file stays one. A PDF and a picture
+are written as text, ``.txt`` or ``.docx``. :func:`mask_files` masks the files of one case with one
+mapping, so a person keeps one token in all of them.
+
+Nothing here is imported until it is used, so ``import polanon.docs`` needs nothing beyond the
+standard library, and a file that needs a missing package says which one to install.
+"""
+
+from polanon.docs import ocr
+from polanon.docs.extract import (
+    IMAGE_TOO_LARGE,
+    MAX_CHARS,
+    OCR_UNAVAILABLE,
+    SUPPORTED_SUFFIXES,
+    TRUNCATION_MARKER,
+    UNPACKS_TOO_LARGE,
+    UNREADABLE,
+    UNSUPPORTED,
+    UnsupportedFileError,
+    extract_text,
+)
+from polanon.docs.mask import MASKABLE_SUFFIXES, TextFormat, mask_file, mask_files, masked_name
+
+__all__ = [
+    "IMAGE_TOO_LARGE",
+    "MASKABLE_SUFFIXES",
+    "MAX_CHARS",
+    "OCR_UNAVAILABLE",
+    "SUPPORTED_SUFFIXES",
+    "TRUNCATION_MARKER",
+    "UNPACKS_TOO_LARGE",
+    "UNREADABLE",
+    "UNSUPPORTED",
+    "TextFormat",
+    "UnsupportedFileError",
+    "extract_text",
+    "mask_file",
+    "mask_files",
+    "masked_name",
+    "ocr",
+]
