@@ -84,7 +84,7 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   alone. A mapping is taken with the keys the masking writes, a surname's among them. An
   extension masks what its user types into a web chat with the first and shows the chat's answer
   restored with the second, keeping each thread's mapping in its own storage: the gateway keeps
-  nothing, and the full engine masks, the spaCy model and the arbiter included. Every masked text is searched once more for every value of the mapping before it is
+  nothing, and the full engine masks, the spaCy model and, with `--arbiter`, the arbiter. Every masked text is searched once more for every value of the mapping before it is
   answered. `--upstream` is now optional: without it the gateway serves this API and `/health`
   only, and every endpoint of a provider answers `404 no_upstream`. A browser calls it from the
   origins `--cors-origin` names, `chrome-extension://<id>` or `moz-extension://<uuid>`; other

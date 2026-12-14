@@ -649,8 +649,9 @@ Copilot asks the model for is masked the same way.
 
 A web chat in the browser, such as ChatGPT, Claude or Gemini, cannot be pointed at a base URL.
 An extension can still mask what the user types before the chat sends it, and restore the
-chat's answer on the user's screen. The gateway gives it the whole engine, the spaCy model and
-the arbiter included, through two endpoints, `POST /polanon/mask` and `POST /polanon/restore`:
+chat's answer on the user's screen. The gateway gives it the whole engine, the spaCy model and,
+with `--arbiter`, the arbiter, through two endpoints, `POST /polanon/mask` and
+`POST /polanon/restore`:
 [docs/EXTENSION_API.md](https://github.com/boromat/polanon/blob/main/docs/EXTENSION_API.md) is
 their contract, which a self-hosted server can serve as well. Started without `--upstream`, the
 gateway serves them and `/health` alone, and sends nothing anywhere:

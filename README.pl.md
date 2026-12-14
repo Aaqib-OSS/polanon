@@ -671,7 +671,8 @@ rozmowy, o który Copilot prosi model, jest maskowany tak samo.
 Czatu w przeglądarce, takiego jak ChatGPT, Claude czy Gemini, nie da się skierować na adres
 bazowy. Rozszerzenie może jednak zamaskować to, co wpisuje użytkownik, zanim czat to wyśle,
 i przywrócić odpowiedź czatu na ekranie użytkownika. Bramka daje mu cały silnik, razem z modelem
-spaCy i arbitrem, przez dwa endpointy, `POST /polanon/mask` i `POST /polanon/restore`:
+spaCy i, z `--arbiter`, arbitrem, przez dwa endpointy, `POST /polanon/mask`
+i `POST /polanon/restore`:
 [docs/EXTENSION_API.md](https://github.com/boromat/polanon/blob/main/docs/EXTENSION_API.md)
 opisuje ich kontrakt, który może obsłużyć też serwer we własnej infrastrukturze. Uruchomiona bez
 `--upstream` bramka obsługuje tylko je i `/health`, i niczego nigdzie nie wysyła:
