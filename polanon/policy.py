@@ -40,7 +40,7 @@ ENTITY_TYPES: dict[str, str] = {
     "BANK_ACCOUNT": "KONTO",  # an account number that is not an IBAN: Bankgiro, sort code, ...
     "LAND_REGISTER": "KW",  # a land register (księga wieczysta) number
     "PARCEL": "DZIALKA",  # a land parcel's number after its label, or its full TERYT identifier
-    "CASE_NUMBER": "SYGNATURA",  # a court, bailiff's, prosecutor's, notarial or office case number
+    "CASE_NUMBER": "SYGNATURA",  # a court, bailiff's, prosecutor's or notarial case number
     "OTHER": "INNE",  # only produced by the stage-2 judge, for context that identifies someone
 }
 

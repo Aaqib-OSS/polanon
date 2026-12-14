@@ -651,8 +651,7 @@ after one, links to a person's profile (LinkedIn, GitHub, GitHub Pages, GitLab, 
 and IPv6, MAC addresses, vehicle registrations after their label ("nr rej."), VINs, passport
 numbers, driving licence numbers after their label, land register (księga wieczysta) numbers
 checked by their check digit, land parcel numbers after their label and parcels' full
-identifiers, court, bailiff and prosecutor case numbers, an office's case reference and notarial
-deed numbers, birth dates,
+identifiers, court, bailiff and prosecutor case numbers and notarial deed numbers, birth dates,
 API keys, tokens and passwords, Polish first names with their surnames, and
 company names anchored on a legal form ("Sp. z o.o.", "S.A.", "Ltd", "GmbH"). Once a person or a
 profile link is masked, the surname or the handle alone is masked wherever it appears in the same
@@ -1026,10 +1025,10 @@ Only what a guard or the judge took for an organisation or a place wholly inside
 left readable. A person next to one ("sędzia Anna Nowak", "komornik Jan Kowalski"), a case
 number, any other identifier, a company whose name merely holds one ("Urząd Skarbowy Consulting
 Sp. z o.o."), the denylist and every value the conversation has already masked stay masked: a
-town masked as where somebody lives is masked in a court's name too. An office's case reference,
-"GK.6730.123.2024.AB", is a case number. On OpenPII and KPWr the default masks every value it
-masked before, with 2 fewer false alarms; `"readable_with_town"` leaves 3 of KPWr's 437 towns
-in the clear, towns of courts and offices that KPWr annotates as towns, and so is not the default.
+town masked as where somebody lives is masked in a court's name too. On OpenPII and KPWr the
+default masks every value it masked before, with 2 fewer false alarms; `"readable_with_town"`
+leaves 3 of KPWr's 437 towns in the clear, towns of courts and offices that KPWr annotates as
+towns, and so is not the default.
 
 ## The pieces
 

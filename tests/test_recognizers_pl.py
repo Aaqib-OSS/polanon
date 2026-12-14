@@ -1520,11 +1520,6 @@ def test_a_short_parcel_number_without_a_slash_stays_readable():
         ("prokuratura PR 1 Ds. 1234.2024.", "prokuratura <SYGNATURA_1>."),
         ("Repertorium A nr 1234/2024", "Repertorium A nr <SYGNATURA_1>"),
         ("Rep. A 567/2023", "Rep. A <SYGNATURA_1>"),
-        ("Znak sprawy GK.6730.123.2024.AB", "Znak sprawy <SYGNATURA_1>"),
-        ("dotyczy: ZP.271.1.2024.", "dotyczy: <SYGNATURA_1>."),
-        ("Nasz znak: SO-I.6740.12.2023.MK, Rzeszów", "Nasz znak: <SYGNATURA_1>, Rzeszów"),
-        ("UA-II.6740.1.234.2024 z 3 marca", "<SYGNATURA_1> z 3 marca"),
-        ("WOŚ.6131.7.2022", "<SYGNATURA_1>"),
     ],
 )
 def test_case_number_is_masked(text, expected):
@@ -1538,8 +1533,6 @@ def test_case_number_is_masked(text, expected):
         "Rata 1/12 rocznie, III kwartał 2024.",
         "Termin 12/03/2024 i 3 Ds 5.",
         "Rozporządzenie (UE) 2016/679.",
-        "Norma PN.EN.1090.2018, wersja ISO.9001.2015 i plik a.GK.6730.1.2024",
-        "Dz.U.2024.123, data 12.03.2024, adres 10.0.12.2024",
     ],
 )
 def test_case_number_lookalikes_are_not_masked(text):

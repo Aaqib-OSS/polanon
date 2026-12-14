@@ -554,15 +554,6 @@ _COURT_CASE = rf"\b[IVX]{{1,5}}\s+{_CASE_REPERTORY}\s*{_CASE_TAIL}"
 _PROSECUTOR_CASE = (
     r"\bP[ORK]\s+(?:\d{1,2}|[IVX]{1,5})\s+[A-Z][A-Za-z]{0,3}\.?\s*\d{1,6}\.\d{4}(?!\d|[.,]\d)"
 )
-#: An office's case reference, as its filing rules (instrukcja kancelaryjna) build it: the
-#: department's symbol, the file's class in the uniform list of files (JRWA), the case's number
-#: and year, and sometimes the initials of whoever handles it: "GK.6730.123.2024.AB",
-#: "ZP.271.1.2024", "SO-I.6740.12.2023". The Polish model read the symbol "GK" as a company and
-#: left the rest. The year after the numbers tells it from a version or a standard's number.
-_OFFICE_CASE = (
-    r"(?<![\w.])[A-ZĄĆĘŁŃÓŚŹŻ]{1,6}(?:-[A-ZĄĆĘŁŃÓŚŹŻ0-9]{1,4})?\.\d{1,4}\.\d{1,6}(?:\.\d{1,6})?"
-    r"\.(?:19|20)\d{2}(?:\.[A-ZĄĆĘŁŃÓŚŹŻ]{1,4}\d{0,2})?(?!\w|\.\w)"
-)
 #: Words that end right before a case number: "sygn. akt", "sygnatura akt:", "syg.", "pod
 #: sygnaturą", "nr akt".
 _CASE_LABEL = (
@@ -753,7 +744,6 @@ PATTERNS: list[Rule] = [
     ("PARCEL", re.compile(_PARCEL_IDENTIFIER), None),
     ("CASE_NUMBER", re.compile(_COURT_CASE), None),
     ("CASE_NUMBER", re.compile(_PROSECUTOR_CASE), None),
-    ("CASE_NUMBER", re.compile(_OFFICE_CASE), None),
     ("CASE_NUMBER", re.compile(rf"{_CASE_LABEL}(?P<value>{_LABELLED_CASE})"), None),
     ("CASE_NUMBER", re.compile(_NOTARIAL_DEED), None),
     # Before the DATE rule, so a birth date read by both keeps this type. A deadline identifies

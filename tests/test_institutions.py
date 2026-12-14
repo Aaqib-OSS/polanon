@@ -414,7 +414,6 @@ def polish():
             "komornik Anna Kowalska przy Sądzie Rejonowym w Kielcach, sygn. Km 456/23",
             "komornik <OSOBA_1> przy Sądzie Rejonowym w <MIEJSCE_1>, sygn. <SYGNATURA_1>",
         ),
-        ("Znak sprawy GK.6730.123.2024.AB", "Znak sprawy <SYGNATURA_1>"),
         (
             "Urząd Skarbowy Consulting Sp. z o.o. wystawił fakturę.",
             "<FIRMA_1> wystawił fakturę.",

@@ -76,11 +76,6 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   own "Enable CORS" switch, which worked, gave each answer only once it was whole. `*` and `null`
   are refused. The README has a section on Obsidian, tested with Obsidian 1.15.1 and Copilot
   4.1.2 in front of OpenRouter, and with AI Providers 1.13.0.
-- **An office's case reference is masked as a case number**, `<SYGNATURA_1>`: the department's
-  symbol, the class of the uniform list of files (JRWA), the case's number and year, and the
-  initials of whoever handles it, as filing instructions build it, "GK.6730.123.2024.AB",
-  "ZP.271.1.2024", "SO-I.6740.12.2023". The Polish model read "GK" as a company and sent the
-  rest. A year has to end the numbers, so "ISO.9001.2015" or a version number is no reference.
 
 ### Changed
 

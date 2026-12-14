@@ -672,8 +672,8 @@ pocztowe i miejscowość po kodzie, linki do profilu osoby (LinkedIn, GitHub, Gi
 media społecznościowe) aż po nazwę użytkownika, IPv4 i IPv6, adresy MAC, numery rejestracyjne pojazdów po etykiecie
 („nr rej.”), numery VIN, numery paszportów, numery praw jazdy po etykiecie, numery ksiąg
 wieczystych sprawdzane cyfrą kontrolną, numery działek ewidencyjnych po etykiecie i pełne
-identyfikatory działek, sygnatury akt sądowych, komorniczych i prokuratorskich, znaki spraw
-urzędów oraz numery repertorium A, daty urodzenia, klucze API, tokeny i hasła, polskie
+identyfikatory działek, sygnatury akt sądowych, komorniczych i prokuratorskich oraz numery
+repertorium A, daty urodzenia, klucze API, tokeny i hasła, polskie
 imiona razem z nazwiskami oraz nazwy firm rozpoznawane po formie prawnej („Sp. z o.o.”, „S.A.”,
 „Ltd”, „GmbH”). Gdy zamaskowana zostanie osoba albo link do profilu, wszędzie w tym samym tekście
 maskowane jest też samo nazwisko albo sama nazwa użytkownika: „Kowalski” po „Jan Kowalski”, także
@@ -1063,10 +1063,10 @@ nazwy. Osoba obok niej („sędzia Anna Nowak”, „komornik Jan Kowalski”), 
 identyfikator, firma, której nazwa tylko zawiera taką nazwę („Urząd Skarbowy Consulting Sp. z
 o.o.”), wpisy z denylisty i każda wartość zamaskowana już wcześniej w rozmowie zostają
 zamaskowane: miejscowość zamaskowana jako czyjeś miejsce zamieszkania jest zamaskowana także
-w nazwie sądu. Znak sprawy urzędu, „GK.6730.123.2024.AB”, jest sygnaturą. Na OpenPII i KPWr
-ustawienie domyślne maskuje każdą wartość, którą maskowało wcześniej, przy 2 fałszywych alarmach
-mniej; `"readable_with_town"` zostawia jawnymi 3 z 437 miejscowości KPWr, miejscowości sądów i
-urzędów, które KPWr oznacza jako miejscowości, i dlatego nie jest domyślne.
+w nazwie sądu. Na OpenPII i KPWr ustawienie domyślne maskuje każdą wartość, którą maskowało
+wcześniej, przy 2 fałszywych alarmach mniej; `"readable_with_town"` zostawia jawnymi 3 z 437
+miejscowości KPWr, miejscowości sądów i urzędów, które KPWr oznacza jako miejscowości, i dlatego
+nie jest domyślne.
 
 ## Z czego się składa
 
