@@ -39,6 +39,18 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   "Repertorium A nr 1234/2024". On OpenPII and KPWr, the 13 sample documents and the agent's calls
   nothing masked or left changes.
 
+- **A bailiff's case number is masked without "sygn."**, as courts and lawyers often write it:
+  "egzekucję w sprawie Km 1532/23", "sprawa egzekucyjna KM 1532/23" and "Kmp 12/20" go out as
+  `<SYGNATURA_1>`, as they did only after "sygn.", "sygn. akt" or "sygnatura". The bailiff's
+  registers that the regulation on bailiffs' offices names, "Km", "Kmp", "Kms", "GKm" and "Kmn",
+  and the journal of the other letters, "Kmo", tell the number by themselves: written with their
+  capital, the letters after it in either case, before a number and a year of two or four digits
+  on the same line, and not right after a number, since "150 KM" is a car's power and "15 Km" a
+  distance. In lowercase, "km" is a kilometre unless a word that names a case stands right before
+  it: "sygn. km 1532/23", "w sprawie km 1532/23", "egzekucja km 1532/23", "komornik km 1532/23".
+  "15 km/h", "120 Km/h", "Km 5/2", "150 KM 03/2021" and "str. 12/24" stay as written. OpenPII,
+  KPWr, the 13 sample documents and the agent's calls are masked as before.
+
 - **GPS coordinates, KSeF invoice numbers and offices' case references are masked**, as three new
   types on by default. `COORDINATES`, token `<GPS_1>`: a point's latitude and longitude to the
   third decimal or finer, about a hundred metres, which points at a house: a pair of decimals,
