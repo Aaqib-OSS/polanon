@@ -30,7 +30,7 @@ CLASSES = ("p1", "p2", "p3", "pre")
 #: OpenPII's held-out part, 5,255 values: masked whole, and spans over nothing annotated.
 VALUES = 5255
 WHOLE = (3764, 4031, 4968, 3456)
-FALSE_ALARMS = (306, 263, 277, 2641)
+FALSE_ALARMS = (305, 262, 276, 2641)
 
 #: (label key, annotated, masked whole per series) on OpenPII's held-out part.
 BY_TYPE = [

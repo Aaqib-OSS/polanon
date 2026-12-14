@@ -88,10 +88,22 @@ def token_for(entity_type: str, n: int) -> str:
 
 
 def entity_type_for_token(token: str) -> str:
-    """Return the canonical entity type encoded in a token, or ``UNKNOWN``."""
-    match = re.fullmatch(TOKEN_PATTERN, token)
+    """Return the canonical entity type encoded in a token, or ``UNKNOWN``.
+
+    A token with a case, ``<OSOBA_1:celownik>``, and a surname's token, ``<OSOBA_1:nazwisko>`` or
+    ``<OSOBA_1:nazwisko:celownik>``, which a mapping holds as a key, have their person's type, as
+    restoring reads them. A word after the colon that names no case makes the string no token:
+    ``<OSOBA_1:Kowalski>`` is text.
+    """
+    match = re.fullmatch(CASED_TOKEN_PATTERN, token)
     if match is None:
         return "UNKNOWN"
+    if match.group("case") is not None:
+        # Imported here: the inflection module imports what imports this one.
+        from polanon._inflection import case_of
+
+        if case_of(match.group("case")) is None:
+            return "UNKNOWN"
     return LABEL_TO_ENTITY.get(match.group("label"), "UNKNOWN")
 
 

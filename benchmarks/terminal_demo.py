@@ -199,7 +199,7 @@ def _scenes(language: str) -> list[list[Line]]:
     # Presidio last. The best of each row is green.
     rows = [
         ("values masked whole" if en else "zamaskowane w całości", "72%", "77%", "95%", "66%"),
-        ("false alarms" if en else "fałszywe alarmy", "306", "263", "277", alarms),
+        ("false alarms" if en else "fałszywe alarmy", "305", "262", "276", alarms),
         ("postcodes" if en else "kody pocztowe", "98%", "98%", "99%", "0%"),
         ("street addresses" if en else "adresy", "64%", "68%", "83%", "33%"),
         ("phone numbers" if en else "telefony", "60%", "60%", "83%", "34%"),

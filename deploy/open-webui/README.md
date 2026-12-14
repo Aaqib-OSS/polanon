@@ -53,7 +53,7 @@ above stop counting; check that page after an upgrade.
 
 ## Versions
 
-The gateway is pinned to `0.4`, which takes patch releases. Open WebUI is on `main`, the tag its
+The gateway is pinned to `0.5`, which takes patch releases. Open WebUI is on `main`, the tag its
 own instructions use; put a version in its `image:` to stay on one.
 
 ## Tested
