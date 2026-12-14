@@ -542,23 +542,28 @@ _LAND_REGISTER_LABEL = (
 _PARCEL_NUMBER = r"\d+(?:/\d+)*(?![\d/]|[.,]\d)"
 #: A list of parcel numbers: "12/3, 12/4 i 15/1".
 _PARCEL_LIST = rf"{_PARCEL_NUMBER}(?:\s*(?:,|;|\bi\b|\boraz\b)\s*{_PARCEL_NUMBER})*"
+#: The word "działka" in every case and number, with or without its Polish letter: "działka",
+#: "działki", "działkę", "działkami", and the two forms where no "k" follows the "ł", "działce"
+#: (dative and locative, "na działce") and "działek" (genitive plural, "sprzedaż działek").
+_PARCEL_NAME = r"dzia[łl](?:k\w*|ce|ek)"
 #: Words describing a parcel between its name and its number: "działka gruntu", "ewidencyjna".
 _PARCEL_KIND = r"(?:\s+(?:gruntu|ewidencyjn\w*|budowlan\w*|roln\w*|le[śs]n\w*|zabudowan\w*))*"
 #: Words that end right before a parcel's number: "nr", "numer", "o numerze", "oznaczona numerem".
 _PARCEL_NUMBER_WORD = r"\s+(?:o\s+)?(?:nr|numer\w*|oznaczon\w*\s+(?:nr|numer\w*)|ozn\.)\.?"
 #: A parcel's number after the word "działka" and the word for a number, or right after
 #: "działka" when the number has a slash: "działka nr 123", "działki ewidencyjne nr 12/3, 12/4",
-#: "działka 123/4". The word alone is also a share or a field of work, so a bare number after it,
-#: often its area ("działka 1200 m2"), is no parcel's.
+#: "na działce 123/4". The word alone is also a share or a field of work, so a bare number after
+#: it, often its area ("działka 1200 m2") or a count ("z działek 12 sprzedano"), is no parcel's.
 _PARCEL_AFTER_NAME = (
-    rf"(?i:\bdzia[łl]k\w*{_PARCEL_KIND})"
+    rf"(?i:\b{_PARCEL_NAME}{_PARCEL_KIND})"
     rf"(?:(?i:{_PARCEL_NUMBER_WORD})\s*:?\s*(?P<value>{_PARCEL_LIST})"
     rf"|\s+(?P<slashed>\d+/\d+(?:/\d+)*(?![\d/]|[.,]\d)))"
 )
-#: The abbreviation and the reversed order: "dz. nr 123/4", "dz. ew. 12/3", "nr działki 45/6".
+#: The abbreviation and the reversed order: "dz. nr 123/4", "dz. ew. 12/3", "nr działki 45/6",
+#: "numery działek 45/6 i 45/7".
 _PARCEL_AFTER_ABBREVIATION = (
     r"(?i:\bdz\.\s*(?:ew\.\s*)?(?:nr\.?\s*)?"
-    r"|\b(?:nr|numer\w*)\.?\s+dzia[łl]k\w*(?:\s+ewidencyjn\w*)?\s*:?\s*)"
+    rf"|\b(?:nr|numer\w*)\.?\s+{_PARCEL_NAME}(?:\s+ewidencyjn\w*)?\s*:?\s*)"
     rf"(?P<value>{_PARCEL_LIST})"
 )
 #: A parcel's full identifier from the land and building register: the TERYT code of the

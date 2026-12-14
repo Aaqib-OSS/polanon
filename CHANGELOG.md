@@ -7,6 +7,19 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A parcel's number is masked after "działce" and "działek".** "Dom stoi na działce nr 123/4",
+  "na działce 123/4", "na działce ewidencyjnej nr 123/4" and "sprzedaż działek nr 12/3 i 12/4"
+  went out as written. The recognizer read the word as "działk" and an ending, and two of its
+  forms have no "k" after the "ł": "działce", the dative and the locative, and "działek", the
+  genitive of the plural. Both are read now, typed without the Polish letter too, "na dzialce nr
+  123/4", and in the reversed order, "numery działek 45/6 i 45/7". What makes a number a parcel's
+  is as in 0.5.0: the word for a number before it, or a slash in a number right after the word.
+  A bare number is none, so "na działce 1200 m2", "na działce stoi 5 domów" and "z 20 działek 12
+  jest zabudowanych" stay as written. OpenPII, KPWr, the 13 sample documents and the agent's
+  calls are masked as before.
+
 ## [0.5.0] - 2026-12-14
 
 A minor release, since masked text changes: six new types are masked by default and their labels

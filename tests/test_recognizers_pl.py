@@ -162,6 +162,20 @@ def test_a_bailiffs_case_number_is_found_in_linear_time(text):
     assert time.perf_counter() - started < 1.0
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "na działce ewidencyjnej " * 20_000,
+        "działek " + "ewidencyjnych " * 20_000,
+        "numer działek 1/" * 20_000,
+    ],
+)
+def test_a_parcel_number_is_found_in_linear_time(text):
+    started = time.perf_counter()
+    RegexGuard().detect(text, {"PARCEL"})
+    assert time.perf_counter() - started < 1.0
+
+
 def test_email_match_stays_linear_when_a_long_run_has_no_at_sign():
     """A pasted hex dump or base64 blob was rescanned from every one of its positions."""
     started = time.perf_counter()
@@ -1504,15 +1518,77 @@ def test_parcel_number_is_masked(text, expected):
 
 
 @pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # "Działce" and "działek" have no "k" after the "ł".
+        ("Dom stoi na działce nr 123/4.", "Dom stoi na działce nr <DZIALKA_1>."),
+        ("Dom stoi na działce 123/4.", "Dom stoi na działce <DZIALKA_1>."),
+        (
+            "Dom stoi na działce ewidencyjnej nr 123/4.",
+            "Dom stoi na działce ewidencyjnej nr <DZIALKA_1>.",
+        ),
+        ("Sprzedaż działek nr 12/3 i 12/4.", "Sprzedaż działek nr <DZIALKA_1> i <DZIALKA_2>."),
+        (
+            "Podział działek nr 12/3, 12/4 i 15/1.",
+            "Podział działek nr <DZIALKA_1>, <DZIALKA_2> i <DZIALKA_3>.",
+        ),
+        ("na działce gruntu o numerze 245", "na działce gruntu o numerze <DZIALKA_1>"),
+        (
+            "działek oznaczonych numerami 101 i 102",
+            "działek oznaczonych numerami <DZIALKA_1> i <DZIALKA_2>",
+        ),
+        ("DOM NA DZIAŁCE NR 123/4", "DOM NA DZIAŁCE NR <DZIALKA_1>"),
+        # The reversed order.
+        ("numery działek 45/6 i 45/7", "numery działek <DZIALKA_1> i <DZIALKA_2>"),
+        ("Nr działek: 45/6, 45/7", "Nr działek: <DZIALKA_1>, <DZIALKA_2>"),
+        # Typed without Polish letters.
+        ("dom stoi na dzialce nr 123/4", "dom stoi na dzialce nr <DZIALKA_1>"),
+        ("dom stoi na dzialce 123/4", "dom stoi na dzialce <DZIALKA_1>"),
+        ("sprzedaz dzialek nr 12/3 i 12/4", "sprzedaz dzialek nr <DZIALKA_1> i <DZIALKA_2>"),
+        ("numery dzialek 45/6", "numery dzialek <DZIALKA_1>"),
+    ],
+)
+def test_parcel_number_is_masked_after_dzialce_and_dzialek(text, expected):
+    assert masked(text, {"PARCEL"}) == expected
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        *("działka", "działki", "działce", "działkę", "działką", "działko"),  # one, in each case
+        *("działek", "działkom", "działkami", "działkach"),  # several
+        *("dzialka", "dzialki", "dzialce", "dzialke", "dzialek", "dzialkach"),  # no Polish letters
+        *("Działce", "DZIAŁEK"),
+    ],
+)
+def test_parcel_number_is_masked_after_every_form_of_the_word(word):
+    assert masked(f"{word} nr 123/4", {"PARCEL"}) == f"{word} nr <DZIALKA_1>"
+    assert masked(f"{word} 123/4", {"PARCEL"}) == f"{word} <DZIALKA_1>"
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "Działka 1200 m2 w spokojnej okolicy.",  # its area
         "Art. 123/4 kodeksu, udział 1/2 w nieruchomości.",
         "To nie moja działka, 12/3 zespołu się zgodziło.",  # a field of work, a comma between
+        "Dom stoi na działce 1200 m2.",
+        "Na działce stoi 5 domów.",
+        "Z 20 działek 12 jest zabudowanych, na dzialce 1200 m2 nic.",  # a count
+        "Na działce 5 domów, a 12/3 zespołu na urlopie.",
+        "Odczyt na podziałce 1/10 mm, wśród podziałek 12/3.",  # a scale, not a parcel
     ],
 )
 def test_parcel_lookalikes_are_not_masked(text):
     assert masked(text, {"PARCEL"}) == text
+
+
+def test_a_parcel_after_na_dzialce_is_masked_among_every_type():
+    text = "Dom stoi na działce nr 123/4, obok działek nr 12/3 i 12/4, tel. 600 700 800."
+    assert masked(text) == (
+        "Dom stoi na działce nr <DZIALKA_1>, obok działek nr <DZIALKA_2> i <DZIALKA_3>, "
+        "tel. <TELEFON_1>."
+    )
 
 
 def test_a_date_after_a_list_of_parcels_is_not_read_as_one_more():
