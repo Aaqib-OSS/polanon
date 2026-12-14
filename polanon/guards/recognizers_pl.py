@@ -589,6 +589,29 @@ _CASE_LABEL = (
 #: After its label a case number needs no Roman numeral: a bailiff's "Km 123/24", a
 #: Constitutional Tribunal's "K 12/23", an electronic writ's "Nc-e 1234/25".
 _LABELLED_CASE = rf"(?:[IVX]{{1,5}}\s+)?{_CASE_REPERTORY}\s*{_CASE_TAIL}"
+#: A bailiff's registers, as the Minister of Justice's regulation on bailiffs' offices names
+#: them: "Km" for most cases, "Kmp" for recurring payments such as maintenance, "Kms" for court
+#: fees, "GKm" for titles from commercial courts, "Kmn" for acts other than enforcement, and
+#: "Kmo", the journal of the other letters. The letters after the first are written in either
+#: case: "KM", "KmP", "GKM".
+_BAILIFF_REPERTORY = r"(?:K[Mm][PpSsNnOo]?|G[Kk][Mm])"
+#: A bailiff's case number needs no label: its register tells it, "egzekucję w sprawie Km
+#: 1532/23", "sprawa egzekucyjna KM 1532/23", "Kmp 12/20". The register starts with a capital,
+#: since "km" is a kilometre, and stands on the number's line. A number right before it makes it
+#: a unit: "150 KM" is a car's power and "15 Km" a distance, so "150 KM 03/2021" is a power and
+#: the month a car was registered. The end of a line is no number's end: a letter's date may
+#: stand on the line above its case number.
+_BAILIFF_CASE = rf"\b(?<!\d[ \t\u00a0]){_BAILIFF_REPERTORY}\.?[ \t\u00a0]*{_CASE_TAIL}"
+#: Words that end right before a bailiff's case number written in lowercase, as a chat writes
+#: it: "sygn. km 1532/23", "w sprawie km 1532/23", "sprawa egzekucyjna nr kmp 12/20", "egzekucja
+#: km 1532/23", "komornik km 1532/23". Without them "km 12/24" is a kilometre.
+_BAILIFF_LABEL = (
+    rf"(?:{_CASE_LABEL}|(?i:\b(?:spraw(?:ie|ach|om|[ayęeą])?|egzekuc\w*|komorni(?:k|cz)\w*)\b"
+    r"(?:\s+(?:egzekucyjn\w*|komornicz\w*))?(?:\s+(?:nr|numer)\b\.?)?)\s*[:-]?\s*)"
+)
+_LABELLED_BAILIFF_CASE = (
+    rf"{_BAILIFF_LABEL}(?P<value>(?i:{_BAILIFF_REPERTORY})\.?[ \t\u00a0]*{_CASE_TAIL})"
+)
 #: A notarial deed's number in the notary's repertory A: "Repertorium A nr 1234/2024", "Rep. A
 #: 1234/2024".
 _NOTARIAL_DEED = r"(?i:\brep(?:ertorium)?\.?\s*A)\s*(?i:nr|numer)?\.?\s*(?P<value>\d{1,6}/\d{4})"
@@ -892,6 +915,10 @@ PATTERNS: list[Rule] = [
     ("CASE_NUMBER", re.compile(_COURT_CASE), None),
     ("CASE_NUMBER", re.compile(_PROSECUTOR_CASE), None),
     ("CASE_NUMBER", re.compile(rf"{_CASE_LABEL}(?P<value>{_LABELLED_CASE})"), None),
+    # A bailiff's register tells its case without "sygn.", which courts and lawyers often leave
+    # out: "w sprawie Km 1532/23". In lowercase only after a word that names a case.
+    ("CASE_NUMBER", re.compile(_BAILIFF_CASE), None),
+    ("CASE_NUMBER", re.compile(_LABELLED_BAILIFF_CASE), None),
     ("CASE_NUMBER", re.compile(_NOTARIAL_DEED), None),
     # A point to a hundred metres or closer is a house. See _locate_coordinates.
     ("COORDINATES", COORDINATE_PAIR_PATTERN, None),
