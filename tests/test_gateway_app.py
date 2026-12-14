@@ -7,7 +7,7 @@ import pytest
 
 httpx = pytest.importorskip("httpx")
 
-from polanon import Anonymizer, default_guards  # noqa: E402
+from polanon import Anonymizer, Guard, Span, default_guards  # noqa: E402
 from polanon.gateway.app import Gateway, GatewayConfig  # noqa: E402
 
 ANONYMIZER = Anonymizer(default_guards(with_ner=False))
@@ -197,6 +197,55 @@ async def test_the_list_of_models_passes_through():
     assert listed.json() == {"data": [{"id": "gpt-test"}]}
     assert one.status_code == 200
     assert str(provider.requests[1][0].url) == "https://provider.test/v1/models/gpt-test"
+
+
+class CourtModel(Guard):
+    """Stands in for the spaCy model, which reads a court and its department as organisations."""
+
+    name = "spacy_ner"
+
+    def detect(self, text, enabled):
+        if "ORG" not in enabled:
+            return []
+        found = []
+        for phrase in ("Sądu Rejonowego w Rzeszowie", "I Wydział Cywilny"):
+            start = text.find(phrase)
+            if start >= 0:
+                found.append(Span(start, start + len(phrase), "ORG", 0.85, self.name))
+        return found
+
+
+async def test_the_choice_of_what_to_mask_reaches_the_provider_and_the_extension_api(monkeypatch):
+    """--institutions and --skip build the one anonymizer every endpoint masks with."""
+    from polanon.gateway.__main__ import _anonymizer, _parser
+
+    monkeypatch.setattr(
+        "polanon.gateway._build.default_guards",
+        lambda **options: [*default_guards(with_ner=False), CourtModel()],
+    )
+    argv = ["--upstream", "https://provider.test/v1", "--institutions", "masked", "--skip", "GPS"]
+    anonymizer, _ = _anonymizer(_parser().parse_args(argv), {})
+    provider = Provider()
+    gateway = Gateway(
+        anonymizer,
+        GatewayConfig(upstream="https://provider.test/v1", instructions=None),
+        transport=httpx.MockTransport(provider),
+    )
+    text = (
+        "Pismo do Sądu Rejonowego w Rzeszowie, I Wydział Cywilny. "
+        f"Działka: GPS 50.0413, 21.9990, PESEL właściciela {PESEL}."
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=gateway), base_url="http://gw"
+    ) as gw:
+        answer = await gw.post("/v1/chat/completions", json=chat(text))
+        masked = await gw.post("/polanon/mask", json={"text": text})
+    expected = (
+        "Pismo do <FIRMA_1>, <FIRMA_2>. Działka: GPS 50.0413, 21.9990, PESEL właściciela <PESEL_1>."
+    )
+    assert provider.requests[0][1]["messages"][-1]["content"] == expected
+    assert answer.json()["choices"][0]["message"]["content"] == f"Echo: {text}"
+    assert masked.json()["text"] == expected
 
 
 @pytest.mark.parametrize(

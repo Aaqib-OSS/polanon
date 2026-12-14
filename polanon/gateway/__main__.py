@@ -10,9 +10,10 @@ browser extension calls ``/polanon/mask`` and ``/polanon/restore``, the extensio
 gateway serves with an upstream or without one; without one it sends nothing anywhere. The
 gateway listens on this machine only unless told otherwise, and then only with a key every client
 must send. A browser, or an app built on one such as Obsidian, may call it only from the origins
-``--cors-origin`` names. ``--workers N`` masks N calls at once, in processes of their own. Keys
-come from the environment, never from the command line, where other users of the machine could
-read them:
+``--cors-origin`` names. ``--workers N`` masks N calls at once, in processes of their own.
+``--institutions`` says what the names of courts and public offices become, readable by default,
+and ``--skip TYPE`` leaves a type of value unmasked. Keys come from the environment, never from
+the command line, where other users of the machine could read them:
 
     POLANON_UPSTREAM_KEY      the provider's key, sent in place of the client's own
     POLANON_GATEWAY_KEY       the key clients must send; required to listen beyond this machine
@@ -33,6 +34,8 @@ from typing import Any, Literal
 
 from polanon.gateway._build import anonymizer as _anonymizer
 from polanon.gateway._build import worker_anonymizer
+from polanon.institutions import INSTITUTION_MODES
+from polanon.policy import ENTITY_TYPES, entity_type_named
 
 #: Exit status for a setting the gateway refuses to start with.
 BAD_SETTING = 2
@@ -183,6 +186,24 @@ def _parser() -> argparse.ArgumentParser:
         help="a file of names to leave readable, one per line; a line starting with # is skipped",
     )
     parser.add_argument(
+        "--institutions",
+        choices=INSTITUTION_MODES,
+        default="readable",
+        help="what the names of courts, prosecutors' offices and public authorities become: "
+        "readable but for their town, which stays masked as a place (the default), readable "
+        "with their town too, or masked as any organisation",
+    )
+    parser.add_argument(
+        "--skip",
+        action="append",
+        default=[],
+        type=_entity_type,
+        metavar="TYPE",
+        help="a type of value to leave unmasked, named as a type or as its tokens' label in any "
+        "case, such as COORDINATES or GPS; may be given many times, and every other type is "
+        "masked",
+    )
+    parser.add_argument(
         "--instructions",
         choices=("pl", "en", "none"),
         default="pl",
@@ -260,9 +281,36 @@ def _unsupported(args: argparse.Namespace) -> Literal["refuse", "drop", "pass"]:
     return "pass" if args.pass_unsupported else "refuse"
 
 
+def _entity_type(name: str) -> str:
+    """The entity type --skip names, or the reason it names none, as argparse reports it."""
+    try:
+        return entity_type_named(name)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+#: What the banner says the names of courts, prosecutors' offices and public authorities become.
+_INSTITUTIONS = {
+    "readable": "names of courts and offices readable, their towns masked",
+    "readable_with_town": "names of courts and offices readable, their towns too",
+    "masked": "names of courts and offices masked",
+}
+
+
+def _what_is_masked(args: argparse.Namespace) -> str:
+    """What the banner says of the names of institutions, and of the types --skip leaves out."""
+    said = _INSTITUTIONS[args.institutions]
+    skipped = [entity for entity in ENTITY_TYPES if entity in args.skip]
+    if skipped:
+        listed = skipped[0] if len(skipped) == 1 else f"{', '.join(skipped[:-1])} and {skipped[-1]}"
+        said += f"; {listed} left unmasked"
+    return said
+
+
 def _banner(args: argparse.Namespace, config: Any, detection: str) -> str:
     """One line on what the gateway does, with no key in it."""
     workers = f" in {config.workers} processes" if config.workers > 1 else ""
+    masking = f"masking{workers} with {detection}; {_what_is_masked(args)}"
     origins = ", ".join(config.cors_origins)
     cors = f"; browsers may call it from {origins}" if origins else ""
     if config.upstream is None:
@@ -274,8 +322,7 @@ def _banner(args: argparse.Namespace, config: Any, detection: str) -> str:
             access = "no token: any program on this machine may call it"
         return (
             f"polanon gateway on http://{args.host}:{args.port} for extensions, without a "
-            f"provider: /polanon/mask and /polanon/restore; masking{workers} with {detection}; "
-            f"{access}{cors}"
+            f"provider: /polanon/mask and /polanon/restore; {masking}; {access}{cors}"
         )
     if config.gateway_key:
         keys = "clients send the gateway key"
@@ -288,7 +335,7 @@ def _banner(args: argparse.Namespace, config: Any, detection: str) -> str:
     extension = "; extensions send their token" if config.extension_token else ""
     return (
         f"polanon gateway on http://{args.host}:{args.port}/v1 -> {args.upstream}; "
-        f"masking{workers} with {detection}; {keys}{unmasked}{mapping}{extension}{cors}"
+        f"{masking}; {keys}{unmasked}{mapping}{extension}{cors}"
     )
 
 

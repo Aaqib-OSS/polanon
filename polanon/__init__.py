@@ -129,6 +129,17 @@ __version__ = "0.5.0"
 #: ``DEFAULT_ENABLED | {"DATE"}``.
 DEFAULT_ENABLED = frozenset(ENTITY_TYPES) - {"DATE"}
 
+
+def _masked_by_default(guards: Iterable[Guard]) -> frozenset[str]:
+    """What an Anonymizer of `guards` masks unless told otherwise.
+
+    :data:`DEFAULT_ENABLED` and the custom types the guards declare in ``Guard.entity_types``. The
+    command line's ``--skip`` takes types away from this, never from every type, so a type off by
+    default, such as DATE, stays off, and a custom guard's type stays on.
+    """
+    return DEFAULT_ENABLED.union(*(guard.entity_types for guard in guards))
+
+
 _ARBITER_INSTALL = (
     'pip install "polanon[arbiter]", python -m spacy download pl_core_news_md, then export '
     "FastPDN once with python -m polanon.fastpdn; or call default_guards() without arbiter=True"
@@ -367,7 +378,7 @@ class Anonymizer:
         declared = frozenset().union(*(guard.entity_types for guard in guards))
         self.guards = guards
         self.judge = judge
-        self.enabled = set(DEFAULT_ENABLED | declared) if enabled is None else set(enabled)
+        self.enabled = set(_masked_by_default(guards)) if enabled is None else set(enabled)
         unknown = self.enabled - set(ENTITY_TYPES) - declared
         if unknown:
             raise ValueError(

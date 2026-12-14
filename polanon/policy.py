@@ -114,3 +114,27 @@ def enabled_entities(policy_csv: str) -> set[str]:
     ``Anonymizer(enabled=...)``.
     """
     return {e.strip() for e in policy_csv.split(",") if e.strip() in ENTITY_TYPES}
+
+
+#: Every entity type with the label of its tokens where the two differ, as a message lists them.
+_TYPE_NAMES = ", ".join(
+    entity if label == entity else f"{entity} ({label})" for entity, label in ENTITY_TYPES.items()
+)
+
+
+def entity_type_named(name: str) -> str:
+    """Return the entity type `name` stands for: the type itself or the label of its tokens.
+
+    Letter case does not matter, so ``"COORDINATES"``, ``"coordinates"`` and ``"GPS"`` all give
+    ``"COORDINATES"``, as the command line's ``--skip`` takes them.
+
+    Raises:
+        ValueError: for a name that is neither, with every name that is.
+    """
+    wanted = name.strip().upper()
+    entity = wanted if wanted in ENTITY_TYPES else LABEL_TO_ENTITY.get(wanted)
+    if entity is None:
+        raise ValueError(
+            f"{name!r} is no entity type; the types, with their tokens' labels, are {_TYPE_NAMES}"
+        )
+    return entity
