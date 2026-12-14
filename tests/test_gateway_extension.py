@@ -369,6 +369,15 @@ async def test_a_body_that_is_not_a_json_object_or_is_too_large_is_refused(
     assert "Kowalski" not in response.text
 
 
+async def test_json_nested_deeper_than_the_parser_goes_is_refused_as_invalid():
+    """The parser gives up on such arrays with a RecursionError, which reached the server as an
+    error of the application rather than an answer."""
+    async with client() as gw:
+        response = await gw.post(MASK, content=b"[" * 200_000)
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "invalid_json"
+
+
 @pytest.mark.parametrize("path", [MASK, RESTORE])
 @pytest.mark.parametrize(
     "body",

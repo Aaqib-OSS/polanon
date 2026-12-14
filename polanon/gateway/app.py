@@ -587,7 +587,8 @@ class Gateway:
                 break
         try:
             body = json.loads(b"".join(chunks))
-        except ValueError:
+        except (ValueError, RecursionError):
+            # Arrays nested deeper than the parser goes, "[[[[…", raise RecursionError.
             raise _RefusalError(400, "the request is not valid JSON", "invalid_json") from None
         if not isinstance(body, dict):
             raise _RefusalError(400, "the request is a JSON object", "invalid_json")
