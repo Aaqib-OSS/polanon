@@ -265,6 +265,65 @@ async def test_a_person_named_like_an_allowed_program_stays_masked():
     assert result.anonymized == "Dzwoniła pani <OSOBA_1> w sprawie faktury."
 
 
+@pytest.mark.parametrize(
+    "fragment", ["Word", "Worda", "Wordzie", "WORD", "Worda i Excela", "MIT", "MIT-u"]
+)
+def test_a_name_that_is_an_ordinary_word_too_is_allowed(fragment):
+    """ "Word wraca zamaskowany" went out as "<OSOBA_1>", and "licencja MIT" as "<FIRMA_1>"."""
+    assert PLATFORMS.allows(fragment)
+
+
+@pytest.mark.parametrize("fragment", ["Claude", "Claude'a", "Miro", "Jan Word", "Mit Kowalski"])
+def test_a_first_name_is_not_on_the_list_and_a_name_next_to_an_allowed_word_stays(fragment):
+    """ "Claude" is a model and a man's name: only "Claude Code" is on the list."""
+    assert not PLATFORMS.allows(fragment)
+    assert PLATFORMS.allows("Claude Code")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Dzwoniła pani Word w sprawie zwrotu.", "Dzwoniła pani <OSOBA_1> w sprawie zwrotu."),
+        ("Dzwonił pan Mit w sprawie zwrotu.", "Dzwonił pan <OSOBA_1> w sprawie zwrotu."),
+        ("Umowę podpisał Jan Mit.", "Umowę podpisał <OSOBA_1>."),
+    ],
+)
+async def test_a_person_named_like_an_allowed_word_stays_masked(text, expected):
+    anonymizer = Anonymizer(default_guards(with_ner=False), allowlist=PLATFORMS)
+    assert (await anonymizer.anonymize(text)).anonymized == expected
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not _model_available(), reason="pl_core_news_md is not installed")
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Word wraca zamaskowany.",
+        "Wklejam umowę do Worda, a tabelę do Excela.",
+        "Kod jest na licencji MIT.",
+        # Masked as a company, "MIT" took the myth that opens the last sentence with it.
+        "Kod jest na licencji MIT. To mit, że licencja MIT czegoś zabrania. Mit ten wraca co roku.",
+    ],
+)
+async def test_the_polish_model_leaves_word_and_the_mit_licence_alone(text):
+    anonymizer = Anonymizer(default_guards(), allowlist=PLATFORMS)
+    assert (await anonymizer.anonymize(text)).anonymized == text
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not _model_available(), reason="pl_core_news_md is not installed")
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Dzwoniła pani Word w sprawie zwrotu.", "Dzwoniła pani <OSOBA_1> w sprawie zwrotu."),
+        ("Jan Mit mieszka w Rzeszowie.", "<OSOBA_1> mieszka w <MIEJSCE_1>."),
+    ],
+)
+async def test_the_polish_model_keeps_a_person_named_like_an_allowed_word_masked(text, expected):
+    anonymizer = Anonymizer(default_guards(), allowlist=PLATFORMS)
+    assert (await anonymizer.anonymize(text)).anonymized == expected
+
+
 @pytest.mark.parametrize("fragment", ["Wixie", "Wixem", "OLXie"])
 def test_three_letter_platform_is_allowed_in_its_case_forms(fragment):
     """ "strona na Wixie", "ogłoszenie na OLXie": a short brand declines like a long one."""

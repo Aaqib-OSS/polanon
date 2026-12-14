@@ -43,9 +43,12 @@ _PERSON_EVIDENCE_SOURCES = frozenset({"names_pl"})
 #: Platforms and tools an office or marketing team in Poland names every day, the public
 #: institutions and filing programs its staff name as often, and the models, tools and smart home
 #: an AI agent names in every prompt, "HA" for Home Assistant among them, and the hardware it
-#: compares and drives. Nothing here is also a first name ("Claude", "Miro") or an ordinary word
-#: ("Word", "Teams", "Make"), but for "Płatnik", the program ZUS contributions are filed with: a
-#: person of that name the name guard finds, "pani Płatnik", stays masked whatever the list holds.
+#: compares and drives. Nothing here is also a first name ("Claude", "Miro"), but for "Płatnik",
+#: the program ZUS contributions are filed with: a person of that name the name guard finds,
+#: "pani Płatnik", stays masked whatever the list holds. A name that is an ordinary word too is
+#: here once the Polish model masks it: "Word" went out as a person, and "MIT", the licence and
+#: the university, as a company, with the "Mit" that opens a sentence after it. "Teams" and
+#: "Make", which the model leaves alone, are not.
 WELL_KNOWN_NAMES: tuple[str, ...] = (
     "Facebook",
     "Instagram",
@@ -86,6 +89,7 @@ WELL_KNOWN_NAMES: tuple[str, ...] = (
     "Microsoft Teams",
     "Microsoft Ads",
     "Outlook",
+    "Word",
     "Excel",
     "PowerPoint",
     "OneDrive",
@@ -160,6 +164,7 @@ WELL_KNOWN_NAMES: tuple[str, ...] = (
     "Docker",
     "Linux",
     "Ubuntu",
+    "MIT",
     "HACS",
     "Dell",
     "Lenovo",

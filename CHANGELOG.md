@@ -45,6 +45,17 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 On OpenPII's test part, KPWr, the 13 sample documents and the agent's calls every score is the
 one of 0.5.0, with the arbiter too.
 
+### Changed
+
+- **`WELL_KNOWN_NAMES` holds "Word" and "MIT".** With the list, as the gateway uses it, "Word
+  wraca zamaskowany" went out as "<OSOBA_1> wraca zamaskowany", "do Worda" as "do <FIRMA_1>" and
+  "na licencji MIT" as "na licencji <FIRMA_1>", after which a "Mit" that opened a sentence, the
+  myth, went out as the same company. Neither is a first name. A person of either name whom the
+  name guard finds, "pani Word" or "Jan Mit", stays masked, as "pani Płatnik" does; a "Mita" or a
+  "Word" that only the language model takes for somebody now goes out as written. "Claude" is
+  still not on the list, since it is a first name too: "ChatGPT, Claude czy Gemini" goes out with
+  "<OSOBA_1>" for the model, and "Claude Code" as written.
+
 ## [0.5.0] - 2026-12-14
 
 A minor release, since masked text changes: six new types are masked by default and their labels
