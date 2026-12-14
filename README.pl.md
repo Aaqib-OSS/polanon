@@ -830,13 +830,13 @@ a reguły z `pl_core_news_md` 99%, przy czym nic nie zostaje zamaskowane tylko w
 krótkich dokumentów to test regresji, a nie benchmark badawczy:
 [notatki z benchmarku](https://github.com/boromat/polanon/blob/main/benchmarks/README.md) opisują,
 co zostaje przeoczone i dlaczego, i podają wynik Presidio na nich z tym samym modelem: 67%
-zamaskowanych w całości, 77% przy najłagodniejszym sposobie liczenia. Osiem
+zamaskowanych w całości, 77% przy najłagodniejszym sposobie liczenia. Dziewięć
 wymyślonych wywołań agenta AI, z jego angielskim promptem, narzędziami i ich JSON-em, kodem,
-logami, umową najmu i pocztą w trzech językach, mierzy, ile kosztuje ruch agenta:
-z `pl_core_news_md` do modelu trafiają 2 z 250 oznaczonych wystąpień, a 5 z 316 użyć tokenów nic
-nie ukrywa, tylko zasłania słowo, którego model nie może przeczytać. Odpowiedzi modelu wracają ze
-wszystkimi tokenami przywróconymi, jako tekst, jako odpowiedź i jako strumień, a 39 z ich 40 linii
-brzmi dokładnie tak, jak napisałby je człowiek.
+logami, umową najmu, wezwaniem z sądu i pocztą w trzech językach, mierzy, ile kosztuje ruch
+agenta: z `pl_core_news_md` do modelu trafiają 2 z 284 oznaczonych wystąpień, a 6 z 361 użyć
+tokenów nic nie ukrywa, tylko zasłania słowo, którego model nie może przeczytać. Odpowiedzi modelu
+wracają ze wszystkimi tokenami przywróconymi, jako tekst, jako odpowiedź i jako strumień, a 46 z
+ich 47 linii brzmi dokładnie tak, jak napisałby je człowiek.
 
 ## Warto wiedzieć
 
@@ -1024,7 +1024,7 @@ zdanie albo „jadę do gdyni”, które wychodzą bez zmian. `mode="paranoid"` 
 guards = default_guards(mode="paranoid")
 ```
 
-Na wywołaniach agenta AI z `benchmarks/` tryb „normal” przepuszcza 2 z 250 oznaczonych wystąpień,
+Na wywołaniach agenta AI z `benchmarks/` tryb „normal” przepuszcza 2 z 284 oznaczonych wystąpień,
 a 2% użyć tokenów nic nie ukrywa; „paranoid” przepuszcza 1, imię zapisane cyrylicą, którego nie
 znajduje żaden strażnik, ale nic nie ukrywa ponad połowa użyć. Reguły są w obu trybach te same, więc bez modelu
 tryb niczego nie zmienia.
@@ -1086,7 +1086,7 @@ nie jest polska, czyli angielski tekst, kod albo JSON, rozstrzyga się tak jak u
 | to samo: fragmenty poza wartościami | 401 | **346** |
 | KPWr, część testowa: osoby, miasta, ulice i firmy w całości, z 1 557 | 1 393 | 1 502 |
 | 13 dokumentów z `benchmarks/samples/`: ze 190 wartości, i fragmenty nad niczym | 188, 6 | 188, 6 |
-| Wywołania agenta: z 250 wystąpień przepuszczone, i użycia tokenów nad niczym | 2, 5 | 2, 5 |
+| Wywołania agenta: z 284 wystąpień przepuszczone, i użycia tokenów nad niczym | 2, 6 | 2, 6 |
 
 FastPDN uczył się na części treningowej KPWr, więc wyniki na KPWr są dla niego zbyt łaskawe,
 a arbitra dopasowano na wierszach OpenPII podobnych do tych, na których jest mierzony, tak jak
@@ -1197,7 +1197,10 @@ w nazwie sądu czy urzędu, również odmieniona przez przypadki: przy „84-230
 z `"readable_with_town"`. Na OpenPII i KPWr ustawienie domyślne maskuje każdą wartość, którą
 maskowało wcześniej, przy 2 fałszywych alarmach mniej; `"readable_with_town"` zostawia jawnymi
 3 z 437 miejscowości KPWr, miejscowości sądów i urzędów, które KPWr oznacza jako miejscowości,
-i dlatego nie jest domyślne.
+i dlatego nie jest domyślne. W wezwaniu z sądu wśród wywołań agenta w `benchmarks/` ustawienie
+`"masked"` zasłania sąd, jego wydział, komornika i jego sąd, urząd miasta i prokuraturę
+9 tokenami, które nic nie ukrywają, użytymi 12 razy; ustawienie domyślne wysyła każdą z tych
+nazw tak, jak jest napisana, poza jej miejscowością.
 
 ## Z czego się składa
 

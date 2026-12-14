@@ -560,6 +560,12 @@ def polish():
             "komornik <OSOBA_1> przy Sądzie Rejonowym w <MIEJSCE_1>, sygn. <SYGNATURA_1>",
         ),
         (
+            "Komornik Sądowy przy Sądzie Rejonowym w Kielcach prowadzi egzekucję w sprawie Km "
+            "1532/23, a dłużnik pisze o sprawie km 1532/23.",
+            "Komornik Sądowy przy Sądzie Rejonowym w <MIEJSCE_1> prowadzi egzekucję w sprawie "
+            "<SYGNATURA_1>, a dłużnik pisze o sprawie <SYGNATURA_1>.",
+        ),
+        (
             "Urząd Skarbowy Consulting Sp. z o.o. wystawił fakturę.",
             "<FIRMA_1> wystawił fakturę.",
         ),

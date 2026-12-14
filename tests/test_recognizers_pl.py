@@ -153,6 +153,15 @@ def test_coordinates_and_case_references_are_found_in_linear_time(text):
     assert time.perf_counter() - started < 1.0
 
 
+@pytest.mark.parametrize(
+    "text", ["Km 1/" * 30_000, "1 Km 12/2" * 20_000, "w sprawie egzekucyjnej nr " * 8_000]
+)
+def test_a_bailiffs_case_number_is_found_in_linear_time(text):
+    started = time.perf_counter()
+    RegexGuard().detect(text, {"CASE_NUMBER"})
+    assert time.perf_counter() - started < 1.0
+
+
 def test_email_match_stays_linear_when_a_long_run_has_no_at_sign():
     """A pasted hex dump or base64 blob was rescanned from every one of its positions."""
     started = time.perf_counter()
@@ -1548,6 +1557,61 @@ def test_case_number_is_masked(text, expected):
 )
 def test_case_number_lookalikes_are_not_masked(text):
     assert masked(text, {"CASE_NUMBER"}) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A bailiff's register tells its case without "sygn.".
+        ("egzekucję w sprawie Km 1532/23", "egzekucję w sprawie <SYGNATURA_1>"),
+        ("sprawa egzekucyjna Km 1532/23", "sprawa egzekucyjna <SYGNATURA_1>"),
+        ("w sprawie KM 1532/23 zajęto konto", "w sprawie <SYGNATURA_1> zajęto konto"),
+        ("Dot.: Km 1532/2023", "Dot.: <SYGNATURA_1>"),
+        ("pismo komornika (Km. 1532/23)", "pismo komornika (<SYGNATURA_1>)"),
+        # A letter's date on the line above: a line's end is no number's.
+        ("Kartuzy, 12.03.2024\nKm 1532/23", "Kartuzy, 12.03.2024\n<SYGNATURA_1>"),
+        ("alimenty: Kmp 12/20 i KmP 7/21", "alimenty: <SYGNATURA_1> i <SYGNATURA_2>"),
+        ("GKm 45/21, GKM 46/21", "<SYGNATURA_1>, <SYGNATURA_2>"),
+        ("Kms 3/24, Kmn 8/24, Kmo 120/24", "<SYGNATURA_1>, <SYGNATURA_2>, <SYGNATURA_3>"),
+        # In lowercase, as a chat writes it, after a word that names a case.
+        ("w sprawie km 1532/23", "w sprawie <SYGNATURA_1>"),
+        ("sygn. akt: km 1532/23", "sygn. akt: <SYGNATURA_1>"),
+        ("egzekucja km 1532/23", "egzekucja <SYGNATURA_1>"),
+        ("komornik km 1532/23 zajal konto", "komornik <SYGNATURA_1> zajal konto"),
+        ("sprawa egzekucyjna nr kmp 12/20", "sprawa egzekucyjna nr <SYGNATURA_1>"),
+        ("postepowanie egzekucyjne gkm 45/21", "postepowanie egzekucyjne <SYGNATURA_1>"),
+    ],
+)
+def test_a_bailiffs_case_number_is_masked_without_its_label(text, expected):
+    assert masked(text, {"CASE_NUMBER"}) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Jechał 15 km/h, potem 120 Km/h.",
+        "Tabela: Km 5/2, Km 7/3.",  # a one-digit year is no year
+        # A car's power and the month it was registered; a distance and an hour.
+        "Silnik 150 KM 03/2021, przebieg 120 tys. km.",
+        "moc 122\u00a0KM 2019/20",
+        "Trasa 15 Km 12/24 h",
+        "Moc w KM\n12/24",  # a line apart
+        # A kilometre in lowercase with no word that names a case.
+        "przebieg km 12/24",
+        "sprawozdanie km 12/2024",
+        "str. 12/24, poz. 3/24, k. 15/23",  # pages and items
+        "Termin 12/2024, PKm 12/24, Kmicic 12/24.",
+    ],
+)
+def test_bailiff_case_number_lookalikes_are_not_masked(text):
+    assert masked(text, {"CASE_NUMBER"}) == text
+
+
+def test_a_bailiffs_case_number_is_masked_among_every_type():
+    text = "Komornik prowadzi egzekucję w sprawie Km 1532/23 od 12.03.2024 r., tel. 600 700 800."
+    assert masked(text) == (
+        "Komornik prowadzi egzekucję w sprawie <SYGNATURA_1> od <DATA_1> r., tel. <TELEFON_1>."
+    )
 
 
 def test_a_case_number_keeps_one_token_wherever_it_appears():

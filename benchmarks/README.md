@@ -85,29 +85,34 @@ cannot quietly get worse.
 ## An AI agent's calls
 
 The documents above are what a person writes. An AI agent sends something else, and
-[`agent_corpus.py`](agent_corpus.py) holds eight calls of an invented one, a personal assistant
+[`agent_corpus.py`](agent_corpus.py) holds nine calls of an invented one, a personal assistant
 on a home server, as its client sends them to a model: an English system prompt with a Polish
 memory of its user, sixteen tool definitions, Polish questions and Markdown answers, and the JSON
-its tools return from a smart home, a web search, a shell, a mailbox, a contact book and a file.
+its tools return from a smart home, a web search, a shell, a mailbox, a contact book and files.
 English stands next to Polish on one line, there is code, a traceback, a system log, a
-configuration file with keys in it, a lease with two PESEL numbers, mail in German and Ukrainian,
-a page in Chinese, identifiers such as `notify.mobile_app_pixel_7_tomka`, and every call sends
-the history again. Seven calls use Chat Completions, one the Responses API. The 103 values that
-must not reach the model are marked where they are written, and stand 250 times in the eight
-calls; 27 more, such as a first name alone or the byline of a published review, may be masked or
-not.
+configuration file with keys in it, a lease with two PESEL numbers, a court's summons, mail in
+German and Ukrainian, a page in Chinese, identifiers such as `notify.mobile_app_pixel_7_tomka`,
+and every call sends the history again. Eight calls use Chat Completions, one the Responses API.
+The 125 values that must not reach the model are marked where they are written, and stand 284
+times in the nine calls; 31 more, such as a first name alone, the byline of a published review
+or the town in a court's name, may be masked or not.
 
 [`run_agent.py`](run_agent.py) masks each call as the gateway does and counts what still reaches
 the model and the tokens that hide nothing, with the number of times the masked calls use them.
 The second number is what over-masking costs the model: a button's "Uncheck" or a chip's "Max"
-made a token is a word it cannot read, and a value masked once is masked wherever it stands.
+made a token is a word it cannot read, and a value masked once is masked wherever it stands. A
+value that may be masked or not excuses a token over itself, never one over the words around it:
+"Sąd Rejonowy w Wejherowie" made one token hides the court for the sake of a town that could
+have gone out as written.
 
 | Configuration | Leaked | Tokens that hide nothing | Their uses |
 |---|---:|---:|---:|
-| polanon, guards only, no model | 26 of 250 | 0 | 0 of 282 |
+| polanon, guards only, no model | 28 of 284 | 0 | 0 of 316 |
 | polanon 0.3.5, guards + `pl_core_news_md` | 5 of 243 | 37 | 110 of 410 |
-| polanon, guards + `pl_core_news_md` | **2 of 250** | 5 | **5 of 316** |
-| the same, `mode="paranoid"` | 1 of 250 | 240 | 386 of 704 |
+| polanon, guards + `pl_core_news_md` | **2 of 284** | 6 | **6 of 361** |
+| the same, `institutions="readable_with_town"` | 2 of 284 | 6 | 6 of 352 |
+| the same, `institutions="masked"` | 2 of 284 | 15 | 18 of 365 |
+| the same, `mode="paranoid"` | 1 of 284 | 267 | 424 of 785 |
 
 Without a model the places, the companies without a legal form and the foreign names leak, and
 nothing is masked for nothing. With the model one value leaks by design: "sopotu", a place typed
@@ -120,30 +125,44 @@ Two birthdays under a contact's `birthday` key and a login made of a surname in 
 login made of a known surname was masked with the person. `mode="paranoid"` takes every name the
 model finds and wastes more than half of the token uses, on "return", "message", "notify" and
 "That's". On the thirteen documents it masks the same 188 values as the default, with 8
-over-masked spans instead of 6. What the default still masks for nothing, five uses in all, is
-three German nouns, the name of a speaker in a smart home and "thanks" in Ukrainian; before the
-filters for products, code, the English of software, Chinese and the parties of a contract it
-was 83 uses, 57 of them "Max".
+over-masked spans instead of 6. What the default still masks for nothing, six uses in all, is
+three German nouns, "Poland" in an English review, the name of a speaker in a smart home and
+"thanks" in Ukrainian; before the filters for products, code, the English of software, Chinese
+and the parties of a contract it was 83 uses, 57 of them "Max". "Poland" passed for a part of
+"Ola", a first name that may be masked, until such a value stopped excusing more than itself.
+
+The court's summons is what a lawyer's mail holds: a district court and its civil department, a
+bailiff at another court with his case number, a city office's decision with its case reference
+and a prosecutor's office, around the defendant's name, address and PESEL and the company that
+sues him. polanon leaves every one of those names readable and masks the four towns in them as
+places; `institutions="readable_with_town"` sends the towns too, 4 tokens and 9 uses fewer. With
+`institutions="masked"`, as polanon masked them before, 9 tokens used 12 times hide the court,
+its department, the bailiff's title and court, the office and the prosecutor's office, and a
+model drafting the reply could not tell which court it goes to. The office is in the
+defendant's own town, written in another case, "Urząd Miasta Rumi" next to "Rumia": the town
+masked where he lives is not found in the office's name, so `"readable_with_town"` sends it
+there.
 
 Each call also has the model's answer, in
 [`agent_corpus.ANSWERS`](agent_corpus.py): Polish lines and a tool call written with the call's
 tokens, many with the case the Polish note of `token_instructions` asks for,
 `<OSOBA_3:wołacz>`, and with the text a reader should get back written by hand, "Szanowna Pani
 Renato Kubiak". The answer is put back three ways: as text, as a whole response, and as a stream
-cut into pieces of 1 to 21 characters, so a token arrives cut at every place. Each of its 40
+cut into pieces of 1 to 21 characters, so a token arrives cut at every place. Each of its 47
 lines and arguments is exact, comes back as the call wrote it instead of in the case asked for,
 or is wrong:
 
-| Configuration | Text | Response | Stream (35, Chat Completions) |
+| Configuration | Text | Response | Stream (42, Chat Completions) |
 |---|---:|---:|---:|
 | polanon 0.3.5, guards + `pl_core_news_md` | 38 / 2 / 0 | 38 / 2 / 0 | 34 / 1 / 0 |
-| polanon, guards + `pl_core_news_md` | **39 / 1 / 0** | **39 / 1 / 0** | **35 / 0 / 0** |
-| the same, `mode="paranoid"` | 38 / 2 / 0 | 38 / 2 / 0 | 34 / 1 / 0 |
+| polanon, guards + `pl_core_news_md` | **46 / 1 / 0** | **46 / 1 / 0** | **42 / 0 / 0** |
+| the same, `mode="paranoid"` | 45 / 2 / 0 | 45 / 2 / 0 | 41 / 1 / 0 |
 
 Nothing comes back wrong, and no token is left in an answer. What comes back as written is a
 name polanon cannot decline for sure, "Olena Kovalenko" asked for in the genitive. A value that
 leaked reached the model as it is, so the model writes its case itself and the line counts as
-exact: the rules alone score 39 of 40, which says little.
+exact: the rules alone score 46 of 47, which says little. The rows of 0.3.5 count the first eight
+calls as they were then.
 [`tests/test_agent_benchmark.py`](../tests/test_agent_benchmark.py) holds these numbers as
 bounds both ways.
 
@@ -240,11 +259,13 @@ above never use, and measured on data nothing else read:
 | OpenPII test part above: the hand-written filters alone | 3,764 | 434 |
 | the same with the ML filter | 3,764 | **306** |
 
-On KPWr's test part and its held-out documents it masks the same values whole, and on the agent's
-calls and the sample documents it changes nothing: what wastes tokens there, the English of
-software, the filters already drop. In cross-validation the word vectors and the context counted
-most; a network with one hidden layer did 3% better than the regression and is not worth what it
-would cost to read and to run in plain Python. The filter costs about half a millisecond a text,
+On KPWr's test part and its held-out documents it masks the same values whole, and on the sample
+documents it changes nothing. On the agent's calls it drops one token, "Przewodniczącego", the
+presiding judge in whose name the court's summons is signed, read as a person; what wastes
+tokens there otherwise, the English of software, the hand-written filters already drop. In
+cross-validation the word vectors and the context counted most; a network with one hidden layer
+did 3% better than the regression and is not worth what it would cost to read and to run in plain
+Python. The filter costs about half a millisecond a text,
 against twelve for the spaCy model, and it remembers what the model read in the words of the
 names it reviews, never the words themselves.
 

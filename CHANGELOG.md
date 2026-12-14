@@ -39,6 +39,18 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   "Repertorium A nr 1234/2024". On OpenPII and KPWr, the 13 sample documents and the agent's calls
   nothing masked or left changes.
 
+- **A bailiff's case number is masked without "sygn."**, as courts and lawyers often write it:
+  "egzekucję w sprawie Km 1532/23", "sprawa egzekucyjna KM 1532/23" and "Kmp 12/20" go out as
+  `<SYGNATURA_1>`, as they did only after "sygn.", "sygn. akt" or "sygnatura". The bailiff's
+  registers that the regulation on bailiffs' offices names, "Km", "Kmp", "Kms", "GKm" and "Kmn",
+  and the journal of the other letters, "Kmo", tell the number by themselves: written with their
+  capital, the letters after it in either case, before a number and a year of two or four digits
+  on the same line, and not right after a number, since "150 KM" is a car's power and "15 Km" a
+  distance. In lowercase, "km" is a kilometre unless a word that names a case stands right before
+  it: "sygn. km 1532/23", "w sprawie km 1532/23", "egzekucja km 1532/23", "komornik km 1532/23".
+  "15 km/h", "120 Km/h", "Km 5/2", "150 KM 03/2021" and "str. 12/24" stay as written. OpenPII,
+  KPWr, the 13 sample documents and the agent's calls are masked as before.
+
 - **GPS coordinates, KSeF invoice numbers and offices' case references are masked**, as three new
   types on by default. `COORDINATES`, token `<GPS_1>`: a point's latitude and longitude to the
   third decimal or finer, about a hundred metres, which points at a house: a pair of decimals,
@@ -149,6 +161,19 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   errors, so a self-hosted server can serve the same endpoints and an extension changes only its
   URL; the README has a section with the calls an extension makes, and the threat model says what
   stays the extension's part.
+- **The agent benchmark reads a court's summons**, a ninth call of `benchmarks/agent_corpus.py`:
+  a client's summons read from a file names a district court and its civil department, a bailiff
+  at another court with his case number, a city office's decision with its case reference and a
+  prosecutor's office, around the defendant's name, address and PESEL and the company that sues
+  him, and the model's answer is his pleading in reply, its names declined. The names should go
+  out as written, and the towns in them may be masked or not. `benchmarks/run_agent.py` now counts
+  a token whose value only holds values that may stay readable as hiding nothing, so "Sąd
+  Rejonowy w Wejherowie" made one token does, and so does "Poland" in an English review, which
+  passed for a part of "Ola": the eight calls before give 6 of 316 token uses for nothing instead
+  of 5. With `pl_core_news_md` 2 of 284 marked occurrences reach the model, 6 of 361 token uses
+  hide nothing and 46 of 47 lines come back exact; `institutions="masked"` hides the court, its
+  department, the bailiff and his court, the office and the prosecutor's office behind 9 tokens
+  used 12 times.
 
 ### Changed
 
@@ -192,8 +217,9 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   307 ("Urzędzie Miasta", "Ministerstwa Zdrowia"); with the town readable it leaves 3 of KPWr's
   437 towns in the clear, the towns of a prosecutor's office, a county office and a court that
   KPWr annotates as towns, which is why that is not the default. The 13 sample documents and the
-  agent's calls are masked as before. `benchmarks/run.py`, `run_external.py` and `run_agent.py`
-  take `--institutions` to measure each choice.
+  agent's other calls are masked as before; its court's summons, above, is where the names are.
+  `benchmarks/run.py`, `run_external.py` and `run_agent.py` take `--institutions` to measure each
+  choice.
 - **The comparison chart and the terminal demo show polanon three ways next to Presidio**: with
   `pl_core_news_md`, with the arbiter, and with the arbiter and its judge, all from the run above.
   The chart had kept older numbers, 71% masked whole and 78% of places, and said 6× fewer false
