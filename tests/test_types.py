@@ -1,3 +1,5 @@
+import pytest
+
 from polanon.types import Span, merge_spans
 
 
@@ -80,6 +82,26 @@ def test_a_string_that_is_not_a_token_has_no_entity_type():
     assert entity_type_for_token("<OSOBA_1>") == "PERSON"
     assert entity_type_for_token("zwykły tekst") == "UNKNOWN"
     assert entity_type_for_token("<NIEZNANY_1>") == "UNKNOWN"
+
+
+@pytest.mark.parametrize(
+    ("token", "entity_type"),
+    [
+        ("<OSOBA_1:celownik>", "PERSON"),
+        ("<OSOBA_1:narzednik>", "PERSON"),  # without Polish letters, as restoring reads it
+        ("<OSOBA_1:nazwisko>", "PERSON"),
+        ("<OSOBA_1:nazwisko:celownik>", "PERSON"),
+        ("<KW_2>", "LAND_REGISTER"),
+        ("<OSOBA_1:Kowalski>", "UNKNOWN"),  # a word that names no case is text
+        ("<OSOBA_1:nazwisko:Kowalski>", "UNKNOWN"),
+    ],
+)
+def test_a_token_with_a_case_or_a_surname_part_has_its_persons_type(token, entity_type):
+    """A mapping holds a surname written alone as <OSOBA_1:nazwisko:celownik>; an application that
+    stores each key with its type got UNKNOWN for it, and lost it when it erased the person."""
+    from polanon.policy import entity_type_for_token
+
+    assert entity_type_for_token(token) == entity_type
 
 
 def test_the_facade_sweeps_a_restored_answer():

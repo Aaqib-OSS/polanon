@@ -191,6 +191,11 @@ as in 0.4.8, and of the agent's calls, nine now with a court's summons, 2 of 284
 
 ### Changed
 
+- **`entity_type_for_token` reads a token with a case and a surname's token.**
+  `<OSOBA_1:celownik>`, `<OSOBA_1:nazwisko>` and `<OSOBA_1:nazwisko:celownik>` give `PERSON`, as
+  restoring reads them; a word after the colon that names no case still makes the string no
+  token. A mapping holds a surname written alone under such a key, and an application that stored
+  each key with its type got `UNKNOWN` for it, so erasing the person left the surname behind.
 - **A surname written alone is its person, not a second one.** After "Jan Kowalski", a CRM
   note's "Kowalskiemu" went out as `<OSOBA_2>`, and the model read two people. A surname alone now
   takes its person's token with `nazwisko` and its case after it, `<OSOBA_1:nazwisko:celownik>`,
