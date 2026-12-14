@@ -128,6 +128,7 @@ odpowiedź liczą się tak samo jak numery.
 | Dodatkowo miejsca oraz imiona, nazwiska i organizacje, których nie wychwyci żadna reguła | `pip install "polanon[ner]"`, a potem `python -m spacy download pl_core_news_md` |
 | Więcej osób i miejsc, z FastPDN obok modelu spaCy ([arbiter](#więcej-nazw-arbiter)) | `pip install "polanon[arbiter]"`, model spaCy, a potem raz `python -m polanon.fastpdn` |
 | Sędziowie etapu 2 ([własny sędzia polanon](#druga-opinia-sędzia) w llama.cpp albo inny model) | `pip install "polanon[judge]"` |
+| Mapowanie w [pliku klucza](#przechowywanie-mapowania-plik-klucza-i-raport) zaszyfrowanym hasłem | `pip install "polanon[keyfile]"` |
 | Komponenty do potoków [Haystacka 3](#z-haystackiem) | `pip install "polanon[haystack]"` |
 | [Bramka](#bramka-dla-każdego-narzędzia-zgodnego-z-api-openai) dla narzędzi korzystających z API OpenAI | `pip install "polanon[gateway]"` |
 | Bramka jako obraz Dockera, z modelem spaCy w środku | `docker pull ghcr.io/boromat/polanon-gateway:0.4` |
@@ -156,7 +157,9 @@ polanon --json "Jan Kowalski, PESEL 50810112354"  # {"text": "...", "mapping": {
 `--restore` wstawia oryginały z powrotem do zamaskowanego tekstu, na przykład odpowiedzi modelu,
 z mapowaniem zapisanym przez `--mapping`, także osobę w innym przypadku; token, którego mapowanie
 nie zna, zostaje bez zmian. `--json` wypisuje zamiast tego jeden obiekt JSON na stdout, dla
-skryptów: tekst, a także mapowanie, chyba że trafia do pliku z `--mapping`.
+skryptów: tekst, a także mapowanie, chyba że trafia do pliku z `--mapping` albo `--save-key`.
+`--save-key` zapisuje mapowanie w pliku zaszyfrowanym hasłem, a `--report` zapisuje, co zostało
+zastąpione: zobacz [Przechowywanie mapowania](#przechowywanie-mapowania-plik-klucza-i-raport).
 
 Niezerowy kod wyjścia oznacza, że coś poszło nie tak, a komunikat na stderr wyjaśnia, co. `--file`
 sam czyta bajty pliku i odróżnia od siebie UTF-8, UTF-16 (tak zapisuje Windows PowerShell 5.1
@@ -667,7 +670,10 @@ Polskie identyfikatory walidowane sumą kontrolną (PESEL, NIP, REGON, dowód os
 płatnicze), numery KRS obok swojej etykiety, adresy e-mail i numery telefonów, adresy, kody
 pocztowe i miejscowość po kodzie, linki do profilu osoby (LinkedIn, GitHub, GitHub Pages, GitLab,
 media społecznościowe) aż po nazwę użytkownika, IPv4 i IPv6, adresy MAC, numery rejestracyjne pojazdów po etykiecie
-(„nr rej.”), numery VIN, numery paszportów, numery praw jazdy po etykiecie, daty urodzenia, klucze API, tokeny i hasła, polskie
+(„nr rej.”), numery VIN, numery paszportów, numery praw jazdy po etykiecie, numery ksiąg
+wieczystych sprawdzane cyfrą kontrolną, numery działek ewidencyjnych po etykiecie i pełne
+identyfikatory działek, sygnatury akt sądowych, komorniczych i prokuratorskich oraz numery
+repertorium A, daty urodzenia, klucze API, tokeny i hasła, polskie
 imiona razem z nazwiskami oraz nazwy firm rozpoznawane po formie prawnej („Sp. z o.o.”, „S.A.”,
 „Ltd”, „GmbH”). Gdy zamaskowana zostanie osoba albo link do profilu, wszędzie w tym samym tekście
 maskowane jest też samo nazwisko albo sama nazwa użytkownika: „Kowalski” po „Jan Kowalski”, także
@@ -759,7 +765,8 @@ samemu sobie, więc ta rezerwacja obowiązuje także w kolejnych turach.
 
 **Mapowanie to wrażliwa połowa.** `result.anonymized` zawiera token w miejscu wszystkiego, co
 znalazły detektory, a jawnym tekstem tylko to, co przeoczyły; `result.mapping` to klucz, który to
-odwraca. Przechowuj mapowanie tak samo jak oryginalny dokument.
+odwraca. Przechowuj mapowanie tak samo jak oryginalny dokument;
+[plik klucza](#przechowywanie-mapowania-plik-klucza-i-raport) trzyma je zaszyfrowane hasłem.
 
 **Wysyłasz rozmowę ponownie?** `mask_known_values(text, mapping)` maskuje w tekście zamaskowanym
 wcześniej każdą wartość, którą mapowanie już zawiera, na przykład w historii wysyłanej ponownie po
@@ -784,6 +791,63 @@ z co najmniej dziewięciu cyfr, na przykład NIP, bez względu na to, jak pogrup
 **Sprawdzanie odpowiedzi.** Po przywróceniu `anonymizer.sweep(restored, mapping)` zgłasza tokeny
 wymyślone przez model i dane osobowe, które dodała jego odpowiedź: `report.is_clean`, a jeśli
 chcesz się im przyjrzeć, `report.unknown_tokens` i `report.new_spans`.
+
+## Przechowywanie mapowania: plik klucza i raport
+
+Mapowanie zamienia tokeny z powrotem na imiona i nazwiska, więc trzeba je przechowywać tak samo
+starannie jak oryginalny dokument. `pip install "polanon[keyfile]"` dodaje dla niego plik
+zaszyfrowany hasłem, który można przechowywać, archiwizować albo przenieść na inny komputer:
+
+```python
+from polanon.keyfile import load_mapping, save_mapping
+
+save_mapping(result.mapping, "umowa.key", password)
+mapping = load_mapping("umowa.key", password)  # na dowolnym komputerze, z tym samym hasłem
+print(Anonymizer.restore(answer, mapping))
+```
+
+Mapowanie jest szyfrowane AES-256-GCM kluczem, który Argon2id wyprowadza z hasła przy 64 MiB
+pamięci, 3 przebiegach i 4 torach, jak zaleca RFC 9106. Sól i nonce są nowe przy każdym zapisie
+i leżą w nagłówku pliku, który szyfrowanie uwierzytelnia razem z mapowaniem. Błędne hasło zgłasza
+`WrongPasswordError`; plik, który nie jest plikiem klucza, jest ucięty albo został zmieniony po
+zapisaniu, zgłasza `CorruptKeyFileError`, a plik zapisany przez nowszą wersję polanon
+`UnsupportedKeyFileError`. Wszystkie trzy są `KeyFileError`, czyli `ValueError`, i żaden komunikat
+nie zawiera wartości ani hasła. Kto zdobędzie plik, może próbować haseł, płacąc za każde jednym
+przebiegiem Argon2id, więc długie hasło chroni plik, a krótkie nie. Zapis zastępuje istniejący plik
+dopiero wtedy, gdy nowy jest w całości na dysku.
+
+`replacement_report` wypisuje, co maskowanie zastąpiło tokenami, do dokumentacji, której wymaga
+ochrona danych osobowych: każdy token, jego typ, oryginał i to, ile razy występuje w zamaskowanym
+tekście, także jako token osoby w innym przypadku, na przykład `<OSOBA_1:celownik>`. Nie wymaga
+żadnego extra:
+
+```python
+from pathlib import Path
+
+from polanon.report import replacement_report
+
+report = replacement_report(result)  # albo replacement_report(mapping, masked_text)
+Path("zamiany.csv").write_text(report.to_csv(), encoding="utf-8-sig")  # otwiera się w Excelu
+report.to_json()  # [{"token": "<OSOBA_1>", "entity_type": "PERSON", "original": ..., "occurrences": 1}]
+```
+
+**Raport zawiera oryginały.** Przechowuj go, przesyłaj i usuwaj tak samo jak mapowanie. W CSV
+wartość, którą arkusz kalkulacyjny odczytałby jako formułę, na przykład numer telefonu zaczynający
+się od „+”, jest poprzedzona apostrofem, więc arkusz ją pokazuje i niczego nie uruchamia; JSON
+zawiera każdą wartość dokładnie. Znacznik wpisany przez ciebie, który w mapowaniu odpowiada samemu
+sobie, niczego nie zastąpił i nie ma wiersza.
+
+Z wiersza poleceń `--save-key` zapisuje mapowanie w pliku klucza, zamiast je wypisywać, a `--report`
+zapisuje raport: jako JSON dla nazwy kończącej się na `.json`, a jako CSV dla każdej innej:
+
+```bash
+polanon --file umowa.txt --save-key umowa.key --report umowa.csv > masked.txt
+```
+
+Hasło pochodzi ze zmiennej środowiskowej `POLANON_KEY_PASSWORD` albo jest pytane dwa razy
+w terminalu. Nigdy nie jest argumentem, bo argumenty mogą odczytać inni użytkownicy komputera
+z listy procesów. Z `--restore` opcja `--report` liczy tokeny przywracanego zamaskowanego tekstu,
+na przykład odpowiedzi modelu.
 
 ## Co maskować
 
@@ -976,6 +1040,8 @@ wpisy z denylisty i wartości zamaskowane już wcześniej w rozmowie pozostają 
 | `integrations/haystack.py` | komponenty Haystacka, które maskują dokumenty i pytania i przywracają odpowiedzi |
 | `gateway/` | bramka zgodna z API OpenAI, uruchamiana na własnym komputerze |
 | `output_sweep.py` | oznacza wymyślone tokeny i dane osobowe, które wprowadziła odpowiedź |
+| `keyfile.py` | zapisuje mapowanie do pliku zaszyfrowanego hasłem i odczytuje je z powrotem (`polanon[keyfile]`) |
+| `report.py` | wypisuje, co zostało zastąpione, token po tokenie, jako CSV albo JSON, do dokumentacji ochrony danych |
 
 ## Dodawanie detektora
 

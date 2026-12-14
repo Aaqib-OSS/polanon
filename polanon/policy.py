@@ -38,6 +38,9 @@ ENTITY_TYPES: dict[str, str] = {
     "TAX_ID": "NR_PODATKOWY",  # a foreign VAT or tax number; Polish ones are NIP
     "COMPANY_ID": "NR_REJESTROWY",  # a foreign company register number; Polish ones are KRS/REGON
     "BANK_ACCOUNT": "KONTO",  # an account number that is not an IBAN: Bankgiro, sort code, ...
+    "LAND_REGISTER": "KW",  # a land register (księga wieczysta) number
+    "PARCEL": "DZIALKA",  # a land parcel's number after its label, or its full TERYT identifier
+    "CASE_NUMBER": "SYGNATURA",  # a court, bailiff's, prosecutor's or notarial case number
     "OTHER": "INNE",  # only produced by the stage-2 judge, for context that identifies someone
 }
 

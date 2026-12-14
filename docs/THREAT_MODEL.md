@@ -15,6 +15,8 @@ tokens reach the provider, and puts the originals back into the answer, also whi
 |---|---|---|
 | Your process | the original text, the mapping, restored answers | yes |
 | The mapping, wherever you keep it | token to original value | yes, and as sensitive as the documents |
+| A replacement report from `polanon.report` | every token with the original it replaced | yes, and as sensitive as the mapping |
+| A key file from `polanon.keyfile` | the mapping, encrypted under a password | as safe as its password: whoever has the file can guess passwords offline |
 | The LLM provider | masked text only | **no**, this is the boundary the library exists for |
 | A stage-2 judge on your own machine: polanon's own in llama.cpp, or a model in Ollama | masked text, on your own machine | yes |
 | A judge on someone else's server, through `RemoteJudge` | masked text, sent to their API | **no**, a testing aid only |
@@ -103,7 +105,10 @@ tokens reach the provider, and puts the originals back into the answer, also whi
 - **Polish inflection of tokens.** A model may write `<OSOBA_1>a`. Restoration matches tokens
   exactly, so the suffix survives and the sentence reads oddly. It does not leak anything.
 - **The mapping.** It is the key that undoes the masking. The library keeps it in memory and hands it
-  to you; storing it encrypted, expiring it and keeping it out of logs is your application's job.
+  to you; `polanon.keyfile` saves it to a file encrypted under a password when asked, and that file
+  is as safe as the password. Where the mapping is kept, when it expires and keeping it out of logs
+  is your application's job, and so is a replacement report made from it, which holds the originals
+  in the clear.
 - **What you send yourself.** The library masks the text you pass it. A system prompt, a file name,
   tool arguments or metadata built from unmasked data are outside it. Before a call,
   `mask_known_values(payload, mapping) == payload` confirms that no value the mapping holds is left
