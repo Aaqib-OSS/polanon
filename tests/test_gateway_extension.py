@@ -133,6 +133,45 @@ async def test_a_mapping_that_holds_a_surname_s_key_is_taken_as_the_masking_wrot
     assert shown.json() == {"text": "Kowalski oddzwoni."}
 
 
+async def test_a_thread_keeps_the_tokens_of_land_registers_points_invoices_and_case_references():
+    """Every type the masking gives a token goes into the thread's mapping like a person: the
+    mapping comes back with the next message, keeps the land register's token, and restores the
+    answers of both turns."""
+    land_register = "WA1M/00012345/1"
+    point = "50.0413, 21.9990"
+    invoice = "1111111111-20260215-00A3F19C0B7E-26"
+    case = "GK.6730.123.2024.AB"
+    async with client() as gw:
+        first = await gw.post(
+            MASK,
+            json={"text": f"Działka z księgą wieczystą {land_register}, pozycja GPS {point}."},
+        )
+        thread = first.json()["mapping"]
+        shown = await gw.post(
+            RESTORE, json={"text": "Księga <KW_1> leży w punkcie <GPS_1>.", "mapping": thread}
+        )
+        typed = f"Faktura KSeF {invoice} dotyczy KW {land_register}. Znak sprawy {case}"
+        second = await gw.post(MASK, json={"text": typed, "mapping": thread})
+        thread = second.json()["mapping"]
+        answer = "Faktura <KSEF_1> do <KW_1>, sprawa <ZNAK_SPRAWY_1>, punkt <GPS_1>."
+        shown_again = await gw.post(RESTORE, json={"text": answer, "mapping": thread})
+    assert first.json()["text"] == "Działka z księgą wieczystą <KW_1>, pozycja GPS <GPS_1>."
+    assert shown.json() == {"text": f"Księga {land_register} leży w punkcie {point}."}
+    assert second.status_code == 200
+    assert second.json()["text"] == (
+        "Faktura KSeF <KSEF_1> dotyczy KW <KW_1>. Znak sprawy <ZNAK_SPRAWY_1>"
+    )
+    assert thread == {
+        "<KW_1>": land_register,
+        "<GPS_1>": point,
+        "<KSEF_1>": invoice,
+        "<ZNAK_SPRAWY_1>": case,
+    }
+    assert shown_again.json() == {
+        "text": f"Faktura {invoice} do {land_register}, sprawa {case}, punkt {point}."
+    }
+
+
 async def test_a_token_the_mapping_does_not_hold_stays_as_the_model_wrote_it():
     async with client() as gw:
         shown = await gw.post(
