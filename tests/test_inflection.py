@@ -2,7 +2,7 @@
 
 import pytest
 
-from polanon._inflection import CASE_NAMES, inflected
+from polanon._inflection import CASE_NAMES, inflected, surname, surname_forms
 
 
 @pytest.mark.parametrize(
@@ -66,3 +66,49 @@ def test_a_declension_without_the_case_gives_none_rather_than_fail(monkeypatch):
     monkeypatch.setattr(names_pl, "decline_masculine", lambda name: {name: {"nom"}})
     assert inflected("Jan Kowalski", "PERSON", "dopełniacz") is None
     assert inflected("Jan Nowak", "PERSON", "dopełniacz") is None
+
+
+@pytest.mark.parametrize(
+    ("value", "case", "expected"),
+    [
+        ("Jan Kowalski", None, "Kowalski"),
+        ("Jan Kowalski", "celownik", "Kowalskiemu"),
+        ("Zofią Wróblewską", None, "Wróblewską"),
+        ("Zofią Wróblewską", "dopełniacz", "Wróblewskiej"),
+        ("Jan Nowak", "celownik", "Nowakowi"),
+        ("Anna Nowak", "celownik", "Nowak"),
+        ("Kowalski Jan", "narzędnik", "Kowalskim"),
+        ("Maria Nowak-Kowalska", "dopełniacz", "Nowak-Kowalskiej"),
+        ("dr Jan Kowalski", "dopełniacz", "Kowalskiego"),
+        ("JAN KOWALSKI", "celownik", "KOWALSKIEMU"),
+        ("Kowalski", "celownik", "Kowalskiemu"),
+    ],
+)
+def test_a_surname_comes_alone_as_written_or_in_the_case(value, case, expected):
+    """What ``<OSOBA_1:nazwisko>`` and ``<OSOBA_1:nazwisko:celownik>`` stand for: the first name
+    tells the gender, so a woman's "Nowak" is "Nowak" in every case and a man's is not."""
+    assert surname(value, case) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "case"),
+    [
+        ("Jan", None),  # a first name alone has no surname
+        ("Nowak", "celownik"),  # a man's or a woman's
+        ("Jan Maria Kowalski", None),
+        ("John Smith", "celownik"),
+        ("Jan Kowalski", "przypadek"),
+    ],
+)
+def test_a_surname_that_cannot_be_told_for_sure_is_none(value, case):
+    assert surname(value, case) is None
+
+
+def test_the_forms_of_a_surname_come_from_a_first_name_and_a_surname_only():
+    forms = dict(surname_forms("Zofią Wróblewską"))
+    assert forms[None] == "Wróblewską"
+    assert forms["mianownik"] == "Wróblewska"
+    assert forms["dopełniacz"] == forms["celownik"] == forms["miejscownik"] == "Wróblewskiej"
+    assert set(forms) == {None, *CASE_NAMES}
+    assert surname_forms("Kowalskiego") == ()
+    assert surname_forms("Ngozi Okonkwo") == ()
