@@ -7,6 +7,20 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
+A minor release, since masked text changes: six new types are masked by default and their labels
+are built in, the names of courts, prosecutors' offices and public authorities stay readable, and a
+surname written alone goes out as its person's token with a part, `<OSOBA_1:nazwisko:celownik>`.
+"Upgrading to 0.5" in the README says what that means for code with a token pattern of its own, for
+custom guards and for a search index built with 0.4; stable tokens are those of 0.4. Documents come
+in and go out in their own format with the `docs` and `ocr` extras, the mapping can be kept in a
+key file encrypted under a password, a replacement report lists what was masked, and the gateway
+answers the browsers and browser extensions its operator names. On OpenPII's test part polanon
+masks 3,764 of 5,255 values whole with `pl_core_news_md`, 4,031 with the arbiter and 4,968 with the
+arbiter and its judge, as 0.4.8 did, each with one false alarm fewer: 305, 262 and 276. KPWr scores
+as in 0.4.8, and of the agent's calls, nine now with a court's summons, 2 of 284 values get through.
+
 ### Security
 
 - **The gateway refuses a call from a web page it was not told to answer.** A request with an

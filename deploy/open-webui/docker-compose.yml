@@ -10,7 +10,7 @@ name: polanon-open-webui
 
 services:
   gateway:
-    image: ghcr.io/boromat/polanon-gateway:0.4
+    image: ghcr.io/boromat/polanon-gateway:0.5
     # Every option of polanon-gateway goes here; see the README beside this file.
     command: ["--upstream", "${POLANON_UPSTREAM:-https://api.openai.com/v1}"]
     environment:
