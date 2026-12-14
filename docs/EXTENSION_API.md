@@ -1,0 +1,280 @@
+# The extension API
+
+A web chat in the browser, such as ChatGPT, Claude or Gemini, cannot be pointed at a gateway's
+base URL. A browser extension can still keep personal data out of it: it masks what the user
+types before the chat sends it, and restores the chat's answer on the user's screen. The two
+endpoints below are what such an extension calls, so the full engine does the work, rules, the
+spaCy model, the arbiter where the operator turned it on, rather than rules re-written in
+JavaScript.
+
+`polanon-gateway` serves them on the user's own machine. A self-hosted server, with its own users,
+vault and audit, can serve the same two endpoints; an extension written against this contract then
+only changes its base URL. This file is the contract: version 1.
+
+## How an extension uses it
+
+```
+user types a message ──▶ POST /polanon/mask {text, mapping} ──▶ {text, mapping, instructions}
+                                                                      │
+          the chat gets the masked text; the extension keeps the mapping of the thread
+                                                                      │
+the chat answers ─────▶ POST /polanon/restore {text, mapping} ──▶ {text}, shown to the user only
+```
+
+1. A thread starts with an empty mapping, `{}`.
+2. When the user sends a message, the extension posts its text with the thread's mapping to
+   `/polanon/mask`, puts the masked text into the chat in place of what was typed, and stores the
+   mapping the answer carries in place of the one it sent. Before the first message of a thread it
+   adds the `instructions` of the answer, which tell the model what the tokens are.
+3. When the chat answers, the extension posts the answer's text with the thread's mapping to
+   `/polanon/restore`, and shows the restored text to the user. It never puts restored text back
+   into the chat.
+4. The next message of the thread is masked with the stored mapping, so a person keeps the token
+   they got in the first message.
+
+The server keeps nothing between calls: the mapping lives in the extension, which sends it with
+every call.
+
+## Transport
+
+- **Base URL.** `http://127.0.0.1:8787` for `polanon-gateway` on the user's machine (`--host` and
+  `--port` change it); a server's own HTTPS address otherwise. The paths below follow it, so the
+  gateway's mask endpoint is `http://127.0.0.1:8787/polanon/mask`.
+- **Requests.** `POST`, a JSON object in UTF-8, `Content-Type: application/json`. Any other
+  method or path is answered with `404 unsupported_endpoint`.
+- **Answers.** A JSON object, `Content-Type: application/json`, with status 200, or an error as
+  below.
+- **Size.** A server limits the size of a request's body; `polanon-gateway` takes up to 10 MB,
+  `--max-body-mb` changes that. A larger body is answered with `413 too_large`.
+- **Authentication.** `Authorization: Bearer <token>`. `polanon-gateway` takes the token in
+  `POLANON_EXTENSION_TOKEN` (`--token` refuses to start without one), or, when it has none, its
+  gateway key, `POLANON_GATEWAY_KEY`; with neither it takes calls without a token. A server
+  gives each of its users a token of their own.
+- **Origins.** A browser sends the extension's origin with its calls:
+  `chrome-extension://<id>` in Chrome and the browsers built on Chromium, where the id is the 32
+  letters `chrome://extensions` shows in developer mode, and `moz-extension://<uuid>` in Firefox,
+  where every installation has a UUID of its own, which `about:debugging` shows as the "Internal
+  UUID". A server answers the preflight of an origin it was told to serve, `--cors-origin` for
+  the gateway, and names it in every answer; a call that names any other origin is refused with
+  `403 origin_not_allowed` before it is read. A call that names no origin is served as any
+  other program's, which is why the token matters. Call from the extension's background script
+  or service worker: a content script calls with the chat page's own origin, and a server told
+  to serve that origin would serve every script of the chat's page.
+
+## POST /polanon/mask
+
+Masks one text, with the mapping of the thread it belongs to.
+
+| Field | Type | |
+|---|---|---|
+| `text` | string | required: what the user typed |
+| `mapping` | object | the thread's mapping, as the last mask of the thread answered it; leave it out, or send `null` or `{}`, for the first message of a thread |
+
+The answer:
+
+| Field | Type | |
+|---|---|---|
+| `text` | string | the masked text, to send to the chat |
+| `mapping` | object | the thread's whole mapping, grown by the values of this text: store it in place of the one sent |
+| `instructions` | string or null | a note for the model on what the tokens are, which the extension puts before the first message of a thread; `null` when the server has none (`--instructions none`) |
+
+```json
+{"text": "Jan Kowalski, PESEL 50810112354, prosi o fakturę.", "mapping": {}}
+```
+
+```json
+{
+  "text": "<OSOBA_1>, PESEL <PESEL_1>, prosi o fakturę.",
+  "mapping": {"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": "50810112354"},
+  "instructions": "Dane osobowe w tej rozmowie, także w wynikach narzędzi, są zastąpione tokenami…"
+}
+```
+
+The next message of the same thread:
+
+```json
+{
+  "text": "Anna Nowak pyta, czy Jan Kowalski dostał fakturę.",
+  "mapping": {"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": "50810112354"}
+}
+```
+
+```json
+{
+  "text": "<OSOBA_2> pyta, czy <OSOBA_1> dostał fakturę.",
+  "mapping": {"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": "50810112354", "<OSOBA_2>": "Anna Nowak"},
+  "instructions": "Dane osobowe w tej rozmowie…"
+}
+```
+
+- A value the mapping holds keeps its token, also in another letter case or with its spaces
+  written otherwise; a new value gets a new token, never one the mapping holds.
+- A person named in another grammatical case than the form the mapping keeps may be written with
+  the case after a colon, `<OSOBA_1:narzędnik>`: the model reads one person, and restoring
+  declines the name back.
+- A person's surname written alone takes the person's token with `nazwisko` after the colon, and
+  its case after that when it needs one: "Kowalskiemu" after "Jan Kowalski" is
+  `<OSOBA_1:nazwisko:celownik>`. The mapping keeps such a surname under that token.
+- A token the mapping holds, written in the text, stays as it is: the user copied it from the
+  chat. Token-shaped text the mapping does not hold, such as `<PESEL_7>`, is the user's own
+  placeholder: it stays as it is and joins the mapping standing for itself,
+  `"<PESEL_7>": "<PESEL_7>"`. Keep such entries: they stop a later value from getting that token.
+- Before it answers, the server searches the masked text once more for every value of the
+  mapping. When one is still there it answers `500 leak_prevented`, and no text.
+- Mask the messages of one thread one at a time, each with the mapping the previous one
+  answered. Two calls made at once from the same mapping can give two values the same new token.
+
+## POST /polanon/restore
+
+Puts the thread's values back into a text, such as the chat's answer.
+
+| Field | Type | |
+|---|---|---|
+| `text` | string | required: the text with tokens |
+| `mapping` | object | the thread's mapping |
+
+The answer:
+
+| Field | Type | |
+|---|---|---|
+| `text` | string | the text with the values back in it, to show to the user |
+
+```json
+{
+  "text": "Dzień dobry <OSOBA_1:wołacz>, faktura dla <OSOBA_1:dopełniacz> jest gotowa.",
+  "mapping": {"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": "50810112354"}
+}
+```
+
+```json
+{"text": "Dzień dobry Janie Kowalski, faktura dla Jana Kowalskiego jest gotowa."}
+```
+
+- Every token the mapping holds is replaced by its value. A person's token with a Polish case
+  after a colon, which the Polish note asks the model to write, comes back declined into that
+  case when the rules can decline the name for sure, and as the mapping holds it otherwise. A
+  surname's token gives the surname alone: `<OSOBA_1:nazwisko:celownik>` is "Kowalskiemu" for
+  "Jan Kowalski".
+- A token the mapping does not hold, one the model made up, and a placeholder standing for itself
+  stay as they are written.
+- A token cut short, `<OSOBA_1` at the end of an answer that is still streaming, stays as it is:
+  restore the whole text again once it has grown. Calls to restore change nothing and may be made
+  at once.
+
+## The mapping
+
+A JSON object of tokens and the values they stand for. A key is a token without a case: `<`, a
+label in capital letters and `_`, `_`, a number, `>`, such as `<OSOBA_1>`, or
+`<OSOBA_482193047556>` from a server that gives stable tokens; or a person's surname written
+alone, under the person's token with `:nazwisko` and the surname's case if it has one,
+`<OSOBA_1:nazwisko>` or `<OSOBA_1:nazwisko:celownik>`. A value is the text the token stands for,
+never empty. A server refuses any other mapping with `400 invalid_request`. A client need not read
+the keys: it keeps them as they came and sends them back.
+
+The mapping undoes the masking, so it is as sensitive as what the user typed. Keep it in the
+extension's own storage, `chrome.storage.local` or `browser.storage.local`, one per thread, and
+send it back as the server answered it: an entry left out lets its token go to another value. Do
+not keep it in `storage.sync`, which the browser copies to its maker's servers, or anywhere the
+chat's page can read it, and delete it with the thread. A thread whose mapping is lost cannot be
+continued: its tokens would be given to other values. Start a new thread instead.
+
+## Errors
+
+An error is a JSON object with a status other than 200:
+
+```json
+{
+  "error": {
+    "code": "invalid_token",
+    "message": "the extension token is missing or wrong: send it as Authorization: Bearer <token>",
+    "type": "polanon_gateway_error"
+  }
+}
+```
+
+`code` is the contract; `message` is for people, and never quotes the text, the mapping or a
+value; `type` may differ between servers. On any error the extension sends nothing to the chat:
+the user's message stays where it was typed.
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `invalid_json` | the body is not a JSON object |
+| 400 | `invalid_request` | `text` is missing or not a string, the mapping is not one of tokens and non-empty values, or the request has a field the API does not take |
+| 401 | `invalid_token` | the token is missing or wrong |
+| 403 | `origin_not_allowed` | the call names an origin the server does not serve |
+| 404 | `unsupported_endpoint` | another path or method |
+| 413 | `too_large` | the body is larger than the server takes |
+| 429 | `rate_limited` | a server's own limit, with `Retry-After`; `polanon-gateway` has none |
+| 500 | `leak_prevented` | the masked text still held a value of the mapping; no text is answered |
+| 500 | `restore_failed` | restoring failed; no text is answered |
+| 503 | `masking_failed` | a detector failed; nothing was masked, and the call may be made again |
+
+A client treats a code it does not know by its status.
+
+## Versioning
+
+This is version 1, served at `/polanon/mask` and `/polanon/restore`.
+
+- Within version 1 a server may add fields to its answers, error codes and endpoints, and give
+  tokens of a new form, as `<OSOBA_1:nazwisko>` came in. A client ignores fields it does not
+  know, and keeps and sends back a mapping's keys whatever their form.
+- A server refuses a request field it does not know with `400 invalid_request`, so a client
+  never takes a field it sent for one that took effect: a field that changes what is masked,
+  ignored by an older server, would let a value out. A field added later is optional, and a
+  client that sends it to a server that predates it learns so from that error.
+- A change that would break a version-1 client, a field removed, a field that means something
+  else, a mapping that is no longer an object of strings, comes under new paths,
+  `/polanon/v2/mask` and `/polanon/v2/restore`, served next to these for at least one minor
+  release, and the changelog says when.
+
+## Serving it from your own server
+
+A self-hosted server serves the same paths, fields, statuses and codes, and the same rules for
+the mapping and its tokens. What it adds is its own:
+
+- **Users.** A token for each user, sent as `Authorization: Bearer <token>`, and the extension
+  origins it serves.
+- **Vault.** A copy of each thread's mapping, kept encrypted, if users are to restore a thread on
+  another machine. The extension still sends the mapping with every call, so it works the same
+  against a server that keeps nothing.
+- **Audit.** Who masked how many values of which type, and when; never a text, a value or a
+  mapping, as `polanon-gateway` logs.
+- **Limits.** `429 rate_limited` with `Retry-After`. With stable tokens a mask endpoint tells
+  whoever calls it the token of any value they guess, so a server limits who may call it and how
+  often.
+
+## A minimal client
+
+What an extension's background script or service worker runs:
+
+```js
+const BASE = "http://127.0.0.1:8787";      // or the address of a self-hosted server
+const TOKEN = "…";                          // from the extension's options, in storage.local
+
+async function polanon(path, body) {
+  const response = await fetch(`${BASE}/polanon/${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` },
+    body: JSON.stringify(body),
+  });
+  const answer = await response.json();
+  if (!response.ok) throw new Error(answer.error.code); // send nothing to the chat
+  return answer;
+}
+
+// The user sends a message in a thread whose mapping is stored under its id.
+const stored = await chrome.storage.local.get(threadId);
+const first = stored[threadId] === undefined;
+const masked = await polanon("mask", { text: typed, mapping: stored[threadId] ?? {} });
+await chrome.storage.local.set({ [threadId]: masked.mapping });
+const outgoing =
+  first && masked.instructions ? `${masked.instructions}\n\n${masked.text}` : masked.text;
+// …put `outgoing` into the chat in place of what the user typed.
+
+// The chat answers.
+const shown = await polanon("restore", { text: answerText, mapping: masked.mapping });
+// …show shown.text to the user; never put it back into the chat.
+```
+
+What the server protects and what stays the extension's part is in the
+[threat model](THREAT_MODEL.md#the-extension-api).

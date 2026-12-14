@@ -588,6 +588,7 @@ z wersją pomniejszą, `0.4`, i `latest`.
 | LibreChat | `baseURL` własnego endpointu w `librechat.yaml` |
 | aplikacja na SDK Anthropic, Claude Code | `base_url` albo `ANTHROPIC_BASE_URL` jako `http://127.0.0.1:8787` |
 | Obsidian z Copilotem albo AI Providers | Base URL dostawcy we wtyczce, a bramka uruchomiona z `--cors-origin app://obsidian.md`: [Obsidian](#obsidian) |
+| rozszerzenie przeglądarki dla czatu w przeglądarce | adres serwera, `http://127.0.0.1:8787`, a bramka uruchomiona z `--cors-origin chrome-extension://<id> --token`: [Rozszerzenie przeglądarki](#rozszerzenie-przeglądarki) |
 
 Narzędzie, które mówi Messages API Anthropic, potrzebuje osobnej bramki, uruchomionej
 z `--upstream https://api.anthropic.com/v1`; jego klucz, wysłany jako `x-api-key` albo token
@@ -598,7 +599,8 @@ Co robi z jednym wywołaniem:
 - Obsługuje `/v1/chat/completions`, Responses API, `/v1/responses`, i Messages API Anthropic,
   `/v1/messages`, strumieniowo albo nie, z `/v1/messages/count_tokens`, oraz `/v1/embeddings`
   i `/v1/models`, a każdy inny endpoint odrzuca, więc nic, czego nie umie zamaskować, nie
-  wychodzi w postaci, w jakiej przyszło.
+  wychodzi w postaci, w jakiej przyszło. `/polanon/mask` i `/polanon/restore` obsługują
+  [rozszerzenie przeglądarki](#rozszerzenie-przeglądarki) i niczego dalej nie wysyłają.
 - Przy Messages API maskowane są prompt systemowy, wiadomości, narzędzia i metadane, a notatka
   o tokenach trafia do promptu systemowego. Blok myślenia (`thinking`) przechodzi tak, jak
   napisał go model, z zamaskowanego tekstu: dostawca sprawdza jego podpis. Ostatnia kontrola
@@ -720,6 +722,71 @@ rozmowy, o który Copilot prosi model, jest maskowany tak samo.
   są w jego wersji Pro, której nie sprawdzaliśmy.
 - Każda wtyczka w Obsidianie woła z `app://obsidian.md`, więc ten origin pozwala używać bramki
   każdej z nich. Strona w przeglądarce nie może: jej wywołanie jest odrzucane.
+
+### Rozszerzenie przeglądarki
+
+Czatu w przeglądarce, takiego jak ChatGPT, Claude czy Gemini, nie da się skierować na adres
+bazowy. Rozszerzenie może jednak zamaskować to, co wpisuje użytkownik, zanim czat to wyśle,
+i przywrócić odpowiedź czatu na ekranie użytkownika. Bramka daje mu cały silnik, razem z modelem
+spaCy i, z `--arbiter`, arbitrem, przez dwa endpointy, `POST /polanon/mask`
+i `POST /polanon/restore`:
+[docs/EXTENSION_API.md](https://github.com/boromat/polanon/blob/main/docs/EXTENSION_API.md)
+opisuje ich kontrakt, który może obsłużyć też serwer we własnej infrastrukturze. Uruchomiona bez
+`--upstream` bramka obsługuje tylko je i `/health`, i niczego nigdzie nie wysyła:
+
+```bash
+export POLANON_EXTENSION_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+polanon-gateway --cors-origin chrome-extension://abcdefghijklmnopabcdefghijklmnop --token
+```
+
+W PowerShellu pierwsza linia to:
+
+```powershell
+$env:POLANON_EXTENSION_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Rozszerzenie dostaje ten sam token dostępu w swoich ustawieniach. Woła bramkę ze skryptu w tle
+albo service workera, którego origin to `chrome-extension://<id>`, a w Firefoksie
+`moz-extension://<uuid>`, inny w każdej instalacji: to „Internal UUID” z `about:debugging`.
+Wywołanie z każdego innego originu, także ze strony samego czatu, jest odrzucane, zanim bramka je
+przeczyta. Inne programy na komputerze nie wysyłają originu, więc CORS ich nie zatrzymuje:
+zatrzymuje je token dostępu rozszerzenia, wysyłany jako token bearer, a `--token` nie pozwala
+bramce wystartować bez niego. Rozszerzenie samo trzyma mapowanie każdego wątku i wysyła je przy
+każdym wywołaniu:
+
+```js
+const BASE = "http://127.0.0.1:8787";
+async function polanon(path, body) {
+  const response = await fetch(`${BASE}/polanon/${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` },
+    body: JSON.stringify(body),
+  });
+  const answer = await response.json();
+  if (!response.ok) throw new Error(answer.error.code); // nic nie idzie do czatu
+  return answer;
+}
+
+// Użytkownik wysyła „Jan Kowalski, PESEL 50810112354, prosi o fakturę.”
+const masked = await polanon("mask", { text: typed, mapping: thread.mapping ?? {} });
+thread.mapping = masked.mapping; // w chrome.storage.local, pod identyfikatorem wątku
+// Czat dostaje masked.text, „<OSOBA_1>, PESEL <PESEL_1>, prosi o fakturę.”, a przed pierwszą
+// wiadomością wątku masked.instructions, notatkę, która mówi modelowi, czym są tokeny.
+
+// Czat odpowiada „Dzień dobry <OSOBA_1:wołacz>, …”: przywrócone tylko dla oczu użytkownika.
+const shown = await polanon("restore", { text: answer, mapping: thread.mapping });
+// shown.text to „Dzień dobry Janie Kowalski, …”
+```
+
+- Wartość zachowuje token przez cały wątek: każda wiadomość jest maskowana mapowaniem, z którym
+  wróciła poprzednia. Wiadomości jednego wątku maskuj po kolei, nie naraz.
+- Mapowanie odwraca maskowanie. Trzymaj je w `storage.local` rozszerzenia, nigdy w `storage.sync`
+  ani tam, gdzie może je przeczytać strona czatu, i usuwaj razem z wątkiem. Co jeszcze należy do
+  rozszerzenia, opisuje
+  [model zagrożeń](https://github.com/boromat/polanon/blob/main/docs/THREAT_MODEL.md#the-extension-api).
+- Bramka uruchomiona z `--upstream` też obsługuje API rozszerzeń, więc jedna bramka służy
+  narzędziom i rozszerzeniu; token dostępu rozszerzenia otwiera tylko to API. Bez niego API
+  rozszerzeń przyjmuje klucz bramki.
 
 ## Co wykrywa
 

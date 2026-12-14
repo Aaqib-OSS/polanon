@@ -23,6 +23,8 @@ tokens reach the provider, and puts the originals back into the answer, also whi
 | The key of `Pseudonyms` | what turns a guessed value into its stable token | yes, and as sensitive as the mapping |
 | A search index with stable tokens | masked passages and their embeddings | **no** more than the provider: it is masked text |
 | `polanon-gateway` | the calls of the tools that use it, in the clear, and their keys | yes: it runs on the operator's machine, and the operator answers for it |
+| A browser extension's storage | the mapping of each chat thread it masks, and its token for the gateway | yes, and as sensitive as the mapping: it is where the mapping lives |
+| A web chat: its servers and its page | the masked messages; the page also holds what is typed into it and what an extension writes into it | **no**, as the provider |
 
 ## What is protected
 
@@ -280,6 +282,56 @@ What it does not protect, and is the operator's part:
 - **What the provider learns anyway.** The structure of the conversation, its length and timing,
   the shape of the tools (their names, types and parameter names), and whatever the tokens' context
   gives away.
+
+## The extension API
+
+`POST /polanon/mask` and `POST /polanon/restore`, the [extension API](EXTENSION_API.md), let a
+browser extension mask what its user types into a web chat and restore the chat's answers on the
+user's screen. The gateway keeps nothing between the calls: **the mapping lives in the
+extension's storage**, one for each thread, and travels with every call. What the gateway
+protects:
+
+- **What it answers.** The masked text is searched once more for every value of the thread's
+  mapping, as a provider's call is, and not answered while one is still there. The log names the
+  path, the status, the time and how many values of each type were masked; never a text, a
+  mapping or the token.
+- **Who can call it.** It listens on `127.0.0.1`. A call that names a web page's origin, the
+  chat's own page among them, is refused unless `--cors-origin` names that origin, so no page can
+  use it. Other programs on the machine send no origin, and the token keeps them out:
+  `POLANON_EXTENSION_TOKEN`, which `--token` requires, sent as a bearer token and compared in
+  constant time. It opens the extension API and nothing else, and the gateway key does not open
+  that API in its place. With neither the token nor the gateway key, any program that reaches
+  the port can mask and restore.
+- **Nothing to send through.** Started without `--upstream`, the gateway reaches no provider: a
+  call it gets cannot go anywhere.
+
+What it does not protect, and is the extension's part or the user's:
+
+- **The mapping in the extension's storage.** It undoes the masking of the whole thread.
+  `storage.local` is a file in the browser's profile, not encrypted, so whatever reads the
+  profile reads it: a program running as the user, a backup. Keep it out of `storage.sync`, which
+  the browser copies to its maker's servers, and out of anything the chat's page can read, and
+  delete it with the thread. The token kept next to it keeps out the programs of other users,
+  not one that runs as the user.
+- **What the chat's page sees.** A page reads its own input box as the user types, and some save
+  drafts before a message is sent: text typed there is in the page before the extension masks
+  it. An extension that takes the message in a box of its own, its popup or side panel, and puts
+  only the masked text into the chat keeps it from the page. A restored answer written into the
+  chat's page is there for the page's scripts to read, too; one shown in the extension's own
+  panel is not.
+- **A thread masked out of order, or with its mapping lost.** Masked from an empty mapping, a
+  thread's next message gives its tokens to other values, and two messages masked at once from
+  one mapping can give two values one token: the model then mixes the people up, and restoring
+  shows the wrong names. Mask a thread's messages one at a time, and start a new thread when its
+  mapping is gone.
+- **Attachments.** The API masks text. A file or an image attached in the chat reaches it as it
+  is.
+- **Stable tokens.** With `POLANON_KEY` a value has the same token in every thread, so the chat
+  can tell which threads are about one person, and whoever can call `/polanon/mask` learns the
+  token of any value they guess. Leave the key unset for an extension unless that linking is the
+  point, and keep the token.
+- **The web chat itself.** It gets masked messages, the note about tokens, and whatever the
+  tokens' context gives away, as a provider does.
 
 ## Residual risk to accept consciously
 

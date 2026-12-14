@@ -212,6 +212,82 @@ def test_browsers_may_call_only_from_the_origins_the_operator_names(capsys):
     assert "browsers may call it from app://obsidian.md, http://localhost:3000" in banner
 
 
+EXTENSION = "chrome-extension://abcdefghijklmnopabcdefghijklmnop"
+TOKEN = "t0ken-for-the-tests_only"
+
+
+def test_without_an_upstream_the_gateway_serves_extensions_only_and_says_who_may_call(capsys):
+    status, served = run(["--rules-only", "--cors-origin", EXTENSION])
+    assert status == 0
+    assert served.calls[0][1:] == ("127.0.0.1", 8787)
+    config = served.app._config
+    assert config.upstream is None
+    assert config.cors_origins == (EXTENSION,)
+    assert served.app._client is None
+    banner = capsys.readouterr().err
+    assert "http://127.0.0.1:8787 for extensions, without a provider" in banner
+    assert "/polanon/mask and /polanon/restore" in banner
+    assert "no token: any program on this machine may call it" in banner
+    assert f"browsers may call it from {EXTENSION}" in banner
+
+
+def test_the_extension_token_comes_from_the_environment_and_is_never_printed(capsys):
+    status, served = run(["--rules-only", "--token"], {"POLANON_EXTENSION_TOKEN": TOKEN})
+    assert status == 0
+    assert served.app._config.extension_token == TOKEN
+    assert TOKEN not in repr(served.app._config)
+    output = capsys.readouterr()
+    assert TOKEN not in output.err + output.out
+    assert "the extension sends its token" in output.err
+
+
+def test_token_without_the_variable_that_holds_it_is_refused(capsys):
+    """Asked for the token, the gateway never starts without one, as an empty variable would."""
+    for environ in ({}, {"POLANON_EXTENSION_TOKEN": ""}):
+        status, served = run(["--rules-only", "--token"], environ)
+        assert status == BAD_SETTING
+        assert served.calls == []
+        assert "POLANON_EXTENSION_TOKEN" in capsys.readouterr().err
+
+
+def test_the_variable_alone_turns_the_token_on_with_an_upstream_too(capsys):
+    status, served = run(UPSTREAM, {"POLANON_EXTENSION_TOKEN": TOKEN})
+    assert status == 0
+    assert served.app._config.extension_token == TOKEN
+    banner = capsys.readouterr().err
+    assert "http://127.0.0.1:8787/v1 -> https://provider.test/v1" in banner
+    assert "extensions send their token" in banner
+    assert TOKEN not in banner
+
+
+def test_a_token_no_client_could_send_is_refused_without_quoting_it(capsys):
+    status, served = run(["--rules-only", "--token"], {"POLANON_EXTENSION_TOKEN": "has a space"})
+    assert status == BAD_SETTING
+    assert served.calls == []
+    err = capsys.readouterr().err
+    assert "bearer token" in err
+    assert "has a space" not in err
+
+
+def test_beyond_this_machine_a_gateway_without_an_upstream_needs_the_token_or_the_key(capsys):
+    """Nothing can be sent through it, so its token keeps its one API from whoever reaches it;
+    with an upstream only the gateway key keeps the provider's endpoints."""
+    network = ["--host", "0.0.0.0"]  # noqa: S104
+    status, served = run(["--rules-only", *network])
+    assert status == BAD_SETTING
+    assert served.calls == []
+    assert "POLANON_EXTENSION_TOKEN" in capsys.readouterr().err
+    status, served = run(["--rules-only", *network], {"POLANON_EXTENSION_TOKEN": TOKEN})
+    assert status == 0
+    status, served = run(["--rules-only", *network], {"POLANON_GATEWAY_KEY": "local-secret"})
+    assert status == 0
+    assert "the extension sends the gateway key" in capsys.readouterr().err
+    status, served = run([*UPSTREAM, *network], {"POLANON_EXTENSION_TOKEN": TOKEN})
+    assert status == BAD_SETTING
+    assert served.calls == []
+    assert "POLANON_GATEWAY_KEY" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("origin", ["*", "null", "obsidian.md"])
 def test_an_origin_any_page_could_call_from_or_that_is_not_one_is_refused(origin, capsys):
     status, served = run([*UPSTREAM, "--cors-origin", origin])
