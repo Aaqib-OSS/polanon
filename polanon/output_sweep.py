@@ -18,6 +18,7 @@ from polanon._matching import Haystack, fold, held_type, known_value_ranges, typ
 from polanon._view import detection_view
 from polanon.allowlist import _ATTACHED_ENDINGS, Allowlist
 from polanon.guards.base import Guard
+from polanon.institutions import Institutions, without_institutions
 from polanon.stream_restore import RESTORED_TOKEN_PATTERN
 from polanon.types import Span, merge_spans
 
@@ -111,11 +112,16 @@ def sweep(
     guards: Iterable[Guard],
     enabled: set[str],
     allowlist: Allowlist | None = None,
+    *,
+    institutions: Institutions = "readable",
 ) -> SweepReport:
     """Scan a restored answer for invented tokens and personal data that was not in the mapping.
 
     Names on the `allowlist` are not reported: an answer about a campaign on Facebook is expected
-    to say "Facebook".
+    to say "Facebook". Neither are the names of courts and offices that `institutions` leaves
+    readable: a letter to "Sąd Rejonowy" names the court it goes to. A town in one is reported as
+    stage 1 would mask it, so with "readable" an answer that moves the case to another court's
+    town is flagged.
 
     A detection counts as new only when some letter or digit of it lies outside every known value
     and every token in the answer. Comparing whole strings reported the conversation's own data as
@@ -159,6 +165,7 @@ def sweep(
     detected = detect(restored_text, view, enabled, list(guards))
     if allowlist is not None:
         detected = allowlist.drop_allowed(detected, restored_text)
+    detected = without_institutions(detected, restored_text, view, institutions, enabled)
     new_spans = [
         span
         for span in merge_spans(detected, restored_text)

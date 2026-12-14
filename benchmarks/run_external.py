@@ -4,6 +4,7 @@
     python benchmarks/run_external.py --presidio           # Presidio set up as compare_presidio.py
     python benchmarks/run_external.py --judge http://127.0.0.1:8080/v1   # and polanon's judge
     python benchmarks/run_external.py --teryt              # every street in GUS's TERYT catalogue
+    python benchmarks/run_external.py --institutions masked   # courts and offices masked too
 
 The data is downloaded on first use into ~/.cache/polanon/benchmarks (or --data) and never kept in
 this repository:
@@ -48,6 +49,7 @@ from typing import Any
 from run import EVALUATED, GoldEntity, Score, evaluate, guards_for, merge_spans
 
 from polanon import Guard
+from polanon.institutions import INSTITUTION_MODES, Institutions
 from polanon.types import Span
 
 OPENPII = (
@@ -372,11 +374,14 @@ def score(
     *,
     union: bool,
     recall_only: bool = False,
+    institutions: Institutions = "readable",
 ) -> tuple[dict[str, Score], int, float]:
     """Totals per type, spans outside the annotations, and seconds.
 
     A text with nothing annotated counts too: a span in it is a false alarm. With `recall_only`
-    such texts are skipped, for data that annotates more than is read from it.
+    such texts are skipped, for data that annotates more than is read from it. The names of
+    courts and offices are what `institutions` makes them, for polanon; another tool, scored as a
+    `union`, has no such step.
     """
     totals: dict[str, Score] = {}
     extra = 0
@@ -384,7 +389,14 @@ def score(
     for text, gold in documents:
         if recall_only and not gold:
             continue
-        scores, outside = evaluate(text, gold, guards, EVALUATED, union=union)
+        scores, outside = evaluate(
+            text,
+            gold,
+            guards,
+            EVALUATED,
+            union=union,
+            institutions="masked" if union else institutions,
+        )
         extra += outside
         for kind, s in scores.items():
             total = totals.setdefault(kind, Score())
@@ -405,13 +417,17 @@ class JudgedGuard(Guard):
 
     name = "judged"
 
-    def __init__(self, guards: list[Guard], url: str) -> None:
+    def __init__(
+        self, guards: list[Guard], url: str, institutions: Institutions = "readable"
+    ) -> None:
         """Build the anonymizer: these guards, and the judge at `url`, an OpenAI-compatible API."""
         from polanon import Anonymizer
         from polanon.judge import RemoteJudge
 
         judge = RemoteJudge(base_url=url, api_key="local", model="polanon-judge", timeout=120.0)
-        self.anonymizer = Anonymizer(guards, judge=judge, enabled=EVALUATED)
+        self.anonymizer = Anonymizer(
+            guards, judge=judge, enabled=EVALUATED, institutions=institutions
+        )
         self.failed = 0
 
     def detect(self, text: str, enabled: set[str]) -> list[Span]:
@@ -426,6 +442,7 @@ def configurations(
     without_ml_filter: bool = False,
     arbiter: bool = False,
     judge: str | None = None,
+    institutions: Institutions = "readable",
 ) -> list[tuple[str, list[Guard], bool]]:
     """The rules alone, with the spaCy model and paranoid when it is installed, and Presidio.
 
@@ -446,10 +463,11 @@ def configurations(
             guards = guards_for(True, "pl_core_news_md", arbiter=True)
             found.append(("polanon + arbiter (md and FastPDN)", guards, False))
         if judge:
-            judged = JudgedGuard(guards_for(True, "pl_core_news_md"), judge)
+            judged = JudgedGuard(guards_for(True, "pl_core_news_md"), judge, institutions)
             found.append(("polanon + pl_core_news_md + judge", [judged], False))
             if arbiter:
-                judged = JudgedGuard(guards_for(True, "pl_core_news_md", arbiter=True), judge)
+                guards = guards_for(True, "pl_core_news_md", arbiter=True)
+                judged = JudgedGuard(guards, judge, institutions)
                 found.append(("polanon + arbiter + judge", [judged], False))
     if presidio:
         from compare_presidio import PresidioGuard
@@ -464,13 +482,16 @@ def table(
     setups: list[tuple[str, list[Guard], bool]],
     *,
     recall_only: bool = False,
+    institutions: Institutions = "readable",
 ) -> None:
     """Print one dataset's markdown table, a line per type, and the totals."""
     judged = [g for _, guards, _ in setups for g in guards if isinstance(g, JudgedGuard)]
     for guard in judged:
         guard.failed = 0
     results = {
-        name: score(documents, guards, union=union, recall_only=recall_only)
+        name: score(
+            documents, guards, union=union, recall_only=recall_only, institutions=institutions
+        )
         for name, guards, union in setups
     }
     kinds: dict[str, int] = {}
@@ -543,14 +564,23 @@ def main() -> int:
     parser.add_argument(
         "--judge", metavar="URL", help="also with polanon's judge at this OpenAI-compatible URL"
     )
+    parser.add_argument(
+        "--institutions",
+        choices=INSTITUTION_MODES,
+        default="readable",
+        help="what polanon makes of the names of courts and offices, as Anonymizer(institutions=)",
+    )
     args = parser.parse_args()
-    setups = configurations(args.presidio, args.without_ml_filter, args.arbiter, args.judge)
+    setups = configurations(
+        args.presidio, args.without_ml_filter, args.arbiter, args.judge, args.institutions
+    )
 
     rows = openpii_rows(args.data)
     random.Random(SEED).shuffle(rows)  # noqa: S311 - a fixed sample, not a secret
     chosen = rows[:SAMPLE] if args.part == "dev" else rows[SAMPLE : 2 * SAMPLE]
     documents = [(row["source_text"], openpii_gold(row)) for row in chosen]
-    table(f"OpenPII, Polish rows, {args.part} part ({len(chosen)} texts)", documents, setups)
+    title = f"OpenPII, Polish rows, {args.part} part ({len(chosen)} texts)"
+    table(title, documents, setups, institutions=args.institutions)
 
     sentences = kpwr_sentences(args.data)
     table(
@@ -558,6 +588,7 @@ def main() -> int:
         [kpwr_sentence(row) for row in sentences],
         setups,
         recall_only=True,
+        institutions=args.institutions,
     )
     if args.teryt:
         teryt(teryt_streets(args.data))

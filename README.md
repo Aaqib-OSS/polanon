@@ -791,7 +791,9 @@ after "Jan Zima", while "Kocie oczy" stays after "Jan Kot".
 With the `ner` extra, a spaCy model adds the places outside an address or a form field and the
 names nothing else marks. An optional second stage lets a small local model review the *masked*
 text for what still identifies someone
-by context. Other dates are recognised too, but left readable unless you ask for them.
+by context. Other dates are recognised too, but left readable unless you ask for them, and so are
+the names of courts, prosecutors' offices and public authorities, as
+[Names that should stay readable](#names-that-should-stay-readable) describes.
 
 Text copied from PDFs, Word or macOS is read as a person would read it: letters written as a base
 letter plus an accent, no-break spaces and en dashes inside numbers, and invisible zero-width
@@ -1126,6 +1128,36 @@ A one-word name also matches its Polish case forms
 ("Facebooku", "Canvie", "ZUS-ie"). Only detections of names are dropped, and only when every word in them is on the list; identifiers, the denylist and
 values a conversation has already masked stay masked.
 
+The names of courts, prosecutors' offices and public authorities stay readable without any list:
+a court, its department or a tax office identifies nobody, and a model drafting a letter to one
+needs its name. The town in such a name stays masked as a place by default, because a court sits
+where the parties live and its town tells where to look for them:
+
+```python
+from polanon import Anonymizer, default_guards
+
+text = "Sąd Rejonowy w Rzeszowie, I Wydział Cywilny, sygn. akt I C 1234/25, sędzia Anna Nowak"
+Anonymizer(default_guards()).anonymize_sync(text).anonymized
+# "Sąd Rejonowy w <MIEJSCE_1>, I Wydział Cywilny, sygn. akt <SYGNATURA_1>, sędzia <OSOBA_1>"
+Anonymizer(default_guards(), institutions="readable_with_town")  # "Sąd Rejonowy w Rzeszowie, ..."
+Anonymizer(default_guards(), institutions="masked")  # "<FIRMA_1>, <FIRMA_2>, ...", as before
+```
+
+Courts of every kind are recognised with their departments, "Sąd Rejonowy dla
+Krakowa-Śródmieścia w Krakowie, XI Wydział Gospodarczy Krajowego Rejestru Sądowego", "Naczelny
+Sąd Administracyjny", "Trybunał Konstytucyjny", and so are prosecutors' offices, a bailiff at a
+court, tax, city and municipal offices, county offices (starostwa), the self-government appeal
+boards, the police and the social insurance office (Zakład Ubezpieczeń Społecznych), in every
+grammatical case, in capitals and without Polish letters.
+Only what a guard or the judge took for an organisation or a place wholly inside such a name is
+left readable. A person next to one ("sędzia Anna Nowak", "komornik Jan Kowalski"), a case
+number, any other identifier, a company whose name merely holds one ("Urząd Skarbowy Consulting
+Sp. z o.o."), the denylist and every value the conversation has already masked stay masked: a
+town masked as where somebody lives is masked in a court's name too. On OpenPII and KPWr the
+default masks every value it masked before, with 2 fewer false alarms; `"readable_with_town"`
+leaves 3 of KPWr's 437 towns in the clear, towns of courts and offices that KPWr annotates as
+towns, and so is not the default.
+
 ## The pieces
 
 | Module | What it is for |
@@ -1134,6 +1166,7 @@ values a conversation has already masked stay masked.
 | `fastpdn.py` | exports FastPDN once, for the arbiter in `guards/arbiter.py` |
 | `pipeline.py` | runs the guards in a thread, resolves overlaps, assigns stable tokens |
 | `policy.py` | the entity taxonomy and the token naming (`<OSOBA_1>`, `<PESEL_1>`) |
+| `institutions.py` | finds the names of courts, prosecutors' offices and public authorities, left readable |
 | `judge/` | the optional second stage: a model reviews the masked text for what still identifies |
 | `stream_restore.py` | puts originals back into a streamed reply without splitting a token |
 | `turn.py` | masks everything one call to a model sends, with one mapping, and restores what it gets back |

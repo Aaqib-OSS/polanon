@@ -39,10 +39,11 @@ from polanon._matching import (
     type_of,
     value_keys,
 )
-from polanon._view import detection_view
+from polanon._view import View, detection_view
 from polanon.allowlist import Allowlist
 from polanon.guards.base import Guard
 from polanon.guards.names_pl import capital_opens_a_sentence, capital_tells_a_name
+from polanon.institutions import Institutions, without_institutions
 from polanon.judge.base import Judge, JudgeError, JudgeFinding
 from polanon.judge.parsing import MIN_FINDING_CHARS
 from polanon.policy import ENTITY_TYPES, SURNAME, token_for
@@ -593,6 +594,10 @@ def _mask_stage1(
     allowlist: Allowlist | None,
     haystack: Haystack,
     pseudonyms: Pseudonyms | None = None,
+    *,
+    view: View | None,
+    enabled: set[str],
+    institutions: Institutions,
 ) -> _Masking:
     """Resolve the guards' detections, hand out stable tokens and substitute them.
 
@@ -618,11 +623,17 @@ def _mask_stage1(
     be masked without it into a longer value. The name is a known value all the same, here and in
     the mapping: "Wojnar razem" alone left the "Wojnar" of another line, or of the conversation's
     next message, in the clear.
+
+    The names of courts, prosecutors' offices and public authorities are made readable before
+    anything else is resolved, as `institutions` asks (see :mod:`polanon.institutions`). A value
+    masked elsewhere in the text or the conversation is masked inside one all the same, as every
+    known value is: "Rzeszowie" where somebody lives makes the court's "Rzeszowie" a token too.
     """
     tokens = _masked_already(text, existing_mapping)
     detected = _outside(detected, tokens, text)
     if allowlist is not None:
         detected = allowlist.drop_allowed(detected, text)
+    detected = without_institutions(detected, text, view, institutions, enabled)
     merged = _resolved(detected, text)
 
     known: dict[tuple[str, bool], tuple[str, str]] = {}
@@ -727,12 +738,23 @@ def _run_stage1(
     existing_mapping: dict[str, str],
     allowlist: Allowlist | None,
     pseudonyms: Pseudonyms | None = None,
+    institutions: Institutions = "readable",
 ) -> _Masking:
     """Detect, merge, find every known value and substitute: all of stage 1, in one thread."""
     view = detection_view(text)
     detected = detect(text, view, enabled, guards)
     haystack = Haystack.of(text, view)
-    return _mask_stage1(text, detected, existing_mapping, allowlist, haystack, pseudonyms)
+    return _mask_stage1(
+        text,
+        detected,
+        existing_mapping,
+        allowlist,
+        haystack,
+        pseudonyms,
+        view=view,
+        enabled=enabled,
+        institutions=institutions,
+    )
 
 
 def _apply_findings(
@@ -740,6 +762,7 @@ def _apply_findings(
     findings: list[JudgeFinding],
     enabled: set[str],
     allowlist: Allowlist | None,
+    institutions: Institutions = "readable",
 ) -> None:
     """Mask what the judge flagged on top of stage 1, by the rules stage 1 uses for known values.
 
@@ -752,6 +775,9 @@ def _apply_findings(
     Small models often quote overlapping pieces of one name. Findings that overlap are resolved as
     two detections are, by :func:`~polanon.types.merge_spans`: masking only the longer one sent the
     first name of "Ngozi Okonkwo-Brzęczyszczykiewicz z kancelarii ..." in the clear.
+
+    The names of courts, prosecutors' offices and public authorities stay as stage 1 left them: a
+    finding placed inside one is dropped as a guard's detection would be.
     """
     wanted = [
         (finding.text.strip(), finding.entity_type)
@@ -762,12 +788,14 @@ def _apply_findings(
         and (allowlist is None or not allowlist.exempts(finding.entity_type, finding.text))
     ]
     masked = masking.masked
-    haystack = Haystack.of(masked, detection_view(masked))
+    view = detection_view(masked)
+    haystack = Haystack.of(masked, view)
     placement = place_known_values(masked, haystack, wanted, _token_ranges(masked))
     found = [
         Span(start, end, entity_type, 0.5, "judge")
         for start, end, entity_type in placement.matches + placement.crossing
     ]
+    found = without_institutions(found, masked, view, institutions, enabled)
     replaced = merge_spans(found, masked)
     parts: list[str] = []
     cursor = 0
@@ -794,6 +822,7 @@ async def anonymize(
     judge_fallback: JudgeFallback = JudgeFallback.SEND_STAGE1,
     allowlist: Allowlist | None = None,
     pseudonyms: Pseudonyms | None = None,
+    institutions: Institutions = "readable",
 ) -> AnonymizationResult:
     """Mask sensitive data in `text` and return the masked text plus the token mapping.
 
@@ -807,6 +836,8 @@ async def anonymize(
         allowlist: public names left unmasked when a guard or the judge flags them as a name.
         pseudonyms: computes stable tokens, the same in every call; tokens are numbered per
             conversation without it.
+        institutions: what the names of courts, prosecutors' offices and public authorities
+            become; see :data:`polanon.institutions.Institutions`.
 
     Returns:
         An `AnonymizationResult` whose `mapping` contains both inherited and newly allocated tokens.
@@ -819,7 +850,7 @@ async def anonymize(
     # caller's event loop for as long as it takes, which on a shared server means every other
     # request waits behind one long document.
     masking = await asyncio.to_thread(
-        _run_stage1, text, enabled, guards, existing_mapping, allowlist, pseudonyms
+        _run_stage1, text, enabled, guards, existing_mapping, allowlist, pseudonyms, institutions
     )
     if judge is None:
         return masking.result()
@@ -834,7 +865,7 @@ async def anonymize(
             raise JudgeError(f"judge {judge.name!r} failed: {type(exc).__name__}") from None
         masking.judge_failed = True
     else:
-        _apply_findings(masking, findings, enabled, allowlist)
+        _apply_findings(masking, findings, enabled, allowlist, institutions)
     return masking.result()
 
 
@@ -846,10 +877,13 @@ def _anonymize_stage1(
     existing_mapping: dict[str, str],
     allowlist: Allowlist | None = None,
     pseudonyms: Pseudonyms | None = None,
+    institutions: Institutions = "readable",
 ) -> AnonymizationResult:
     """Run stage 1 in the calling thread with no event loop, for ``Anonymizer.anonymize_sync``.
 
     It never touches asyncio, so it works whether or not a loop is running in this thread, which is
     the case in a notebook or an async web handler that calls synchronous code.
     """
-    return _run_stage1(text, enabled, guards, existing_mapping, allowlist, pseudonyms).result()
+    return _run_stage1(
+        text, enabled, guards, existing_mapping, allowlist, pseudonyms, institutions
+    ).result()

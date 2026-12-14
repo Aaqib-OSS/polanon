@@ -28,6 +28,7 @@ Usage:
     python benchmarks/run_agent.py --ner        # also load the Polish spaCy model
     python benchmarks/run_agent.py --ner --show 20   # list the values masked for nothing
     python benchmarks/run_agent.py --ner --paranoid  # the spaCy guard in mode="paranoid"
+    python benchmarks/run_agent.py --ner --institutions masked   # courts and offices masked too
 """
 
 from __future__ import annotations
@@ -54,6 +55,7 @@ from polanon.gateway.payloads import (
     restore_responses_response,
 )
 from polanon.guards.names_pl import fold
+from polanon.institutions import INSTITUTION_MODES, Institutions
 from polanon.policy import CASED_TOKEN_PATTERN, TOKEN_PATTERN, Mode
 
 #: ``{{value}}`` or ``{{value|case=form}}`` in an answer.
@@ -351,12 +353,13 @@ def anonymizer_for(
     mode: Mode = "normal",
     ml_filter: bool = True,
     arbiter: bool = False,
+    institutions: Institutions = "readable",
 ) -> Anonymizer:
     """The guards the gateway masks with, and its list of well-known names."""
     guards = default_guards(
         with_ner=with_ner, spacy_model=spacy_model, mode=mode, ml_filter=ml_filter, arbiter=arbiter
     )
-    return Anonymizer(guards, allowlist=Allowlist(WELL_KNOWN_NAMES))
+    return Anonymizer(guards, allowlist=Allowlist(WELL_KNOWN_NAMES), institutions=institutions)
 
 
 def run(anonymizer: Anonymizer) -> dict[str, CallScore]:
@@ -469,6 +472,12 @@ def main() -> None:
     parser.add_argument(
         "--arbiter", action="store_true", help="md and FastPDN, the arbiter deciding (with --ner)"
     )
+    parser.add_argument(
+        "--institutions",
+        choices=INSTITUTION_MODES,
+        default="readable",
+        help="what the names of courts and offices become, as in Anonymizer(institutions=...)",
+    )
     args = parser.parse_args()
     mode: Mode = "paranoid" if args.paranoid else "normal"
     anonymizer = anonymizer_for(
@@ -477,6 +486,7 @@ def main() -> None:
         mode=mode,
         ml_filter=not args.no_ml_filter,
         arbiter=args.ner and args.arbiter,
+        institutions=args.institutions,
     )
     _report(run(anonymizer), markdown=args.markdown, show=args.show)
 

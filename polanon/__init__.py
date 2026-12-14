@@ -49,6 +49,7 @@ from polanon.index import (
     stored_mapping,
     tokens_in,
 )
+from polanon.institutions import Institutions, check_institutions
 from polanon.judge.base import Judge, JudgeError, JudgeFinding
 from polanon.judge.mock import MockJudge
 from polanon.leaks import leaked_tokens
@@ -325,6 +326,7 @@ class Anonymizer:
         judge_fallback: JudgeFallback | str = JudgeFallback.SEND_STAGE1,
         allowlist: Allowlist | None = None,
         pseudonyms: Pseudonyms | None = None,
+        institutions: Institutions = "readable",
     ) -> None:
         """Configure the guards, the optional judge and the policy this facade applies.
 
@@ -340,13 +342,21 @@ class Anonymizer:
             pseudonyms: computes every new token from a secret key, so a value has the same
                 token in every document, process and question, as a search index needs. Without
                 it, tokens are numbered per conversation: ``<OSOBA_1>``, ``<OSOBA_2>``.
+            institutions: what the names of Polish courts, prosecutors' offices and public
+                authorities become, "Sąd Rejonowy w Rzeszowie, I Wydział Cywilny" among them.
+                "readable" leaves them readable but for their town, which stays masked as a place
+                where a guard found it: "Sąd Rejonowy w <MIEJSCE_1>, I Wydział Cywilny".
+                "readable_with_town" leaves the town readable too, and "masked" masks them as any
+                organisation. A person or an identifier next to one is masked in all three; see
+                :mod:`polanon.institutions`.
 
         Raises:
             ValueError: for an entity type that is neither built in nor declared in a guard's
                 ``entity_types``, such as a typo, which would otherwise switch masking off
-                without a word; for a declared type that cannot label a token; and for an
-                unknown fallback.
+                without a word; for a declared type that cannot label a token; for an unknown
+                fallback; and for an `institutions` that is none of the three.
         """
+        check_institutions(institutions)
         for guard in guards:
             for entity_type in sorted(guard.entity_types):
                 problem = custom_type_problem(entity_type)
@@ -366,6 +376,7 @@ class Anonymizer:
         self.judge_fallback = JudgeFallback(judge_fallback)
         self.allowlist = allowlist
         self.pseudonyms = pseudonyms
+        self.institutions: Institutions = institutions
 
     async def anonymize(
         self, text: str, mapping: dict[str, str] | None = None
@@ -384,6 +395,7 @@ class Anonymizer:
             judge_fallback=self.judge_fallback,
             allowlist=self.allowlist,
             pseudonyms=self.pseudonyms,
+            institutions=self.institutions,
         )
 
     def anonymize_sync(
@@ -422,6 +434,7 @@ class Anonymizer:
             existing_mapping=dict(mapping or {}),
             allowlist=self.allowlist,
             pseudonyms=self.pseudonyms,
+            institutions=self.institutions,
         )
 
     @staticmethod
@@ -440,7 +453,14 @@ class Anonymizer:
 
     def sweep(self, restored_text: str, mapping: dict[str, str]) -> SweepReport:
         """Check a restored answer for invented tokens and unexpected personal data."""
-        return sweep(restored_text, mapping, self.guards, self.enabled, self.allowlist)
+        return sweep(
+            restored_text,
+            mapping,
+            self.guards,
+            self.enabled,
+            self.allowlist,
+            institutions=self.institutions,
+        )
 
     def mask_chunks(
         self, chunks: str | Sequence[str], mapping: dict[str, str] | None = None

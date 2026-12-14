@@ -26,6 +26,7 @@ Usage:
     python benchmarks/run.py --ner        # also load the Polish spaCy model
     python benchmarks/run.py --ner --markdown   # table ready to paste into the README
     python benchmarks/run.py --ner --paranoid   # the spaCy guard in mode="paranoid"
+    python benchmarks/run.py --ner --institutions masked   # courts and offices masked too
 """
 
 from __future__ import annotations
@@ -48,10 +49,18 @@ from polanon import (
     merge_spans,
 )
 from polanon._detection import detect
+from polanon.institutions import INSTITUTION_MODES, Institutions, without_institutions
 from polanon.policy import ENTITY_TYPES, Mode
 
 SAMPLES = Path(__file__).parent / "samples"
 GOLD = Path(__file__).parent / "gold"
+
+#: How the configuration line names each value of ``--institutions``.
+INSTITUTIONS_SAID = {
+    "readable": "readable",
+    "readable_with_town": "readable with their towns",
+    "masked": "masked",
+}
 
 #: The entity types the library masks by default. DATE is deliberately outside it: a date rarely
 #: identifies anyone on its own and masking it makes the answers worse, so the annotations do not
@@ -125,16 +134,20 @@ def evaluate(
     enabled: set[str],
     *,
     union: bool = False,
+    institutions: Institutions = "readable",
 ) -> tuple[dict[str, Score], int]:
     """Score one document and return per-type scores plus the number of extra spans.
 
-    Coverage is what polanon's pipeline masks: the detections merged as it merges them. With
-    `union`, it is every character any detection covers, which is at least what another tool's
-    own conflict resolution would mask, so a comparison never scores it below its best. The
-    guards run as the pipeline runs them, so one that reviews its spans once it knows what the
-    others found, as the NER guard's ML filter does, does so here too.
+    Coverage is what polanon's pipeline masks: the detections merged as it merges them, once the
+    names of courts and offices are made readable as `institutions` asks. With `union`, it is
+    every character any detection covers, which is at least what another tool's own conflict
+    resolution would mask, so a comparison never scores it below its best; pass "masked" for
+    another tool, which has no such step. The guards run as the pipeline runs them, so one that
+    reviews its spans once it knows what the others found, as the NER guard's ML filter does,
+    does so here too.
     """
     detected = detect(text, None, enabled, guards)
+    detected = without_institutions(detected, text, None, institutions, enabled)
     spans = merge_spans(detected, text)
     covering = detected if union else spans
     masked_chars = {index for span in covering for index in range(span.start, span.end)}
@@ -161,14 +174,18 @@ def evaluate(
     return scores, extra
 
 
-def run(guards: list[Guard], *, union: bool = False) -> tuple[dict[str, Score], int, int]:
+def run(
+    guards: list[Guard], *, union: bool = False, institutions: Institutions = "readable"
+) -> tuple[dict[str, Score], int, int]:
     """Evaluate every sample and return merged scores, extra spans and the document count."""
     totals: dict[str, Score] = {}
     extra = 0
     documents = sorted(path.name for path in SAMPLES.glob("*.txt"))
     for name in documents:
         text, gold = load_gold(name)
-        scores, document_extra = evaluate(text, gold, guards, EVALUATED, union=union)
+        scores, document_extra = evaluate(
+            text, gold, guards, EVALUATED, union=union, institutions=institutions
+        )
         extra += document_extra
         for entity_type, score in scores.items():
             merged = totals.setdefault(entity_type, Score())
@@ -262,16 +279,24 @@ def main() -> int:
     parser.add_argument(
         "--arbiter", action="store_true", help="md and FastPDN, the arbiter deciding (with --ner)"
     )
+    parser.add_argument(
+        "--institutions",
+        choices=INSTITUTION_MODES,
+        default="readable",
+        help="what the names of courts and offices become, as in Anonymizer(institutions=...)",
+    )
     args = parser.parse_args()
 
     mode: Mode = "paranoid" if args.paranoid else "normal"
     totals, extra, documents = run(
-        guards_for(args.ner, args.spacy_model, mode, not args.no_ml_filter, args.arbiter)
+        guards_for(args.ner, args.spacy_model, mode, not args.no_ml_filter, args.arbiter),
+        institutions=args.institutions,
     )
     model = f" + spaCy NER, {mode}" if args.ner else ""
     if args.ner and args.arbiter:
         model = " + md and FastPDN, the arbiter deciding"
-    print(f"configuration: guards without a model{model}\n")
+    institutions = INSTITUTIONS_SAID[args.institutions]
+    print(f"configuration: guards without a model{model}, courts and offices {institutions}\n")
     report(totals, extra, documents, args.markdown)
     return 0
 

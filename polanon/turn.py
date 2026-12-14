@@ -514,6 +514,7 @@ def _with_known_values(anonymizer: Anonymizer, terms: list[str]) -> Anonymizer:
         enabled=anonymizer.enabled | {"ORG"},
         allowlist=anonymizer.allowlist,
         pseudonyms=anonymizer.pseudonyms,
+        institutions=anonymizer.institutions,
     )
 
 
