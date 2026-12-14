@@ -12,6 +12,7 @@ from polanon.guards.recognizers_pl import (
     is_valid_iban,
     is_valid_ipv4,
     is_valid_ipv6,
+    is_valid_land_register,
     is_valid_luhn,
     is_valid_nip,
     is_valid_pesel,
@@ -1402,3 +1403,151 @@ def test_a_driving_licence_number_after_its_label_in_other_forms_is_masked(text)
 )
 def test_a_driving_licence_label_without_a_number_after_it_masks_nothing(text):
     assert masked(text, {"DRIVING_LICENCE"}) == text
+
+
+# ---------- land registers, parcels and case numbers ----------
+
+
+@pytest.mark.parametrize(
+    ("value", "ok"),
+    [
+        ("WA1M/00012345/1", True),
+        ("KR1P/00054321/4", True),
+        ("PO1P/00098765/7", True),
+        ("gd1g / 00011111 / 4", True),  # lowercase, the slashes spaced
+        ("WA1M/00012345/2", False),  # a wrong check digit
+        ("WA1Q/00012345/1", False),  # no court code has a Q
+        ("WA1M/0012345/1", False),  # seven digits
+        ("W11M/00012345/1", False),  # a digit where the code has a letter
+    ],
+)
+def test_land_register_check_digit(value, ok):
+    assert is_valid_land_register(value) is ok
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Nieruchomość ma księgę wieczystą WA1M/00012345/1.",
+            "Nieruchomość ma księgę wieczystą <KW_1>.",
+        ),
+        ("Numer wa1m/00012345/1 z czatu.", "Numer <KW_1> z czatu."),
+        # After its label the shape is enough: a typo in the check digit still names the property.
+        ("KW nr WA1M/00012345/2 prowadzi sąd.", "KW nr <KW_1> prowadzi sąd."),
+        ("nr KW: KR1P/00054321/4", "nr KW: <KW_1>"),
+        (
+            "w księdze wieczystej KW o numerze PO1P/00098765/7",
+            "w księdze wieczystej KW o numerze <KW_1>",
+        ),
+        # A register from before the electronic one has a plain number.
+        (
+            "Księga wieczysta nr 12345 została zamknięta.",
+            "Księga wieczysta nr <KW_1> została zamknięta.",
+        ),
+    ],
+)
+def test_land_register_number_is_masked(text, expected):
+    assert masked(text, {"LAND_REGISTER"}) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Numer WA1M/00012345/2 bez etykiety i z błędną cyfrą kontrolną.",
+        "Dowód KW nr 1234 z kasy.",  # a cash voucher
+        "Opłata za wpis do księgi wieczystej 200 zł.",
+    ],
+)
+def test_land_register_lookalikes_are_not_masked(text):
+    assert masked(text, {"LAND_REGISTER"}) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("działka ewidencyjna nr 123/4", "działka ewidencyjna nr <DZIALKA_1>"),
+        ("Działka 123/4 o powierzchni 0,1200 ha", "Działka <DZIALKA_1> o powierzchni 0,1200 ha"),
+        ("działka gruntu oznaczona numerem 245", "działka gruntu oznaczona numerem <DZIALKA_1>"),
+        (
+            "działki nr 12/3, 12/4 i 15/1",
+            "działki nr <DZIALKA_1>, <DZIALKA_2> i <DZIALKA_3>",
+        ),
+        ("dz. ew. 77/1 oraz dz. nr 78/2", "dz. ew. <DZIALKA_1> oraz dz. nr <DZIALKA_2>"),
+        ("nr działki: 456/7", "nr działki: <DZIALKA_1>"),
+        ("Identyfikator 146501_8.0101.123/4", "Identyfikator <DZIALKA_1>"),
+        ("Identyfikator 146501_8.0101.AR_12.55/6", "Identyfikator <DZIALKA_1>"),
+    ],
+)
+def test_parcel_number_is_masked(text, expected):
+    assert masked(text, {"PARCEL"}) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Działka 1200 m2 w spokojnej okolicy.",  # its area
+        "Art. 123/4 kodeksu, udział 1/2 w nieruchomości.",
+        "To nie moja działka, 12/3 zespołu się zgodziło.",  # a field of work, a comma between
+    ],
+)
+def test_parcel_lookalikes_are_not_masked(text):
+    assert masked(text, {"PARCEL"}) == text
+
+
+def test_a_date_after_a_list_of_parcels_is_not_read_as_one_more():
+    text = "działki nr 12/3, 15.03.2024 r. podpisano umowę"
+    assert masked(text, {"PARCEL"}) == "działki nr <DZIALKA_1>, 15.03.2024 r. podpisano umowę"
+
+
+def test_a_short_parcel_number_without_a_slash_stays_readable():
+    """A value is masked wherever it appears again: "działka nr 12" would take "12 miesięcy"."""
+    text = "działka nr 12, umowa na 12 miesięcy"
+    assert masked(text, {"PARCEL"}) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Sygn. akt I C 1234/25", "Sygn. akt <SYGNATURA_1>"),
+        ("w sprawie II AKa 12/24 sąd", "w sprawie <SYGNATURA_1> sąd"),
+        ("XII GC 456/2024", "<SYGNATURA_1>"),
+        ("nakaz I Nc-e 1234/25", "nakaz <SYGNATURA_1>"),
+        ("wyrok II SA/Wa 123/23", "wyrok <SYGNATURA_1>"),
+        ("komornik, sygn. akt KM 123/24", "komornik, sygn. akt <SYGNATURA_1>"),
+        ("TK, sygn. K 12/23", "TK, sygn. <SYGNATURA_1>"),
+        ("sygnatura akt: Km 55/24.", "sygnatura akt: <SYGNATURA_1>."),
+        ("prokuratura PR 1 Ds. 1234.2024.", "prokuratura <SYGNATURA_1>."),
+        ("Repertorium A nr 1234/2024", "Repertorium A nr <SYGNATURA_1>"),
+        ("Rep. A 567/2023", "Rep. A <SYGNATURA_1>"),
+    ],
+)
+def test_case_number_is_masked(text, expected):
+    assert masked(text, {"CASE_NUMBER"}) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Art. 123/4 kc, udział 1/2, ISO 27001.",
+        "Rata 1/12 rocznie, III kwartał 2024.",
+        "Termin 12/03/2024 i 3 Ds 5.",
+        "Rozporządzenie (UE) 2016/679.",
+    ],
+)
+def test_case_number_lookalikes_are_not_masked(text):
+    assert masked(text, {"CASE_NUMBER"}) == text
+
+
+def test_a_case_number_keeps_one_token_wherever_it_appears():
+    text = "W sprawie I C 1234/25 wydano wyrok. Sygn. akt I C 1234/25."
+    assert masked(text) == "W sprawie <SYGNATURA_1> wydano wyrok. Sygn. akt <SYGNATURA_1>."
+
+
+def test_land_register_parcel_and_case_number_are_masked_by_default():
+    from polanon import DEFAULT_ENABLED
+
+    assert {"LAND_REGISTER", "PARCEL", "CASE_NUMBER"} <= DEFAULT_ENABLED
+    text = "KW WA1M/00012345/1, działka nr 123/4, sygn. akt I C 1234/25."
+    result = Anonymizer([RegexGuard()]).anonymize_sync(text)
+    assert result.anonymized == "KW <KW_1>, działka nr <DZIALKA_1>, sygn. akt <SYGNATURA_1>."
