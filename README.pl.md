@@ -1251,7 +1251,9 @@ Sąd Administracyjny”, „Trybunał Konstytucyjny”, a także prokuratury, ko
 skarbowe, miast i gmin, starostwa, samorządowe kolegia odwoławcze, policja i Zakład Ubezpieczeń
 Społecznych, we wszystkich przypadkach, wielkimi literami i bez polskich znaków. Czytelne zostaje
 tylko to, co detektor albo sędzia uznał za organizację lub miejsce w całości wewnątrz takiej
-nazwy. Osoba obok niej („sędzia Anna Nowak”, „komornik Jan Kowalski”), sygnatura, każdy inny
+nazwy. Cudzysłów wokół nazwy do niej nie należy: „Sąd Rejonowy w Rzeszowie” w cudzysłowie jest
+czytany jak ta sama nazwa bez niego, a znaki cudzysłowu zostają w tekście. Osoba obok niej
+(„sędzia Anna Nowak”, „komornik Jan Kowalski”), sygnatura, każdy inny
 identyfikator, firma, której nazwa tylko zawiera taką nazwę („Urząd Skarbowy Consulting Sp. z
 o.o.”), wpisy z denylisty i każda wartość zamaskowana już wcześniej w rozmowie zostają
 zamaskowane. Miejscowość zamaskowana jako czyjeś miejsce zamieszkania jest zamaskowana także
@@ -1318,7 +1320,11 @@ Gdy wykrycia się nakładają, o tym, które wygrywa, decyduje wynik (score): 1.
 ręczy suma kontrolna, etykieta albo oficjalny format, 0.85 dla statystycznego przypuszczenia;
 znaleziska sędziego mają wynik 0.5. Polskie imię z nazwiskiem ma wynik 0.9, a samo imię 0.8, więc
 przypuszczenie, że to miejsce, wygrywa z nim. Sekret jest maskowany w całości, razem ze wszystkim,
-co wykryto w jego wnętrzu. Fragment wychodzący poza tekst, typ zapisany w jakikolwiek inny sposób
+co wykryto w jego wnętrzu. Znak cudzysłowu na końcu nazwy, czyli fragmentu typu `PERSON`, `ORG`,
+`LOCATION` albo `OTHER`, zostaje w tekście, poza tokenem, czyli „<FIRMA_1>”, chyba że jego para
+stoi wewnątrz nazwy, jak w nazwie Spółdzielnia „Zorza”; fragment każdego innego typu jest
+maskowany tak, jak zwrócił go twój detektor. Fragment wychodzący poza tekst, typ zapisany
+w jakikolwiek inny sposób
 albo zapisany tak jak etykieta wbudowanego tokenu (`OSOBA`, `DATA`) powoduje wyjątek `ValueError` z
 nazwą twojego detektora.
 

@@ -703,6 +703,48 @@ def test_a_span_of_academic_titles_alone_is_dropped(fragment, only_titles):
     assert _is_only_labels(fragment) is only_titles
 
 
+def test_a_label_in_quotation_marks_is_a_label_too():
+    """ "zwany dalej „Wykonawcą”" went out as "zwany dalej <FIRMA_1>": the marks hid the label.
+
+    A name keeps the marks the model read with it; the pipeline leaves them out later.
+    """
+    text = (
+        "Jan Kowalski, zwany dalej „Wykonawcą”, i Zorzabud, zwany dalej »Zamawiającym«, podpisują "
+        "umowę z firmą „Lumen”. Nie ma „polskiej” wersji, jest “Faktura” i Sprzedawca”."
+    )
+    entities = [
+        _Entity(text, "Jan Kowalski", "persName"),
+        _Entity(text, "„Wykonawcą”", "orgName"),
+        _Entity(text, "Zorzabud", "orgName"),
+        _Entity(text, "»Zamawiającym«", "orgName"),
+        _Entity(text, "„Lumen”", "orgName"),
+        _Entity(text, "„polskiej”"),
+        _Entity(text, "“Faktura”", "orgName"),
+        _Entity(text, "Sprzedawca”", "orgName"),
+        _Entity(text, "”.", "orgName"),
+    ]
+    assert _found(NerGuard(ml_filter=False), text, entities) == [
+        "Jan Kowalski",
+        "Zorzabud",
+        "„Lumen”",
+    ]
+
+
+@needs_model
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Jan Kowalski, zam. w Rzeszowie, zwany dalej „Wykonawcą”, podpisuje umowę.",
+        "Anna Nowak, zam. w Krakowie, zwana dalej „Zamawiającym”, podpisuje umowę.",
+        "Zorzabud Sp. z o.o. z siedzibą w Rzeszowie (dalej: „Sprzedawca”) zawiera umowę.",
+    ],
+)
+def test_a_party_of_a_contract_defined_in_quotation_marks_is_not_a_name(guard, text):
+    found = [text[s.start : s.end] for s in guard.detect(text, {"PERSON", "ORG", "LOCATION"})]
+    assert not any("„" in fragment or "”" in fragment for fragment in found), found
+    assert found  # the person or the company whose part the label names
+
+
 @needs_model
 def test_the_title_of_a_doctor_is_not_a_person(guard):
     text = "Ordynator oddziału: dr n. med. Ewa Zawadzka"
