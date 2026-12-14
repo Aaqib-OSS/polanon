@@ -4,7 +4,8 @@ A provider streams arbitrary fragments, so ``<OSOBA_1>`` can arrive as ``<OSO`` 
 restorer buffers any trailing fragment that could still grow into a token and emits the rest.
 
 A model may write a person's token with the case the sentence needs after a colon, as in
-``<OSOBA_1:wołacz>``; the name then comes back declined, as :func:`restored` describes.
+``<OSOBA_1:wołacz>``; the name then comes back declined, as :func:`restored` describes. A
+surname's token, ``<OSOBA_1:nazwisko:celownik>``, gives the surname alone.
 """
 
 from __future__ import annotations
@@ -13,20 +14,24 @@ import re
 from collections.abc import Callable
 from typing import Protocol
 
-from polanon._inflection import CASE_NAMES, inflected
-from polanon.policy import CASED_TOKEN_PATTERN, LABEL_TO_ENTITY
+from polanon._inflection import CASE_NAMES, case_of, inflected, surname
+from polanon.policy import CASED_TOKEN_PATTERN, LABEL_TO_ENTITY, SURNAME
 
 #: A token as an answer may hold it: ``<OSOBA_1>``, or with a case after a colon,
-#: ``<OSOBA_1:wołacz>``.
+#: ``<OSOBA_1:wołacz>``, or a surname's, ``<OSOBA_1:nazwisko>`` or ``<OSOBA_1:nazwisko:celownik>``.
 RESTORED_TOKEN_PATTERN = CASED_TOKEN_PATTERN
 _TOKEN_RE = re.compile(RESTORED_TOKEN_PATTERN)
-#: A trailing fragment that may still become a token, e.g. "<", "<OSOB", "<OSOBA_1", "<OSOBA_1:wo".
-_PARTIAL_RE = re.compile(r"<[A-Z_]*\d*(?::[^\W\d_]*)?$")
+#: A trailing fragment that may still become a token, e.g. "<", "<OSOB", "<OSOBA_1", "<OSOBA_1:wo",
+#: "<OSOBA_1:nazwisko:cel".
+_PARTIAL_RE = re.compile(r"<[A-Z_]*\d*(?::[^\W\d_]*){0,2}$")
 #: Longest fragment held back for the built-in labels; beyond this it cannot be a token any more.
 #: A custom entity type can have a longer label, so a mapping with longer tokens raises the limit.
 _MAX_PARTIAL = 32
-#: What a case adds to a token: a colon and the longest name of a case, "miejscownik".
-_CASE_ROOM = 1 + max(len(name) for name in CASE_NAMES)
+#: What a case adds to a token, a surname's with it: ":nazwisko:" and the longest name of a case,
+#: "miejscownik".
+_CASE_ROOM = len(f":{SURNAME}:") + max(len(name) for name in CASE_NAMES)
+#: The Polish name of a case, as a mapping's key writes it, by the case.
+_CASE_NAMED = {case: name for name, case in CASE_NAMES.items()}
 
 
 class _Values(Protocol):
@@ -46,26 +51,79 @@ def restored(
     Kowalski" for "Jana Kowalskiego". A value that cannot be declined for sure, and a case Polish
     does not have, give the value as written, and the case is dropped.
 
+    A surname's token gives the surname alone: what the mapping holds for it where it holds the
+    token, as the masking wrote it, and otherwise the surname of the person's value, declined into
+    the case after it: ``<OSOBA_1:nazwisko:celownik>`` is "Kowalskiemu" for "Jan Kowalski". A name
+    whose surname cannot be told for sure gives the whole value, declined if it can be.
+
     Args:
         text: an answer, or any text with tokens.
         mapping: token -> original value; anything with ``get``.
         escape: applied to every value put back, such as escaping it for a JSON string.
         as_held: give every value as the mapping holds it and drop the case, for a value that
             code compares rather than a person reads, such as a name a tool looks up in the
-            records it was masked from.
+            records it was masked from. A surname's token gives the surname as the person's
+            value writes it.
     """
 
     def value(match: re.Match[str]) -> str:
-        token = f"<{match['label']}_{match['n']}>"
-        original = mapping.get(token)
-        if original is None or original == token:
+        original = _original(match, mapping, as_held=as_held)
+        if original is None:
             return match[0]  # unknown, or a placeholder typed as it is: it stays as written
-        if match["case"] is not None and not as_held:
-            entity_type = LABEL_TO_ENTITY.get(match["label"], match["label"])
-            original = inflected(original, entity_type, match["case"]) or original
         return original if escape is None else escape(original)
 
     return _TOKEN_RE.sub(value, text)
+
+
+def _original(match: re.Match[str], mapping: _Values, *, as_held: bool) -> str | None:
+    """Return what a token in a text puts back, or None when it is to stay as written."""
+    token = f"<{match['label']}_{match['n']}>"
+    original = mapping.get(token)
+    if original == token:
+        original = None  # a placeholder typed as it is
+    entity_type = LABEL_TO_ENTITY.get(match["label"], match["label"])
+    case = match["case"]
+    if match["part"] is not None:
+        return _surname(match, mapping, original, entity_type, as_held=as_held)
+    if original is not None and case is not None and not as_held:
+        return inflected(original, entity_type, case) or original
+    return original
+
+
+def _surname(
+    match: re.Match[str],
+    mapping: _Values,
+    original: str | None,
+    entity_type: str,
+    *,
+    as_held: bool,
+) -> str | None:
+    """Return what a surname's token puts back; see :func:`restored`."""
+    key = _surname_key(match)
+    held = None if key is None else mapping.get(key)
+    if held == key:
+        held = None
+    if held is not None and (not as_held or original is None):
+        return held
+    if original is None:
+        return None
+    case = None if as_held or case_of(match["case"] or "") is None else match["case"]
+    if case is None:
+        return surname(original) or original
+    return surname(original, case) or inflected(original, entity_type, case) or original
+
+
+def _surname_key(match: re.Match[str]) -> str | None:
+    """Return the key a mapping holds a surname's token under, or None for no such key.
+
+    The masking writes the word and the case in lowercase, as :data:`CASE_NAMES` spells them; a
+    model may write them otherwise. A word after the second colon that names no case is no key.
+    """
+    token = f"<{match['label']}_{match['n']}"
+    if match["case"] is None:
+        return f"{token}:{SURNAME}>"
+    case = case_of(match["case"])
+    return None if case is None else f"{token}:{SURNAME}:{_CASE_NAMED[case]}>"
 
 
 def tokens_written(text: str) -> list[str]:

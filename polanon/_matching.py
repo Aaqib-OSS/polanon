@@ -179,7 +179,8 @@ def type_of(token: str) -> str | None:
     """Return the entity type a token stands for, or None when the string is not a token.
 
     A mapping holds tokens without a case, so a token with one, ``<OSOBA_1:celownik>``, is no
-    token here; :func:`base_token` gives the token it declines.
+    token here; :func:`base_token` gives the token it declines. Neither is a surname's token,
+    ``<OSOBA_1:nazwisko>``, which :func:`held_type` reads.
     """
     match = TOKEN_RE.fullmatch(token)
     if match is None:
@@ -191,6 +192,28 @@ def type_of(token: str) -> str | None:
 def base_token(match: re.Match[str]) -> str:
     """Return the token a match of :data:`CASED_TOKEN_RE` declines: ``<OSOBA_1>`` for either."""
     return f"<{match['label']}_{match['n']}>"
+
+
+def surname_holder(token: str) -> str | None:
+    """Return the token of the person whose surname `token` stands for, or None for any other.
+
+    ``<OSOBA_1>`` for ``<OSOBA_1:nazwisko>`` and for ``<OSOBA_1:nazwisko:celownik>``.
+    """
+    match = CASED_TOKEN_RE.fullmatch(token)
+    if match is None or match["part"] is None:
+        return None
+    return base_token(match)
+
+
+def held_type(token: str) -> str | None:
+    """Return the entity type a key of a mapping stands for, or None when the key is no token.
+
+    A mapping holds tokens without a case, and a person's surname written alone under the
+    person's token with "nazwisko" after it, and the surname's case if it has one:
+    ``<OSOBA_1:nazwisko:celownik>`` holds "Kowalskiemu", a ``PERSON``.
+    """
+    holder = surname_holder(token)
+    return type_of(token if holder is None else holder)
 
 
 def fold(text: str) -> str:
@@ -442,7 +465,7 @@ class Needle:
         endings of :data:`_SHORT_NAME_ENDINGS` after it; in lowercase it is left alone, as the
         name itself is, since "lisa" is a fox's.
         """
-        entity_type = type_of(self.payload) or self.payload
+        entity_type = held_type(self.payload) or self.payload
         return (
             entity_type == "PERSON"
             and self.lowercase_is_a_common_word
@@ -464,13 +487,15 @@ def forget() -> None:
     A long-running process, such as the gateway, calls it after each call, so the values of a call
     stay in memory no longer than the call does.
     """
-    from polanon._known_parts import forget as forget_parts  # it reads values through this one
+    from polanon._inflection import forget as forget_surnames  # both read values through this one
+    from polanon._known_parts import forget as forget_parts
 
     _prepared_needles.cache_clear()
     _prepared_tables.cache_clear()
     _value_keys.cache_clear()
     _token_keys.cache_clear()
     forget_parts()
+    forget_surnames()
 
 
 def needles(values: Iterable[tuple[str, str]]) -> list[Needle]:
@@ -491,7 +516,7 @@ def _prepared_needles(values: tuple[tuple[str, str], ...]) -> tuple[Needle, ...]
         read = reading(value)
         if not any(char.isalnum() for char in read):
             continue
-        entity_type = type_of(payload) or payload
+        entity_type = held_type(payload) or payload
         folding = folds(entity_type)
         ungrouped = None
         if entity_type in _GROUPED_TYPES:

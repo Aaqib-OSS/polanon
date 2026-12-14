@@ -315,7 +315,7 @@ def test_a_tool_that_is_not_a_dictionary_passes_for_the_provider_to_refuse():
 def test_the_input_of_an_embeddings_request_is_masked_with_one_turn():
     one = turn()
     masked = mask_embeddings_request(one, {"model": "e", "input": ["Jan Kowalski", "Kowalski"]})
-    assert masked["input"] == ["<OSOBA_1>", "<OSOBA_2>"]
+    assert masked["input"] == ["<OSOBA_1>", "<OSOBA_1:nazwisko>"]
     assert (
         mask_embeddings_request(turn(), {"input": f"PESEL {PESEL}"})["input"] == "PESEL <PESEL_1>"
     )

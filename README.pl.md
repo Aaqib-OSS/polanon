@@ -681,8 +681,17 @@ nazwisko, firma i miejsce wracają tak, jak były zapisane, a przypadek znika. I
 która ma już token, dostają jej numer i swój przypadek: po „Jan Kowalski” forma „Janowi
 Kowalskiemu” idzie jako `<OSOBA_1:celownik>`, więc model widzi jedną osobę, a przywracanie odmienia
 imię i nazwisko z powrotem dokładnie do formy z tekstu. Forma, której odmiana nie odtwarza litera
-w literę, na przykład zapisana wielkimi literami, dostaje własny token, a stały token z kluczem
-nie ma przypadku. `CASED_TOKEN_PATTERN` rozpoznaje token z przypadkiem i bez. Zapisy różniące się
+w literę, na przykład zapisana wielkimi literami, dostaje własny token, a stały token z kluczem nie
+ma przypadku. Samo nazwisko też dostaje token swojej osoby, z dopiskiem `nazwisko` i swoim
+przypadkiem: po „Jan Kowalski” forma „Kowalskiemu” idzie jako `<OSOBA_1:nazwisko:celownik>`, a
+„Kowalski” jako `<OSOBA_1:nazwisko>`. Dzieje się tak tylko wtedy, gdy tę formę nazwiska ma jedna
+osoba w rozmowie, a o rodzaju decyduje imię: „Nowakowi” to Jan Nowak, nigdy Anna Nowak, a nazwisko
+wspólne dla dwóch osób dostaje własny token, także od chwili, gdy druga osoba o tym nazwisku pojawi
+się w rozmowie. Mapowanie trzyma nazwisko pod tym tokenem tak, jak zapisał je tekst,
+`{"<OSOBA_1:nazwisko:celownik>": "Kowalskiemu"}`, więc przywracanie oddaje je dokładnie, a nazwisko
+jest maskowane wszędzie, gdzie pojawi się później. Model może sam napisać taki token i dostanie samo
+nazwisko, odmienione. `CASED_TOKEN_PATTERN` rozpoznaje token z przypadkiem i bez oraz token
+nazwiska. Zapisy różniące się
 tylko wielkością liter, rodzajem białych znaków (spacja
 niełamiąca, podział wiersza, kilka spacji z rzędu) albo niewidocznymi znakami to ta sama wartość;
 tak samo identyfikator, którego grupy zapisano osobno albo razem: wszystkie te zapisy dzielą jeden

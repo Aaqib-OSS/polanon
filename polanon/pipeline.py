@@ -19,7 +19,7 @@ from dataclasses import dataclass
 
 from polanon._canonical import canonical
 from polanon._detection import detect
-from polanon._inflection import CASE_NAMES, case_of, inflected
+from polanon._inflection import CASE_NAMES, case_of, inflected, surname_cases
 from polanon._known_parts import known_forms, known_parts, logins_of, person_parts
 from polanon._matching import (
     CASED_TOKEN_RE,
@@ -29,10 +29,12 @@ from polanon._matching import (
     base_token,
     folds,
     form_matches,
+    held_type,
     known_value_matches,
     place_known_values,
     reading,
     skeleton,
+    surname_holder,
     token_keys,
     type_of,
     value_keys,
@@ -43,7 +45,7 @@ from polanon.guards.base import Guard
 from polanon.guards.names_pl import capital_tells_a_name
 from polanon.judge.base import Judge, JudgeError, JudgeFinding
 from polanon.judge.parsing import MIN_FINDING_CHARS
-from polanon.policy import ENTITY_TYPES, token_for
+from polanon.policy import ENTITY_TYPES, SURNAME, token_for
 from polanon.pseudonyms import Pseudonyms, owner_lookup
 from polanon.types import (
     ADDED_SOURCE,
@@ -81,6 +83,20 @@ class _TokenAllocator:
     back. A case is written only where declining the kept form gives exactly the text's spelling,
     so restoring the masked text gives the text back; any other form keeps a token of its own. A
     stable token carries no case, since it is what an index searches for.
+
+    A person's surname written alone, "Kowalskiemu" after "Jan Kowalski", takes the person's token
+    with "nazwisko" and the surname's case: ``<OSOBA_1:nazwisko:celownik>``, or
+    ``<OSOBA_1:nazwisko>`` for the surname as the kept form writes it. Before, it went out as a
+    second person. It is told whose surname it is by the one person of the conversation whose
+    surname, declined as the first name beside it tells, gives the word: "Nowakowi" is Jan Nowak's,
+    never Anna Nowak's, and a surname that two people's names give keeps a token of its own, as
+    does one the rules cannot decline. That is worked out again wherever the surname is masked, so
+    once a second person with the surname joins the conversation, the surname is nobody's in
+    particular from then on and takes a token of its own. The surname joins the mapping under its
+    person's token, as the text wrote it, so it is masked wherever it appears later, as any value
+    is, and restoring gives it back exactly. A person the text names further on, after the
+    surname, is given the next number at the surname, so the numbers still follow the reading
+    order.
     """
 
     def __init__(
@@ -90,15 +106,25 @@ class _TokenAllocator:
         pseudonyms: Pseudonyms | None = None,
     ) -> None:
         self._mapping: dict[str, str] = dict(existing_mapping)
+        #: A key of a value -> its token. A surname's token is never one of them: the person a
+        #: surname belongs to is worked out anew each time, see :meth:`_surname`.
         self._by_value: dict[tuple[str, str], str] = {}
         self._counters: dict[str, int] = {}
         #: The canonical form of a person -> the tokens of the forms masked so far.
         self._people: dict[str, list[str]] = {}
+        #: Every person's token and kept form, in the order they became known.
+        self._persons: list[tuple[str, str]] = []
+        #: The people the text being masked names, before all of them have tokens.
+        self._expected: list[str] = []
         self._pseudonyms = pseudonyms
         self._taken = (
             None if pseudonyms is None else owner_lookup(pseudonyms, self._mapping, type_of)
         )
         for token, value in existing_mapping.items():
+            holder = surname_holder(token)
+            if holder is not None:
+                self._reserve(holder)  # the number stays the person's, whatever the mapping lost
+                continue
             entity_type = type_of(token)
             if entity_type is None:
                 continue
@@ -134,6 +160,11 @@ class _TokenAllocator:
             known = self._by_value.get(key)
             if known is not None:
                 return known
+        surname = self._surname(value, entity_type, keys)
+        if surname is not None:
+            # Another spelling of the surname may hold the token already: the first one stays.
+            self._mapping.setdefault(surname, value)
+            return surname
         declined = self._declined(value, entity_type)
         if declined is not None:
             return declined
@@ -158,11 +189,82 @@ class _TokenAllocator:
         return token
 
     def _know_person(self, token: str, value: str, entity_type: str) -> None:
-        """Remember a person's token by the canonical form of its value, for the other cases."""
+        """Remember a person's token by the canonical form of its value, for the other cases.
+
+        The person is remembered with the form the mapping keeps, too, for its surname written
+        alone; :func:`~polanon._inflection.surname_cases` declines it once per process.
+        """
         if self._pseudonyms is None and entity_type == "PERSON":
             tokens = self._people.setdefault(canonical(value, entity_type), [])
             if token not in tokens:
                 tokens.append(token)
+                self._persons.append((token, value))
+
+    def expect(self, values: Iterable[str]) -> None:
+        """Note the people a text names, in reading order, before their tokens are handed out.
+
+        A surname written before the person's whole name then finds the person; see
+        :meth:`_surname`.
+        """
+        self._expected = list(values)
+
+    def _surname(self, value: str, entity_type: str, keys: list[tuple[str, str]]) -> str | None:
+        """Return the token of the one person whose surname `value` is, with its case, or None.
+
+        The people are those of the conversation and those the text names further on. A person
+        the text names only after the surname has no token yet, and is given it here, at the
+        surname, so the person's number follows the reading order.
+        """
+        if self._pseudonyms is not None or entity_type != "PERSON" or " " in reading(value):
+            return None  # a surname is one word, "Nowak-Kowalska" too
+        holders = self._holders(keys)
+        named_later: dict[str, str] = {}  # the canonical form of a person not known yet -> name
+        for name in self._expected:
+            if not self._gives(name, keys):
+                continue
+            token = self._known_token(name)
+            if token is None:
+                named_later.setdefault(canonical(name, entity_type), name)
+            else:
+                holders.setdefault(token, [])
+        if len(holders) + len(named_later) != 1:
+            return None
+        if named_later:
+            self.allocate(next(iter(named_later.values())), entity_type)
+            holders = self._holders(keys)
+            if len(holders) != 1:
+                return None
+        token, cases = next(iter(holders.items()))
+        if not cases:
+            return None  # a person whose kept form, unlike the name in the text, gives no such form
+        case_name = min(cases, key=_CASE_ORDER.index)
+        part = SURNAME if case_name is None else f"{SURNAME}:{case_name}"
+        return f"{token[:-1]}:{part}>"
+
+    def _holders(self, keys: list[tuple[str, str]]) -> dict[str, list[str | None]]:
+        """Return the people known so far whose surname gives a form with one of `keys`."""
+        holders: dict[str, list[str | None]] = {}
+        for token, value in self._persons:
+            forms = surname_cases(value)
+            cases = [case for key in keys for case in forms.get(key, ())]
+            if cases:
+                holders[token] = list(dict.fromkeys(cases))
+        return holders
+
+    @staticmethod
+    def _gives(name: str, keys: list[tuple[str, str]]) -> bool:
+        """Return whether the surname of the person `name` gives a form with one of `keys`."""
+        forms = surname_cases(name)
+        return any(key in forms for key in keys)
+
+    def _known_token(self, name: str) -> str | None:
+        """Return the token of the person `name` if the conversation knows them, or None."""
+        for key in token_keys(name, "PERSON"):
+            known = self._by_value.get(key)
+            if known is not None:
+                return _base(known)
+        declined = self._declined(name, "PERSON")
+        return None if declined is None else _base(declined)
 
     def _declined(self, value: str, entity_type: str) -> str | None:
         """Return the token of a person `value` names in another case, with that case, or None.
@@ -186,6 +288,17 @@ class _TokenAllocator:
         return self._mapping
 
 
+#: The order a surname's cases are written in when one form is several: the surname as the kept
+#: form writes it first, then the cases as Polish grammars list them.
+_CASE_ORDER: list[str | None] = [None, *CASE_NAMES]
+
+
+def _base(token: str) -> str:
+    """Return the token a token in a text stands for: ``<OSOBA_1>`` for ``<OSOBA_1:celownik>``."""
+    match = CASED_TOKEN_RE.fullmatch(token)
+    return token if match is None else base_token(match)
+
+
 def mask_known_values(text: str, mapping: dict[str, str]) -> str:
     """Replace every occurrence of a value `mapping` already holds with that value's token.
 
@@ -198,7 +311,8 @@ def mask_known_values(text: str, mapping: dict[str, str]) -> str:
     already in the text are left alone, except where token-shaped text is no token: a placeholder
     somebody typed, which the mapping records as standing for itself, or one that is itself a value
     the mapping hides, such as a password written as "<ADMIN_2024>". A word after a token's colon
-    that names no case, "<OSOBA_1:Kowalski>", is text as well.
+    that names no case, "<OSOBA_1:Kowalski>", is text as well. A surname the mapping holds under
+    its person's token, ``<OSOBA_1:nazwisko:celownik>``, is replaced with that token.
 
     Args:
         text: previously masked text.
@@ -210,8 +324,10 @@ def mask_known_values(text: str, mapping: dict[str, str]) -> str:
     values = [
         (value, token)
         for token, value in mapping.items()
-        if value != token and TOKEN_RE.fullmatch(token)
+        if value != token and held_type(token) is not None
     ]
+    # A surname that became two people's keeps a token of its own too, which is the one to write.
+    values.sort(key=lambda pair: surname_holder(pair[1]) is not None)
     haystack = Haystack.of(text, detection_view(text))
     hidden = {value.strip() for value, _ in values}
     occupied = [
@@ -257,16 +373,22 @@ def _masked_already(text: str, mapping: dict[str, str]) -> list[tuple[int, int]]
     placeholder the caller typed stands for itself and shelters nothing, and neither does
     token-shaped text the mapping hides as a value, such as a password written "<ADMIN_2024>".
     A token with a case, "<OSOBA_8:dopełniacz>", is masked text as its token is; a word after the
-    colon that names no case is text (see :func:`_sheltered`).
+    colon that names no case is text (see :func:`_sheltered`). So is a surname's token the mapping
+    holds, ``<OSOBA_8:nazwisko:celownik>``, even where it no longer holds the person's own.
     """
     hidden = {value.strip() for token, value in mapping.items() if value != token}
-    tokens = ((match, base_token(match)) for match in CASED_TOKEN_RE.finditer(text))
     return [
         part
-        for match, token in tokens
-        if mapping.get(token, token) != token and match[0] not in hidden
+        for match in CASED_TOKEN_RE.finditer(text)
+        if match[0] not in hidden
+        and (_holds(mapping, base_token(match)) or _holds(mapping, match[0]))
         for part in _sheltered(match)
     ]
+
+
+def _holds(mapping: dict[str, str], token: str) -> bool:
+    """Return whether the mapping keeps a value for `token`, not the token standing for itself."""
+    return mapping.get(token, token) != token
 
 
 def _outside(spans: list[Span], ranges: list[tuple[int, int]], text: str) -> list[Span]:
@@ -399,6 +521,9 @@ def _substitute(text: str, spans: list[Span], allocator: _TokenAllocator) -> _Ma
     plain_original: list[int] = []
     cursor = 0
     written = 0
+    allocator.expect(
+        text[span.start : span.end] for span in sorted(spans) if span.entity_type == "PERSON"
+    )
     for span in sorted(spans):
         plain_masked.append(written)
         plain_original.append(cursor)
@@ -496,7 +621,7 @@ def _mask_stage1(
     known: dict[tuple[str, bool], tuple[str, str]] = {}
     forms: dict[str, str] = {}
     for token, value in existing_mapping.items():
-        entity_type = type_of(token)
+        entity_type = held_type(token)
         if entity_type is not None and value != token:
             _remember(known, forms, value, entity_type, trusted=False)
     absorbed = _absorbed(merged, detected, text, tokens, haystack)
