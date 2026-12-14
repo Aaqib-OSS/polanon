@@ -780,8 +780,11 @@ dopiero wtedy, gdy nowy jest w całości na dysku.
 
 `replacement_report` wypisuje, co maskowanie zastąpiło tokenami, do dokumentacji, której wymaga
 ochrona danych osobowych: każdy token, jego typ, oryginał i to, ile razy występuje w zamaskowanym
-tekście, także jako token osoby w innym przypadku, na przykład `<OSOBA_1:celownik>`. Nie wymaga
-żadnego extra:
+tekście, także jako token osoby w innym przypadku, na przykład `<OSOBA_1:celownik>`. Samo nazwisko
+ma własny wiersz z tokenem, pod którym trzyma je mapowanie, na przykład
+`<OSOBA_1:nazwisko:celownik>` dla „Kowalskiemu”, i typem `PERSON`. Każdy token w tekście liczy się
+przy tym kluczu mapowania, z którego przywracanie bierze dla niego wartość, więc liczby zgadzają
+się z tym, co przywracanie zastępuje. Nie wymaga żadnego extra:
 
 ```python
 from pathlib import Path

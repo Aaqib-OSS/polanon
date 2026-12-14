@@ -49,8 +49,10 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - **A report of what was replaced, for data-protection records**:
   `polanon.report.replacement_report(result)`, or `(mapping, masked_text)`, lists each token with
   its entity type, the original and how many times the masked text holds it, a person's token in
-  another case such as `<OSOBA_1:celownik>` counted with its token. `to_csv()` writes it for a
-  spreadsheet, a value that would run as a formula after an apostrophe, and `to_json()` exactly.
+  another case such as `<OSOBA_1:celownik>` counted with its token. A surname written alone has a
+  row of its own, `<OSOBA_1:nazwisko:celownik>`, a `PERSON`: each token counts toward the token
+  whose value restoring puts back for it. `to_csv()` writes it for a spreadsheet, a value that
+  would run as a formula after an apostrophe, and `to_json()` exactly.
   `--report PATH` writes it from the command line, as JSON for a name ending in `.json` and as CSV
   with a byte order mark for Excel otherwise; with `--restore` it counts the tokens of the answer.
   The report holds the originals: keep it as safe as the mapping.
@@ -67,12 +69,12 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   in an earlier turn. Once a second person with the surname joins the conversation, the surname
   written alone takes a token of its own from then on; the mapping then holds it under both, and
   `MaskedTurn.counts()` counts it once. A surname written before the person's name in the same
-  text takes the number the person gets. The mapping keeps the surname under that token as the text wrote it,
-  `{"<OSOBA_1:nazwisko:celownik>": "Kowalskiemu"}`, so restoring gives the text back exactly and
-  the surname stays a value of the mapping: it is masked wherever it comes later and found by the
-  last check before sending, as before, so nothing is masked less. A model may write such a token
-  itself, and every restore, streams and the gateway included, gives the surname alone, declined;
-  the token instructions say what it means. Masked text and mappings change shape:
+  text takes the number the person gets. The mapping keeps the surname under that token as the text
+  wrote it, `{"<OSOBA_1:nazwisko:celownik>": "Kowalskiemu"}`, so restoring gives the text back
+  exactly and the surname stays a value of the mapping: it is masked wherever it comes later and
+  found by the last check before sending, as before, so nothing is masked less. A model may write
+  such a token itself, and every restore, streams and the gateway included, gives the surname alone,
+  declined; the token instructions say what it means. Masked text and mappings change shape:
   `CASED_TOKEN_PATTERN` matches the new token, its word in a new group, `part`, and a key of a
   mapping may now be such a token, which `TOKEN_PATTERN` does not match. Code that copied the
   pattern should take the new one. A stable token from a key carries no surname, as it carries no

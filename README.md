@@ -752,7 +752,10 @@ existing file only once the new one is whole on disk.
 
 `replacement_report` lists what the masking replaced, for the records data protection asks you to
 keep: each token, its entity type, the original, and how many times the masked text holds it, a
-person's token in another case such as `<OSOBA_1:celownik>` included. It needs no extra:
+person's token in another case such as `<OSOBA_1:celownik>` included. A surname written alone has a
+row of its own under the token the mapping holds it with, `<OSOBA_1:nazwisko:celownik>` for
+"Kowalskiemu", as a `PERSON`. Each token in the text counts toward the token whose value restoring
+puts back for it, so the counts are what restoring replaces. It needs no extra:
 
 ```python
 from pathlib import Path
