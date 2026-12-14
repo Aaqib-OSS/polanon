@@ -36,6 +36,16 @@ def test_hallucinated_personal_data_is_reported():
     assert not report.is_clean
 
 
+def test_a_person_s_surname_alone_in_another_case_is_not_reported_as_new():
+    """The restore gives a surname's token as the surname alone, "Kowalskiemu" for
+    <OSOBA_1:nazwisko:celownik>: the person the conversation knows, not a new one."""
+    mapping = {"<OSOBA_1>": "Jan Kowalski", "<OSOBA_2>": "Zofia Wróblewska"}
+    for answer in ("Przekaż to Panu Kowalskiemu.", "Pani Wróblewskiej nie było."):
+        assert sweep(answer, mapping, NAME_GUARDS, ALL).is_clean
+    report = sweep("Przekaż to Panu Nowakowi.", mapping, NAME_GUARDS, ALL)
+    assert [span.entity_type for span in report.new_spans] == ["PERSON"]
+
+
 def test_known_values_read_differently_by_a_guard_are_not_reported_as_new():
     """A postcode rule reads "80-470" inside the known account "80-470-3"; two known values read
     together as one name; neither is anything the conversation did not already know."""

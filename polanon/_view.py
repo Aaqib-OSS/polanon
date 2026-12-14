@@ -13,6 +13,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+from polanon.policy import SURNAME
 from polanon.types import Span
 
 #: Spaces that Word, PDFs and web pages put between the groups of a number or between words. Polish
@@ -47,9 +48,11 @@ _LOW_SURROGATES = range(0xDC00, 0xE000)
 #: it as a space: glued to "OSOBA_1:" the Polish model found no surname, and what it found it
 #: read as an identifier, so the surname went out in the clear. The same in square brackets,
 #: "[OSOBA_1:Kowalski]": that is how ``MaskedTurn(plain_input=True)`` writes token-shaped text
-#: before the guards read it, and there the surname went out on every request.
+#: before the guards read it, and there the surname went out on every request. A surname's token
+#: has the word after a second colon: "<OSOBA_1:nazwisko:celownik>", "<OSOBA_1:nazwisko:Nowak>".
 _WORD_AFTER_THE_COLON = (
-    r"(?:<|(?P<bracket>\[))[A-Z_]+_\d+(?P<colon>:)(?P<word>[^\W\d_]+)(?(bracket)\]|>)"
+    rf"(?:<|(?P<bracket>\[))[A-Z_]+_\d+(?::(?i:{SURNAME}))?"
+    r"(?P<colon>:)(?P<word>[^\W\d_]+)(?(bracket)\]|>)"
 )
 #: A text containing none of these is read by the guards exactly as written, which is nearly always.
 _NEEDS_VIEW = re.compile(
@@ -101,8 +104,9 @@ def detection_view(text: str) -> View | None:
 
     In "<OSOBA_1:Kowalski>" the word after the colon names no case, so it is text, and the guards
     read the colon as a space; in "<OSOBA_1:celownik>" the whole token is masked text, read as
-    written. Token-shaped text that a turn with ``plain_input`` wrote in square brackets,
-    "[OSOBA_1:Kowalski]", is read the same way.
+    written, and so are a surname's tokens, "<OSOBA_1:nazwisko>" and
+    "<OSOBA_1:nazwisko:celownik>". Token-shaped text that a turn with ``plain_input`` wrote in
+    square brackets, "[OSOBA_1:Kowalski]", is read the same way.
     """
     special = _NEEDS_VIEW.search(text)
     if special is None:
@@ -118,7 +122,7 @@ def detection_view(text: str) -> View | None:
             chars.append(text[index:colon])
             starts.extend(range(index, colon))
             ends.extend(range(index + 1, colon + 1))
-            chars.append(":" if _names_a_case(special["word"]) else " ")
+            chars.append(":" if _is_the_tokens_own(special["word"]) else " ")
             starts.append(colon)
             ends.append(colon + 1)
             index = colon + 1
@@ -184,11 +188,11 @@ def _unescaped(text: str, escape: re.Match[str]) -> tuple[str, int] | None:
     return read_cluster(chr(code)), end
 
 
-def _names_a_case(word: str) -> bool:
-    """Return whether the word after a token's colon is the name of a case, "celownik"."""
+def _is_the_tokens_own(word: str) -> bool:
+    """Return whether the word after a token's colon is the token's own: a case, or "nazwisko"."""
     from polanon._inflection import case_of  # it reads names through this module
 
-    return case_of(word) is not None
+    return case_of(word) is not None or word.lower() == SURNAME
 
 
 def _between_words(text: str, index: int, end: int) -> bool:

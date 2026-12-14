@@ -198,6 +198,65 @@ def test_a_tool_that_looks_records_up_gets_the_values_as_they_were_masked():
     )
 
 
+def test_a_surname_written_alone_in_a_note_is_the_same_person_and_comes_back_as_written():
+    """A CRM note named the client in full and then by the surname in other cases, and the
+    model read three people."""
+    turn = anonymizer.turn()
+    note = (
+        "Dzwonił Jan Kowalski w sprawie faktury. Przekazałem Kowalskiemu ofertę. "
+        "Kowalskiego nie było w piątek, więc umówiłem się z Kowalskim na poniedziałek."
+    )
+    (masked,) = turn.mask_messages([{"role": "user", "content": note}])
+
+    assert masked["content"] == (
+        "Dzwonił <OSOBA_1> w sprawie faktury. Przekazałem <OSOBA_1:nazwisko:celownik> ofertę. "
+        "<OSOBA_1:nazwisko:dopełniacz> nie było w piątek, więc umówiłem się z "
+        "<OSOBA_1:nazwisko:narzędnik> na poniedziałek."
+    )
+    assert turn.restore(masked["content"]) == note
+    assert turn.counts() == {"PERSON": 4}
+
+
+def test_a_surname_s_token_a_model_writes_comes_back_as_the_surname_alone():
+    turn = anonymizer.turn()
+    turn.mask("Wniosek złożyła Anna Nowak, a Jan Kowalski go podpisał.")
+    answer = (
+        "Przekażę to <OSOBA_2:nazwisko:celownik>, a <OSOBA_1:nazwisko:dopełniacz> "
+        "zapytam o <OSOBA_2:Nazwisko>. <OSOBA_9:nazwisko:wołacz> zostaje."
+    )
+    assert turn.restore(answer) == (
+        "Przekażę to Kowalskiemu, a Nowak zapytam o Kowalski. <OSOBA_9:nazwisko:wołacz> zostaje."
+    )
+    assert turn.unknown_tokens(answer) == ["<OSOBA_9>"]
+    arguments = {"surname": "<OSOBA_2:nazwisko:celownik>", "who": "<OSOBA_2:nazwisko:wolacz>"}
+    assert turn.restore_data(arguments, as_held=True) == {"surname": "Kowalski", "who": "Kowalski"}
+
+
+def test_a_name_whose_surname_cannot_be_told_comes_back_whole():
+    turn = MaskedTurn(anonymizer, mapping={"<OSOBA_1>": "Ngozi Okonkwo", "<OSOBA_2>": "Jan"})
+    assert turn.restore("<OSOBA_1:nazwisko:celownik>, <OSOBA_2:nazwisko:celownik>") == (
+        "Ngozi Okonkwo, Janowi"
+    )
+
+
+def test_plain_input_writes_a_surname_s_token_in_square_brackets_too():
+    turn = anonymizer.turn(plain_input=True)
+    turn.mask("Dzwonił Jan Kowalski.")
+    text = "Stara odpowiedź: <OSOBA_1:nazwisko:celownik> wysłano ofertę, <OSOBA_1:nazwisko> też."
+    masked = turn.mask(text)
+    assert masked == (
+        "Stara odpowiedź: [OSOBA_1:nazwisko:celownik] wysłano ofertę, [OSOBA_1:nazwisko] też."
+    )
+    assert turn.restore(masked) == masked
+
+
+def test_the_polish_note_explains_a_surname_s_token():
+    note = token_instructions("pl")
+    assert "<OSOBA_1:nazwisko>" in note
+    assert "<OSOBA_1:nazwisko:celownik>" in note
+    assert "nazwisko" in token_instructions("en")
+
+
 def test_a_word_after_a_token_s_colon_that_names_no_case_is_masked():
     """The masking took everything after the colon for a case and sent "Kowalski" out."""
     turn = anonymizer.turn()
@@ -206,7 +265,7 @@ def test_a_word_after_a_token_s_colon_that_names_no_case_is_masked():
     typed = "Przekaż to <OSOBA_1:Kowalski>."
     masked = turn.mask(typed)
     assert "Kowalski" not in masked
-    assert masked == "Przekaż to <OSOBA_1:<OSOBA_2>>."
+    assert masked == "Przekaż to <OSOBA_1:<OSOBA_1:nazwisko>>."
     assert turn.restore(masked) == typed
     assert turn.mask("Dzwoniłem do <OSOBA_1:celownik>.") == "Dzwoniłem do <OSOBA_1:celownik>."
 
@@ -491,7 +550,7 @@ def test_arguments_given_as_a_value_and_old_function_calls_are_masked():
         (
             "Kowalski dzwonił wczoraj.",
             "Jan Kowalski prosi o fakturę.",
-            "<OSOBA_2> dzwonił wczoraj.",
+            "<OSOBA_1:nazwisko> dzwonił wczoraj.",
         ),
     ],
 )

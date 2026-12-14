@@ -34,8 +34,10 @@ def test_a_surname_alone_is_masked_after_the_full_name():
     """A lone surname went out in the clear after the full name was masked."""
     text = "Jan Kowalski prowadził projekt. Kowalski odpowiadał też za testy."
     result = mask(text)
-    assert result.anonymized == "<OSOBA_1> prowadził projekt. <OSOBA_2> odpowiadał też za testy."
-    assert result.mapping == {"<OSOBA_1>": "Jan Kowalski", "<OSOBA_2>": "Kowalski"}
+    assert result.anonymized == (
+        "<OSOBA_1> prowadził projekt. <OSOBA_1:nazwisko> odpowiadał też za testy."
+    )
+    assert result.mapping == {"<OSOBA_1>": "Jan Kowalski", "<OSOBA_1:nazwisko>": "Kowalski"}
     assert Anonymizer.restore(result.anonymized, result.mapping) == text
 
 
@@ -82,8 +84,8 @@ def test_a_lone_surname_in_lowercase_stays_an_ordinary_word():
 def test_a_surname_known_from_an_earlier_turn_is_masked_on_its_own():
     first = mask("Jan Kowalski")
     second = mask("Kowalski dzwonił.", first.mapping)
-    assert second.anonymized == "<OSOBA_2> dzwonił."
-    assert second.mapping["<OSOBA_2>"] == "Kowalski"
+    assert second.anonymized == "<OSOBA_1:nazwisko> dzwonił."
+    assert second.mapping["<OSOBA_1:nazwisko>"] == "Kowalski"
 
 
 def test_a_feminine_surname_in_another_case_is_masked_in_the_next_turn():
@@ -91,7 +93,10 @@ def test_a_feminine_surname_in_another_case_is_masked_in_the_next_turn():
     first = mask("Pracownica Natalia Bielska prosi o korektę.")
     text = "Dopisz, że Bielskiej potrzebne jest zaświadczenie."
     second = mask(text, first.mapping)
-    assert second.anonymized == "Dopisz, że <OSOBA_2> potrzebne jest zaświadczenie."
+    assert (
+        second.anonymized
+        == "Dopisz, że <OSOBA_1:nazwisko:dopełniacz> potrzebne jest zaświadczenie."
+    )
     assert Anonymizer.restore(second.anonymized, second.mapping) == text
 
 
@@ -331,15 +336,18 @@ def test_a_name_first_masked_in_another_case_gives_its_surname_in_the_nominative
 def test_the_parts_of_a_call_s_names_are_forgotten_with_its_values():
     """The parts are worked out once per value and kept until `forget`, which the gateway calls
     after each call, as it does for the keys of the values."""
-    from polanon import _known_parts, _matching
+    from polanon import _inflection, _known_parts, _matching
     from polanon.guards import names_pl
 
-    mask("Umowę podpisał Adam Kozieł.")
+    mask("Umowę podpisał Adam Kozieł. Dzwonił Jan Kowalski, przekazałem Kowalskiemu kopię.")
     assert _known_parts._parts_and_forms.cache_info().currsize > 0
+    assert _inflection.surname_cases.cache_info().currsize > 0
     _matching.forget()
     assert _known_parts._parts_and_forms.cache_info().currsize == 0
     assert names_pl._noun_surname_forms.cache_info().currsize == 0
     assert names_pl._nominatives.cache_info().currsize == 0
+    assert _inflection.surname_forms.cache_info().currsize == 0
+    assert _inflection.surname_cases.cache_info().currsize == 0
 
 
 @pytest.mark.parametrize(

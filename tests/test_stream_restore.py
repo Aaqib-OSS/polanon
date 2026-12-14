@@ -42,6 +42,28 @@ def test_a_case_that_never_closes_is_let_go():
     assert restorer.buffer == ""
 
 
+SURNAMES = {"<OSOBA_1>": "Zofią Wróblewską", "<OSOBA_1:nazwisko:dopełniacz>": "Wróblewskiej"}
+SURNAMES_TEXT = (
+    "Do <OSOBA_1:nazwisko:dopełniacz>, <OSOBA_1:nazwisko:miejscownik> i <OSOBA_1:nazwisko>."
+)
+
+
+@pytest.mark.parametrize("split_at", range(len(SURNAMES_TEXT) + 1))
+def test_a_surname_s_token_split_anywhere_restores_identically(split_at):
+    restorer = StreamRestorer(SURNAMES)
+    shown = restorer.feed(SURNAMES_TEXT[:split_at]) + restorer.feed(SURNAMES_TEXT[split_at:])
+    shown += restorer.flush()
+    assert shown == "Do Wróblewskiej, Wróblewskiej i Wróblewską."
+    assert shown == Anonymizer.restore(SURNAMES_TEXT, SURNAMES)
+
+
+def test_a_surname_s_case_that_never_closes_is_let_go():
+    restorer = StreamRestorer(SURNAMES)
+    text = "<OSOBA_1:nazwisko:" + "a" * 40
+    assert restorer.feed(text) == text
+    assert restorer.buffer == ""
+
+
 def test_unknown_tokens_are_passed_through_untouched():
     restorer = StreamRestorer(MAPPING)
     assert restorer.feed("kto to <OSOBA_9>?") + restorer.flush() == "kto to <OSOBA_9>?"
