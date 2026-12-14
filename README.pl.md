@@ -163,8 +163,10 @@ polanon --skip GPS --skip KW --file pismo.txt  # współrzędne GPS i księgi wi
 z mapowaniem zapisanym przez `--mapping`, także osobę w innym przypadku; token, którego mapowanie
 nie zna, zostaje bez zmian. `--json` wypisuje zamiast tego jeden obiekt JSON na stdout, dla
 skryptów: tekst, a także mapowanie, chyba że trafia do pliku z `--mapping` albo `--save-key`.
-`--save-key` zapisuje mapowanie w pliku zaszyfrowanym hasłem, a `--report` zapisuje, co zostało
-zastąpione: zobacz [Przechowywanie mapowania](#przechowywanie-mapowania-plik-klucza-i-raport).
+`--save-key` zapisuje mapowanie w pliku zaszyfrowanym hasłem, `--key` odczytuje je z takiego
+pliku, żeby nim przywracać albo zamaskować kolejny dokument tej samej sprawy tymi samymi tokenami,
+a `--report` zapisuje, co zostało zastąpione: zobacz
+[Przechowywanie mapowania](#przechowywanie-mapowania-plik-klucza-i-raport).
 
 Nazwy sądów, prokuratur i urzędów zostają czytelne poza miejscowością, która zostaje zamaskowana
 jako miejsce, tak jak opisuje [Nazwy, które mają zostać czytelne](#nazwy-które-mają-zostać-czytelne).
@@ -1003,16 +1005,28 @@ zawiera każdą wartość dokładnie. Znacznik wpisany przez ciebie, który w ma
 sobie, niczego nie zastąpił i nie ma wiersza.
 
 Z wiersza poleceń `--save-key` zapisuje mapowanie w pliku klucza, zamiast je wypisywać, a `--report`
-zapisuje raport: jako JSON dla nazwy kończącej się na `.json`, a jako CSV dla każdej innej:
+zapisuje raport: jako JSON dla nazwy kończącej się na `.json`, a jako CSV dla każdej innej.
+`--key` odczytuje plik klucza: `--restore` przywraca z jego mapowaniem, a maskowanie zaczyna od
+niego, więc kolejny dokument tej samej sprawy dostaje tokeny z pierwszego, a `--save-key` zapisuje
+potem powiększone mapowanie, także do tego samego pliku:
 
 ```bash
-polanon --file umowa.txt --save-key umowa.key --report umowa.csv > masked.txt
+polanon --file umowa.txt --save-key sprawa.key --report umowa.csv > masked.txt
+polanon --file aneks.txt --key sprawa.key --save-key sprawa.key > aneks-masked.txt
+polanon --restore --key sprawa.key --file answer.txt  # przywrócone tokeny z obu dokumentów
 ```
 
-Hasło pochodzi ze zmiennej środowiskowej `POLANON_KEY_PASSWORD` albo jest pytane dwa razy
-w terminalu. Nigdy nie jest argumentem, bo argumenty mogą odczytać inni użytkownicy komputera
-z listy procesów. Z `--restore` opcja `--report` liczy tokeny przywracanego zamaskowanego tekstu,
-na przykład odpowiedzi modelu.
+Hasło pochodzi ze zmiennej środowiskowej `POLANON_KEY_PASSWORD` albo jest pytane w terminalu: dwa
+razy dla samego `--save-key`, a raz z `--key`, bo plik klucza sam rozpoznaje błędne hasło;
+`--save-key` zapisuje wtedy z tym samym hasłem. Nigdy nie jest argumentem, bo argumenty mogą
+odczytać inni użytkownicy komputera z listy procesów. Błędne hasło albo plik, który nie jest
+plikiem klucza, jest ucięty albo został zmieniony, zatrzymuje polecenie, zanim cokolwiek zostanie
+zamaskowane czy zapisane, z komunikatem, który podaje nazwę pliku, ale żadnej wartości. Plik
+klucza jest zastępowany dopiero wtedy, gdy nowy jest w całości na dysku, a plik, który czyta
+`--key`, może nadpisać tylko `--save-key`. Bez `--save-key` powiększone mapowanie trafia tam, gdzie
+zawsze trafia mapowanie, na stderr albo do `--mapping`, jawnym tekstem. `--restore` bierze
+mapowanie z `--mapping` albo z `--key`, nigdy z obu naraz, a `--report` liczy wtedy tokeny
+przywracanego zamaskowanego tekstu, na przykład odpowiedzi modelu.
 
 ## Co maskować
 

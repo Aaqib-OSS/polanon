@@ -184,6 +184,17 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   starts. In `polanon-gateway` both reach the provider's endpoints, the extension API and every
   process of `--workers`, and the line it prints when it starts names them: "names of courts and
   offices readable, their towns masked; COORDINATES left unmasked".
+- **`--key PATH` reads a key file back on the command line.** `polanon --restore --key
+  sprawa.key` restores an answer with the mapping `--save-key` wrote, which only Python could read
+  before, and masking with `--key` starts from that mapping, so the next document of a case keeps
+  the tokens of the first, with `--file` and `--out` too. `--save-key` then saves the grown mapping
+  under the same password, to the same file too, which it replaces only once the new one is whole.
+  The password comes from `POLANON_KEY_PASSWORD` or is asked for once at the terminal, never as an
+  argument. A wrong password, or a file that is no key file, was cut short or was changed, stops
+  the command with exit status 2 before anything is masked or written, and the message names the
+  file and no value; without the `keyfile` extra the status is 3. `--restore` with both `--key`
+  and `--mapping` is refused, and so is any option but `--save-key` that would write over the key
+  file.
 
 ### Changed
 

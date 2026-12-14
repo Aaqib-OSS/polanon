@@ -157,7 +157,8 @@ polanon --skip GPS --skip KW --file pismo.txt  # GPS coordinates and land regist
 `--mapping` wrote, a person named in another case included; a token the mapping does not hold
 stays as it is. `--json` writes one JSON object to stdout instead, for a script: the text, and the
 mapping unless `--mapping` or `--save-key` takes it. `--save-key` keeps the mapping in a file
-encrypted under a password, and `--report` writes what was replaced: see
+encrypted under a password, `--key` reads one back, to restore with it or to mask the next
+document of the same case with the same tokens, and `--report` writes what was replaced: see
 [Keeping the mapping](#keeping-the-mapping-a-key-file-and-a-report).
 
 The names of courts, prosecutors' offices and public authorities stay readable but for their town,
@@ -970,16 +971,27 @@ value exactly. A placeholder you wrote yourself, which stands for itself in the 
 nothing and has no row.
 
 From the command line, `--save-key` keeps the mapping in a key file instead of printing it, and
-`--report` writes the report, as JSON for a name ending in `.json` and as CSV for any other:
+`--report` writes the report, as JSON for a name ending in `.json` and as CSV for any other.
+`--key` reads a key file back: `--restore` restores with its mapping, and masking starts from it,
+so the next document of the same case keeps the tokens of the first, and `--save-key` then saves
+the grown mapping, to the same file too:
 
 ```bash
-polanon --file umowa.txt --save-key umowa.key --report umowa.csv > masked.txt
+polanon --file umowa.txt --save-key sprawa.key --report umowa.csv > masked.txt
+polanon --file aneks.txt --key sprawa.key --save-key sprawa.key > aneks-masked.txt
+polanon --restore --key sprawa.key --file answer.txt  # tokens of both documents restored
 ```
 
-The password comes from the `POLANON_KEY_PASSWORD` environment variable, or is asked for twice at
-the terminal. It is never an argument, which other users of the machine could read in the list of
-processes. With `--restore`, `--report` counts the tokens of the masked text it restores, such as
-the model's answer.
+The password comes from the `POLANON_KEY_PASSWORD` environment variable, or is asked for at the
+terminal: twice for `--save-key` alone, and once with `--key`, since the key file tells a wrong
+one; `--save-key` then saves under that password too. It is never an argument, which other users
+of the machine could read in the list of processes. A wrong password, or a file that is no key
+file, was cut short or was changed, stops the command before anything is masked or written, with
+a message that names the file and no value. The key file is replaced only once the new one is
+whole on disk, and nothing but `--save-key` may write over the file `--key` reads. Without
+`--save-key` the grown mapping goes where a mapping always goes, to stderr or to `--mapping`, in
+the clear. `--restore` takes its mapping from `--mapping` or from `--key`, never from both, and
+`--report` then counts the tokens of the masked text it restores, such as the model's answer.
 
 ## Choosing what to mask
 
