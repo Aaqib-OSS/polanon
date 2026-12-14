@@ -9,6 +9,51 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Added
 
+- **Land registers, land parcels and case numbers are masked**, as three new types on by default.
+  `LAND_REGISTER`, token `<KW_1>`: a land register (księga wieczysta) number, "WA1M/00012345/1",
+  found anywhere when its check digit is right (the court code and the eight digits weighted 1,
+  3, 7 in turn, the sum modulo 10), in lowercase or with the slashes spaced too, and after "KW" or
+  "księga wieczysta" with any check digit, since a typo still points at the property; a register
+  from before the electronic one, a plain number, only after "księga wieczysta nr", because "KW nr
+  1234" is also a cash voucher. `PARCEL`, token `<DZIALKA_1>`: a parcel's number after "działka
+  nr", "działka ewidencyjna oznaczona numerem", "dz. ew." or "nr działki", every number of a list
+  ("działki nr 12/3, 12/4 i 15/1"), a number with a slash right after "działka", and a parcel's
+  full identifier from the land register, "146501_8.0101.123/4". A parcel number without a slash
+  needs three digits: a masked value is masked wherever it appears again, and "działka nr 12"
+  would take every later "12" with it. `CASE_NUMBER`, token `<SYGNATURA_1>`: a court case number
+  with its department's Roman numeral, "I C 1234/25", "II AKa 12/24", "I Nc-e 1234/25", "II SA/Wa
+  123/23"; after "sygn. akt" or "sygnatura" one without it as well, a bailiff's "Km 123/24" or the
+  Constitutional Tribunal's "K 12/23"; a prosecutor's "PR 1 Ds. 1234.2024"; and a notarial deed's
+  "Repertorium A nr 1234/2024". On OpenPII and KPWr, the 13 sample documents and the agent's calls
+  nothing masked or left changes.
+
+- **The external benchmark measures polanon with its judge**: `benchmarks/run_external.py --judge
+  URL` scores what the anonymized text hides, stage 1 and the judge's findings, as it scores every
+  other configuration. On OpenPII's 1,000 texts never read, polanon masks 4,850 of 5,255 values
+  whole (92.3%) with its judge and 4,968 (94.5%) with the arbiter as well, against 3,764 (71.6%)
+  without, with 309 and 277 spans outside the values against 306; Presidio masks 3,456 (65.8%)
+  with 2,641. On KPWr's 1,557 values it masks 1,495 (96.0%) with the judge, against 1,393 (89.5%)
+  without and Presidio's 1,384 (88.9%).
+- **The mapping in a file encrypted under a password**: `polanon.keyfile.save_mapping(mapping,
+  path, password)` writes the mapping to a file encrypted with AES-256-GCM under a key that
+  Argon2id derives from the password (64 MiB, 3 passes, 4 lanes, as RFC 9106 recommends), with a
+  new salt and nonce in a header the encryption authenticates, and `load_mapping(path, password)`
+  reads it back on any machine. A wrong password raises `WrongPasswordError`; a file that is no key
+  file, is cut short or was changed raises `CorruptKeyFileError`, and one a newer polanon wrote
+  `UnsupportedKeyFileError`, all three a `KeyFileError` and a `ValueError` whose message holds no
+  value. A save replaces an existing file only once the new one is whole. It needs the new extra,
+  `pip install "polanon[keyfile]"` (cryptography 44 or newer); `import polanon` still loads nothing
+  but the standard library, and without the extra both functions say what to install. From the
+  command line, `--save-key PATH` keeps the mapping in such a file instead of printing it, with the
+  password from `POLANON_KEY_PASSWORD` or typed twice at the terminal, never from an argument.
+- **A report of what was replaced, for data-protection records**:
+  `polanon.report.replacement_report(result)`, or `(mapping, masked_text)`, lists each token with
+  its entity type, the original and how many times the masked text holds it, a person's token in
+  another case such as `<OSOBA_1:celownik>` counted with its token. `to_csv()` writes it for a
+  spreadsheet, a value that would run as a formula after an apostrophe, and `to_json()` exactly.
+  `--report PATH` writes it from the command line, as JSON for a name ending in `.json` and as CSV
+  with a byte order mark for Excel otherwise; with `--restore` it counts the tokens of the answer.
+  The report holds the originals: keep it as safe as the mapping.
 - **Documents, with `pip install "polanon[docs]"`**: `polanon.docs.extract_text(path)` reads a PDF,
   DOCX or XLSX file, a CSV, JSON or plain text file, and with `polanon[ocr]` and tesseract's Polish
   data a scan or a photo, as plain text for a model, cut at `max_chars` (200,000 by default; None
@@ -33,15 +78,11 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   mapping.
 - **The command line masks documents**: `polanon --file umowa.docx` prints the masked text of a
   PDF, DOCX or XLSX file or a scan; `--out PATH` writes a masked copy instead, and with several
-  `--file`, `--out DIR` writes them all with one mapping, which goes to `--mapping` as for a text.
-  The exit status is 3 when a file needs the `docs` extra or OCR that is not installed.
-- **The external benchmark measures polanon with its judge**: `benchmarks/run_external.py --judge
-  URL` scores what the anonymized text hides, stage 1 and the judge's findings, as it scores every
-  other configuration. On OpenPII's 1,000 texts never read, polanon masks 4,850 of 5,255 values
-  whole (92.3%) with its judge and 4,968 (94.5%) with the arbiter as well, against 3,764 (71.6%)
-  without, with 309 and 277 spans outside the values against 306; Presidio masks 3,456 (65.8%)
-  with 2,641. On KPWr's 1,557 values it masks 1,495 (96.0%) with the judge, against 1,393 (89.5%)
-  without and Presidio's 1,384 (88.9%).
+  `--file`, `--out DIR` writes them all with one mapping. The mapping goes to `--mapping` or
+  `--save-key` as for a text, and `--report` lists what was replaced in all the copies together.
+  A `--mapping`, `--save-key` or `--report` that names a file the command reads or writes already
+  is refused before anything is masked. The exit status is 3 when a file needs the `docs` extra
+  or OCR that is not installed.
 
 ### Changed
 

@@ -56,6 +56,9 @@ haystack = ["haystack-ai>=3.0,<4"]
 # The masking gateway compatible with the OpenAI API, run on the operator's own machine:
 #     polanon-gateway --upstream https://api.openai.com/v1
 gateway = ["httpx>=0.27", "uvicorn>=0.30"]
+# A mapping saved to a file encrypted under a password: polanon.keyfile, and --save-key. Version 44
+# is the first with Argon2id.
+keyfile = ["cryptography>=44"]
 # PDF, DOCX and XLSX files, polanon.docs: their text, and masked copies in their own format.
 # Text, CSV and JSON files need nothing beyond the standard library.
 docs = ["pypdf>=6.21.1", "python-docx>=1.1", "openpyxl>=3.1"]
@@ -72,6 +75,7 @@ dev = [
     "mypy>=1.11",
     "pre-commit>=3.8",
     "httpx>=0.27",
+    "cryptography>=44",
 ]
 
 [project.scripts]

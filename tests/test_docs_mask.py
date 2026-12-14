@@ -5,6 +5,8 @@ who receives it would read it, and also byte by byte: no original value may be l
 the archive a DOCX or XLSX file is, formatting, properties and hidden parts included.
 """
 
+import csv
+import io
 import json
 import zipfile
 
@@ -805,6 +807,83 @@ def test_options_that_do_not_go_together_are_refused(capsys, args, message):
         _cli(*args)
     assert exit_info.value.code == 2
     assert message in capsys.readouterr().err
+
+
+def test_a_case_keeps_its_one_mapping_in_a_key_file_and_its_report(tmp_path, capsys, monkeypatch):
+    """--file several times with --out, --save-key and --report: one mapping for every copy."""
+    pytest.importorskip("cryptography")
+    from polanon.keyfile import load_mapping
+
+    def build_contract(document):
+        document.add_paragraph(f"Umowę podpisał Jan Kowalski, PESEL {PESEL}, mail {EMAIL}.")
+
+    def build_clients(workbook):
+        workbook.active.append(["Jan Kowalski", int(PESEL), NIP])
+
+    contract = _docx(tmp_path, build_contract)
+    clients = _workbook(tmp_path, build_clients)
+    out, key, report = tmp_path / "out", tmp_path / "klucz.bin", tmp_path / "raport.csv"
+    monkeypatch.setenv("POLANON_KEY_PASSWORD", "zmyślone hasło do testu")
+
+    status = _cli(
+        "--file", contract, "--file", clients, "--out", f"{out}/", "--save-key", key,
+        "--report", report,
+    )  # fmt: skip
+
+    assert status == 0
+    captured = capsys.readouterr()
+    assert captured.out.splitlines() == [str(out / "umowa.docx"), str(out / "klienci.xlsx")]
+    for value in ("Kowalski", PESEL, NIP, EMAIL):
+        assert value not in captured.out + captured.err
+    mapping = load_mapping(key, "zmyślone hasło do testu")
+    assert mapping == {
+        "<OSOBA_1>": "Jan Kowalski",
+        "<PESEL_1>": PESEL,
+        "<EMAIL_1>": EMAIL,
+        "<NIP_1>": NIP,
+    }
+    copies = extract_text(out / "umowa.docx") + "\n" + extract_text(out / "klienci.xlsx")
+    assert _restored(copies, mapping).count(PESEL) == 2
+    rows = list(csv.reader(io.StringIO(report.read_text(encoding="utf-8-sig"))))
+    assert {token: original for token, _, original, _ in rows[1:]} == mapping
+    assert {token: int(count) for token, _, _, count in rows[1:]} == {
+        "<OSOBA_1>": 2,
+        "<PESEL_1>": 2,
+        "<EMAIL_1>": 1,
+        "<NIP_1>": 1,
+    }
+
+
+@pytest.mark.parametrize(
+    ("args", "clash"),
+    [
+        (["--file", "umowa.txt", "--mapping", "umowa.txt"], "--mapping umowa.txt"),
+        (["--file", "umowa.txt", "--report", "m.json", "--mapping", "m.json"], "--report m.json"),
+        (["--file", "umowa.txt", "--save-key", "k.key", "--report", "k.key"], "--report k.key"),
+        (["--file", "umowa.txt", "--out", "kopia.txt", "--mapping", "kopia.txt"], "--mapping"),
+        (
+            ["--file", "a.txt", "--file", "b.txt", "--out", "out", "--report", "out/a.txt"],
+            "--report",
+        ),
+        (["--file", "umowa.txt", "--out", "umowa.txt"], "the masked copy umowa.txt"),
+        (["--restore", "--mapping", "m.json", "--report", "m.json", "<OSOBA_1>"], "--report"),
+    ],
+)
+def test_a_file_written_over_one_the_command_reads_or_writes_is_refused(
+    tmp_path, capsys, monkeypatch, args, clash
+):
+    """A mapping written over its document, or a report over the mapping, undoes the masking."""
+    monkeypatch.chdir(tmp_path)
+    for name in ("umowa.txt", "a.txt", "b.txt", "m.json"):
+        (tmp_path / name).write_text(f"PESEL {PESEL}", encoding="utf-8")
+    with pytest.raises(SystemExit) as exit_info:
+        _cli(*args)
+    assert exit_info.value.code == 2
+    err = capsys.readouterr().err
+    assert clash in err
+    assert "would be written over" in err
+    assert (tmp_path / "umowa.txt").read_text(encoding="utf-8") == f"PESEL {PESEL}"
+    assert not (tmp_path / "out").exists()
 
 
 def test_a_file_that_cannot_be_masked_is_named_and_fails(tmp_path, capsys):

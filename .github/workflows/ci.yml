@@ -178,7 +178,7 @@ jobs:
         run: |
           pip install build
           python -m build --wheel
-          pip install "$(ls dist/polanon-*.whl)[ner,judge]" pytest pytest-asyncio httpx \
+          pip install "$(ls dist/polanon-*.whl)[ner,judge,keyfile]" pytest pytest-asyncio httpx \
             anthropic openai
           python -m spacy download pl_core_news_md
 
@@ -215,6 +215,11 @@ jobs:
           # Without its extra the gateway's command says what to install, and starts nothing.
           if /tmp/bare/bin/polanon-gateway --upstream http://localhost:1/v1 2> hint.txt; then exit 1; fi
           grep -q 'polanon\[gateway\]' hint.txt
+          # Without its extra --save-key says what to install, and prints no masked text.
+          if POLANON_KEY_PASSWORD=ci-only /tmp/bare/bin/polanon --save-key k.key "Jan Kowalski" \
+            > masked.txt 2> keyfile-hint.txt; then exit 1; fi
+          grep -q 'polanon\[keyfile\]' keyfile-hint.txt
+          test ! -s masked.txt
           # And so does a DOCX file without the docs extra, while a text file needs none.
           printf 'x' > umowa.docx
           if /tmp/bare/bin/polanon --file umowa.docx 2> docs-hint.txt; then exit 1; fi

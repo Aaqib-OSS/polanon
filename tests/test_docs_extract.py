@@ -714,6 +714,12 @@ def test_ocr_without_its_polish_data_reports_itself_unavailable(monkeypatch):
 def test_a_picture_with_too_many_pixels_is_refused_before_ocr(tmp_path, monkeypatch):
     image_module = pytest.importorskip("PIL.Image")
 
+    def must_not_read(image, lang):
+        raise AssertionError("a picture past the limit reached tesseract")
+
+    fake_pytesseract = types.ModuleType("pytesseract")
+    fake_pytesseract.image_to_string = must_not_read
+    monkeypatch.setitem(sys.modules, "pytesseract", fake_pytesseract)
     monkeypatch.setattr(ocr, "is_available", lambda: True)
     monkeypatch.setattr(ocr, "MAX_OCR_PIXELS", 100 * 100)
     path = tmp_path / "plakat.png"

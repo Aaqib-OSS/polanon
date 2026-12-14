@@ -141,6 +141,21 @@ def mask_files(
         UnsupportedFileError, ModuleNotFoundError, MaskingUnavailableError, OSError: as
             :func:`mask_file` raises them. Every file is checked before the first one is written.
     """
+    return _mask_case(paths, out_dir, anonymizer, mapping, text_format=text_format)[0]
+
+
+def _mask_case(
+    paths: Iterable[str | Path],
+    out_dir: str | Path,
+    anonymizer: Anonymizer,
+    mapping: dict[str, str] | None = None,
+    *,
+    text_format: TextFormat = "txt",
+) -> tuple[dict[str, str], list[AnonymizationResult]]:
+    """Do what :func:`mask_files` does, and return each file's last result with the mapping.
+
+    The command line counts the tokens of every copy in its report, as the copies hold them.
+    """
     if text_format not in ("txt", "docx"):
         raise ValueError(f"text_format is 'txt' or 'docx', not {text_format!r}")
     sources = [Path(path) for path in paths]
@@ -166,14 +181,16 @@ def mask_files(
                 pass
     directory.mkdir(parents=True, exist_ok=True)
     whole = dict(mapping or {})
+    results: dict[int, AnonymizationResult] = {}
 
     def mask(index: int) -> None:
         with naming(sources[index]):
             result = maskers[index](sources[index], targets[index], anonymizer, dict(whole))
         whole.update(result.mapping)
+        results[index] = result  # the last masking of a file is the copy written
 
     settled(list(range(len(sources))), mask, lambda: len(whole))
-    return whole
+    return whole, [results[index] for index in range(len(sources))]
 
 
 def masked_name(path: Path, text_format: TextFormat = "txt") -> str:
