@@ -2,6 +2,7 @@
 
     python benchmarks/run_external.py                      # OpenPII and KPWr, polanon only
     python benchmarks/run_external.py --presidio           # Presidio set up as compare_presidio.py
+    python benchmarks/run_external.py --judge http://127.0.0.1:8080/v1   # and polanon's judge
     python benchmarks/run_external.py --teryt              # every street in GUS's TERYT catalogue
 
 The data is downloaded on first use into ~/.cache/polanon/benchmarks (or --data) and never kept in
@@ -21,11 +22,15 @@ this repository:
   in a form, before a postcode and in a sentence; masked whole means in all three.
 
 Scoring is benchmarks/run.py's: a value counts as masked when every character of it is covered.
+With --judge, polanon also runs with its stage-2 judge, a model behind an OpenAI-compatible API
+such as polanon-judge-1.5B in llama-server. What counts then is what the anonymized text hides:
+stage 1's spans and the judge's findings, placed as the pipeline places them.
 """
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import csv
 import http.cookiejar
 import io
@@ -43,6 +48,7 @@ from typing import Any
 from run import EVALUATED, GoldEntity, Score, evaluate, guards_for, merge_spans
 
 from polanon import Guard
+from polanon.types import Span
 
 OPENPII = (
     "https://huggingface.co/datasets/ai4privacy/pii-masking-openpii-1m/resolve/main/data/"
@@ -389,13 +395,43 @@ def score(
     return totals, extra, time.perf_counter() - started
 
 
+class JudgedGuard(Guard):
+    """Stage 1 and the stage-2 judge as the pipeline runs them, in the shape of one guard.
+
+    It returns the spans the anonymized text hides: stage 1's, and the judge's findings placed as
+    the pipeline places them, so the same scoring applies. A text the judge fails on counts with
+    stage 1 alone, as `judge_fallback="send_stage1"` sends it; `failed` counts such texts.
+    """
+
+    name = "judged"
+
+    def __init__(self, guards: list[Guard], url: str) -> None:
+        """Build the anonymizer: these guards, and the judge at `url`, an OpenAI-compatible API."""
+        from polanon import Anonymizer
+        from polanon.judge import RemoteJudge
+
+        judge = RemoteJudge(base_url=url, api_key="local", model="polanon-judge", timeout=120.0)
+        self.anonymizer = Anonymizer(guards, judge=judge, enabled=EVALUATED)
+        self.failed = 0
+
+    def detect(self, text: str, enabled: set[str]) -> list[Span]:
+        """Mask the text with the judge, and return what it hides in the text's coordinates."""
+        result = asyncio.run(self.anonymizer.anonymize(text))
+        self.failed += result.judge_failed
+        return list(result.spans)
+
+
 def configurations(
-    presidio: bool, without_ml_filter: bool = False, arbiter: bool = False
+    presidio: bool,
+    without_ml_filter: bool = False,
+    arbiter: bool = False,
+    judge: str | None = None,
 ) -> list[tuple[str, list[Guard], bool]]:
     """The rules alone, with the spaCy model and paranoid when it is installed, and Presidio.
 
     The spaCy model runs with its ML filter, as it does by default; with `without_ml_filter`, also
-    without it, for comparison.
+    without it, for comparison. With `judge`, the URL of polanon's judge, the spaCy model and the
+    arbiter, if asked, also run with that judge.
     """
     from polanon import ner_available
 
@@ -409,6 +445,12 @@ def configurations(
         if arbiter:
             guards = guards_for(True, "pl_core_news_md", arbiter=True)
             found.append(("polanon + arbiter (md and FastPDN)", guards, False))
+        if judge:
+            judged = JudgedGuard(guards_for(True, "pl_core_news_md"), judge)
+            found.append(("polanon + pl_core_news_md + judge", [judged], False))
+            if arbiter:
+                judged = JudgedGuard(guards_for(True, "pl_core_news_md", arbiter=True), judge)
+                found.append(("polanon + arbiter + judge", [judged], False))
     if presidio:
         from compare_presidio import PresidioGuard
 
@@ -424,6 +466,9 @@ def table(
     recall_only: bool = False,
 ) -> None:
     """Print one dataset's markdown table, a line per type, and the totals."""
+    judged = [g for _, guards, _ in setups for g in guards if isinstance(g, JudgedGuard)]
+    for guard in judged:
+        guard.failed = 0
     results = {
         name: score(documents, guards, union=union, recall_only=recall_only)
         for name, guards, union in setups
@@ -443,13 +488,15 @@ def table(
             cells.append(f"{s.masked} ({100 * s.masked / kinds[kind]:.0f}%){part}")
         print(f"| {kind} | {kinds[kind]} | " + " | ".join(cells) + " |")
     print()
-    for name, (totals, extra, seconds) in results.items():
+    for (name, guards, _), (totals, extra, seconds) in zip(setups, results.values(), strict=True):
         gold = sum(s.gold for s in totals.values())
         masked = sum(s.masked for s in totals.values())
         outside = "" if recall_only else f"{extra} spans outside the annotations, "
+        failed = sum(g.failed for g in guards if isinstance(g, JudgedGuard))
+        failures = f", the judge failed on {failed} texts" if failed else ""
         print(
             f"- {name}: {masked} of {gold} masked whole ({100 * masked / gold:.1f}%), "
-            f"{outside}{seconds:.0f} s"
+            f"{outside}{seconds:.0f} s{failures}"
         )
 
 
@@ -493,8 +540,11 @@ def main() -> int:
     parser.add_argument(
         "--arbiter", action="store_true", help="also md and FastPDN, the arbiter deciding"
     )
+    parser.add_argument(
+        "--judge", metavar="URL", help="also with polanon's judge at this OpenAI-compatible URL"
+    )
     args = parser.parse_args()
-    setups = configurations(args.presidio, args.without_ml_filter, args.arbiter)
+    setups = configurations(args.presidio, args.without_ml_filter, args.arbiter, args.judge)
 
     rows = openpii_rows(args.data)
     random.Random(SEED).shuffle(rows)  # noqa: S311 - a fixed sample, not a secret

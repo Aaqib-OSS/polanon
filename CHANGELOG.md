@@ -7,6 +7,16 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ## [Unreleased]
 
+### Added
+
+- **The external benchmark measures polanon with its judge**: `benchmarks/run_external.py --judge
+  URL` scores what the anonymized text hides, stage 1 and the judge's findings, as it scores every
+  other configuration. On OpenPII's 1,000 texts never read, polanon masks 4,850 of 5,255 values
+  whole (92.3%) with its judge and 4,968 (94.5%) with the arbiter as well, against 3,764 (71.6%)
+  without, with 309 and 277 spans outside the values against 306; Presidio masks 3,456 (65.8%)
+  with 2,641. On KPWr's 1,557 values it masks 1,495 (96.0%) with the judge, against 1,393 (89.5%)
+  without and Presidio's 1,384 (88.9%).
+
 ## [0.4.8] - 2026-12-14
 
 A release that changes no masking: polanon now has a Polish stage-2 judge of its own, a model on
