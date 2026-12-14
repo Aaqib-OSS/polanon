@@ -17,8 +17,32 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   123/4", and in the reversed order, "numery działek 45/6 i 45/7". What makes a number a parcel's
   is as in 0.5.0: the word for a number before it, or a slash in a number right after the word.
   A bare number is none, so "na działce 1200 m2", "na działce stoi 5 domów" and "z 20 działek 12
-  jest zabudowanych" stay as written. OpenPII, KPWr, the 13 sample documents and the agent's
-  calls are masked as before.
+  jest zabudowanych" stay as written.
+- **A parcel's number is masked in more of the ways it is written.** With the register next to
+  the word for a number or to the word "działka": "działka o numerze ewidencyjnym 123/4",
+  "działka nr ew. 123/4", "nr ewid.", "nr geod.", "na działce ew. nr 245", "działka oznaczona w
+  ewidencji gruntów numerem 123/4". After more of the words that describe a parcel: "działka
+  niezabudowana nr 123/4", "sąsiednia", "rekreacyjna", "inwestycyjna", "drogowa", "ogrodowa",
+  "gminna". After a colon and in a bracket: "Działka: 123/4", "Działka: nr 123/4", "działka (nr
+  123/4)". After the abbreviation with the register or without its dot, "dz. ewid. nr 123/4",
+  "dz. nr ew. 123/4", "dz nr 123/4", and in the reversed order with the register, "numer
+  ewidencyjny działki: 245", "nr ewid. działki: 123/4". And every number of a list, where 0.5.0
+  took the first: "na działkach 12/3, 12/4 i 15/1", each with its slash, "działki nr 12/3, nr
+  12/4 i nr 15/1", "między działkami 245/3 a 245/4" and, in capitals, "DZIAŁEK NR 12/3 I 12/4".
+  Of the 40,414 texts kept for the benchmarks three are masked otherwise than by 0.5.0, each at
+  a parcel's number in a public notice: "działce ew. nr" twice, "na działkach o nr geodezyjnym"
+  once. OpenPII, KPWr, the 13 sample documents and the agent's calls score as they did.
+- **What follows a parcel's number is not taken for one more parcel.** In "Działka nr 123/4,
+  1500 m2, cena 250 000 zł" 0.5.0 read "1500" as the second parcel of a list, and in "pow. dz.
+  800 m2" it read the area as a parcel. A masked value is masked wherever it appears again, so
+  every "1500" and "800" further on went with them. A number that no word for a number
+  announces, which is every number of a list but its first and a number right after "działka"
+  or "dz.", is now read for what else it may be: an area ("1500 m2", "800 mkw"), an amount
+  ("250 000 zł", "250 tys."), a year with its word ("2024 r."), a date with slashes
+  ("15/03/2024"), a share ("1/2 udziału", "udział w działce 1/2"), a part of a hectare ("działka
+  1/2 ha") and, alone after the word, "24/7" and "50/50". The number right after "nr", "numer"
+  or "ozn." is a parcel's whatever follows it, as it was, and so is a number with a slash that
+  is no part of a whole: "działka 123/4 567 m2".
 
 ## [0.5.0] - 2026-12-14
 

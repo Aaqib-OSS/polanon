@@ -540,31 +540,63 @@ _LAND_REGISTER_LABEL = (
 #: One parcel number: the parcel and its divisions, "123", "123/4" or "123/4/2". Not the start of
 #: a date or an amount: "15.03.2024" after a list of parcels is no parcel.
 _PARCEL_NUMBER = r"\d+(?:/\d+)*(?![\d/]|[.,]\d)"
-#: A list of parcel numbers: "12/3, 12/4 i 15/1".
-_PARCEL_LIST = rf"{_PARCEL_NUMBER}(?:\s*(?:,|;|\bi\b|\boraz\b)\s*{_PARCEL_NUMBER})*"
+#: What joins the numbers of a list, in capitals too: "12/3, 12/4 i 15/1", "12/3 ORAZ 12/4",
+#: "między działkami 12/3 a 12/4".
+_PARCEL_JOINT = r"\s*(?:[,;]|\b(?i:i|oraz|a)\b)\s*"
+#: A list of parcel numbers, the word for a number perhaps said again: "12/3, 12/4 i 15/1",
+#: "12/3, nr 12/4 i nr 15/1".
+_PARCEL_LIST = rf"{_PARCEL_NUMBER}(?:{_PARCEL_JOINT}(?:(?i:nr)\.?\s*)?{_PARCEL_NUMBER})*"
+#: A parcel number with a slash and a list of them, for where no word for a number stands.
+_SLASHED_PARCEL = r"\d+/\d+(?:/\d+)*(?![\d/]|[.,]\d)"
+_SLASHED_PARCEL_LIST = rf"{_SLASHED_PARCEL}(?:{_PARCEL_JOINT}{_SLASHED_PARCEL})*"
 #: The word "działka" in every case and number, with or without its Polish letter: "działka",
 #: "działki", "działkę", "działkami", and the two forms where no "k" follows the "ł", "działce"
 #: (dative and locative, "na działce") and "działek" (genitive plural, "sprzedaż działek").
 _PARCEL_NAME = r"dzia[łl](?:k\w*|ce|ek)"
-#: Words describing a parcel between its name and its number: "działka gruntu", "ewidencyjna".
-_PARCEL_KIND = r"(?:\s+(?:gruntu|ewidencyjn\w*|budowlan\w*|roln\w*|le[śs]n\w*|zabudowan\w*))*"
-#: Words that end right before a parcel's number: "nr", "numer", "o numerze", "oznaczona numerem".
-_PARCEL_NUMBER_WORD = r"\s+(?:o\s+)?(?:nr|numer\w*|oznaczon\w*\s+(?:nr|numer\w*)|ozn\.)\.?"
+#: The register a parcel's number is kept in, cut short as it is next to "dz.": "ew.", "ewid.",
+#: "geod.".
+_PARCEL_REGISTER_SHORT = r"(?:(?:ew(?:id)?|geod)\.\s*)?"
+#: The same written out too, next to "działka" or to the word for a number: "ewidencyjna",
+#: "o numerze ewidencyjnym", "numer geodezyjny", "nr ew.".
+_PARCEL_REGISTER = r"(?:ewidencyjn\w*|geodezyjn\w*|(?:ew(?:id)?|geod)\.)"
+#: Words describing a parcel between its name and its number: "działka gruntu", "ewidencyjna",
+#: "niezabudowana", "sąsiednia", "ew.".
+_PARCEL_KIND = (
+    r"(?:\s+(?:gruntu|gruntow\w*|budowlan\w*|roln\w*|le[śs]n\w*|(?:nie)?zabudowan\w*"
+    r"|(?:nie)?uzbrojon\w*|drogow\w*|inwestycyjn\w*|us[łl]ugow\w*|przemys[łl]ow\w*"
+    r"|rekreacyjn\w*|letniskow\w*|siedliskow\w*|ogrodow\w*|gminn\w*|wydzielon\w*"
+    rf"|s[ąa]siedni\w*|przyleg[łl]\w*|{_PARCEL_REGISTER}))*"
+)
+#: Words that end right before a parcel's number, after a colon or a bracket too: "nr", "numer",
+#: "o numerze", "oznaczona numerem", "oznaczona w ewidencji gruntów numerem", "ozn. nr", "(nr",
+#: and the register after them: "o numerze ewidencyjnym", "nr ew.", "nr geod.".
+_PARCEL_NUMBER_WORD = (
+    r"(?:\s*:)?\s+\(?(?:o\s+)?(?:"
+    r"(?:oznaczon\w*(?:\s+w\s+ewidencji\s+grunt[óo]w(?:\s+i\s+budynk[óo]w)?)?\s+|ozn\.\s*)?"
+    rf"(?:nr|numer\w*)\.?(?:\s+{_PARCEL_REGISTER})?"
+    r"|ozn\.)"
+)
 #: A parcel's number after the word "działka" and the word for a number, or right after
-#: "działka" when the number has a slash: "działka nr 123", "działki ewidencyjne nr 12/3, 12/4",
-#: "na działce 123/4". The word alone is also a share or a field of work, so a bare number after
-#: it, often its area ("działka 1200 m2") or a count ("z działek 12 sprzedano"), is no parcel's.
+#: "działka" or its colon when the number has a slash: "działka nr 123", "działki ewidencyjne nr
+#: 12/3, 12/4", "na działce 123/4", "na działkach 12/3 i 12/4", "Działka: 123/4". The word alone
+#: is also a share or a field of work, so a bare number after it, often its area ("działka 1200
+#: m2") or a count ("z działek 12 sprzedano"), is no parcel's. See _locate_parcels for the numbers
+#: with a slash that are none either.
 _PARCEL_AFTER_NAME = (
     rf"(?i:\b{_PARCEL_NAME}{_PARCEL_KIND})"
     rf"(?:(?i:{_PARCEL_NUMBER_WORD})\s*:?\s*(?P<value>{_PARCEL_LIST})"
-    rf"|\s+(?P<slashed>\d+/\d+(?:/\d+)*(?![\d/]|[.,]\d)))"
+    rf"|(?:\s*:\s*|\s+)(?P<slashed>{_SLASHED_PARCEL_LIST}))"
 )
-#: The abbreviation and the reversed order: "dz. nr 123/4", "dz. ew. 12/3", "nr działki 45/6",
-#: "numery działek 45/6 i 45/7".
+#: The abbreviation and the reversed order: "dz. nr 123/4", "dz. ew. 12/3", "dz. nr ewid. 123/4",
+#: "dz nr 123/4", where the missing dot needs the "nr", "nr działki 45/6", "numery działek 45/6 i
+#: 45/7", "numer ewidencyjny działki: 245".
 _PARCEL_AFTER_ABBREVIATION = (
-    r"(?i:\bdz\.\s*(?:ew\.\s*)?(?:nr\.?\s*)?"
-    rf"|\b(?:nr|numer\w*)\.?\s+{_PARCEL_NAME}(?:\s+ewidencyjn\w*)?\s*:?\s*)"
-    rf"(?P<value>{_PARCEL_LIST})"
+    r"(?i:"
+    rf"\bdz\.\s*{_PARCEL_REGISTER_SHORT}(?:(?:o\s+)?nr\.?\s*)?{_PARCEL_REGISTER_SHORT}"
+    rf"|\bdz\s+{_PARCEL_REGISTER_SHORT}nr\.?\s*{_PARCEL_REGISTER_SHORT}"
+    rf"|\b(?:nr|numer\w*)\.?(?:\s+{_PARCEL_REGISTER})?\s+{_PARCEL_NAME}{_PARCEL_KIND}\s*"
+    r")"
+    rf":?\s*(?P<value>{_PARCEL_LIST})"
 )
 #: A parcel's full identifier from the land and building register: the TERYT code of the
 #: municipality, the precinct's number, an optional map sheet and the parcel's number:
@@ -1280,24 +1312,118 @@ _ONE_PARCEL = re.compile(r"\d+(?:/\d+)*")
 #: A parcel number without a slash needs this many digits. A value is masked wherever it appears
 #: again, and "działka nr 12" would take every later "12" with it: "12 miesięcy", "12 zł".
 _SHORTEST_PARCEL = 3
+#: A word for a number in a parcel's label: "nr", "numerze", "ozn.".
+_NUMBER_WORD = re.compile(r"\b(?:nr|numer|ozn\.)", re.IGNORECASE)
+#: A date written with slashes, which has the shape of a parcel divided twice: "15/03/2024".
+_SLASH_DATE = re.compile(r"(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2])/(?:19|20)\d{2}")
+#: Right after a number, what makes it an area, an amount or a part: "1500 m2", "800 mkw", "250
+#: tys. zł", "100%". "0,5 ha" has a comma and is no parcel's number already. Whole words only:
+#: "102 zlokalizowane" starts with no currency.
+_UNIT_AFTER = re.compile(
+    r"\s?(?:(?:m\s?2|m²|m\^2|m\.?\s?kw|metr\w*|ha|hektar\w*|ar[óo]w"
+    r"|z[łl](?:ot(?:y|e|ych))?|pln|euro?|tys|mln)(?!\w)|%)",
+    re.IGNORECASE,
+)
+#: Right after a number, the next groups of a longer one: "250 000 zł", "600 700 800".
+_GROUPS_AFTER = re.compile(r"(?:[ \xa0]\d{3})+(?!\d)")
+#: A year with the word for it: "2024 r.", "2019 roku". Masked as a parcel, it would take every
+#: mention of that year in the text with it.
+_YEAR_AND_ITS_WORD = re.compile(r"(?:19|20)\d{2}[ \xa0]?(?:r\.|rok\w*)(?!\w)", re.IGNORECASE)
+#: Right after a fraction, what makes it a share or a part of a parcel: "1/2 części", "1/2
+#: udziału", "1/2 działki".
+_SHARE_AFTER = re.compile(r"\s*(?:cz[ęe][śs]ci\b|cz\.|udzia[łl]|dzia[łl]\w)", re.IGNORECASE)
+#: Right before the word "działka", what makes a fraction after it a share: "udział w działce".
+_SHARE_BEFORE = re.compile(r"\budzia[łl]\w*\s+we?\s+$", re.IGNORECASE)
+#: Sayings, when one stands alone after the word: round the clock, "jestem na działce 24/7", and
+#: in halves, "podział działki 50/50".
+_SAYINGS = frozenset({"24/7", "24/7/365", "50/50"})
 
 
 def _locate_parcels(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     """Return each parcel number of a list after its label, or a parcel's full identifier.
 
     "działki nr 12/3, 12/4 i 15" are two parcels and a 15, which, too short to be told from any
-    other number, stays readable.
+    other number, stays readable. The number a word for a number announces, "nr 123/4", is a
+    parcel's whatever follows it. Every other one, the next ones of its list and a number right
+    after "działka" or "dz.", is also read for what else it may be: "działka nr 123/4, 1500 m2,
+    cena 250 000 zł" names one parcel and "pow. dz. 800 m2" none.
     """
     groups = match.re.groupindex
-    for group in ("slashed", "value"):
-        if group in groups and match.group(group) is not None:
-            start = match.start(group)
-            return [
-                (start + number.start(), start + number.end())
-                for number in _ONE_PARCEL.finditer(match.group(group))
-                if "/" in number.group() or len(number.group()) >= _SHORTEST_PARCEL
-            ]
-    return [match.span()]  # a TERYT identifier
+    if "value" in groups and match.group("value") is not None:
+        first, *rest = _numbers_of(match, "value")
+        numbers = [number for number in rest if _may_be_a_parcel(text, *number)]
+        announced = _NUMBER_WORD.search(text, match.start(), match.start("value")) is not None
+        if announced or _may_be_a_parcel(text, *first):
+            numbers.insert(0, first)
+    elif "slashed" in groups and match.group("slashed") is not None:
+        numbers = _unannounced_parcels(text, match)
+    else:
+        return [match.span()]  # a TERYT identifier
+    return [
+        (start, end)
+        for start, end in numbers
+        if "/" in text[start:end] or end - start >= _SHORTEST_PARCEL
+    ]
+
+
+def _numbers_of(match: re.Match[str], group: str) -> list[tuple[int, int]]:
+    """Return where each number of a matched list of parcels stands in the text."""
+    start = match.start(group)
+    return [
+        (start + number.start(), start + number.end())
+        for number in _ONE_PARCEL.finditer(match.group(group))
+    ]
+
+
+def _unannounced_parcels(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
+    """Return the parcels among the numbers with a slash that stand right after "działka".
+
+    No word says they are the numbers of parcels, and some are not: "jestem na działce 24/7" says
+    for how long and "udział w działce 1/2" how much of it. "Działki 12/3 i 24/7" and "udział w
+    działce 123/4" name parcels.
+    """
+    numbers = _numbers_of(match, "slashed")
+    first = text[slice(*numbers[0])]
+    if len(numbers) == 1 and first in _SAYINGS:
+        return []
+    before = text[max(0, match.start() - _LABEL_REACH) : match.start()]
+    if _is_proper_fraction(first) and _SHARE_BEFORE.search(before) is not None:
+        numbers = numbers[1:]
+    return [number for number in numbers if _may_be_a_parcel(text, *number)]
+
+
+def _may_be_a_parcel(text: str, start: int, end: int) -> bool:
+    """Whether a number no word announces as a parcel's is no area, amount, date or share either.
+
+    "działka nr 123/4, 1500 m2" and "dz. nr 123/4, 250 000 zł" are a parcel and its area or its
+    price, "działki nr 12/3, 2024 r." and "działki nr 12/3, 15/03/2024 r." a parcel and a date,
+    "działka 1/2 ha" a part of a hectare and "działka 12/3, 1/2 udziału w drodze" a parcel and a
+    share. A number with a slash that is no part of a whole stays a parcel's before a unit:
+    "działka 123/4 567 m2".
+    """
+    number = text[start:end]
+    if "/" not in number:
+        return not (
+            _UNIT_AFTER.match(text, end) is not None
+            or _GROUPS_AFTER.match(text, end) is not None
+            or _YEAR_AND_ITS_WORD.match(text, start) is not None
+        )
+    if _SLASH_DATE.fullmatch(number) is not None:
+        return False
+    is_part = _UNIT_AFTER.match(text, end) is not None or _SHARE_AFTER.match(text, end) is not None
+    return not (is_part and _is_proper_fraction(number))
+
+
+def _is_proper_fraction(number: str) -> bool:
+    """Whether a number is a part of a whole, as a share is written: "1/2", "3/4", not "12/3".
+
+    Compared as digits, not as integers: a run of thousands of digits is no integer to Python.
+    """
+    top, _, bottom = number.partition("/")
+    if not bottom.isdigit():
+        return False  # no slash, or more than one
+    top, bottom = top.lstrip("0"), bottom.lstrip("0")
+    return (len(top), top) < (len(bottom), bottom)
 
 
 #: A number of three decimals or more right before a pair, or right after it, and what joins it
