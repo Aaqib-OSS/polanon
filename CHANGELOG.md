@@ -16,6 +16,26 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   without, with 309 and 277 spans outside the values against 306; Presidio masks 3,456 (65.8%)
   with 2,641. On KPWr's 1,557 values it masks 1,495 (96.0%) with the judge, against 1,393 (89.5%)
   without and Presidio's 1,384 (88.9%).
+- **The mapping in a file encrypted under a password**: `polanon.keyfile.save_mapping(mapping,
+  path, password)` writes the mapping to a file encrypted with AES-256-GCM under a key that
+  Argon2id derives from the password (64 MiB, 3 passes, 4 lanes, as RFC 9106 recommends), with a
+  new salt and nonce in a header the encryption authenticates, and `load_mapping(path, password)`
+  reads it back on any machine. A wrong password raises `WrongPasswordError`; a file that is no key
+  file, is cut short or was changed raises `CorruptKeyFileError`, and one a newer polanon wrote
+  `UnsupportedKeyFileError`, all three a `KeyFileError` and a `ValueError` whose message holds no
+  value. A save replaces an existing file only once the new one is whole. It needs the new extra,
+  `pip install "polanon[keyfile]"` (cryptography 44 or newer); `import polanon` still loads nothing
+  but the standard library, and without the extra both functions say what to install. From the
+  command line, `--save-key PATH` keeps the mapping in such a file instead of printing it, with the
+  password from `POLANON_KEY_PASSWORD` or typed twice at the terminal, never from an argument.
+- **A report of what was replaced, for data-protection records**:
+  `polanon.report.replacement_report(result)`, or `(mapping, masked_text)`, lists each token with
+  its entity type, the original and how many times the masked text holds it, a person's token in
+  another case such as `<OSOBA_1:celownik>` counted with its token. `to_csv()` writes it for a
+  spreadsheet, a value that would run as a formula after an apostrophe, and `to_json()` exactly.
+  `--report PATH` writes it from the command line, as JSON for a name ending in `.json` and as CSV
+  with a byte order mark for Excel otherwise; with `--restore` it counts the tokens of the answer.
+  The report holds the originals: keep it as safe as the mapping.
 
 ### Changed
 

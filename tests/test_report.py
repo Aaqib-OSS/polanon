@@ -6,6 +6,7 @@ import io
 import json
 import os
 import stat
+from pathlib import Path
 
 import pytest
 
@@ -231,3 +232,30 @@ def test_a_report_that_cannot_be_written_restores_nothing(tmp_path, capsys):
     captured = capsys.readouterr()
     assert f"cannot write {report_path}" in captured.err
     assert captured.out == ""
+
+
+# The example in both READMEs, run as written.
+
+ROOT = Path(__file__).resolve().parent.parent
+README_SECTION = {
+    "README.md": "## Keeping the mapping: a key file and a report",
+    "README.pl.md": "## Przechowywanie mapowania: plik klucza i raport",
+}
+
+
+def _readme_examples(name):
+    """The Python blocks of the section on the report in one of the READMEs, as written there."""
+    text = (ROOT / name).read_text(encoding="utf-8")
+    section = text[text.index(README_SECTION[name]) :].split("\n## ", 1)[0]
+    return [block.split("\n```", 1)[0] for block in section.split("```python\n")[1:]]
+
+
+@pytest.mark.parametrize("name", sorted(README_SECTION))
+def test_the_report_example_in_the_readme_runs_as_written(name, signed, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    namespace = {"result": signed}
+    code = _readme_examples(name)[1]
+    exec(compile(code, name, "exec"), namespace)  # noqa: S102 - the README's own code
+    assert namespace["report"] == replacement_report(signed)
+    rows = _read_csv(tmp_path / "zamiany.csv")
+    assert rows[1] == ["<OSOBA_1>", "PERSON", "Jan Kowalski", "3"]

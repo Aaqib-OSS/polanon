@@ -9,11 +9,12 @@ import subprocess
 import sys
 import unicodedata
 import warnings
+from pathlib import Path
 
 import pytest
 
 import polanon.__main__ as cli
-from polanon import Anonymizer, keyfile
+from polanon import Anonymizer, default_guards, keyfile
 from polanon.__main__ import PASSWORD_VARIABLE, main
 from polanon.keyfile import (
     MAGIC,
@@ -503,3 +504,35 @@ def test_save_key_does_not_go_with_restore(tmp_path, capsys):
         main(["<OSOBA_1>", "--restore", "--mapping", "m.json", "--save-key", "k.key"])
     assert exit_info.value.code == 2
     assert "--save-key" in capsys.readouterr().err
+
+
+# The example in both READMEs, run as written.
+
+ROOT = Path(__file__).resolve().parent.parent
+README_SECTION = {
+    "README.md": "## Keeping the mapping: a key file and a report",
+    "README.pl.md": "## Przechowywanie mapowania: plik klucza i raport",
+}
+
+
+def _readme_examples(name):
+    """The Python blocks of the section on the key file in one of the READMEs, as written there."""
+    text = (ROOT / name).read_text(encoding="utf-8")
+    section = text[text.index(README_SECTION[name]) :].split("\n## ", 1)[0]
+    return [block.split("\n```", 1)[0] for block in section.split("```python\n")[1:]]
+
+
+@needs_cryptography
+@pytest.mark.parametrize("name", sorted(README_SECTION))
+def test_the_key_file_example_in_the_readme_runs_as_written(name, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    namespace = {
+        "Anonymizer": Anonymizer,
+        "result": Anonymizer(default_guards(with_ner=False)).anonymize_sync(TEXT),
+        "password": PASSWORD,
+        "answer": "Dzień dobry <OSOBA_1:wołacz>.",
+    }
+    code = _readme_examples(name)[0]
+    exec(compile(code, name, "exec"), namespace)  # noqa: S102 - the README's own code
+    assert capsys.readouterr().out == "Dzień dobry Janie Kowalski.\n"
+    assert load_mapping(tmp_path / "umowa.key", PASSWORD) == namespace["result"].mapping
