@@ -627,8 +627,11 @@ maskowane jest też samo nazwisko albo sama nazwa użytkownika: „Kowalski” p
 w innym przypadku, „Lisowi” po „Katarzyna Lis”, „Dudzie” po „Anna Duda” i „Koziołowi” albo „Kozła”
 po „Adam Kozieł”, oraz „jkowalski” w polu JSON po „github.com/jkowalski”. Przypadek, w którym
 zmienia się temat, „Kozła” albo „Dudzie”, jest maskowany jako całe słowo tam, gdzie wielka litera
-wskazuje imię lub nazwisko: wewnątrz zdania i nie w nazwie miejsca, więc „Zimą jest zimno” i
-„w Zielonej Górze” zostają po „Jan Zima” i „Michał Góra”. Z dodatkiem `ner` model spaCy dokłada
+wskazuje imię lub nazwisko: wewnątrz zdania i nie w nazwie miejsca, więc „w Zielonej Górze”
+zostaje po „Michał Góra”. Na początku zdania, gdzie wielką literę ma każde słowo, jest maskowany
+w przypadku, od którego zdanie może się zacząć, zapisany tak, jak odmienia się nazwisko: „Kozła nie
+było” i „Dudzie wysłałem ofertę” są maskowane, tak samo „Zimą jest zimno” po „Jan Zima”, a „Kocie
+oczy” po „Jan Kot” zostają. Z dodatkiem `ner` model spaCy dokłada
 miejsca poza adresem i polem formularza oraz nazwy, których nie wykrywa nic innego. Opcjonalny
 drugi etap pozwala małemu lokalnemu modelowi przejrzeć *zamaskowany* tekst pod kątem tego, co
 z kontekstu wciąż pozwala kogoś zidentyfikować. Pozostałe daty też są rozpoznawane, ale zostają

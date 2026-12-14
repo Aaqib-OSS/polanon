@@ -608,7 +608,10 @@ text: "Kowalski" after "Jan Kowalski", in another case too, "Lisowi" after "Kata
 "Dudzie" after "Anna Duda" and "Koziołowi" or "Kozła" after "Adam Kozieł", and "jkowalski" in a
 JSON field after "github.com/jkowalski". A case whose stem changes, "Kozła" or "Dudzie", is
 masked as a whole word where its capital tells a name: inside a sentence and not in a place's
-name, so "Zimą jest zimno" and "w Zielonej Górze" stay after "Jan Zima" and "Michał Góra".
+name, so "w Zielonej Górze" stays after "Michał Góra". At the start of a sentence, where every
+word has a capital, it is masked in a case a sentence may open with, written as the surname
+declines: "Kozła nie było" and "Dudzie wysłałem ofertę" are masked, and so is "Zimą jest zimno"
+after "Jan Zima", while "Kocie oczy" stays after "Jan Kot".
 With the `ner` extra, a spaCy model adds the places outside an address or a form field and the
 names nothing else marks. An optional second stage lets a small local model review the *masked*
 text for what still identifies someone
