@@ -56,7 +56,7 @@ from polanon.gateway.payloads import (
 )
 from polanon.guards.names_pl import fold
 from polanon.institutions import INSTITUTION_MODES, Institutions
-from polanon.policy import CASED_TOKEN_PATTERN, Mode
+from polanon.policy import CASED_TOKEN_PATTERN, TOKEN_PATTERN, Mode
 
 #: ``{{value}}`` or ``{{value|case=form}}`` in an answer.
 PLACEHOLDER = re.compile(r"\{\{([^{}|]+)(?:\|([^{}=]+)=([^{}]+))?\}\}")
@@ -170,10 +170,15 @@ def _with_cases(mapping: dict[str, str], templates: list[str]) -> dict[str, str]
     """Value -> the token the masked text gave it, a person's with a case included.
 
     A form of a person in another case is no value of the mapping: it went out as the token of
-    the form kept, with its case, ``<OSOBA_1:celownik>``, and the model copies that.
+    the form kept, with its case, ``<OSOBA_1:celownik>``, and the model copies that. A surname
+    written alone is a value of the mapping, under its person's token with "nazwisko" after it.
     """
     tokens = {value: token for token, value in mapping.items() if value != token}
-    people = [(token, kept) for token, kept in mapping.items() if token.startswith("<OSOBA_")]
+    people = [
+        (token, kept)
+        for token, kept in mapping.items()
+        if token.startswith("<OSOBA_") and re.fullmatch(TOKEN_PATTERN, token)
+    ]
     for template in templates:
         for match in PLACEHOLDER.finditer(template):
             value = match[1]
@@ -323,8 +328,11 @@ def score_call(
         score.leaked += count
         score.leaked_values[(types[value], value)] += count
     token = re.compile(CASED_TOKEN_PATTERN)
+    # A surname's token is a key of the mapping as written; any other counts as its token.
     used = Counter(
-        f"<{match['label']}_{match['n']}>" for text in texts for match in token.finditer(text)
+        match[0] if match["part"] else f"<{match['label']}_{match['n']}>"
+        for text in texts
+        for match in token.finditer(text)
     )
     for name, value in turn.mapping.items():
         if value == name:

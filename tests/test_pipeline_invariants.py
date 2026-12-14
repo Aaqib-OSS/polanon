@@ -338,6 +338,28 @@ def test_the_view_reads_a_word_after_the_colon_in_square_brackets_too():
     assert text[view.starts[at] : view.ends[at]] == ":"
 
 
+def test_the_view_reads_a_surname_s_token_as_written_and_a_word_after_it_as_text():
+    """ "<OSOBA_1:nazwisko:celownik>" is masked text whole; a word that names no case after the
+    second colon is text, as after the first one."""
+    text = "Do <OSOBA_1:nazwisko:Kowalski>, [OSOBA_2:nazwisko:Nowak], <OSOBA_3:nazwisko:celownik>."
+    view = detection_view(text)
+    assert view is not None
+    assert view.text == (
+        "Do <OSOBA_1:nazwisko Kowalski>, [OSOBA_2:nazwisko Nowak], <OSOBA_3:nazwisko:celownik>."
+    )
+    written = "Do <OSOBA_2:nazwisko>, <OSOBA_3:NAZWISKO:Dopełniacz>."
+    assert detection_view(written).text == written
+
+
+async def test_a_word_after_a_surname_s_token_that_names_no_case_is_masked():
+    mapping = {"<OSOBA_1>": "Jan Kowalski", "<OSOBA_1:nazwisko>": "Kowalski"}
+    text = "Przekaż to <OSOBA_1:nazwisko:Kowalski> i <OSOBA_1:nazwisko:celownik>."
+    result = await mask(text, [], mapping=mapping)
+    assert result.anonymized == (
+        "Przekaż to <OSOBA_1:nazwisko:<OSOBA_1:nazwisko>> i <OSOBA_1:nazwisko:celownik>."
+    )
+
+
 def fullwidth(text):
     return "".join(chr(ord(character) + 0xFEE0) if character != " " else " " for character in text)
 
