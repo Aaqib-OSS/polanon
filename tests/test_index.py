@@ -6,6 +6,7 @@ import threading
 import pytest
 
 from polanon import (
+    CASED_TOKEN_PATTERN,
     TOKEN_PATTERN,
     Anonymizer,
     InMemoryMappingStore,
@@ -24,6 +25,7 @@ from polanon.types import Span
 
 KEY = bytes(range(32))
 TOKEN = re.compile(TOKEN_PATTERN)
+CASED = re.compile(CASED_TOKEN_PATTERN)
 
 #: Two documents that name the same people in other cases, and identifiers written differently.
 CONTRACT = [
@@ -99,6 +101,63 @@ def test_each_passage_restores_exactly_as_it_was_written():
 def test_a_whole_document_may_be_given_as_one_text():
     masked = stable().mask_chunks(NOTE[0])
     assert len(masked.texts) == 1
+
+
+def numbered():
+    """Without stable tokens the tokens are numbered, and a person in another case gets its case."""
+    return Anonymizer(default_guards(with_ner=False))
+
+
+def test_a_person_named_in_another_case_is_masked_without_stable_tokens():
+    """Cutting the passages apart took "<OSOBA_1:dopełniacz>" for no token and failed."""
+    masked = numbered().mask_chunks(
+        ["Jan Kowalski podpisał umowę.", "Umowa Jana Kowalskiego jest ważna."]
+    )
+    assert masked.texts == ["<OSOBA_1> podpisał umowę.", "Umowa <OSOBA_1:dopełniacz> jest ważna."]
+    assert masked.mapping == {"<OSOBA_1>": "Jan Kowalski"}
+    # The second passage keeps the form its case is declined from, under the token without one.
+    assert masked.mappings == [{"<OSOBA_1>": "Jan Kowalski"}, {"<OSOBA_1>": "Jan Kowalski"}]
+
+
+@pytest.mark.parametrize(
+    ("passages", "mapping"),
+    [
+        (["Jan Kowalski podpisał umowę.", "Umowa Jana Kowalskiego jest ważna."], None),
+        # The document keeps the genitive; the words as written would restore the nominative twice.
+        (["Umowa Jana Kowalskiego.", "Jan Kowalski podpisał umowę Jana Kowalskiego."], None),
+        (["Anna Nowak podpisała.", "Umowa Anny Nowak jest ważna. Annie Nowak dano aneks."], None),
+        # The form the case is declined from comes from an earlier turn of the conversation.
+        (["Umowa Jana Kowalskiego jest ważna."], {"<OSOBA_1>": "Jan Kowalski"}),
+    ],
+)
+def test_each_passage_with_a_case_restores_exactly_with_its_own_mapping(passages, mapping):
+    masked = numbered().mask_chunks(passages, mapping)
+    assert any(match["case"] for text in masked.texts for match in CASED.finditer(text))
+    for text, written, original in zip(masked.texts, masked.mappings, passages, strict=True):
+        assert all(TOKEN.fullmatch(token) for token in written)  # a case is never in a key
+        assert Anonymizer.restore(text, written) == original
+
+
+#: A person named in full, and in the next passage by the surname alone, in another case.
+SURNAME_LATER = ["Jan Kowalski podpisał umowę.", "Aneks przekazano Kowalskiemu wczoraj."]
+
+
+@pytest.mark.parametrize("anonymizer", [numbered, stable])
+def test_a_surname_alone_in_another_case_is_masked_and_each_passage_restores(anonymizer):
+    """Numbered tokens write it "<OSOBA_1:nazwisko:celownik>", which cutting took for no token."""
+    masked = anonymizer().mask_chunks(SURNAME_LATER)
+    assert "Kowalski" not in masked.texts[1]
+    for text, written, original in zip(masked.texts, masked.mappings, SURNAME_LATER, strict=True):
+        assert Anonymizer.restore(text, written) == original
+
+
+def test_a_surname_alone_is_kept_under_its_own_token_as_the_passage_wrote_it():
+    """Read through the person's "Jan Kowalski", it would come back "Kowalskiemu"."""
+    passages = ["Jan Kowalski podpisał umowę.", "Aneks przekazano KOWALSKIEMU wczoraj."]
+    masked = numbered().mask_chunks(passages)
+    assert masked.texts[1] == "Aneks przekazano <OSOBA_1:nazwisko:celownik> wczoraj."
+    assert masked.mappings[1]["<OSOBA_1:nazwisko:celownik>"] == "KOWALSKIEMU"
+    assert Anonymizer.restore(masked.texts[1], masked.mappings[1]) == passages[1]
 
 
 def test_indexing_writes_nothing_that_names_a_value_to_the_passages():

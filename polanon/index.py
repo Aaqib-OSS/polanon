@@ -23,13 +23,13 @@ from typing import TYPE_CHECKING, NamedTuple, Protocol
 from polanon import _canonical
 from polanon._canonical import base_form
 from polanon._known_parts import known_forms, known_parts
-from polanon._matching import Ranges, type_of
+from polanon._matching import CASED_TOKEN_RE, Ranges, base_token, type_of
 from polanon._view import detection_view
 from polanon.guards.base import Guard
 from polanon.guards.names_pl import capital_tells_a_name, noun_surname_nominatives
 from polanon.policy import TOKEN_PATTERN
 from polanon.pseudonyms import PseudonymCollisionError, Pseudonyms
-from polanon.stream_restore import tokens_written
+from polanon.stream_restore import restoring_key, tokens_written
 from polanon.types import AnonymizationResult, MaskingUnavailableError, Span
 
 if TYPE_CHECKING:
@@ -120,9 +120,12 @@ class MaskedChunks:
 
     Attributes:
         texts: the masked passages, in order: what goes to the embedder and the index.
-        mappings: for each passage, token -> the value as written in that passage. Kept with the
-            passage (encrypted, outside the index), it restores the passage exactly as it was
-            written, including the case a name stood in.
+        mappings: for each passage, token -> the value as written in that passage, a surname
+            written alone under its own token, ``<OSOBA_1:nazwisko:celownik>``, too. Where the
+            passage names a person first in another case, ``<OSOBA_1:dopełniacz>``, or only by
+            the surname, the person's token holds the spelling `mapping` keeps, which restoring
+            declines. Kept with the passage (encrypted, outside the index), it restores the
+            passage exactly as it was written, including the case a name stood in.
         mapping: every token of the document -> its first spelling.
     """
 
@@ -319,32 +322,44 @@ def _joined(texts: Sequence[str]) -> str:
 
 
 class _Replaced(NamedTuple):
-    """Every masked range of a document, in order, with the token that replaced it."""
+    """Every masked range of a document, in order, with the token written in its place.
 
-    ranges: list[tuple[int, int, str]]
+    Each range is (start, end, the token as written, the key of the mapping restoring reads it
+    by). The key is the token itself for a plain token and for a surname's,
+    ``<OSOBA_1:nazwisko:celownik>``, which the mapping holds as the text wrote it, and the
+    person's for a token with a case: ``<OSOBA_1>`` for ``<OSOBA_1:dopełniacz>``.
+    """
+
+    ranges: list[tuple[int, int, str, str]]
     starts: list[int]
     ends: list[int]
 
-    def within(self, start: int, end: int) -> list[tuple[int, int, str]]:
+    def within(self, start: int, end: int) -> list[tuple[int, int, str, str]]:
         """Return the ranges that overlap `start`..`end`, found by halving, not by reading all."""
         return self.ranges[bisect_right(self.ends, start) : bisect_left(self.starts, end)]
 
 
 def _replaced(result: AnonymizationResult) -> _Replaced:
-    """Return every masked range of the original text with the token that replaced it.
+    """Return every masked range of the original text with the token written in its place.
+
+    Without pseudonyms, a person named in another case than the form the mapping keeps is written
+    with that case, ``<OSOBA_1:dopełniacz>``, and a surname written alone with the person's token,
+    ``<OSOBA_1:nazwisko:celownik>``. Looked for as a token without either, neither was found where
+    its span was, and a document that named a person so failed to mask.
 
     Read once per document: each passage reading them all made a document of 3,200 passages
     take 19 s to cut where 800 took 1.4 s.
     """
-    ranges: list[tuple[int, int, str]] = []
+    ranges: list[tuple[int, int, str, str]] = []
     shift = 0
     for span in result.spans:
-        match = _TOKEN_RE.match(result.anonymized, span.start + shift)
+        match = CASED_TOKEN_RE.match(result.anonymized, span.start + shift)
         if match is None:  # pragma: no cover - every span was replaced by a token
             raise AssertionError("a masked span is not where its token is")
-        ranges.append((span.start, span.end, match.group(0)))
+        key = restoring_key(match, result.mapping) or base_token(match)
+        ranges.append((span.start, span.end, match.group(0), key))
         shift += len(match.group(0)) - (span.end - span.start)
-    return _Replaced(ranges, [first for first, _, _ in ranges], [last for _, last, _ in ranges])
+    return _Replaced(ranges, [first for first, *_ in ranges], [last for _, last, *_ in ranges])
 
 
 def _cut(
@@ -355,20 +370,29 @@ def _cut(
     pieces: list[str] = []
     written: dict[str, str] = {}
     cursor = start
-    for first, last, token in replaced.within(start, end):
+    for first, last, token, key in replaced.within(start, end):
         first, last = max(first, start), min(last, end)
         if first >= last or not original[first:last].strip():
             continue  # outside the passage, or only the blank line between two
         pieces.append(original[cursor:first])
         pieces.append(token)
-        written.setdefault(token, original[first:last])
+        # A token read by its own key, a surname's as well, is put back as held: the words
+        # written. One with a case, "<OSOBA_1:dopełniacz>", is read by its person's token, whose
+        # value restoring declines, and masking writes the case only where declining the form the
+        # document's mapping keeps gives exactly the words written. So the passage keeps that form
+        # there and comes back as written. Kept as written, the words would stand for the plain
+        # token after them too: "<OSOBA_1:mianownik> podpisał umowę <OSOBA_1>", where the document
+        # keeps "Jana Kowalskiego", would give "Jan Kowalski" twice.
+        written.setdefault(key, original[first:last] if key == token else result.mapping[key])
         cursor = last
     pieces.append(original[cursor:end])
     passage = "".join(pieces)
     for token in tokens_in(passage):
         held = result.mapping.get(token)
         if token not in written and held is not None:
-            written[token] = held  # a token the passage held already, or a placeholder
+            # A token the passage held already, a placeholder, or the person whose surname the
+            # passage names alone, for an answer that writes the person's token.
+            written[token] = held
     return passage, written
 
 

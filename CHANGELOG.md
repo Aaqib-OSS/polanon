@@ -202,6 +202,15 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   are words too in the conversation adds 6 words masked for nothing: "Prawdę" twice, "Wody",
   "Kawę", "Kiełbasą" and "Marszałka" after "im.". The 13 documents, the agent's calls and the
   external benchmark give the same numbers, and a turn of 120 notes takes as long as before.
+- **`mask_chunks` without stable tokens masks a person named in a second case.** Without
+  `pseudonyms=`, a person named again in another case is written with that case,
+  `<OSOBA_1:dopełniacz>`, and cutting the passages apart looked for a token without one there, so
+  "Jan Kowalski" in one passage and "Jana Kowalskiego" in the next failed with an `AssertionError`;
+  so did a surname written alone, `<OSOBA_1:nazwisko:celownik>`. Each passage's mapping holds a
+  token with a case under `<OSOBA_1>`, with the form its case is declined from, and a surname
+  under its own token as the passage wrote it, so `Anonymizer.restore(texts[i], mappings[i])`
+  gives the passage back exactly. `index_chunks` and `mask_query` need stable tokens, which carry
+  neither, and were not affected.
 
 ## [0.4.8] - 2026-12-14
 
