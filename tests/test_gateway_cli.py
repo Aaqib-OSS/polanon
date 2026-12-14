@@ -7,6 +7,7 @@ import pytest
 
 pytest.importorskip("httpx")
 
+from polanon import DEFAULT_ENABLED
 from polanon.gateway.__main__ import BAD_SETTING, main
 
 UPSTREAM = ["--upstream", "https://provider.test/v1", "--rules-only"]
@@ -342,6 +343,93 @@ def test_workers_that_would_read_another_key_than_the_gateway_s_are_refused(
     monkeypatch.delenv("POLANON_KEY", raising=False)
     status, served = run([*UPSTREAM, "--workers", "2"])
     assert status == 0
+
+
+def test_the_names_of_courts_and_offices_are_readable_by_default_and_the_banner_says_so(capsys):
+    status, served = run(UPSTREAM)
+    assert status == 0
+    assert served.app._anonymizer.institutions == "readable"
+    assert served.app._anonymizer.enabled == DEFAULT_ENABLED
+    banner = capsys.readouterr().err
+    said = "masking with rules alone; names of courts and offices readable, their towns masked;"
+    assert said in banner
+    assert "left unmasked" not in banner
+
+
+@pytest.mark.parametrize(
+    ("value", "said"),
+    [
+        ("readable", "names of courts and offices readable, their towns masked"),
+        ("readable_with_town", "names of courts and offices readable, their towns too"),
+        ("masked", "names of courts and offices masked"),
+    ],
+)
+def test_institutions_reaches_the_anonymizer_and_the_banner(value, said, capsys):
+    status, served = run([*UPSTREAM, "--institutions", value])
+    assert status == 0
+    assert served.app._anonymizer.institutions == value
+    assert f"; {said}; the client's key is passed on" in capsys.readouterr().err
+
+
+def test_an_institutions_value_that_is_none_of_the_three_is_refused(capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        run([*UPSTREAM, "--institutions", "keep"])
+    assert exit_info.value.code == BAD_SETTING
+    assert "readable_with_town" in capsys.readouterr().err
+
+
+def test_skip_takes_types_away_from_the_default_and_the_banner_names_them(capsys):
+    """A type is named as a type or as its tokens' label, in any case; DATE, off by default,
+    stays off, and every other type stays on."""
+    argv = [*UPSTREAM, "--skip", "gps", "--skip", "LAND_REGISTER", "--skip", "KW", "--skip", "DATE"]
+    status, served = run(argv)
+    assert status == 0
+    assert served.app._anonymizer.enabled == DEFAULT_ENABLED - {"COORDINATES", "LAND_REGISTER"}
+    banner = capsys.readouterr().err
+    assert (
+        "names of courts and offices readable, their towns masked; DATE, LAND_REGISTER and "
+        "COORDINATES left unmasked; the client's key is passed on"
+    ) in banner
+
+
+def test_without_an_upstream_the_banner_says_what_is_masked_too(capsys):
+    argv = ["--rules-only", "--institutions", "readable_with_town", "--skip", "Coordinates"]
+    status, served = run(argv)
+    assert status == 0
+    assert served.app._anonymizer.institutions == "readable_with_town"
+    assert "COORDINATES" not in served.app._anonymizer.enabled
+    assert (
+        "masking with rules alone; names of courts and offices readable, their towns too; "
+        "COORDINATES left unmasked; no token"
+    ) in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("name", ["GSP", "PERSONS", "<GPS_1>"])
+def test_a_type_to_skip_that_is_none_is_refused_with_every_name_that_is(name, capsys):
+    """Refused before the gateway starts: a gateway that masks other types than it was told to is
+    one its operator does not see."""
+    with pytest.raises(SystemExit) as exit_info:
+        run([*UPSTREAM, "--skip", name])
+    assert exit_info.value.code == BAD_SETTING
+    refusal = capsys.readouterr().err
+    assert f"{name!r} is no entity type" in refusal
+    assert "COORDINATES (GPS)" in refusal
+    assert "LAND_REGISTER (KW)" in refusal
+
+
+def test_workers_build_their_anonymizers_with_the_same_choice_of_what_to_mask(capsys, monkeypatch):
+    """What is pickled to reach a worker holds the options, and the worker builds from them."""
+    monkeypatch.delenv("POLANON_KEY", raising=False)
+    argv = [*UPSTREAM, "--workers", "2", "--institutions", "masked", "--skip", "GPS"]
+    status, served = run(argv)
+    assert status == 0
+    built = pickle.loads(pickle.dumps(served.app._pool._build))()  # noqa: S301 - built here
+    assert built.institutions == "masked"
+    assert built.enabled == DEFAULT_ENABLED - {"COORDINATES"}
+    assert (
+        "masking in 2 processes with rules alone; names of courts and offices masked; "
+        "COORDINATES left unmasked"
+    ) in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("count", ["0", "-1"])

@@ -149,14 +149,27 @@ cat umowa.txt | polanon --ner > masked.txt 2> mapping.json
 polanon --restore --mapping mapping.json --file answer.txt  # the model's answer, restored
 polanon --json "Jan Kowalski, PESEL 50810112354"  # {"text": "...", "mapping": {...}}
 polanon --file umowa.docx --out umowa-zamaskowana.docx --mapping mapping.json  # a masked copy
+polanon --ner --institutions masked --file pismo.txt  # courts and offices masked as well
+polanon --skip GPS --skip KW --file pismo.txt  # GPS coordinates and land registers left readable
 ```
 
 `--restore` puts the originals back into masked text, such as the model's answer, with the mapping
 `--mapping` wrote, a person named in another case included; a token the mapping does not hold
 stays as it is. `--json` writes one JSON object to stdout instead, for a script: the text, and the
 mapping unless `--mapping` or `--save-key` takes it. `--save-key` keeps the mapping in a file
-encrypted under a password, and `--report` writes what was replaced: see
+encrypted under a password, `--key` reads one back, to restore with it or to mask the next
+document of the same case with the same tokens, and `--report` writes what was replaced: see
 [Keeping the mapping](#keeping-the-mapping-a-key-file-and-a-report).
+
+The names of courts, prosecutors' offices and public authorities stay readable but for their town,
+which stays masked as a place, as [Names that should stay readable](#names-that-should-stay-readable)
+describes. `--institutions readable_with_town` leaves the town readable too, and `--institutions
+masked` masks the names as any organisation, as earlier versions did; the spaCy model is what reads
+such a name as an organisation, so the choice shows with `--ner`. `--skip TYPE` leaves one type
+unmasked, named as in [`ENTITY_TYPES`](#choosing-what-to-mask), such as `COORDINATES`, or by its
+tokens' label, `GPS`, in any case. It may be given many times and takes types away from those
+masked by default, so `DATE` stays off; every other type is masked as before, and a name that is no
+type is refused with the list of those that are.
 
 A non-zero exit status means something went wrong and stderr says what. `--file` reads the file's
 bytes itself and tells UTF-8, UTF-16 (what Windows PowerShell 5.1 writes with `>`) and cp1250
@@ -615,6 +628,15 @@ What it does with a call:
   per line, leave readable the names the model has to see as they are, such as the assistant's
   own and the company it speaks for; a person named so stays readable too. Everything else in
   the prompt is masked as before.
+- The names of courts, prosecutors' offices and public authorities go out readable, their towns
+  masked as places, as [Names that should stay readable](#names-that-should-stay-readable)
+  describes. `--institutions readable_with_town` sends the towns as written too, and
+  `--institutions masked` masks the names as any organisation, as earlier versions did.
+  `--skip TYPE`, given as many times as needed, sends a type unmasked, named as a type,
+  `COORDINATES`, or as its tokens' label, `GPS`, in any case; every other type is masked as
+  before, and a name that is no type stops the gateway before it starts. Both reach every
+  endpoint, the extension API and every worker, and the line the gateway prints when it starts
+  names them.
 - `--pii-map` lets a client that keeps its own records, an audit or a store of mappings, ask for
   the call's mapping: with `"return_pii_map": true` in the request, the answer carries
   `"return_pii_map": {"<OSOBA_1>": "Jan Kowalski"}`, and a stream carries it in its last event.
@@ -949,16 +971,28 @@ value exactly. A placeholder you wrote yourself, which stands for itself in the 
 nothing and has no row.
 
 From the command line, `--save-key` keeps the mapping in a key file instead of printing it, and
-`--report` writes the report, as JSON for a name ending in `.json` and as CSV for any other:
+`--report` writes the report, as JSON for a name ending in `.json` and as CSV for any other.
+`--key` reads a key file back: `--restore` restores with its mapping, and masking starts from it,
+so the next document of the same case keeps the tokens of the first. Masking with `--key` needs
+`--save-key`, which saves the grown mapping, to the same file too, or `--mapping` for a copy in
+plain JSON: the mapping of a key file is never printed, so leaving out an option never puts it on
+the terminal or in a log.
 
 ```bash
-polanon --file umowa.txt --save-key umowa.key --report umowa.csv > masked.txt
+polanon --file umowa.txt --save-key sprawa.key --report umowa.csv > masked.txt
+polanon --file aneks.txt --key sprawa.key --save-key sprawa.key > aneks-masked.txt
+polanon --restore --key sprawa.key --file answer.txt  # tokens of both documents restored
 ```
 
-The password comes from the `POLANON_KEY_PASSWORD` environment variable, or is asked for twice at
-the terminal. It is never an argument, which other users of the machine could read in the list of
-processes. With `--restore`, `--report` counts the tokens of the masked text it restores, such as
-the model's answer.
+The password comes from the `POLANON_KEY_PASSWORD` environment variable, or is asked for at the
+terminal: twice for `--save-key` alone, and once with `--key`, since the key file tells a wrong
+one; `--save-key` then saves under that password too. It is never an argument, which other users
+of the machine could read in the list of processes. A wrong password, or a file that is no key
+file, was cut short or was changed, stops the command before anything is masked or written, with
+a message that names the file and no value. The key file is replaced only once the new one is
+whole on disk, and nothing but `--save-key` may write over the file `--key` reads. `--restore`
+takes its mapping from `--mapping` or from `--key`, never from both, and `--report` then counts
+the tokens of the masked text it restores, such as the model's answer.
 
 ## Choosing what to mask
 

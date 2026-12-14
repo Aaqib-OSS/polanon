@@ -539,6 +539,216 @@ def test_save_key_does_not_go_with_restore(tmp_path, capsys):
     assert "--save-key" in capsys.readouterr().err
 
 
+# --key: the key file of a case, read back to restore with it or to mask its next document.
+
+FIRST = "Umowę podpisał Jan Kowalski, PESEL 50810112354.\n"
+SECOND = "Aneks podpisali Jan Kowalski i Anna Nowak, mail anna.nowak@example.com.\n"
+CASE = {
+    "<OSOBA_1>": "Jan Kowalski",
+    "<PESEL_1>": "50810112354",
+    "<OSOBA_2>": "Anna Nowak",
+    "<EMAIL_1>": "anna.nowak@example.com",
+}
+
+
+@needs_cryptography
+@pytest.mark.usefixtures("password_in_environment")
+def test_key_masks_the_next_document_of_a_case_with_its_tokens_and_restores_both(tmp_path, capsys):
+    """A person of the first document keeps <OSOBA_1> in the second, the key file grows in its
+    place, and an answer with tokens of both documents comes back whole."""
+    first, second, key = tmp_path / "a.txt", tmp_path / "b.txt", tmp_path / "sprawa.key"
+    first.write_text(FIRST, encoding="utf-8")
+    second.write_text(SECOND, encoding="utf-8")
+    assert main(["--file", str(first), "--save-key", str(key)]) == 0
+    assert capsys.readouterr().out.strip() == "Umowę podpisał <OSOBA_1>, PESEL <PESEL_1>."
+    assert main(["--file", str(second), "--key", str(key), "--save-key", str(key)]) == 0
+    captured = capsys.readouterr()
+    assert captured.out.strip() == "Aneks podpisali <OSOBA_1> i <OSOBA_2>, mail <EMAIL_1>."
+    assert captured.err == ""
+    assert load_mapping(key, PASSWORD) == CASE
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["a.txt", "b.txt", "sprawa.key"]
+    answer = "Pismo do <OSOBA_1:dopełniacz> i <OSOBA_2:dopełniacz>: PESEL <PESEL_1>, <EMAIL_1>."
+    assert main(["--restore", "--key", str(key), answer]) == 0
+    captured = capsys.readouterr()
+    assert captured.out.strip() == (
+        "Pismo do Jana Kowalskiego i Anny Nowak: PESEL 50810112354, anna.nowak@example.com."
+    )
+    assert captured.err == ""
+
+
+@needs_cryptography
+@pytest.mark.usefixtures("password_in_environment")
+def test_key_starts_a_masked_copy_from_the_case_s_mapping(tmp_path, capsys):
+    key, second = tmp_path / "sprawa.key", tmp_path / "b.txt"
+    save_mapping({"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": "50810112354"}, key, PASSWORD)
+    second.write_text(SECOND, encoding="utf-8")
+    copy = tmp_path / "aneks-zamaskowany.txt"
+    argv = ["--file", str(second), "--out", str(copy), "--key", str(key), "--save-key", str(key)]
+    assert main(argv) == 0
+    assert capsys.readouterr().out.strip() == str(copy)
+    assert copy.read_text(encoding="utf-8").strip() == (
+        "Aneks podpisali <OSOBA_1> i <OSOBA_2>, mail <EMAIL_1>."
+    )
+    assert load_mapping(key, PASSWORD) == CASE
+
+
+@needs_cryptography
+@pytest.mark.usefixtures("password_in_environment")
+def test_key_with_mapping_writes_the_grown_mapping_there_and_leaves_the_key_file(tmp_path, capsys):
+    key, plain = tmp_path / "sprawa.key", tmp_path / "mapping.json"
+    save_mapping({"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": "50810112354"}, key, PASSWORD)
+    before = key.read_bytes()
+    assert main(["--key", str(key), "--mapping", str(plain), SECOND]) == 0
+    captured = capsys.readouterr()
+    assert captured.out.strip() == "Aneks podpisali <OSOBA_1> i <OSOBA_2>, mail <EMAIL_1>."
+    assert captured.err == ""
+    assert json.loads(plain.read_text(encoding="utf-8")) == CASE
+    assert key.read_bytes() == before
+
+
+@pytest.mark.usefixtures("password_in_environment")
+@pytest.mark.parametrize(
+    "argv",
+    [
+        pytest.param([TEXT], id="text"),
+        pytest.param(["--json", TEXT], id="json"),
+        pytest.param(["--report", "zamiany.csv", TEXT], id="report"),
+        pytest.param(["--file", "b.txt", "--out", "b-masked.txt"], id="masked copy"),
+    ],
+)
+def test_key_when_masking_needs_a_file_for_the_grown_mapping_and_never_prints_it(
+    argv, tmp_path, monkeypatch, capsys
+):
+    """A case kept encrypted never reaches the terminal or a log for want of one option: the
+    command is refused before the key file is read or anything is masked or written."""
+    monkeypatch.chdir(tmp_path)
+    key = tmp_path / "sprawa.key"
+    key.write_bytes(b"stands for a key file, which is never read")
+    (tmp_path / "b.txt").write_text(SECOND, encoding="utf-8")
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--key", str(key), *argv])
+    assert exit_info.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "--key needs --save-key or --mapping when masking" in captured.err
+    assert PASSWORD not in captured.err
+    assert not any(value in captured.err for value in (*CASE.values(), "Kowalski", "Nowak"))
+    assert key.read_bytes() == b"stands for a key file, which is never read"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["b.txt", "sprawa.key"]
+
+
+@needs_cryptography
+@pytest.mark.usefixtures("no_password_in_environment")
+def test_key_asks_for_its_password_once_and_saves_the_grown_mapping_under_it(
+    tmp_path, monkeypatch, capsys
+):
+    """The key file tells a wrong password, so there is nothing to type twice."""
+    key = tmp_path / "sprawa.key"
+    save_mapping({"<OSOBA_1>": "Jan Kowalski"}, key, "hasło z klawiatury")
+    asked = []
+    monkeypatch.setattr(cli, "_console_attached", lambda: True)
+    monkeypatch.setattr(
+        getpass, "getpass", lambda prompt="": asked.append(prompt) or "hasło z klawiatury"
+    )
+    text = "Anna Nowak pisze do Jana Kowalskiego."
+    assert main(["--key", str(key), "--save-key", str(key), text]) == 0
+    assert capsys.readouterr().out.strip() == "<OSOBA_2> pisze do <OSOBA_1:dopełniacz>."
+    assert asked == ["Password for the key file: "]
+    assert load_mapping(key, "hasło z klawiatury")["<OSOBA_2>"] == "Anna Nowak"
+
+
+@needs_cryptography
+@pytest.mark.parametrize("restoring", [False, True], ids=["masking", "restoring"])
+def test_key_with_a_wrong_password_says_so_and_leaves_everything_as_it_was(
+    tmp_path, monkeypatch, capsys, restoring
+):
+    key, report = tmp_path / "sprawa.key", tmp_path / "zamiany.csv"
+    save_mapping(MAPPING, key, PASSWORD)
+    before = key.read_bytes()
+    monkeypatch.setenv(PASSWORD_VARIABLE, "inne hasło")
+    argv = ["--key", str(key), "--report", str(report)]
+    argv += ["--restore", "<OSOBA_1>"] if restoring else ["--save-key", str(key), TEXT]
+    assert main(argv) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert f"the password does not open {key}" in captured.err
+    assert not any(value in captured.err for value in MAPPING.values())
+    assert key.read_bytes() == before
+    assert not report.exists()
+
+
+@needs_cryptography
+@pytest.mark.usefixtures("password_in_environment")
+@pytest.mark.parametrize(
+    ("content", "reason"),
+    [
+        pytest.param(json.dumps(MAPPING).encode(), "is not a polanon key file", id="plain json"),
+        pytest.param(MAGIC + b"\x01" + b"\x00" * 30, "is cut short", id="cut short"),
+        pytest.param(None, "cannot read", id="missing"),
+    ],
+)
+def test_key_that_does_not_open_says_why_without_quoting_it(tmp_path, capsys, content, reason):
+    key, document, copy = tmp_path / "sprawa.key", tmp_path / "b.txt", tmp_path / "b-masked.txt"
+    if content is not None:
+        key.write_bytes(content)
+    document.write_text(SECOND, encoding="utf-8")
+    saving = ["--save-key", str(key)]
+    for argv in (
+        ["--restore", "<OSOBA_1>"],
+        [*saving, TEXT],
+        [*saving, "--file", str(document), "--out", str(copy)],
+    ):
+        assert main(["--key", str(key), *argv]) == 2
+        captured = capsys.readouterr()
+        assert reason in captured.err
+        assert str(key) in captured.err
+        assert not any(value in captured.err for value in MAPPING.values())
+        assert captured.out == ""
+    assert not copy.exists()
+    if content is None:
+        assert not key.exists()
+    else:
+        assert key.read_bytes() == content
+
+
+@pytest.mark.usefixtures("without_cryptography", "no_password_in_environment")
+def test_key_without_the_extra_says_what_to_install_before_asking(tmp_path, monkeypatch, capsys):
+    def must_not_ask(prompt=""):
+        raise AssertionError("asked for a password the key file could not use")
+
+    monkeypatch.setattr(getpass, "getpass", must_not_ask)
+    assert main(["--restore", "--key", str(tmp_path / "sprawa.key"), "<OSOBA_1>"]) == 3
+    captured = capsys.readouterr()
+    assert "polanon[keyfile]" in captured.err
+    assert captured.out == ""
+
+
+def test_restore_takes_its_mapping_from_mapping_or_key_never_both(capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--restore", "--key", "sprawa.key", "--mapping", "mapping.json", "<OSOBA_1>"])
+    assert exit_info.value.code == 2
+    assert "--restore reads the mapping from --mapping or from --key, not from both" in (
+        capsys.readouterr().err
+    )
+
+
+@pytest.mark.parametrize("option", ["--mapping", "--report"])
+def test_nothing_but_save_key_writes_over_the_key_file(option, tmp_path, capsys):
+    """--save-key puts the case's grown mapping in its place; anything else would lose it."""
+    key, plain = str(tmp_path / "sprawa.key"), str(tmp_path / "mapping.json")
+    kept = [] if option == "--mapping" else ["--mapping", plain]
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--key", key, *kept, option, key, TEXT])
+    assert exit_info.value.code == 2
+    assert f"{option} {key} would be written over --key {key}" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(["--key", key, "--save-key", key, option, key, TEXT])
+    refusal = capsys.readouterr().err
+    assert "would be written over" in refusal
+    assert f"{option} {key}" in refusal
+    assert f"--save-key {key}" in refusal
+
+
 # The example in both READMEs, run as written.
 
 ROOT = Path(__file__).resolve().parent.parent

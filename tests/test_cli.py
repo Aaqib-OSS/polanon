@@ -1,12 +1,14 @@
 """The `python -m polanon` entry point, which is the library's shop window."""
 
+import argparse
 import io
 import json
 import sys
 
 import pytest
 
-from polanon import __version__
+import polanon.__main__ as cli
+from polanon import DEFAULT_ENABLED, Guard, Span, __version__, default_guards, ner_available
 from polanon.__main__ import main
 
 TEXT = "Jan Kowalski, PESEL 50810112354, mail jan@example.com"
@@ -378,3 +380,139 @@ def test_json_with_restore_gives_the_restored_text(capsys, tmp_path):
 def test_a_mapping_file_that_is_not_there_is_reported(capsys, tmp_path):
     assert main(["--restore", "--mapping", str(tmp_path / "missing.json"), "<OSOBA_1>"]) == 2
     assert "cannot read" in capsys.readouterr().err
+
+
+# --- what is masked: --institutions and --skip ---
+
+LETTER = "Pismo do Sądu Rejonowego w Rzeszowie, I Wydział Cywilny."
+LETTER_READABLE = "Pismo do Sądu Rejonowego w <MIEJSCE_1>, I Wydział Cywilny."
+PLOT = "Działka: GPS 50.0413, 21.9990, księga wieczysta WA1M/00012345/1, PESEL 50810112354."
+
+
+class CourtModel(Guard):
+    """Stands in for the spaCy model, which reads a court and its department as organisations."""
+
+    name = "spacy_ner"
+
+    def detect(self, text, enabled):
+        if "ORG" not in enabled:
+            return []
+        found = []
+        for phrase in ("Sądu Rejonowego w Rzeszowie", "I Wydział Cywilny"):
+            start = text.find(phrase)
+            if start >= 0:
+                found.append(Span(start, start + len(phrase), "ORG", 0.85, self.name))
+        return found
+
+
+@pytest.fixture
+def court_model(monkeypatch):
+    """The command's guards with the stand-in for the model that --ner loads."""
+    monkeypatch.setattr(
+        cli, "default_guards", lambda **options: [*default_guards(with_ner=False), CourtModel()]
+    )
+
+
+@pytest.mark.usefixtures("court_model")
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        pytest.param([], LETTER_READABLE, id="readable by default"),
+        pytest.param(["--institutions", "readable"], LETTER_READABLE, id="readable"),
+        pytest.param(["--institutions", "readable_with_town"], LETTER, id="readable_with_town"),
+        pytest.param(["--institutions", "masked"], "Pismo do <FIRMA_1>, <FIRMA_2>.", id="masked"),
+    ],
+)
+def test_institutions_says_what_a_court_s_name_becomes(argv, expected, capsys):
+    assert main(["--ner", *argv, LETTER]) == 0
+    assert capsys.readouterr().out.strip() == expected
+
+
+def test_an_institutions_value_that_is_none_of_the_three_is_refused(capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--institutions", "readable_with_towns", LETTER])
+    assert exit_info.value.code == 2
+    assert "readable_with_town" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("name", ["GPS", "gps", "COORDINATES", "Coordinates"])
+def test_skip_leaves_a_type_readable_by_its_name_or_its_token_s_label(name, capsys):
+    assert main(["--skip", name, PLOT]) == 0
+    captured = capsys.readouterr()
+    assert captured.out.strip() == (
+        "Działka: GPS 50.0413, 21.9990, księga wieczysta <KW_1>, PESEL <PESEL_1>."
+    )
+    assert json.loads(captured.err) == {"<KW_1>": "WA1M/00012345/1", "<PESEL_1>": "50810112354"}
+
+
+def test_skip_may_be_given_many_times(capsys):
+    assert main(["--skip", "GPS", "--skip", "land_register", PLOT]) == 0
+    assert capsys.readouterr().out.strip() == (
+        "Działka: GPS 50.0413, 21.9990, księga wieczysta WA1M/00012345/1, PESEL <PESEL_1>."
+    )
+
+
+def test_skip_takes_away_from_the_default_and_never_turns_a_type_on(monkeypatch):
+    """DATE is off by default and stays off; a type a custom guard declares stays on."""
+
+    class EmployeeGuard(Guard):
+        name = "employee"
+        entity_types = frozenset({"EMPLOYEE_ID"})
+
+        def detect(self, text, enabled):
+            return []
+
+    monkeypatch.setattr(
+        cli, "default_guards", lambda **options: [*default_guards(with_ner=False), EmployeeGuard()]
+    )
+    options = argparse.Namespace(
+        ner=False,
+        spacy_model="pl_core_news_md",
+        paranoid=False,
+        institutions="readable",
+        skip=["COORDINATES", "DATE", "COORDINATES"],
+    )
+    anonymizer = cli._anonymizer(options)
+    assert anonymizer.enabled == (DEFAULT_ENABLED | {"EMPLOYEE_ID"}) - {"COORDINATES"}
+    assert cli._anonymizer(argparse.Namespace(**{**vars(options), "skip": []})).enabled == (
+        DEFAULT_ENABLED | {"EMPLOYEE_ID"}
+    )
+
+
+@pytest.mark.parametrize("name", ["GSP", "PERSONS", ""])
+def test_a_type_that_is_none_is_refused_with_every_name_that_is(name, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--skip", name, PLOT])
+    assert exit_info.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "is no entity type" in captured.err
+    assert "COORDINATES (GPS)" in captured.err
+    assert "LAND_REGISTER (KW)" in captured.err
+
+
+def test_restore_takes_no_choice_of_what_to_mask(capsys, tmp_path):
+    for option in (["--skip", "GPS"], ["--institutions", "masked"]):
+        with pytest.raises(SystemExit):
+            main(["--restore", *option, "--mapping", str(_mapping_file(tmp_path)), "<OSOBA_1>"])
+        assert "--restore finds nothing" in capsys.readouterr().err
+
+
+@pytest.fixture(scope="module")
+def polish():
+    """The guards with pl_core_news_md, which loads once for the module."""
+    return default_guards()
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not ner_available(), reason="pl_core_news_md is not installed")
+def test_the_polish_model_leaves_a_court_s_name_as_institutions_says(polish, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "default_guards", lambda **options: polish)
+    assert main(["--ner", LETTER]) == 0
+    assert capsys.readouterr().out.strip() == LETTER_READABLE
+    assert main(["--ner", "--institutions", "readable_with_town", LETTER]) == 0
+    assert capsys.readouterr().out.strip() == LETTER
+    assert main(["--ner", "--institutions", "masked", LETTER]) == 0
+    masked = capsys.readouterr().out
+    assert "<FIRMA_1>" in masked
+    assert not any(word in masked for word in ("Sądu", "Rzeszow", "Wydział"))
