@@ -16,6 +16,12 @@ what was replaced, for the records; the report holds the originals:
 
     polanon --file umowa.txt --save-key umowa.key --report umowa.csv > masked.txt
 
+The names of courts, prosecutors' offices and public authorities stay readable but for their town;
+--institutions readable_with_town leaves the town readable too, and --institutions masked masks
+them as any organisation. --skip leaves a type unmasked, named as a type or as its tokens' label:
+
+    polanon --ner --institutions masked --skip GPS --file pismo.txt
+
 A PDF, DOCX or XLSX file, and a scan with OCR, is read as text too, with the docs extra. With --out
 a masked copy of the file is written in its own format instead, and with several --file the copies
 go to the directory --out names, masked with one mapping, which --mapping, --save-key and --report
@@ -37,7 +43,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TextIO
 
-from polanon import Anonymizer, __version__, default_guards
+from polanon import Anonymizer, __version__, _masked_by_default, default_guards
 from polanon.docs import (
     IMAGE_TOO_LARGE,
     MASKABLE_SUFFIXES,
@@ -52,7 +58,9 @@ from polanon.docs import (
 )
 from polanon.docs.extract import IMAGE_SUFFIXES
 from polanon.docs.mask import _mask_case
+from polanon.institutions import INSTITUTION_MODES
 from polanon.keyfile import _require_cryptography, save_mapping
+from polanon.policy import entity_type_named
 from polanon.report import ReplacementReport, replacement_report
 from polanon.types import MaskingUnavailableError
 
@@ -175,6 +183,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="with --ner, mask every name the model finds, also in English prose and code",
     )
+    parser.add_argument(
+        "--institutions",
+        choices=INSTITUTION_MODES,
+        default="readable",
+        help="what the names of courts, prosecutors' offices and public authorities become: "
+        "readable but for their town, which stays masked as a place (the default), readable "
+        "with their town too, or masked as any organisation",
+    )
+    parser.add_argument(
+        "--skip",
+        action="append",
+        default=[],
+        type=_entity_type,
+        metavar="TYPE",
+        help="leave a type of value unmasked, named as a type or as its tokens' label in any case, "
+        "such as COORDINATES or GPS; may be given many times, and every other type is masked",
+    )
     args = parser.parse_args(argv)
     files: list[str] = args.file or []
     if files and args.text:
@@ -183,8 +208,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--paranoid needs --ner: it sets what the spaCy model may leave out")
     if args.restore and args.mapping is None:
         parser.error("--restore needs --mapping: the file the masking wrote the mapping to")
-    if args.restore and args.ner:
-        parser.error("--restore finds nothing, so it takes no --ner or --paranoid")
+    if args.restore and (args.ner or args.skip or args.institutions != "readable"):
+        parser.error(
+            "--restore finds nothing, so it takes no --ner, --paranoid, --institutions or --skip"
+        )
     if args.restore and args.save_key is not None:
         parser.error("--save-key writes a mapping when masking; --restore reads one from --mapping")
     if args.restore and args.out is not None:
@@ -280,7 +307,19 @@ def _anonymizer(args: argparse.Namespace) -> Anonymizer | None:
     except ModuleNotFoundError as exc:
         print(f"polanon: {exc}", file=sys.stderr)
         return None
-    return Anonymizer(guards)
+    return Anonymizer(
+        guards,
+        enabled=_masked_by_default(guards) - set(args.skip),
+        institutions=args.institutions,
+    )
+
+
+def _entity_type(name: str) -> str:
+    """The entity type --skip names, or the reason it names none, as argparse reports it."""
+    try:
+        return entity_type_named(name)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
 
 
 def _kept(

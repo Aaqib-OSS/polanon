@@ -23,7 +23,7 @@ import pytest
 httpx = pytest.importorskip("httpx")
 
 import polanon  # noqa: E402
-from polanon import Anonymizer, Guard, MaskingUnavailableError, default_guards  # noqa: E402
+from polanon import Anonymizer, Guard, MaskingUnavailableError, Span, default_guards  # noqa: E402
 from polanon.gateway import workers  # noqa: E402
 from polanon.gateway.__main__ import _parser  # noqa: E402
 from polanon.gateway._build import worker_anonymizer  # noqa: E402
@@ -58,6 +58,35 @@ class Trap(Guard):
 def trapped():
     """The anonymizer of a worker that springs the trap; the worker finds it here by its name."""
     return Anonymizer([*default_guards(with_ner=False), Trap()])
+
+
+class CourtModel(Guard):
+    """Stands in for the spaCy model, which reads a court and its department as organisations."""
+
+    name = "spacy_ner"
+
+    def detect(self, text, enabled):
+        if "ORG" not in enabled:
+            return []
+        found = []
+        for phrase in ("Sądu Rejonowego w Rzeszowie", "I Wydział Cywilny"):
+            start = text.find(phrase)
+            if start >= 0:
+                found.append(Span(start, start + len(phrase), "ORG", 0.85, self.name))
+        return found
+
+
+def with_a_court_model(args):
+    """A worker's anonymizer as the gateway's options build it, with the stand-in for the model;
+    the worker finds it here by its name."""
+    built = worker_anonymizer(args)
+    return Anonymizer(
+        [*built.guards, CourtModel()],
+        enabled=built.enabled,
+        allowlist=built.allowlist,
+        pseudonyms=built.pseudonyms,
+        institutions=built.institutions,
+    )
 
 
 def slow_once(mark):
@@ -285,6 +314,38 @@ async def test_stable_tokens_are_the_same_in_every_worker_as_in_the_gateway(monk
     assert [answer.json()["choices"][0]["message"]["content"] for answer in answers] == [
         f"Echo: Pismo {n}: {text}" for n in range(6)
     ]
+
+
+async def test_the_workers_mask_with_the_gateway_s_choice_of_what_to_mask(monkeypatch):
+    """Each process builds its anonymizer from the gateway's options, --institutions and --skip
+    among them, for the provider's endpoints and the extension API alike. The gateway's own
+    anonymizer, which masks nothing here, would leave the court readable and mask the point."""
+    monkeypatch.delenv("POLANON_KEY", raising=False)
+    argv = ["--upstream", UPSTREAM, "--rules-only", "--institutions", "masked", "--skip", "GPS"]
+    build = functools.partial(with_a_court_model, _parser().parse_args(argv))
+    echo = Echo()
+    gateway = gateway_of(echo, build=build, instructions=None)
+    text = (
+        "Pismo do Sądu Rejonowego w Rzeszowie, I Wydział Cywilny. "
+        f"Działka: GPS 50.0413, 21.9990, PESEL właściciela {PESEL}."
+    )
+    try:
+        assert len(await asyncio.to_thread(gateway._pool.wait_ready)) == 2
+        async with client(gateway) as gw:
+            answer = await gw.post("/v1/chat/completions", json=chat(text))
+            masked = await gw.post("/polanon/mask", json={"text": text})
+    finally:
+        await gateway.aclose()
+    expected = (
+        "Pismo do <FIRMA_1>, <FIRMA_2>. Działka: GPS 50.0413, 21.9990, PESEL właściciela <PESEL_1>."
+    )
+    assert echo.received[0]["messages"][-1]["content"] == expected
+    assert answer.json()["choices"][0]["message"]["content"] == f"Echo: {text}"
+    assert masked.json()["text"] == expected
+    assert gateway._anonymizer.anonymize_sync(text).anonymized == (
+        "Pismo do Sądu Rejonowego w Rzeszowie, I Wydział Cywilny. Działka: GPS <GPS_1>, PESEL "
+        "właściciela <PESEL_1>."
+    )
 
 
 async def test_a_call_that_stops_its_worker_fails_alone_and_is_not_sent_again(caplog):

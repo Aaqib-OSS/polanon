@@ -149,6 +149,8 @@ cat umowa.txt | polanon --ner > masked.txt 2> mapping.json
 polanon --restore --mapping mapping.json --file answer.txt  # the model's answer, restored
 polanon --json "Jan Kowalski, PESEL 50810112354"  # {"text": "...", "mapping": {...}}
 polanon --file umowa.docx --out umowa-zamaskowana.docx --mapping mapping.json  # a masked copy
+polanon --ner --institutions masked --file pismo.txt  # courts and offices masked as well
+polanon --skip GPS --skip KW --file pismo.txt  # GPS coordinates and land registers left readable
 ```
 
 `--restore` puts the originals back into masked text, such as the model's answer, with the mapping
@@ -157,6 +159,16 @@ stays as it is. `--json` writes one JSON object to stdout instead, for a script:
 mapping unless `--mapping` or `--save-key` takes it. `--save-key` keeps the mapping in a file
 encrypted under a password, and `--report` writes what was replaced: see
 [Keeping the mapping](#keeping-the-mapping-a-key-file-and-a-report).
+
+The names of courts, prosecutors' offices and public authorities stay readable but for their town,
+which stays masked as a place, as [Names that should stay readable](#names-that-should-stay-readable)
+describes. `--institutions readable_with_town` leaves the town readable too, and `--institutions
+masked` masks the names as any organisation, as earlier versions did; the spaCy model is what reads
+such a name as an organisation, so the choice shows with `--ner`. `--skip TYPE` leaves one type
+unmasked, named as in [`ENTITY_TYPES`](#choosing-what-to-mask), such as `COORDINATES`, or by its
+tokens' label, `GPS`, in any case. It may be given many times and takes types away from those
+masked by default, so `DATE` stays off; every other type is masked as before, and a name that is no
+type is refused with the list of those that are.
 
 A non-zero exit status means something went wrong and stderr says what. `--file` reads the file's
 bytes itself and tells UTF-8, UTF-16 (what Windows PowerShell 5.1 writes with `>`) and cp1250
@@ -615,6 +627,15 @@ What it does with a call:
   per line, leave readable the names the model has to see as they are, such as the assistant's
   own and the company it speaks for; a person named so stays readable too. Everything else in
   the prompt is masked as before.
+- The names of courts, prosecutors' offices and public authorities go out readable, their towns
+  masked as places, as [Names that should stay readable](#names-that-should-stay-readable)
+  describes. `--institutions readable_with_town` sends the towns as written too, and
+  `--institutions masked` masks the names as any organisation, as earlier versions did.
+  `--skip TYPE`, given as many times as needed, sends a type unmasked, named as a type,
+  `COORDINATES`, or as its tokens' label, `GPS`, in any case; every other type is masked as
+  before, and a name that is no type stops the gateway before it starts. Both reach every
+  endpoint, the extension API and every worker, and the line the gateway prints when it starts
+  names them.
 - `--pii-map` lets a client that keeps its own records, an audit or a store of mappings, ask for
   the call's mapping: with `"return_pii_map": true` in the request, the answer carries
   `"return_pii_map": {"<OSOBA_1>": "Jan Kowalski"}`, and a stream carries it in its last event.

@@ -155,6 +155,8 @@ cat umowa.txt | polanon --ner > masked.txt 2> mapping.json
 polanon --restore --mapping mapping.json --file answer.txt  # przywrócona odpowiedź modelu
 polanon --json "Jan Kowalski, PESEL 50810112354"  # {"text": "...", "mapping": {...}}
 polanon --file umowa.docx --out umowa-zamaskowana.docx --mapping mapping.json  # zamaskowana kopia
+polanon --ner --institutions masked --file pismo.txt  # sądy i urzędy także zamaskowane
+polanon --skip GPS --skip KW --file pismo.txt  # współrzędne GPS i księgi wieczyste zostają jawne
 ```
 
 `--restore` wstawia oryginały z powrotem do zamaskowanego tekstu, na przykład odpowiedzi modelu,
@@ -163,6 +165,17 @@ nie zna, zostaje bez zmian. `--json` wypisuje zamiast tego jeden obiekt JSON na 
 skryptów: tekst, a także mapowanie, chyba że trafia do pliku z `--mapping` albo `--save-key`.
 `--save-key` zapisuje mapowanie w pliku zaszyfrowanym hasłem, a `--report` zapisuje, co zostało
 zastąpione: zobacz [Przechowywanie mapowania](#przechowywanie-mapowania-plik-klucza-i-raport).
+
+Nazwy sądów, prokuratur i urzędów zostają czytelne poza miejscowością, która zostaje zamaskowana
+jako miejsce, tak jak opisuje [Nazwy, które mają zostać czytelne](#nazwy-które-mają-zostać-czytelne).
+`--institutions readable_with_town` zostawia czytelną także miejscowość, a `--institutions masked`
+maskuje te nazwy jak każdą organizację, tak jak wcześniejsze wersje; to model spaCy rozpoznaje
+taką nazwę jako organizację, więc różnicę widać z `--ner`. `--skip TYP` zostawia jeden typ
+niezamaskowany, podany tak jak w [`ENTITY_TYPES`](#co-maskować), na przykład `COORDINATES`, albo
+etykietą jego tokenów, `GPS`, małymi lub wielkimi literami. Można go podać wiele razy i odejmuje
+typy od tych maskowanych domyślnie, więc `DATE` dalej jest wyłączone; każdy inny typ jest
+maskowany jak dotąd, a nazwa, która nie jest typem, jest odrzucana razem z listą tych, które nimi
+są.
 
 Niezerowy kod wyjścia oznacza, że coś poszło nie tak, a komunikat na stderr wyjaśnia, co. `--file`
 sam czyta bajty pliku i odróżnia od siebie UTF-8, UTF-16 (tak zapisuje Windows PowerShell 5.1
@@ -632,6 +645,15 @@ Co robi z jednym wywołaniem:
   w linii, zostawiają czytelne nazwy, które model musi widzieć takimi, jakie są, na przykład
   imię asystenta i firmę, w imieniu której mówi; tak podana osoba też zostaje czytelna.
   Reszta promptu jest maskowana jak dotąd.
+- Nazwy sądów, prokuratur i urzędów wychodzą czytelne, a ich miejscowości zamaskowane jako
+  miejsca, tak jak opisuje [Nazwy, które mają zostać czytelne](#nazwy-które-mają-zostać-czytelne).
+  `--institutions readable_with_town` wysyła także miejscowości tak, jak są napisane,
+  a `--institutions masked` maskuje te nazwy jak każdą organizację, tak jak wcześniejsze wersje.
+  `--skip TYP`, podane tyle razy, ile trzeba, wysyła dany typ niezamaskowany, podany jako typ,
+  `COORDINATES`, albo etykietą jego tokenów, `GPS`, małymi lub wielkimi literami; każdy inny typ
+  jest maskowany jak dotąd, a nazwa, która nie jest typem, zatrzymuje bramkę, zanim wystartuje.
+  Oba ustawienia działają na każdym endpoincie, w API rozszerzenia i w każdym workerze, a linia,
+  którą bramka wypisuje na starcie, je podaje.
 - `--pii-map` pozwala klientowi, który prowadzi własny rejestr, audyt albo magazyn mapowań,
   poprosić o mapowanie wywołania: z `"return_pii_map": true` w żądaniu odpowiedź niesie
   `"return_pii_map": {"<OSOBA_1>": "Jan Kowalski"}`, a strumień niesie je w ostatnim zdarzeniu.

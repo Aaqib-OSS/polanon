@@ -174,6 +174,16 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   hide nothing and 46 of 47 lines come back exact; `institutions="masked"` hides the court, its
   department, the bailiff and his court, the office and the prosecutor's office behind 9 tokens
   used 12 times.
+- **The command line and the gateway choose what is masked.** `--institutions` takes
+  `readable`, the default, `readable_with_town` or `masked`, as `Anonymizer(institutions=...)`
+  does, so an operator can keep the names of courts, prosecutors' offices and public authorities
+  masked as before. `--skip TYPE`, given as many times as needed, leaves a type unmasked, named as
+  a type or as its tokens' label in any case, `COORDINATES` or `GPS`: it takes types away from
+  those masked by default, so `DATE` stays off and a custom guard's types stay on, and a name that
+  is no type is refused with the list of those that are, before anything is masked or the gateway
+  starts. In `polanon-gateway` both reach the provider's endpoints, the extension API and every
+  process of `--workers`, and the line it prints when it starts names them: "names of courts and
+  offices readable, their towns masked; COORDINATES left unmasked".
 
 ### Changed
 

@@ -1,3 +1,5 @@
+import pytest
+
 from polanon.types import Span, merge_spans
 
 
@@ -132,6 +134,18 @@ def test_a_stored_list_of_types_keeps_only_real_ones():
     from polanon.policy import enabled_entities
 
     assert enabled_entities("PESEL, EMAIL,,PERSONS ,IBAN") == {"PESEL", "EMAIL", "IBAN"}
+
+
+def test_a_type_is_named_as_itself_or_as_its_tokens_label_in_any_case():
+    from polanon.policy import entity_type_named
+
+    assert entity_type_named("COORDINATES") == "COORDINATES"
+    assert entity_type_named(" gps ") == "COORDINATES"
+    assert entity_type_named("Osoba") == "PERSON"
+    assert entity_type_named("znak_sprawy") == "CASE_REFERENCE"
+    assert entity_type_named("pesel") == "PESEL"
+    with pytest.raises(ValueError, match=r"^'GSP' is no entity type; .* COORDINATES \(GPS\), "):
+        entity_type_named("GSP")
 
 
 def _people(text, *names):
