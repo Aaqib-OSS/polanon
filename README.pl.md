@@ -981,6 +981,13 @@ to sekcja [Dodawanie detektora](https://github.com/boromat/polanon/blob/main/REA
 tam opcjonalny: aplikacja instaluje go na żądanie, komunikuje się z nim przez niewielki most
 JSON-lines i nie wysyła zupełnie nic, gdy maskowanie jest włączone, a polanon nie działa.
 
+[AInonim](https://chromewebstore.google.com/detail/ainonim/amodncdmbdpdoljgebacpdhccmphlmgd) to
+niezależne rozszerzenie Chrome (autor: Dariusz Koryto, [kod źródłowy](https://github.com/dkoryto/ainonim)),
+które maskuje polskie dane osobowe w czatach AI, takich jak ChatGPT, Claude i Gemini, oraz w
+formularzach na stronach, zanim tekst zostanie wysłany. Uruchamia detektory regułowe polanon
+w samej przeglądarce przez Pyodide (WebAssembly), bez serwera i bez konta, a w odpowiedziach czatu
+pokazuje z powrotem oryginały, we właściwym przypadku, tylko na ekranie użytkownika.
+
 ## Pisali o polanon
 
 - [unknowNews](https://news.mrugalski.pl/post/833420581541117952/13-listopada-2026), newsletter Jakuba Mrugalskiego, 13 listopada 2026: „polanon -
