@@ -2,11 +2,14 @@
 
     polanon-gateway --upstream https://api.openai.com/v1
     polanon-gateway --upstream http://localhost:11434/v1 --port 8788       # a local Ollama
+    polanon-gateway --upstream https://openrouter.ai/api/v1 --cors-origin app://obsidian.md
 
 The tool that talks to the model then points its base URL at ``http://127.0.0.1:8787/v1``. The
 gateway listens on this machine only unless told otherwise, and then only with a key every client
-must send. ``--workers N`` masks N calls at once, in processes of their own. Keys come from the
-environment, never from the command line, where other users of the machine could read them:
+must send. A browser, or an app built on one such as Obsidian, may call it only from the origins
+``--cors-origin`` names. ``--workers N`` masks N calls at once, in processes of their own. Keys
+come from the environment, never from the command line, where other users of the machine could
+read them:
 
     POLANON_UPSTREAM_KEY   the provider's key, sent in place of the client's own
     POLANON_GATEWAY_KEY    the key clients must send; required to listen beyond this machine
@@ -88,6 +91,7 @@ def main(
             timeout=args.timeout,
             pii_map=args.pii_map,
             workers=args.workers,
+            cors_origins=tuple(args.cors_origin),
         )
         app = Gateway(anonymizer, config, build=functools.partial(worker_anonymizer, args))
     except ValueError as exc:
@@ -164,6 +168,15 @@ def _parser() -> argparse.ArgumentParser:
         help="language of the note telling the model what the tokens are, or none",
     )
     parser.add_argument(
+        "--cors-origin",
+        action="append",
+        default=[],
+        metavar="ORIGIN",
+        help="an origin a browser may call the gateway from, such as app://obsidian.md for "
+        "Obsidian's plugins: its preflight is answered and the answers name it; may be given many "
+        "times, never as *. A call from any other web page is refused",
+    )
+    parser.add_argument(
         "--pii-map",
         action="store_true",
         help='let a client that sends "return_pii_map": true have the mapping of its call, token '
@@ -228,9 +241,11 @@ def _banner(args: argparse.Namespace, config: Any, detection: str) -> str:
     unmasked = "; images and files go to the provider unmasked" if args.pass_unsupported else ""
     mapping = "; clients may ask for each call's mapping" if config.pii_map else ""
     workers = f" in {config.workers} processes" if config.workers > 1 else ""
+    origins = ", ".join(config.cors_origins)
+    cors = f"; browsers may call it from {origins}" if origins else ""
     return (
         f"polanon gateway on http://{args.host}:{args.port}/v1 -> {args.upstream}; "
-        f"masking{workers} with {detection}; {keys}{unmasked}{mapping}"
+        f"masking{workers} with {detection}; {keys}{unmasked}{mapping}{cors}"
     )
 
 
