@@ -1152,8 +1152,10 @@ grammatical case, in capitals and without Polish letters.
 Only what a guard or the judge took for an organisation or a place wholly inside such a name is
 left readable. A person next to one ("sędzia Anna Nowak", "komornik Jan Kowalski"), a case
 number, any other identifier, a company whose name merely holds one ("Urząd Skarbowy Consulting
-Sp. z o.o."), the denylist and every value the conversation has already masked stay masked: a
-town masked as where somebody lives is masked in a court's name too. On OpenPII and KPWr the
+Sp. z o.o."), the denylist and every value the conversation has already masked stay masked. A
+town masked as where somebody lives is masked in a court's or an office's name too, in whichever
+grammatical case the name writes it: with "84-230 Rumia" in an address, "Urząd Miasta Rumi" goes
+out as "Urząd Miasta <MIEJSCE_2>", with `"readable_with_town"` too. On OpenPII and KPWr the
 default masks every value it masked before, with 2 fewer false alarms; `"readable_with_town"`
 leaves 3 of KPWr's 437 towns in the clear, towns of courts and offices that KPWr annotates as
 towns, and so is not the default. In the court's summons among the agent's calls in

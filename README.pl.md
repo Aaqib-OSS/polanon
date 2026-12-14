@@ -1191,14 +1191,16 @@ tylko to, co detektor albo sędzia uznał za organizację lub miejsce w całośc
 nazwy. Osoba obok niej („sędzia Anna Nowak”, „komornik Jan Kowalski”), sygnatura, każdy inny
 identyfikator, firma, której nazwa tylko zawiera taką nazwę („Urząd Skarbowy Consulting Sp. z
 o.o.”), wpisy z denylisty i każda wartość zamaskowana już wcześniej w rozmowie zostają
-zamaskowane: miejscowość zamaskowana jako czyjeś miejsce zamieszkania jest zamaskowana także
-w nazwie sądu. Na OpenPII i KPWr ustawienie domyślne maskuje każdą wartość, którą maskowało
-wcześniej, przy 2 fałszywych alarmach mniej; `"readable_with_town"` zostawia jawnymi 3 z 437
-miejscowości KPWr, miejscowości sądów i urzędów, które KPWr oznacza jako miejscowości, i dlatego
-nie jest domyślne. W wezwaniu z sądu wśród wywołań agenta w `benchmarks/` ustawienie `"masked"`
-zasłania sąd, jego wydział, komornika i jego sąd, urząd miasta i prokuraturę 9 tokenami, które nic
-nie ukrywają, użytymi 12 razy; ustawienie domyślne wysyła każdą z tych nazw tak, jak jest
-napisana, poza jej miejscowością.
+zamaskowane. Miejscowość zamaskowana jako czyjeś miejsce zamieszkania jest zamaskowana także
+w nazwie sądu czy urzędu, również odmieniona przez przypadki: przy „84-230 Rumia” w adresie
+„Urząd Miasta Rumi” wychodzi jako „Urząd Miasta <MIEJSCE_2>”, także
+z `"readable_with_town"`. Na OpenPII i KPWr ustawienie domyślne maskuje każdą wartość, którą
+maskowało wcześniej, przy 2 fałszywych alarmach mniej; `"readable_with_town"` zostawia jawnymi
+3 z 437 miejscowości KPWr, miejscowości sądów i urzędów, które KPWr oznacza jako miejscowości,
+i dlatego nie jest domyślne. W wezwaniu z sądu wśród wywołań agenta w `benchmarks/` ustawienie
+`"masked"` zasłania sąd, jego wydział, komornika i jego sąd, urząd miasta i prokuraturę
+9 tokenami, które nic nie ukrywają, użytymi 12 razy; ustawienie domyślne wysyła każdą z tych
+nazw tak, jak jest napisana, poza jej miejscowością.
 
 ## Z czego się składa
 

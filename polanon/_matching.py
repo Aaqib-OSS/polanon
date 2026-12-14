@@ -328,6 +328,11 @@ class Ranges:
         self._starts = [start for start, _ in ordered]
         self._ends = [end for _, end in ordered]
 
+    @classmethod
+    def joined(cls, ranges: Iterable[tuple[int, int]]) -> Ranges:
+        """Store `ranges`, which may overlap: those that overlap or touch are joined into one."""
+        return cls(_union(ranges))
+
     def overlaps(self, start: int, end: int) -> bool:
         """Return whether the range from `start` to `end` touches any stored range."""
         index = bisect_right(self._ends, start)
@@ -482,13 +487,15 @@ def forget() -> None:
     """Drop what was prepared for the latest values, and the values with it.
 
     That is the search for the latest sets of values, the keys computed for the latest values,
-    and the parts of them and the cases of the surnames worked out for the latest names.
+    the parts of them and the cases of the surnames worked out for the latest names, and the
+    words of the towns read in the names of courts and offices.
 
     A long-running process, such as the gateway, calls it after each call, so the values of a call
     stay in memory no longer than the call does.
     """
     from polanon._inflection import forget as forget_surnames  # both read values through this one
     from polanon._known_parts import forget as forget_parts
+    from polanon._places import forget as forget_towns
 
     _prepared_needles.cache_clear()
     _prepared_tables.cache_clear()
@@ -496,6 +503,7 @@ def forget() -> None:
     _token_keys.cache_clear()
     forget_parts()
     forget_surnames()
+    forget_towns()
 
 
 def needles(values: Iterable[tuple[str, str]]) -> list[Needle]:
@@ -681,7 +689,7 @@ def form_matches(
     """
     if not forms:
         return []
-    blocked = Ranges(_union(taken))
+    blocked = Ranges.joined(taken)
     found: list[tuple[int, int, str]] = []
     for word in _WORD.finditer(haystack.text):
         start, end = word.span()

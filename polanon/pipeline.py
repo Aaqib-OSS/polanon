@@ -43,7 +43,7 @@ from polanon._view import View, detection_view
 from polanon.allowlist import Allowlist
 from polanon.guards.base import Guard
 from polanon.guards.names_pl import capital_opens_a_sentence, capital_tells_a_name
-from polanon.institutions import Institutions, without_institutions
+from polanon.institutions import Institutions, towns_of_places, without_institutions
 from polanon.judge.base import Judge, JudgeError, JudgeFinding
 from polanon.judge.parsing import MIN_FINDING_CHARS
 from polanon.policy import ENTITY_TYPES, SURNAME, token_for
@@ -628,6 +628,9 @@ def _mask_stage1(
     anything else is resolved, as `institutions` asks (see :mod:`polanon.institutions`). A value
     masked elsewhere in the text or the conversation is masked inside one all the same, as every
     known value is: "Rzeszowie" where somebody lives makes the court's "Rzeszowie" a token too.
+    So is the town of such a name that is a place masked elsewhere in another case: "84-230
+    Rumia" makes the "Rumi" of "Urząd Miasta Rumi" a place, with a token of its own, since the
+    token restores the case the text wrote.
     """
     tokens = _masked_already(text, existing_mapping)
     detected = _outside(detected, tokens, text)
@@ -669,6 +672,10 @@ def _mask_stage1(
     taken = occupied + [(start, end) for start, end, _ in occurrences]
     occurrences += form_matches(haystack, forms, taken, capital_tells_a_name)
     occurrences += form_matches(haystack, opening, taken, capital_opens_a_sentence)
+    places = [value for value, entity_type in known.values() if entity_type == "LOCATION"]
+    taken = occupied + [(start, end) for start, end, _ in occurrences]
+    towns = towns_of_places(text, view, institutions, places, taken)
+    occurrences += [(start, end, "LOCATION") for start, end in towns]
     found = kept + [Span(start, end, kind, 0.9, "known_value") for start, end, kind in occurrences]
     spans = merge_spans(found, text)
     # An occurrence that crosses another keeps a piece of itself as well, and a piece of a letter

@@ -346,7 +346,9 @@ class Anonymizer:
                 authorities become, "Sąd Rejonowy w Rzeszowie, I Wydział Cywilny" among them.
                 "readable" leaves them readable but for their town, which stays masked as a place
                 where a guard found it: "Sąd Rejonowy w <MIEJSCE_1>, I Wydział Cywilny".
-                "readable_with_town" leaves the town readable too, and "masked" masks them as any
+                "readable_with_town" leaves the town readable too, but for a place masked
+                elsewhere in the text or the conversation, in any grammatical case: "84-230
+                Rumia" masks the "Rumi" of "Urząd Miasta Rumi". "masked" masks them as any
                 organisation. A person or an identifier next to one is masked in all three; see
                 :mod:`polanon.institutions`.
 
