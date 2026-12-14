@@ -39,6 +39,31 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   "Repertorium A nr 1234/2024". On OpenPII and KPWr, the 13 sample documents and the agent's calls
   nothing masked or left changes.
 
+- **GPS coordinates, KSeF invoice numbers and offices' case references are masked**, as three new
+  types on by default. `COORDINATES`, token `<GPS_1>`: a point's latitude and longitude to the
+  third decimal or finer, about a hundred metres, which points at a house: a pair of decimals,
+  "50.0413, 21.9990", with the hemispheres' letters or degree signs, "50.0413N 21.9990E", in
+  degrees, minutes and seconds or in decimal minutes, "50°02'28.7"N 21°59'56.4"E", "N 50°02.478'
+  E 021°59.940'", in a map's link, "maps?q=50.0413,21.9990", "@50.0413,21.9990,17z", and under
+  keys of their own, `"lat": 50.0413, "lng": 21.9990`, where, as in "mlat=…&mlon=…", each number
+  is masked apart and the keys stay readable. After "GPS", "współrzędne", "lokalizacja" or
+  "lat/lng" a Polish decimal comma and a space alone between the numbers are taken too, "50,0413
+  21,9990". A latitude is within 90 degrees and a longitude within 180; two decimals, degrees and
+  minutes alone, a pair in a list of numbers, "0.1234, 0.5678, 0.9012", and a pair before a
+  currency, "1.200, 3.400 zł", are no point. `KSEF`, token `<KSEF_1>`: an invoice's number in the
+  National e-Invoice System, "5260000005-20250626-0A1B2C3D4E5F-F9", masked whole with the seller's
+  NIP it starts with, found anywhere when its checksum is right (the CRC-8 of its first 32
+  characters with the polynomial 0x07 and the initial value 0x00, as the Ministry of Finance
+  documents the number) and after "KSeF" with any checksum. `CASE_REFERENCE`, token
+  `<ZNAK_SPRAWY_1>`: an office's case reference in the shape the uniform filing plan (JRWA) gives
+  it, the department's symbol, the class of three or four digits, the case's number, the year and
+  the clerk's initials, "GK.6730.123.2024.AB", "OR.0012.3.2024", "ZP.271.1.2024", found anywhere,
+  and after "znak sprawy", "nasz znak", "wasz znak" or "znak:" in lowercase, without the
+  department or with a two-digit year as well. The 13 sample documents, the agent's calls and KPWr
+  give the same results as before. On OpenPII one point its annotations leave out, "(50.061,
+  19.938)", is masked as well: one more span outside the values in each configuration measured,
+  307 with `pl_core_news_md` instead of 306.
+
 - **The external benchmark measures polanon with its judge**: `benchmarks/run_external.py --judge
   URL` scores what the anonymized text hides, stage 1 and the judge's findings, as it scores every
   other configuration. On OpenPII's 1,000 texts never read, polanon masks 4,850 of 5,255 values
@@ -76,6 +101,35 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   own "Enable CORS" switch, which worked, gave each answer only once it was whole. `*` and `null`
   are refused. The README has a section on Obsidian, tested with Obsidian 1.15.1 and Copilot
   4.1.2 in front of OpenRouter, and with AI Providers 1.13.0.
+- **Documents, with `pip install "polanon[docs]"`**: `polanon.docs.extract_text(path)` reads a PDF,
+  DOCX or XLSX file, a CSV, JSON or plain text file, and with `polanon[ocr]` and tesseract's Polish
+  data a scan or a photo, as plain text for a model, cut at `max_chars` (200,000 by default; None
+  keeps it all). An Office file that declares it unpacks past 200 MB, or past 64 MB of XML read
+  whole, is refused unread, a picture of more than 50 million pixels is not given to OCR, and a
+  damaged file raises `UnsupportedFileError` with its `reason` and `filename`, never quoting it. A
+  text file that is not UTF-8 as a whole is decoded line by line, and a CSV file's delimiter is the
+  one its rows agree on, a quoted semicolon inside a field included. The core still needs nothing
+  beyond the standard library.
+- **Masked copies of files, in their own format**: `polanon.docs.mask_file(src, dst, anonymizer)`
+  writes one and returns the `AnonymizationResult` of the file's text. A DOCX file keeps its
+  formatting run by run, a value split across runs going into the first one's formatting, and
+  its headers, footers, footnotes, comments, text boxes, properties, deleted text, field codes and
+  link targets are masked as well; the authors of the file, its changes and comments are cleared.
+  A workbook is masked cell by cell with one mapping, numbers and the text in formulas' quotes
+  included, and so are its comments, headers and links; a pivot table, which keeps a copy of its
+  source rows, is left out, its cells kept as values, and charts drop their copies of the cells.
+  Text and CSV files stay text, a CSV cell by cell; a PDF or a picture is written as `.txt` or
+  `.docx`. Each file is masked as one text, so a value recognised anywhere in it is masked
+  everywhere in it. `mask_files(paths, out_dir, anonymizer)` masks the files of one case with one
+  mapping, masking a file again when a later one taught the mapping a value, and returns the
+  mapping.
+- **The command line masks documents**: `polanon --file umowa.docx` prints the masked text of a
+  PDF, DOCX or XLSX file or a scan; `--out PATH` writes a masked copy instead, and with several
+  `--file`, `--out DIR` writes them all with one mapping. The mapping goes to `--mapping` or
+  `--save-key` as for a text, and `--report` lists what was replaced in all the copies together.
+  A `--mapping`, `--save-key` or `--report` that names a file the command reads or writes already
+  is refused before anything is masked. The exit status is 3 when a file needs the `docs` extra
+  or OCR that is not installed.
 
 ### Changed
 
@@ -126,6 +180,31 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   The chart had kept older numbers, 71% masked whole and 78% of places, and said 6× fewer false
   alarms where the run gave 8.6×; every number in it now comes from one measurement, and a share
   just short of 100% shows as 99.5%.
+
+### Fixed
+
+- **A surname's case that opens a sentence is masked.** With the rules alone, "Wróbla nie było"
+  after "Paweł Wróbel", "Kozła nie było" after "Adam Kozieł" and "Dudzie wysłałem ofertę" after
+  "Ewa Duda" went out in the clear: a case whose stem changes was masked only where a capital
+  tells a name, and at the start of a sentence every word has one, so such a case joined the
+  mapping only once a sentence had held it inside. It is now masked at the start of a sentence or
+  a line as well, after quotes or a dash, in a case a sentence may open with, the genitive, the
+  dative, the accusative and the instrumental, written as the surname declines, Polish letters and
+  all, and it takes the token it takes inside a sentence: `<OSOBA_1:nazwisko:dopełniacz>` where
+  the rules decline the name. The surname is declined from its stem, as inside a sentence, and
+  with the person's first name where the rules read the name for sure, which gives "Stępnia" for
+  "Jan Stępień". A locative needs a preposition and a surname is seldom called out, so "Kocie
+  oczy" stays after "Jan Kot"; so do "Muszę" after "Ewa Mucha", spelled otherwise than "Musze",
+  "Sowie Góry", a place, and "Marka" after "Jan Marek", whose Marek the guard reads as a first
+  name. The cost: a case that is a word too is masked at the start of a sentence while a person
+  of that surname is in the conversation, "Zimą jest zimno" after "Jan Zima" or "Kozła widziałem
+  na łące" after "Adam Kozieł", as "Zima jest zimna" already was, and it comes back as written.
+  On 12,707 documents, KPWr's, OpenPII's Polish rows, europriv, cee and pl-pii-bench, nothing
+  more is masked: no sentence there opens with such a case of a surname the document names. Over
+  the 47,569 sentence openers of KPWr and OpenPII, a man or a woman with one of 140 surnames that
+  are words too in the conversation adds 6 words masked for nothing: "Prawdę" twice, "Wody",
+  "Kawę", "Kiełbasą" and "Marszałka" after "im.". The 13 documents, the agent's calls and the
+  external benchmark give the same numbers, and a turn of 120 notes takes as long as before.
 
 ## [0.4.8] - 2026-12-14
 

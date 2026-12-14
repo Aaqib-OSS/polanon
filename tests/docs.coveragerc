@@ -1,0 +1,9 @@
+# Coverage of polanon.docs, measured in the CI job that installs the docs and ocr extras.
+# The main job leaves the package out (see pyproject.toml), since there its readers cannot run.
+[run]
+source = polanon.docs
+branch = true
+
+[report]
+fail_under = 90
+show_missing = true

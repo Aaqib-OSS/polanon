@@ -242,10 +242,10 @@ def test_a_surname_before_the_person_s_name_takes_the_number_the_person_gets():
 
 
 def test_a_surname_masked_once_is_masked_wherever_it_comes_later_under_the_same_token():
-    """A form that does not begin with the surname, "Wróbla" of "Wróbel", is found only where a
-    capital tells a name, which it does not at the start of a sentence. Once masked, it is a
-    value of the mapping, as it was when it went out as a second person, and so it is masked
-    there too: in the next text, and in the same one when it is masked again."""
+    """A form that does not begin with the surname, "Wróbla" of "Wróbel", is a value of the
+    mapping once masked, as it was when it went out as a second person, so it keeps its token
+    wherever it comes later: in the next text, and in the same one, before the person's name
+    and after it."""
     anonymizer = Anonymizer(default_guards(with_ner=False))
     first = anonymizer.anonymize_sync("Dzwonił Paweł Wróbel. Nie zastałem Wróbla w biurze.")
     second = anonymizer.anonymize_sync("Wróbla nie było też wczoraj.", mapping=first.mapping)
