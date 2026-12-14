@@ -6,6 +6,8 @@ from polanon import Anonymizer, PersonNameGuard, default_guards
 from polanon.guards.names_pl import (
     AMBIGUOUS_FORMS,
     NAME_FORMS,
+    OPENING_CASES,
+    capital_opens_a_sentence,
     decline_feminine,
     decline_masculine,
     declined_surname_nominatives,
@@ -13,6 +15,7 @@ from polanon.guards.names_pl import (
     noun_surname_nominatives,
     person_name_forms,
     person_name_parts,
+    surname_forms,
     surname_reading,
 )
 
@@ -617,6 +620,47 @@ def test_a_family_s_plural_is_no_form_of_a_surname():
 def test_a_surname_in_a_gives_its_cases(name, forms):
     """ "Dudy" and "Dudzie" do not begin with "Duda", so none was masked after the full name."""
     assert set(forms) <= set(person_name_forms(name))
+
+
+@pytest.mark.parametrize(
+    ("name", "forms"),
+    [
+        ("Paweł Wróbel", {"Wróbla", "Wróblowi", "Wróblem"}),
+        ("Tomasz Kot", set()),
+        ("Anna Duda", {"Dudy", "Dudzie", "Dudę", "Dudą"}),
+        ("Jan Mazur", set()),
+    ],
+)
+def test_the_cases_that_may_open_a_sentence_leave_out_the_locative_and_the_vocative(name, forms):
+    """A locative needs a preposition before it and a surname is seldom called out, so "Wróblu",
+    "Kocie", "Mazurze" and "Dudo" open no sentence as a surname."""
+    assert set(person_name_forms(name, cases=OPENING_CASES)) == forms
+
+
+def test_the_cases_of_a_surname_may_be_asked_for_by_name():
+    assert surname_forms("Kozieł", frozenset({"dat"})) == ["Koziołowi", "Kozłowi"]
+    assert set(surname_forms("Sowa", frozenset({"ins"}))) == {"Sową"}
+    assert set(surname_forms("Sowa")) == {"Sowie", "Sowo", "Sowy", "Sową", "Sowę"}
+
+
+@pytest.mark.parametrize(
+    ("text", "word", "opens"),
+    [
+        ("Wróbla nie było.", "Wróbla", True),
+        ("Dzwonił. Wróbla nie było.", "Wróbla", True),
+        ("Lista:\nWróbla nie było.", "Wróbla", True),
+        ("Dzwonił. „Wróbla nie było” - powiedział.", "Wróbla", True),
+        ("Wróbla Pawła nie było.", "Wróbla", True),
+        ("Nie było Wróbla.", "Wróbla", False),
+        ("Rozmawiałem z dr. Wróblem.", "Wróblem", False),
+        ("Sowie Góry to pasmo.", "Sowie", False),
+    ],
+)
+def test_a_capital_opens_a_sentence_where_no_name_of_another_kind_follows(text, word, opens):
+    """Where a word opens a sentence or a line, after quotes or a dash, and no capitalised word
+    follows it but a first name or a form of address. The full stop of "dr." ends no sentence."""
+    start = text.index(word)
+    assert capital_opens_a_sentence(text, start, start + len(word)) is opens
 
 
 @pytest.mark.parametrize("name", ["Anna Nowakowa", "Natalia Bielska", "Ewa Lisowa"])

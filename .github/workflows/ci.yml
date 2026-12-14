@@ -105,6 +105,38 @@ jobs:
       - name: Test the gateway, end to end
         run: pytest tests/test_gateway_payloads.py tests/test_gateway_app.py tests/test_gateway_cli.py tests/test_gateway_server.py tests/test_gateway_workers.py tests/test_layering.py
 
+  docs:
+    name: Documents, the docs extra
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # The extra with its OCR half, without spaCy: documents are masked with the rules. Pillow
+      # comes with the ocr extra and builds the scans the tests read; the tesseract program stays
+      # out, and the tests stand in for it.
+      - name: Install
+        run: pip install -e ".[dev,docs,ocr]"
+
+      # The main job reads pypdf, python-docx and openpyxl as untyped, since it has none of them.
+      - name: Type-check with the document packages installed
+        run: mypy polanon
+
+      - name: Test reading and masking documents, and the command line that does it
+        run: >-
+          pytest tests/test_docs_extract.py tests/test_docs_mask.py tests/test_cli.py
+          tests/test_layering.py --cov --cov-config=tests/docs.coveragerc --cov-report=term-missing
+
+      # The extra allows these releases, so the oldest of each is tested as well.
+      - name: Test against the oldest packages allowed
+        run: >-
+          pip install "pypdf==6.21.1" "python-docx==1.1.0" "openpyxl==3.1.0" &&
+          pytest tests/test_docs_extract.py tests/test_docs_mask.py -p no:cacheprovider
+
   # The command line reads files and pipes in Windows's code pages and UTF-16 and writes UTF-8 to
   # its console, which only Windows exercises; the rest of the suite runs there as well.
   windows:
@@ -188,6 +220,13 @@ jobs:
             > masked.txt 2> keyfile-hint.txt; then exit 1; fi
           grep -q 'polanon\[keyfile\]' keyfile-hint.txt
           test ! -s masked.txt
+          # And so does a DOCX file without the docs extra, while a text file needs none.
+          printf 'x' > umowa.docx
+          if /tmp/bare/bin/polanon --file umowa.docx 2> docs-hint.txt; then exit 1; fi
+          grep -q 'polanon\[docs\]' docs-hint.txt
+          printf 'PESEL 50810112354\n' > notatka.txt
+          /tmp/bare/bin/polanon --file notatka.txt --out notatka-zamaskowana.txt 2> /dev/null
+          test "$(cat notatka-zamaskowana.txt)" = "PESEL <PESEL_1>"
 
   docker:
     name: The gateway's image

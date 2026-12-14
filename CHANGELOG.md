@@ -76,6 +76,35 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   own "Enable CORS" switch, which worked, gave each answer only once it was whole. `*` and `null`
   are refused. The README has a section on Obsidian, tested with Obsidian 1.15.1 and Copilot
   4.1.2 in front of OpenRouter, and with AI Providers 1.13.0.
+- **Documents, with `pip install "polanon[docs]"`**: `polanon.docs.extract_text(path)` reads a PDF,
+  DOCX or XLSX file, a CSV, JSON or plain text file, and with `polanon[ocr]` and tesseract's Polish
+  data a scan or a photo, as plain text for a model, cut at `max_chars` (200,000 by default; None
+  keeps it all). An Office file that declares it unpacks past 200 MB, or past 64 MB of XML read
+  whole, is refused unread, a picture of more than 50 million pixels is not given to OCR, and a
+  damaged file raises `UnsupportedFileError` with its `reason` and `filename`, never quoting it. A
+  text file that is not UTF-8 as a whole is decoded line by line, and a CSV file's delimiter is the
+  one its rows agree on, a quoted semicolon inside a field included. The core still needs nothing
+  beyond the standard library.
+- **Masked copies of files, in their own format**: `polanon.docs.mask_file(src, dst, anonymizer)`
+  writes one and returns the `AnonymizationResult` of the file's text. A DOCX file keeps its
+  formatting run by run, a value split across runs going into the first one's formatting, and
+  its headers, footers, footnotes, comments, text boxes, properties, deleted text, field codes and
+  link targets are masked as well; the authors of the file, its changes and comments are cleared.
+  A workbook is masked cell by cell with one mapping, numbers and the text in formulas' quotes
+  included, and so are its comments, headers and links; a pivot table, which keeps a copy of its
+  source rows, is left out, its cells kept as values, and charts drop their copies of the cells.
+  Text and CSV files stay text, a CSV cell by cell; a PDF or a picture is written as `.txt` or
+  `.docx`. Each file is masked as one text, so a value recognised anywhere in it is masked
+  everywhere in it. `mask_files(paths, out_dir, anonymizer)` masks the files of one case with one
+  mapping, masking a file again when a later one taught the mapping a value, and returns the
+  mapping.
+- **The command line masks documents**: `polanon --file umowa.docx` prints the masked text of a
+  PDF, DOCX or XLSX file or a scan; `--out PATH` writes a masked copy instead, and with several
+  `--file`, `--out DIR` writes them all with one mapping. The mapping goes to `--mapping` or
+  `--save-key` as for a text, and `--report` lists what was replaced in all the copies together.
+  A `--mapping`, `--save-key` or `--report` that names a file the command reads or writes already
+  is refused before anything is masked. The exit status is 3 when a file needs the `docs` extra
+  or OCR that is not installed.
 
 ### Changed
 
@@ -107,6 +136,28 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Fixed
 
+- **A surname's case that opens a sentence is masked.** With the rules alone, "Wróbla nie było"
+  after "Paweł Wróbel", "Kozła nie było" after "Adam Kozieł" and "Dudzie wysłałem ofertę" after
+  "Ewa Duda" went out in the clear: a case whose stem changes was masked only where a capital
+  tells a name, and at the start of a sentence every word has one, so such a case joined the
+  mapping only once a sentence had held it inside. It is now masked at the start of a sentence or
+  a line as well, after quotes or a dash, in a case a sentence may open with, the genitive, the
+  dative, the accusative and the instrumental, written as the surname declines, Polish letters and
+  all, and it takes the token it takes inside a sentence: `<OSOBA_1:nazwisko:dopełniacz>` where
+  the rules decline the name. The surname is declined from its stem, as inside a sentence, and
+  with the person's first name where the rules read the name for sure, which gives "Stępnia" for
+  "Jan Stępień". A locative needs a preposition and a surname is seldom called out, so "Kocie
+  oczy" stays after "Jan Kot"; so do "Muszę" after "Ewa Mucha", spelled otherwise than "Musze",
+  "Sowie Góry", a place, and "Marka" after "Jan Marek", whose Marek the guard reads as a first
+  name. The cost: a case that is a word too is masked at the start of a sentence while a person
+  of that surname is in the conversation, "Zimą jest zimno" after "Jan Zima" or "Kozła widziałem
+  na łące" after "Adam Kozieł", as "Zima jest zimna" already was, and it comes back as written.
+  On 12,707 documents, KPWr's, OpenPII's Polish rows, europriv, cee and pl-pii-bench, nothing
+  more is masked: no sentence there opens with such a case of a surname the document names. Over
+  the 47,569 sentence openers of KPWr and OpenPII, a man or a woman with one of 140 surnames that
+  are words too in the conversation adds 6 words masked for nothing: "Prawdę" twice, "Wody",
+  "Kawę", "Kiełbasą" and "Marszałka" after "im.". The 13 documents, the agent's calls and the
+  external benchmark give the same numbers, and a turn of 120 notes takes as long as before.
 - **`mask_chunks` without stable tokens masks a person named in a second case.** Without
   `pseudonyms=`, a person named again in another case is written with that case,
   `<OSOBA_1:dopełniacz>`, and cutting the passages apart looked for a token without one there, so
