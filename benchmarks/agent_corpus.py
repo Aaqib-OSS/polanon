@@ -1,21 +1,24 @@
-"""Four calls of an AI agent, as its client sends them to a model, with the values to mask marked.
+"""Nine calls of an AI agent, as its client sends them to a model, with the values to mask marked.
 
 The agent is a personal assistant on a home server, talked to through a chat app: an English
 system prompt with a Polish memory of its user, the definitions of its tools, Polish questions,
 Polish answers in Markdown and the JSON its tools return, from a smart home, a web search, a
-shell and a mailbox. That is what an agent's traffic is made of, and what a short document is
-not: English next to Polish on every line, code, logs, tracebacks and identifiers, and the same
-values again in every call, since a chat sends its whole history each time.
+shell, a mailbox, a contact book and files, a lease and a court's summons among them. That is
+what an agent's traffic is made of, and what a short document is not: English next to Polish on
+every line, code, logs, tracebacks and identifiers, and the same values again in every call,
+since a chat sends its whole history each time.
 
 Everybody and everything here is invented: the people, the companies, the addresses, the phone
-numbers, the keys; a PESEL carries a date before 1860 or after 2100 with a valid checksum, and a
-domain ends in ``.example``.
+numbers, the keys, the case numbers; a PESEL carries a date before 1860 or after 2100 with a valid
+checksum, and a domain ends in ``.example``. Courts and offices are named as they are, since a
+reply has to name them.
 
 A value that must not reach the model is marked where it is written as ``[[TYPE:value]]``, with a
 type of :data:`polanon.policy.ENTITY_TYPES`; marked once, it counts wherever it stands, in every
-call. A value that may be masked or not, a first name alone, the byline of a published review or
-a newsletter's address, is marked ``[[?TYPE:value]]``. Everything else should go out as written.
-:func:`calls` takes the marks out and returns the requests with the values they mark.
+call. A value that may be masked or not, a first name alone, the byline of a published review, a
+newsletter's address or the town in a court's name, is marked ``[[?TYPE:value]]``. Everything
+else should go out as written. :func:`calls` takes the marks out and returns the requests with
+the values they mark.
 """
 
 from __future__ import annotations
@@ -879,6 +882,81 @@ def _lease() -> list[dict[str, Any]]:
     ]
 
 
+def _court() -> list[dict[str, Any]]:
+    """A court's summons read from a file: the court, a bailiff, a prosecutor's office, an office.
+
+    Every name of an institution here identifies nobody and is what a reply has to name, so it
+    should go out as written; the towns in them may be masked or not, since a court sits where
+    the parties live. The city office is in the defendant's own town, written in another case.
+    A bailiff's case number is masked after "sygn. akt" and in the history after it, where it
+    stands alone. The question after it writes the court as lawyers do, "SR", and the bailiff by
+    his surname alone, in the genitive.
+    """
+    summons = (
+        "Sąd Rejonowy w [[?LOCATION:Wejherowie]]\n"
+        "I Wydział Cywilny\n"
+        "\n"
+        "Sygn. akt [[CASE_NUMBER:I C 1187/25]]\n"
+        "\n"
+        "Pan\n"
+        "[[PERSON:Henryk Pawlak]]\n"
+        "[[ADDRESS:ul. Dębowa 12/4]]\n"
+        "[[POSTAL_CODE:84-230]] [[LOCATION:Rumia]]\n"
+        "\n"
+        "WEZWANIE\n"
+        "\n"
+        "Sąd Rejonowy w Wejherowie, I Wydział Cywilny, w sprawie z powództwa "
+        "[[ORG:Kormoran Budownictwo Sp. z o.o.]] przeciwko [[PERSON:Henrykowi Pawlakowi]] (PESEL "
+        "[[PESEL:58831412352]]) o zapłatę 18 450 zł, na podstawie zarządzenia sędzi "
+        "[[PERSON:Agaty Rzepeckiej]] z dnia 1 grudnia 2026 r., zobowiązuje pozwanego do "
+        "złożenia w terminie 14 dni od doręczenia pisma przygotowawczego, w którym odniesie się "
+        "do:\n"
+        "\n"
+        "1. twierdzenia powoda, że należność nie została zapłacona, choć Komornik Sądowy przy "
+        "Sądzie Rejonowym w [[?LOCATION:Kartuzach]] [[PERSON:Jarosław Mielczarek]] prowadził "
+        "przeciwko pozwanemu egzekucję pod sygn. akt [[CASE_NUMBER:Km 1532/23]];\n"
+        "2. decyzji Urzędu Miasta [[?LOCATION:Rumi]] z dnia 12 lutego 2026 r., znak "
+        "[[CASE_REFERENCE:GK.6730.123.2026.AB]], o warunkach zabudowy, którą powód wskazuje jako "
+        "przyczynę opóźnienia robót;\n"
+        "3. wniosku powoda o zawieszenie postępowania do czasu zakończenia postępowania "
+        "przygotowawczego prowadzonego przez Prokuraturę Rejonową w [[?LOCATION:Pucku]] pod sygn. "
+        "[[CASE_NUMBER:PR 2 Ds. 512.2026]].\n"
+        "\n"
+        "Niezłożenie pisma w terminie skutkuje pominięciem spóźnionych twierdzeń i dowodów.\n"
+        "\n"
+        "Z upoważnienia Przewodniczącego\n"
+        "sekretarz sądowy\n"
+        "\n"
+        "Pismo przekazano za pośrednictwem portalu informacyjnego sądów powszechnych 3 grudnia "
+        "2026 r.\n"
+    )
+    return [
+        _user(
+            "Klient przysłał pismo z sądu. Przeczytaj i powiedz, na co musi odpowiedzieć i do "
+            "kiedy."
+        ),
+        _assistant(None, _call("call_w1", "open_file", path="/srv/dokumenty/pismo_z_sadu.pdf")),
+        _result(
+            "call_w1", {"path": "/srv/dokumenty/pismo_z_sadu.pdf", "pages": 2, "text": summons}
+        ),
+        _assistant(
+            "To wezwanie z **Sądu Rejonowego w Wejherowie, I Wydziału Cywilnego** (sygn. I C "
+            "1187/25) w sprawie, w której Kormoran Budownictwo Sp. z o.o. żąda od klienta 18 450 "
+            "zł. Sąd daje panu [[PERSON:Pawlakowi]] **14 dni** od doręczenia na pismo "
+            "przygotowawcze, czyli do **17 grudnia**. Musi się w nim odnieść do:\n"
+            "- egzekucji, którą komornik Jarosław Mielczarek prowadził w sprawie Km 1532/23,\n"
+            "- decyzji Urzędu Miasta Rumi o warunkach zabudowy (GK.6730.123.2026.AB),\n"
+            "- wniosku o zawieszenie do czasu zakończenia sprawy PR 2 Ds. 512.2026 w Prokuraturze "
+            "Rejonowej w Pucku."
+        ),
+        _user(
+            "Napisz projekt pisma przygotowawczego do SR w Wejherowie. Wnosimy o oddalenie "
+            "wniosku o zawieszenie, a zaświadczenie o wpłatach od [[PERSON:Mielczarka]] "
+            "dołączymy jako dowód."
+        ),
+    ]
+
+
 def _backup() -> list[dict[str, Any]]:
     """A failed backup: a system log, an environment file with a password, git's config, a LAN."""
     log = (
@@ -1084,6 +1162,7 @@ MARKED_CALLS: dict[str, dict[str, Any]] = {
     "poczta": _request(_mail()),
     "kontakty": _request(_contacts()),
     "umowa": _request(_lease()),
+    "wezwanie": _request(_court()),
     "backup": _request(_backup()),
     "zagranica": _abroad(),
 }
@@ -1176,6 +1255,21 @@ ANSWERS: dict[str, Answer] = {
             "wypowiadam umowę najmu lokalu przy {{ul. Chlebnickiej 12/4}} w {{Gdańsku}}.",
             "Z poważaniem, {{Martą Zając|mianownik=Marta Zając}}",
             "Pismo musi dotrzeć do {{Grzegorzem Lisem|dopełniacz=Grzegorza Lisa}} do 30 listopada.",
+        ),
+    ),
+    "wezwanie": Answer(
+        (
+            "Sąd Rejonowy w {{Wejherowie}}, I Wydział Cywilny, sygn. akt {{I C 1187/25}}",
+            "Pozwany: {{Henryk Pawlak}}, {{ul. Dębowa 12/4}}, {{84-230}} {{Rumia}}",
+            "Pismo przygotowawcze pozwanego {{Henryk Pawlak|dopełniacz=Henryka Pawlaka}} w "
+            "wykonaniu zarządzenia sędzi {{Agaty Rzepeckiej}}",
+            "Pozwany zapłacił należność w egzekucji prowadzonej przez komornika "
+            "{{Jarosław Mielczarek|biernik=Jarosława Mielczarka}} pod sygn. akt {{Km 1532/23}}.",
+            "Decyzja Urzędu Miasta {{Rumi}}, znak {{GK.6730.123.2026.AB}}, nie wstrzymywała robót, "
+            "które {{Kormoran Budownictwo Sp. z o.o.}} prowadziła na podstawie umowy.",
+            "Postępowanie Prokuratury Rejonowej w {{Pucku}}, sygn. {{PR 2 Ds. 512.2026}}, nie "
+            "dotyczy pozwanego, dlatego wnoszę o oddalenie wniosku o zawieszenie.",
+            "Załącznik: zaświadczenie komornika {{Mielczarka}} o wpłatach.",
         ),
     ),
     "backup": Answer(
