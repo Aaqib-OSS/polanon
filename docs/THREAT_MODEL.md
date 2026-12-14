@@ -115,6 +115,12 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   tool arguments or metadata built from unmasked data are outside it. Before a call,
   `mask_known_values(payload, mapping) == payload` confirms that no value the mapping holds is left
   where the library would mask it.
+- **What a document keeps beside its text.** `polanon.docs.mask_file` masks every text a DOCX or
+  XLSX file keeps, also what Word and Excel do not show, but not the pictures in it: a photographed
+  ID card stays a photograph, and so does an embedded object. The names of sheets, which formulas
+  refer to, and the names of files stay as they are. A masked workbook leaves its pivot tables out,
+  since they keep a copy of their source rows. A scan is masked as well as OCR reads it: a PESEL
+  it misreads fails its checksum and goes out as read.
 - **An allowlist that is too generous.** A name on the allowlist reaches the provider whenever a
   model or the judge takes it for a name. The list cannot release an identifier, an e-mail address,
   a denylisted word or a value that already has a token; a client's name added to it is sent.

@@ -341,9 +341,11 @@ def test_the_parts_of_a_call_s_names_are_forgotten_with_its_values():
 
     mask("Umowę podpisał Adam Kozieł. Dzwonił Jan Kowalski, przekazałem Kowalskiemu kopię.")
     assert _known_parts._parts_and_forms.cache_info().currsize > 0
+    assert _known_parts._form_keys.cache_info().currsize > 0
     assert _inflection.surname_cases.cache_info().currsize > 0
     _matching.forget()
     assert _known_parts._parts_and_forms.cache_info().currsize == 0
+    assert _known_parts._form_keys.cache_info().currsize == 0
     assert names_pl._noun_surname_forms.cache_info().currsize == 0
     assert names_pl._nominatives.cache_info().currsize == 0
     assert _inflection.surname_forms.cache_info().currsize == 0
@@ -416,18 +418,96 @@ def test_the_cases_of_a_double_adjectival_surname_are_masked_in_the_next_message
     [
         ("Michał Góra", "Jadę do Zielonej Górze i w Góry Stołowe."),
         ("Anna Sowa", "Góry Sowie zwiedzali Sowieci."),
-        ("Jan Zima", "Zimą jest zimno."),
-        ("Jan Woda", "Wody nie ma. Wodą podlewamy."),
         ("Anna Mała", "Mało kto wie."),
         ("Jan Sokół", "Jadę do Sokołów Podlaski, a potem w Sokołowie."),
         ("Jan Kur", "Mieszkam w Kurów, dawniej w Kurowie."),
-        ("Adam Kozieł", "Kozła widziałem na łące."),
     ],
 )
 def test_a_surname_s_case_stays_where_its_capital_tells_no_name(person, text):
     """A case of a surname that its stem gives is masked only where a capital tells a name: not
-    at the start of a sentence, not in a place's name of two words, not inside a longer word,
-    and never as the family's plural, which is a town's name as often."""
+    in a place's name of two words, not inside a longer word, and never as the family's plural,
+    which is a town's name as often. At the start of a sentence only in the cases one may open
+    with, which leaves out the vocative "Mało"."""
+    turn = Anonymizer(default_guards(with_ner=False)).turn()
+    turn.mask(f"Umowę podpisał {person}.")
+    assert turn.mask(text) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "forms"),
+    [
+        ("Spotkanie z Pawłem Wróblem. Wróbla nie było.", ["Wróbla"]),
+        ("Dzwonił Adam Kozieł. Kozła nie było.", ["Kozła"]),
+        ("Pisała Ewa Duda. Dudzie wysłałem ofertę.", ["Dudzie"]),
+        ("Dzwonił Jan Mróz. Mrozowi wysłałem ofertę, Mroza nie zastałem.", ["Mrozowi", "Mroza"]),
+        ("Dzwonił Jan Bednarek. Bednarkiem zajmę się jutro.", ["Bednarkiem"]),
+        ("Pisała Ewa Duda.\nDudę zaprosiłem na jutro.", ["Dudę"]),
+        ("Dzwonił Jan Krawiec. „Krawca nie ma” - usłyszałem.", ["Krawca"]),
+        ("Dzwonil Pawel Wrobel. Wrobla nie bylo.", ["Wrobla"]),
+    ],
+)
+def test_a_surname_s_case_that_opens_a_sentence_is_masked(text, forms):
+    """Every word that opens a sentence has a capital, so a case of a surname was masked only
+    inside one, and "Wróbla nie było" after Paweł Wróbel went out in the clear. A sentence may
+    open with the genitive, the dative, the accusative and the instrumental, written exactly as
+    the person's surname declines in them."""
+    turn = Anonymizer(default_guards(with_ner=False)).turn()
+    [masked] = turn.mask_data([text])
+    for form in forms:
+        assert form not in masked, masked
+    assert turn.restore_data([masked]) == [text]
+
+
+def test_a_surname_s_case_that_opens_a_sentence_takes_the_person_s_token():
+    """The same token as inside a sentence: the person's, with "nazwisko" and the case, where the
+    rules decline the name, and one of its own where they cannot, as for Adam Kozieł."""
+    anonymizer = Anonymizer(default_guards(with_ner=False))
+    result = anonymizer.anonymize_sync("Dzwonił Paweł Wróbel. Wróbla nie było. Wróblowi wyślę.")
+    assert result.anonymized == (
+        "Dzwonił <OSOBA_1>. <OSOBA_1:nazwisko:dopełniacz> nie było. "
+        "<OSOBA_1:nazwisko:celownik> wyślę."
+    )
+    turn = anonymizer.turn()
+    turn.mask("Umowę podpisał Adam Kozieł.")
+    assert turn.mask("Kozła nie było.") == "<OSOBA_2> nie było."
+    assert turn.mapping["<OSOBA_2>"] == "Kozła"
+
+
+@pytest.mark.parametrize(
+    ("person", "text", "word"),
+    [
+        ("Jan Zima", "Zimą jest zimno.", "Zimą"),
+        ("Jan Woda", "Wody nie ma. Wodą podlewamy.", "Wod"),
+        ("Adam Kozieł", "Kozła widziałem na łące.", "Kozła"),
+    ],
+)
+def test_a_case_that_opens_a_sentence_is_masked_where_it_is_a_word_too(person, text, word):
+    """At the start of a sentence nothing tells the goat "Kozła" from Kozieł's genitive, as
+    nothing tells the season "Zima" from the surname, which was masked there already. A word the
+    model does not read costs less than a surname it does, and it comes back as written."""
+    turn = Anonymizer(default_guards(with_ner=False)).turn()
+    turn.mask(f"Umowę podpisał {person}.")
+    masked = turn.mask(text)
+    assert word not in masked, masked
+    assert turn.restore(masked) == text
+
+
+@pytest.mark.parametrize(
+    ("person", "text"),
+    [
+        ("Jan Kot", "Kocie oczy świeciły w ciemności."),
+        ("Ewa Mucha", "Muszę jej odpisać."),
+        ("Jan Skóra", "Skoro tak, to podpiszę."),
+        ("Anna Sowa", "Sowie Góry to pasmo w Sudetach."),
+        ("Jan Marek", "Marka jest znana."),
+        ("Paweł Wróbel", "Wróblewski dzwonił."),
+    ],
+)
+def test_a_word_opening_a_sentence_stays_where_it_reads_as_no_surname(person, text):
+    """ "Kocie" is Kot's locative and vocative only: a locative needs a preposition before it,
+    and a surname is seldom called out. "Muszę" and "Skoro" are spelled otherwise than "Musze" and
+    "Skóro", "Sowie Góry" is a place, Marek is a first name, which gives no surname's cases, and
+    "Wróblewski" is no case of Wróbel."""
     turn = Anonymizer(default_guards(with_ner=False)).turn()
     turn.mask(f"Umowę podpisał {person}.")
     assert turn.mask(text) == text

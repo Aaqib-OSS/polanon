@@ -518,10 +518,18 @@ _E_OR_O = re.compile(r"(?<=[^aąeęioóuy]i)[eo](?=[tdsznłr]$)")
 _O_ACUTE = re.compile(r"ó(?=[^aąeęioóuyw]$)")
 #: An "o" in that place, which the nominative may write "ó".
 _PLAIN_O = re.compile(r"o(?=[^aąeęioóuy]$)")
-#: What a noun surname takes after its stem for one person: the genitive and the dative. The
-#: instrumental and the locative depend on the stem's last consonant. The family's plural is left
-#: out: "Sokołów" and "Kurowie" are towns as often as they are the Sokółs and the Kurs.
-_NOUN_SURNAME_ENDINGS = ("a", "owi")
+#: What a noun surname takes after its stem for one person, with the cases each ending gives: the
+#: genitive and the accusative, and the dative. The instrumental and the locative depend on the
+#: stem's last consonant. The family's plural is left out: "Sokołów" and "Kurowie" are towns as
+#: often as they are the Sokółs and the Kurs.
+_NOUN_SURNAME_ENDINGS = {"a": frozenset({"gen", "acc"}), "owi": frozenset({"dat"})}
+_INSTRUMENTAL = frozenset({"ins"})
+_LOCATIVE = frozenset({"loc", "voc"})
+
+#: The cases a sentence may open with, as :data:`CASES` names them. A locative needs a preposition
+#: before it, and a surname is seldom called out, so neither "Wróblu" nor "Kocie" opens a sentence
+#: as a surname, and "Kocie oczy" stays after Jan Kot.
+OPENING_CASES = frozenset({"nom", "gen", "dat", "acc", "ins"})
 
 
 def _other_vowel(match: re.Match[str]) -> str:
@@ -529,13 +537,17 @@ def _other_vowel(match: re.Match[str]) -> str:
 
 
 @lru_cache(maxsize=4096)
-def _noun_surname_forms(nominative: str) -> frozenset[str]:
+def _noun_surname_forms(nominative: str, cases: frozenset[str] | None = None) -> frozenset[str]:
     """Return the other cases of a lowercase surname declined like a masculine noun.
 
     The stem may keep its last vowel, drop it or change it, since surnames are declined each of
     these ways: "kozieł" gives "kozieła", "kozła" and "koziołowi". Every stem gives every case,
     so some forms are spellings nobody writes, such as "kisla" for "kisiel"; they are no words
     either, and masking them hides nothing anybody needed to read.
+
+    Args:
+        nominative: the surname, lowercase.
+        cases: the cases wanted, as :data:`CASES` names them; every case when None.
     """
     stems = {
         nominative,
@@ -546,9 +558,10 @@ def _noun_surname_forms(nominative: str) -> frozenset[str]:
     }
     forms: set[str] = set()
     for stem in stems:
-        forms.update(stem + ending for ending in _NOUN_SURNAME_ENDINGS)
-        forms.add(stem + ("iem" if stem.endswith(("k", "g")) else "em"))
-        forms.add(_masculine_locative(stem))
+        declined = [(stem + ending, tags) for ending, tags in _NOUN_SURNAME_ENDINGS.items()]
+        declined.append((stem + ("iem" if stem.endswith(("k", "g")) else "em"), _INSTRUMENTAL))
+        declined.append((_masculine_locative(stem), _LOCATIVE))
+        forms.update(form for form, tags in declined if cases is None or tags & cases)
     forms.discard(nominative)
     return frozenset(forms)
 
@@ -565,20 +578,19 @@ def _written_like(word: str, forms: Iterable[str]) -> list[str]:
     return [word[0] + form[1:] for form in forms]
 
 
-def _masculine_oblique_forms(surname: str) -> list[str]:
+def _masculine_oblique_forms(surname: str, cases: frozenset[str] | None = None) -> list[str]:
     """Return the cases of a noun surname that do not begin with it: "Wróbla", "Kozła", "Kocie".
 
     The other cases of "Nowak" begin with it, so an occurrence of the surname inside them takes
     the whole word; some cases of "Wróbel", "Kozieł" or "Kot" do not. A surname that ends in a
     vowel has none here: "Kowalski" declines from its own spelling, "Bielska" and "Duda" have
-    their own forms.
+    their own forms. Only the `cases` given, when given.
     """
     if not _declines_as_a_noun(surname):
         return []
     key = surname.lower()
-    return _written_like(
-        surname, sorted(form for form in _noun_surname_forms(key) if not form.startswith(key))
-    )
+    forms = _noun_surname_forms(key, cases)
+    return _written_like(surname, sorted(form for form in forms if not form.startswith(key)))
 
 
 #: A feminine surname made of another with -owa or -ewa, which declines as an adjective:
@@ -598,27 +610,40 @@ def _declines_like_duda(surname: str) -> bool:
     )
 
 
-def _a_surname_oblique_forms(surname: str) -> list[str]:
+def _a_surname_oblique_forms(surname: str, cases: frozenset[str] | None = None) -> list[str]:
     """Return "Dudy", "Dudzie", "Dudę", "Dudą" and "Dudo" for "Duda": the cases of an -a surname.
 
     A man's and a woman's alike, as for Duda, Sikora or Sowa, and none of them begins with the
     surname. A surname that declines as an adjective has its own forms: "Bielska" gives
-    "Bielskiej", and one in -owa, "Nowakowa", is left out.
+    "Bielskiej", and one in -owa, "Nowakowa", is left out. Only the `cases` given, when given.
     """
     if not _declines_like_duda(surname):
         return []
     key = surname.lower()
-    return _written_like(surname, sorted(form for form in decline_feminine(key) if form != key))
+    forms = decline_feminine(key)
+    return _written_like(
+        surname,
+        sorted(
+            form for form, tags in forms.items() if form != key and (cases is None or tags & cases)
+        ),
+    )
 
 
-def surname_forms(surname: str) -> list[str]:
+def surname_forms(surname: str, cases: Iterable[str] | None = None) -> list[str]:
     """Return the cases of a noun surname that do not begin with it: "Wróbla", "Kozła", "Dudzie".
 
-    They are declined, not read, so they are masked only where a capital tells a name; see
-    :func:`capital_tells_a_name`. The cases of an adjectival surname, "Bielskiej", are certain and
-    come with the surname from :func:`person_name_parts`.
+    They are declined, not read, so they are masked only where a capital tells a name, and at
+    the start of a sentence in a case one may open with; see :func:`capital_tells_a_name` and
+    :func:`capital_opens_a_sentence`. The cases of an adjectival surname, "Bielskiej", are certain
+    and come with the surname from :func:`person_name_parts`.
+
+    Args:
+        surname: the surname in the nominative, as written.
+        cases: the cases wanted, as :data:`CASES` names them, such as :data:`OPENING_CASES`;
+            every case when omitted.
     """
-    return [*_masculine_oblique_forms(surname), *_a_surname_oblique_forms(surname)]
+    wanted = None if cases is None else frozenset(cases)
+    return [*_masculine_oblique_forms(surname, wanted), *_a_surname_oblique_forms(surname, wanted)]
 
 
 #: How far back the start of a sentence is looked for: past the spaces and quotes a sentence
@@ -635,19 +660,37 @@ def capital_tells_a_name(text: str, start: int, end: int) -> bool:
     """Return whether the capital of the word at `start`..`end` of `text` tells a name.
 
     It does not at the start of a sentence or a line, where every word has one: "Zimą jest zimno",
-    "Wody nie ma". Nor next to another capitalised word other than a first name or a form of
-    address, where the two are a name of another kind: "Zielonej Górze", "Sokołów Podlaski". A
-    word that opens the sentence before it has its capital for that reason, as in "Przekaż Dudzie
-    notatkę" or "Umowa Kozieła", unless it names a kind of place, as in "Góry Sowie". "dla
-    Adama Kozła" and "dr. Sowie" read as a person too.
+    "Wody nie ma"; there :func:`capital_opens_a_sentence` decides. Nor next to another
+    capitalised word other than a first name or a form of address, where the two are a name of
+    another kind: "Zielonej Górze", "Sokołów Podlaski". A word that opens the sentence before it
+    has its capital for that reason, as in "Przekaż Dudzie notatkę" or "Umowa Kozieła", unless it
+    names a kind of place, as in "Góry Sowie". "dla Adama Kozła" and "dr. Sowie" read as a person
+    too.
     """
     if _opens_a_sentence(text, start):
         return False
     before = _WORD_BEFORE.search(text, max(0, start - _LOOK_BACK), start)
     if before is not None and _another_name(before[1]) and _names_a_place_with(text, before):
         return False
+    return not _another_name_after(text, end)
+
+
+def capital_opens_a_sentence(text: str, start: int, end: int) -> bool:
+    """Return whether the word at `start`..`end` of `text` opens a sentence or a line on its own.
+
+    There every word has a capital, so a surname's case is masked only written as the surname
+    declines, Polish letters and all, and in a case a sentence may open with: "Wróbla nie było",
+    "Dudzie wysłałem ofertę"; see :data:`OPENING_CASES`. Not before another capitalised word
+    other than a first name or a form of address, where the two are a name of another kind:
+    "Sowie Góry" is a place. "Wróbla Pawła nie było" names a person.
+    """
+    return _opens_a_sentence(text, start) and not _another_name_after(text, end)
+
+
+def _another_name_after(text: str, end: int) -> bool:
+    """Whether a capitalised word other than a first name or an address follows `end`."""
     after = _WORD_AFTER.match(text, end)
-    return after is None or not _another_name(after[1])
+    return after is not None and _another_name(after[1])
 
 
 #: The words a place's name of two words opens with, folded, in their cases: "Góry Sowie",
@@ -705,7 +748,6 @@ _WORD_BEFORE = re.compile(rf"({_NAME_WORD})[ \t\u00a0]+$")
 _WORD_AFTER = re.compile(rf"[ \t\u00a0]+({_NAME_WORD})")
 
 
-_LOCATIVE = frozenset({"loc", "voc"})
 #: The case endings a noun surname may stand in, the last consonant of its stem that the locative
 #: softens, and the cases each ending gives: "Kocie" is "Kot", "Mazurze" is "Mazur", "Koziele" is
 #: "Kozieł". One person's cases only, as :data:`_NOUN_SURNAME_ENDINGS` gives them.
@@ -874,18 +916,22 @@ def person_name_parts(name: str, *, needs_first_name: bool = False) -> list[str]
     return parts
 
 
-def person_name_forms(name: str, *, needs_first_name: bool = False) -> list[str]:
+def person_name_forms(
+    name: str, *, needs_first_name: bool = False, cases: Iterable[str] | None = None
+) -> list[str]:
     """Return the cases of a name's surname that its stem gives and that do not begin with it.
 
     "Paweł Wróbel" gives "Wróbla" and "Wróblowi", whose stem drops a vowel, "Adam Kozieł" gives
     "Kozła" and "Koziołowi", "Anna Duda" gives "Dudy", "Dudzie", "Dudę", "Dudą" and "Dudo". A
     name whose first name stands in no nominative, "Adama Bednarka", gives none: its surname is
-    in another case too, and "Bednarki" is no case of "Bednarek". See :func:`surname_forms`.
+    in another case too, and "Bednarki" is no case of "Bednarek". See :func:`surname_forms`,
+    which also tells what `cases` asks for.
     """
     found = _surnames(name, needs_first_name)
     if found is None or found[1]:
         return []
-    return [form for surname in found[0] for form in surname_forms(surname)]
+    wanted = None if cases is None else frozenset(cases)
+    return [form for surname in found[0] for form in surname_forms(surname, wanted)]
 
 
 def _surnames(name: str, needs_first_name: bool) -> tuple[list[str], bool] | None:

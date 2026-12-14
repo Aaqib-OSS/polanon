@@ -41,6 +41,9 @@ ENTITY_TYPES: dict[str, str] = {
     "LAND_REGISTER": "KW",  # a land register (księga wieczysta) number
     "PARCEL": "DZIALKA",  # a land parcel's number after its label, or its full TERYT identifier
     "CASE_NUMBER": "SYGNATURA",  # a court, bailiff's, prosecutor's or notarial case number
+    "COORDINATES": "GPS",  # a point's latitude and longitude, to a hundred metres or closer
+    "KSEF": "KSEF",  # an invoice's number in the National e-Invoice System (KSeF)
+    "CASE_REFERENCE": "ZNAK_SPRAWY",  # an office's case reference (znak sprawy), JRWA-shaped
     "OTHER": "INNE",  # only produced by the stage-2 judge, for context that identifies someone
 }
 

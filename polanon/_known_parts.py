@@ -12,7 +12,10 @@ The cases of a surname that do not begin with it and that its stem gives, "Wrób
 Wróbel", "Koziołowi" after "Adam Kozieł", "Dudzie" after "Anna Duda", and "Kozieł" after "Adama
 Kozieła", are its forms. They are declined, not read, and many are ordinary words too ("Wody",
 "Zimą", "Górze"), so they are masked as whole words and only where a capital tells a name; see
-:func:`polanon.guards.names_pl.capital_tells_a_name`.
+:func:`polanon.guards.names_pl.capital_tells_a_name`. At the start of a sentence, where every word
+has a capital, a form is masked in a case a sentence may open with: "Wróbla nie było", "Dudzie
+wysłałem ofertę". The goat "Kozła" opening a sentence goes as Kozieł's genitive, as the season
+"Zima" went as the surname: a word the model does not read costs less than a surname it does.
 """
 
 from __future__ import annotations
@@ -21,9 +24,12 @@ import re
 from collections.abc import Iterable
 from functools import lru_cache
 
+from polanon import _inflection
 from polanon._canonical import base_form
+from polanon._matching import skeleton
 from polanon.allowlist import WELL_KNOWN_NAMES
 from polanon.guards.names_pl import (
+    OPENING_CASES,
     declined_surname_nominatives,
     fold,
     forget_forms,
@@ -65,6 +71,29 @@ def known_forms(value: str, entity_type: str, *, trusted: bool) -> list[str]:
     return list(_parts_and_forms(value, entity_type, trusted)[1])
 
 
+def opening_forms(value: str, entity_type: str, *, trusted: bool) -> list[str]:
+    """Return the forms of a person's surname that may open a sentence, to mask where they do.
+
+    See :func:`known_parts` for the arguments. They are the forms of :func:`known_forms` in the
+    cases a sentence may open with, :data:`~polanon.guards.names_pl.OPENING_CASES`, and the
+    surname declined with the first name where the rules read the name for sure: "Stępnia" of
+    "Jan Stępień", which no stem gives.
+    """
+    return list(_parts_and_forms(value, entity_type, trusted)[2])
+
+
+def form_keys(
+    value: str, entity_type: str, *, trusted: bool
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Return :func:`known_forms` and :func:`opening_forms` as the search reads them.
+
+    Each read as :func:`~polanon._matching.skeleton` reads it, once per value: every text of a call
+    reads the forms of every value of the mapping, and reading them again for each text made a
+    turn of 120 notes 9% slower once the forms that open a sentence came with them.
+    """
+    return _form_keys(value, entity_type, trusted)
+
+
 #: How many values the parts stay worked out for: every text of a call reads the parts of every
 #: value of the mapping, and working out a name's nominative for each of them took longer than
 #: the rest of the masking of a short text.
@@ -72,27 +101,45 @@ _PARTED_VALUES = 65_536
 
 
 @lru_cache(maxsize=_PARTED_VALUES)
-def _parts_and_forms(
+def _form_keys(
     value: str, entity_type: str, trusted: bool
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    _, forms, opening = _parts_and_forms(value, entity_type, trusted)
+    return tuple(map(skeleton, forms)), tuple(map(skeleton, opening))
+
+
+@lru_cache(maxsize=_PARTED_VALUES)
+def _parts_and_forms(
+    value: str, entity_type: str, trusted: bool
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
     if entity_type == "PERSON":
         needs_first_name = not trusted
         parts = person_name_parts(value, needs_first_name=needs_first_name)
         forms = person_name_forms(value, needs_first_name=needs_first_name)
+        opening = person_name_forms(value, needs_first_name=needs_first_name, cases=OPENING_CASES)
         # A name first masked in another case gives its surname in that case; the nominative,
         # where the rules read it for sure, gives the surname as it stands on its own.
         nominative = base_form(value, entity_type)
         if nominative != value.strip():
             parts += person_name_parts(nominative, needs_first_name=needs_first_name)
             forms += person_name_forms(nominative, needs_first_name=needs_first_name)
+            opening += person_name_forms(
+                nominative, needs_first_name=needs_first_name, cases=OPENING_CASES
+            )
         elif parts:
             # Where they cannot, a first name in no nominative tells the surname's case, and the
             # nominatives it may have are forms with their cases: "Kozieł", "Kozioł" and
             # "Koziołowi" after "Adama Kozieła".
             for surname in declined_surname_nominatives(value):
                 forms += [surname, *surname_forms(surname)]
+                opening += [surname, *surname_forms(surname, OPENING_CASES)]
+        opening += _declined_surname(value, parts)
         parts = list(dict.fromkeys(parts)) or login_name_parts(value)
-        return tuple(parts), tuple(form for form in dict.fromkeys(forms) if form not in parts)
+        return (
+            tuple(parts),
+            tuple(form for form in dict.fromkeys(forms) if form not in parts),
+            tuple(form for form in dict.fromkeys(opening) if form not in parts),
+        )
     if entity_type == "LINK":
         handle = profile_handle(value)
         if (
@@ -101,13 +148,35 @@ def _parts_and_forms(
             and any(char.isalpha() for char in handle)
             and fold(handle).replace("-", "") not in _WELL_KNOWN_HANDLES
         ):
-            return (handle,), ()
-    return (), ()
+            return (handle,), (), ()
+    return (), (), ()
+
+
+def _declined_surname(value: str, parts: list[str]) -> list[str]:
+    """Return a person's surname declined with the first name, in the cases a sentence opens with.
+
+    Only where the rules read the name for sure and the surname is one of its parts: the
+    declension reads "Jan Marek" as a first name and a surname, the guard as two first names,
+    and "Marka" opening a sentence is a brand as often. A case that begins with the surname,
+    "Kowalskiemu", is the surname's to mask, as a part.
+    """
+    forms = _inflection.surname_forms(value)
+    if not forms or forms[0][1] not in parts:
+        return []
+    surname = forms[0][1].lower()
+    return [
+        form
+        for case_name, form in forms[1:]
+        if case_name is not None
+        and _inflection.case_of(case_name) in OPENING_CASES
+        and not form.lower().startswith(surname)
+    ]
 
 
 def forget() -> None:
     """Drop the parts worked out for the latest values, and the values with them."""
     _parts_and_forms.cache_clear()
+    _form_keys.cache_clear()
     forget_forms()
 
 

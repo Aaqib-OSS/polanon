@@ -12,6 +12,7 @@ from polanon.guards.recognizers_pl import (
     is_valid_iban,
     is_valid_ipv4,
     is_valid_ipv6,
+    is_valid_ksef,
     is_valid_land_register,
     is_valid_luhn,
     is_valid_nip,
@@ -139,6 +140,16 @@ def test_an_address_is_found_in_linear_time_in_a_long_run_of_capitalised_words(w
     """Each word started a street that ran to the end of the run: 5,000 words took seconds."""
     started = time.perf_counter()
     RegexGuard().detect(f"{word} " * 5000, {"ADDRESS"})
+    assert time.perf_counter() - started < 1.0
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["1.1111, " * 20_000, "50°02'" * 20_000, "GK.6730." * 20_000, '"lat": 1.1111, "lng": ' * 5_000],
+)
+def test_coordinates_and_case_references_are_found_in_linear_time(text):
+    started = time.perf_counter()
+    RegexGuard().detect(text, {"COORDINATES", "CASE_REFERENCE"})
     assert time.perf_counter() - started < 1.0
 
 
@@ -1551,3 +1562,252 @@ def test_land_register_parcel_and_case_number_are_masked_by_default():
     text = "KW WA1M/00012345/1, działka nr 123/4, sygn. akt I C 1234/25."
     result = Anonymizer([RegexGuard()]).anonymize_sync(text)
     assert result.anonymized == "KW <KW_1>, działka nr <DZIALKA_1>, sygn. akt <SYGNATURA_1>."
+
+
+# ---------- coordinates, KSeF numbers and case references ----------
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Pozycja GPS 50.0413, 21.9990.", "Pozycja GPS <GPS_1>."),
+        ("Jestem tutaj: 50.0413,21.9990", "Jestem tutaj: <GPS_1>"),
+        ("Punkt 50.0413N 21.9990E przy drodze.", "Punkt <GPS_1> przy drodze."),
+        ("50.0413° N, 21.9990° E", "<GPS_1>"),
+        ("N 50.0413, E 21.9990", "<GPS_1>"),
+        ("21.9990E 50.0413N", "<GPS_1>"),  # the letters say which is which
+        ("Opera, -33.8568, 151.2153.", "Opera, <GPS_1>."),
+        ("wpis z koordynatą (50.061, 19.938)", "wpis z koordynatą (<GPS_1>)"),
+        ("geo:50.0413,21.9990", "geo:<GPS_1>"),
+        ("50.0413, 21.9990, 220 m n.p.m.", "<GPS_1>, 220 m n.p.m."),
+        # After a label a Polish decimal comma, and a space alone between the numbers.
+        ("Współrzędne: 50,0413 21,9990", "Współrzędne: <GPS_1>"),
+        (
+            "współrzędne geograficzne (WGS84): 50,0413; 21,9990",
+            "współrzędne geograficzne (WGS84): <GPS_1>",
+        ),
+        ("lat/lng: 50,0413, 21,9990", "lat/lng: <GPS_1>"),
+        ("lokalizacja 50.0413 21.9990", "lokalizacja <GPS_1>"),
+        ("GPS: N 50,0413 E 21,9990", "GPS: <GPS_1>"),
+        ("GPS -33,8568 151,2153", "GPS <GPS_1>"),  # the minus is the hemisphere's
+        # Degrees, minutes and seconds, or degrees and decimal minutes.
+        ("Punkt 50°02'28.7\"N 21°59'56.4\"E na mapie.", "Punkt <GPS_1> na mapie."),
+        ("N 50°02.478' E 021°59.940'", "<GPS_1>"),
+        ("50° 02\u2032 28\u2033 N, 21° 59\u2032 56\u2033 E", "<GPS_1>"),  # primes
+    ],
+)
+def test_coordinates_are_masked(text, expected):
+    assert masked(text, {"COORDINATES"}) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "https://www.google.com/maps?q=50.0413,21.9990",
+            "https://www.google.com/maps?q=<GPS_1>",
+        ),
+        (
+            "https://www.google.com/maps/@50.0413,21.9990,17z",
+            "https://www.google.com/maps/@<GPS_1>,17z",
+        ),
+        (
+            "https://www.google.com/maps/search/?api=1&query=50.0413%2C21.9990",
+            "https://www.google.com/maps/search/?api=1&query=<GPS_1>",
+        ),
+        # A key between the two numbers stays readable: each number is a value of its own.
+        (
+            "maps/place/Rynek/@50.0413,21.9990,17z/data=!3m1!4b1!8m2!3d50.0414!4d21.9991",
+            "maps/place/Rynek/@<GPS_1>,17z/data=!3m1!4b1!8m2!3d<GPS_2>!4d<GPS_3>",
+        ),
+        (
+            "openstreetmap.org/?mlat=50.0413&mlon=21.9990#map=17/50.0413/21.9990",
+            "openstreetmap.org/?mlat=<GPS_1>&mlon=<GPS_2>#map=17/<GPS_3>",
+        ),
+    ],
+)
+def test_coordinates_in_a_map_link_are_masked(text, expected):
+    assert masked(text, {"COORDINATES"}) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Trasa: 50.0413, 21.9990; 50.0500, 22.0100; 50.0600, 22.0200",
+            "Trasa: <GPS_1>; <GPS_2>; <GPS_3>",
+        ),
+        ("Punkty 50.0413N 21.9990E, 50.0414N 21.9991E", "Punkty <GPS_1>, <GPS_2>"),
+        ("id,lat,lon\n1,50.0413,21.9990\n2,50.0500,22.0100", "id,lat,lon\n1,<GPS_1>\n2,<GPS_2>"),
+    ],
+)
+def test_each_point_of_a_list_of_points_is_masked(text, expected):
+    """A list of numbers is no point, but points joined otherwise than their numbers are."""
+    assert masked(text, {"COORDINATES"}) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            '{"latitude": 50.0413, "longitude": 21.9990, "radius": 100}',
+            '{"latitude": <GPS_1>, "longitude": <GPS_2>, "radius": 100}',
+        ),
+        ('{"lng": 21.9990, "lat": 50.0413}', '{"lng": <GPS_1>, "lat": <GPS_2>}'),
+        ("lat=50.0413&lon=21.9990", "lat=<GPS_1>&lon=<GPS_2>"),
+        (
+            "szerokość geograficzna 50,0413, długość geograficzna 21,9990",
+            "szerokość geograficzna <GPS_1>, długość geograficzna <GPS_2>",
+        ),
+    ],
+)
+def test_a_latitude_and_a_longitude_under_keys_of_their_own_are_masked_apart(text, expected):
+    assert masked(text, {"COORDINATES"}) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Raty 1.200, 3.400 zł.",  # thousands grouped by a dot
+        "Ceny: 1.200, 3.400 i 5.600 zł",
+        "PLN 1.200, 3.400",
+        "Kwota 1.234,56 zł, kurs 4,2915 zł",
+        "Wersje 1.2.3, 4.5.6 i 10.0.1, wydanie 2024.1015.0001.",
+        "Wynik 2:1, 3:0, w sumie 1.5 pkt",
+        "Adresy 10.0.0.1, 10.0.0.2 i 192.168.1.1.",
+        "Terminy 15.03.2024, 16.03.2024.",
+        "Pozycja 50.04, 21.99",  # two decimals: a kilometre, no closer than the town
+        "50°02'N 21°59'E",  # degrees and minutes alone, two kilometres
+        "Punkt 121.4737, 31.2304",  # no latitude is over 90 degrees
+        "50.0413N 21.9990N",  # two latitudes
+        "50,0413 21,9990",  # a decimal comma without a label: two amounts as well
+        "50.0413 21.9990",  # a space alone, without a label, a letter or a degree sign
+        "Pomiary 0.1234, 0.5678, 0.9012 i 0.3456.",  # a row of measurements
+        "0.1234,0.5678,0.9012,0.3456",
+        "precision 0.912, recall 0.874",
+        "W pokoju jest 21,5°C, a na zewnątrz 17°C.",
+        "szerokość 1,500 m, długość 2,500 m",  # a width and a length
+        "Ma 67 lat: 50.0413 to jej numer.",  # "lat" is the Polish for "years"
+        "telefon +48.414 204.7337 albo +19.99017.9064",
+    ],
+)
+def test_coordinate_lookalikes_are_not_masked(text):
+    assert masked(text, {"COORDINATES"}) == text
+
+
+@pytest.mark.parametrize(
+    ("value", "ok"),
+    [
+        ("5260000005-20250626-0A1B2C3D4E5F-F9", True),
+        ("1111111111-20260215-00A3F19C0B7E-26", True),
+        ("5260000005-20250626-0a1b2c3d4e5f-f9", True),  # lowercase
+        ("5260000005-20250626-0A1B2C3D4E5F-F8", False),  # a wrong checksum
+        ("5260000005-20250627-0A1B2C3D4E5F-F9", False),  # a digit changed
+        ("5260000005-20250626-0A1B2C3D4E5G-F9", False),  # not hexadecimal
+        ("5260000005-20250626-0A1B2C3D4E5F", False),  # no checksum
+    ],
+)
+def test_ksef_checksum(value, ok):
+    assert is_valid_ksef(value) is ok
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Faktura KSeF 5260000005-20250626-0A1B2C3D4E5F-F9 z dnia",
+            "Faktura KSeF <KSEF_1> z dnia",
+        ),
+        ("Numer 1111111111-20260215-00A3F19C0B7E-26 w KSeF.", "Numer <KSEF_1> w KSeF."),
+        # After its label the shape is enough: a number copied with a typo still names the invoice.
+        (
+            "numer KSeF: 5260000005-20250626-0A1B2C3D4E5F-00",
+            "numer KSeF: <KSEF_1>",
+        ),
+        ("nr ksef 5260000005-20250626-0a1b2c3d4e5f-f9", "nr ksef <KSEF_1>"),
+        ("UPO_5260000005-20250626-0A1B2C3D4E5F-F9.xml", "UPO_<KSEF_1>.xml"),  # a file's name
+    ],
+)
+def test_ksef_number_is_masked(text, expected):
+    assert masked(text, {"KSEF"}) == expected
+
+
+def test_a_ksef_number_is_masked_whole_rather_than_its_seller_s_nip():
+    text = "NIP 5260000005, faktura KSeF 5260000005-20250626-0A1B2C3D4E5F-F9."
+    assert masked(text) == "NIP <NIP_1>, faktura KSeF <KSEF_1>."
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Numer 5260000005-20250626-0A1B2C3D4E5F-00 bez etykiety i z błędną sumą.",
+        "NIP 5260000005, data 20250626.",
+        "Zamówienie 5260000005-20250626 w KSeF.",
+        "Plik 5260000005-20251326-0A1B2C3D4E5F-F9 z miesiącem 13.",
+        "Numer 15260000005-20250626-0A1B2C3D4E5F-F9 ma jedenaście cyfr na początku.",
+    ],
+)
+def test_ksef_lookalikes_are_not_masked(text):
+    assert masked(text, {"KSEF"}) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Znak sprawy GK.6730.123.2024.AB", "Znak sprawy <ZNAK_SPRAWY_1>"),
+        ("Znak sprawy: OR.0012.3.2024", "Znak sprawy: <ZNAK_SPRAWY_1>"),
+        ("W sprawie ZP.271.1.2024 wpłynęły oferty.", "W sprawie <ZNAK_SPRAWY_1> wpłynęły oferty."),
+        ("Decyzja WK-II.5410.127.2024 z dnia", "Decyzja <ZNAK_SPRAWY_1> z dnia"),
+        ("Sprawa GKiN.6840.1.2024.JK.", "Sprawa <ZNAK_SPRAWY_1>."),
+        ("Pismo 1471-SPV.4011.1.2024 urzędu.", "Pismo <ZNAK_SPRAWY_1> urzędu."),
+        ("Pismo 0111-KDIB1-3.4010.123.2024.1.AB.", "Pismo <ZNAK_SPRAWY_1>."),
+        ("WSO.ZP.271.1.2024", "<ZNAK_SPRAWY_1>"),
+        ("Decyzja_GK.6730.123.2024.pdf", "Decyzja_<ZNAK_SPRAWY_1>.pdf"),  # a file's name
+        (
+            "W odpowiedzi na pismo o znaku RG.6220.5.2024.MKo informuję",
+            "W odpowiedzi na pismo o znaku <ZNAK_SPRAWY_1> informuję",
+        ),
+        # After its label in lowercase, without the department or with the year in two digits.
+        ("nasz znak: gk.6730.123.2024.ab", "nasz znak: <ZNAK_SPRAWY_1>"),
+        ("Wasz znak: 6730.123.24", "Wasz znak: <ZNAK_SPRAWY_1>"),
+    ],
+)
+def test_case_reference_is_masked(text, expected):
+    assert masked(text, {"CASE_REFERENCE"}) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Dz.U.2024.1234 oraz Dz.U.2023.1234.5",
+        "IBAN PL61.1090.1014.0000.0712.1981.2874",
+        "Terminy 15.03.2024, 1.2.2024 i znak: 1.2.2024.",
+        "Adres 192.168.1.1, wersja v1.2345.12.2024, ISO 9001:2015.",
+        "Prokuratura PR 1 Ds. 1234.2024.",
+        "NIP 5260000005, kwota 1.234,56 zł.",
+        "Sprawa gk.6730.123.2024 bez etykiety.",  # in lowercase only after its label
+    ],
+)
+def test_case_reference_lookalikes_are_not_masked(text):
+    assert masked(text, {"CASE_REFERENCE"}) == text
+
+
+def test_a_case_reference_keeps_one_token_wherever_it_appears():
+    text = "Znak sprawy: GK.6730.123.2024.AB. W sprawie GK.6730.123.2024.AB wydano decyzję."
+    assert masked(text) == (
+        "Znak sprawy: <ZNAK_SPRAWY_1>. W sprawie <ZNAK_SPRAWY_1> wydano decyzję."
+    )
+
+
+def test_coordinates_ksef_numbers_and_case_references_are_masked_by_default():
+    from polanon import DEFAULT_ENABLED
+
+    assert {"COORDINATES", "KSEF", "CASE_REFERENCE"} <= DEFAULT_ENABLED
+    text = (
+        "Pozycja GPS 50.0413, 21.9990, faktura KSeF 5260000005-20250626-0A1B2C3D4E5F-F9, "
+        "znak sprawy GK.6730.123.2024.AB."
+    )
+    result = Anonymizer([RegexGuard()]).anonymize_sync(text)
+    assert result.anonymized == (
+        "Pozycja GPS <GPS_1>, faktura KSeF <KSEF_1>, znak sprawy <ZNAK_SPRAWY_1>."
+    )

@@ -125,6 +125,8 @@ and the restored answer matter as much as the numbers.
 | The mapping in a [key file](#keeping-the-mapping-a-key-file-and-a-report) encrypted under a password | `pip install "polanon[keyfile]"` |
 | Components for [Haystack 3](#with-haystack) pipelines | `pip install "polanon[haystack]"` |
 | A [gateway](#a-gateway-for-any-openai-compatible-tool) for tools that use the OpenAI API | `pip install "polanon[gateway]"` |
+| Text out of PDF, DOCX and XLSX files, and [masked copies](#documents-pdf-docx-xlsx-and-scans) of them | `pip install "polanon[docs]"` |
+| Scans and photos too, read by OCR | `pip install "polanon[docs,ocr]"` and tesseract with its Polish data |
 | The gateway as a Docker image, with the spaCy model inside | `docker pull ghcr.io/boromat/polanon-gateway:0.4` |
 
 Then use `default_guards()` with the model, or `default_guards(with_ner=False)` without it.
@@ -146,6 +148,7 @@ polanon --file umowa.txt --ner --mapping mapping.json > masked.txt
 cat umowa.txt | polanon --ner > masked.txt 2> mapping.json
 polanon --restore --mapping mapping.json --file answer.txt  # the model's answer, restored
 polanon --json "Jan Kowalski, PESEL 50810112354"  # {"text": "...", "mapping": {...}}
+polanon --file umowa.docx --out umowa-zamaskowana.docx --mapping mapping.json  # a masked copy
 ```
 
 `--restore` puts the originals back into masked text, such as the model's answer, with the mapping
@@ -165,6 +168,60 @@ On Windows, prefer `--file` and `--mapping` to pipes and redirection. Windows Po
 re-encodes text piped into a program as ASCII, so Polish letters arrive as `?` and a garbled name
 is not recognised, and its `2>` wraps stderr in error records. If you do pipe, run
 `$OutputEncoding = [System.Text.UTF8Encoding]::new($false)` first; in `cmd.exe`, run `chcp 65001`.
+
+## Documents: PDF, DOCX, XLSX and scans
+
+With the `docs` extra, `polanon.docs` reads documents as text for a model, and writes masked copies
+of them in their own format:
+
+```python
+from polanon import Anonymizer, default_guards
+from polanon.docs import extract_text, mask_file, mask_files
+
+anonymizer = Anonymizer(default_guards(with_ner=False))
+
+text = extract_text("umowa.pdf")  # plain text, cut at 200,000 characters
+text = extract_text("umowa.pdf", max_chars=None)  # all of it
+
+result = mask_file("umowa.docx", "umowa-zamaskowana.docx", anonymizer)
+result.mapping  # {"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": "50810112354", ...}
+
+# The files of one case, with one mapping: a person keeps one token in all of them.
+mapping = mask_files(["umowa.docx", "aneks.pdf", "klienci.xlsx"], "zamaskowane", anonymizer)
+```
+
+From the command line, `--file` reads a document as text, and `--out` writes a masked copy of it
+instead; with several `--file`, `--out` is the directory for their copies, masked with one mapping.
+[`--save-key` and `--report`](#keeping-the-mapping-a-key-file-and-a-report) take that one mapping
+for the whole case, the report counting the tokens of every copy:
+
+```bash
+polanon --file umowa.docx  # the masked text on stdout, as for a .txt file
+polanon --file umowa.docx --out umowa-zamaskowana.docx --mapping mapping.json
+polanon --file umowa.docx --file aneks.pdf --file klienci.xlsx --out zamaskowane \
+    --save-key sprawa.key --report sprawa.csv
+```
+
+| File | Its masked copy |
+|---|---|
+| DOCX | A DOCX file with its formatting. A value that runs across several runs goes into the first run's formatting, and the others lose that text. The body, tables, text boxes, headers, footers, footnotes, comments and properties are masked, and so is what Word keeps without showing it: text deleted with changes tracked, field codes, link targets. |
+| XLSX, XLSM | A workbook masked cell by cell with one mapping, a PESEL kept as a number too. A formula keeps its code and the text in its quotes is masked; comments, headers, footers and links are masked as well. |
+| TXT, MD, LOG, JSON, CSV, TSV | The same file in UTF-8, masked as text; a CSV cell by cell, with its delimiter. |
+| PDF, and pictures by OCR | Text, `.txt` or `.docx`: the layout is not rebuilt. |
+
+Each file is masked as one text, so a value recognised anywhere in it is masked everywhere in it,
+also before the place it was recognised. Who wrote, changed or commented on a document is cleared
+rather than masked. A pivot table keeps a copy of all its source rows, so it is left out of the
+masked workbook and its cells stay as values; a chart drops its copies of the cells and reads the
+masked ones when the file is opened. Pictures inside a document, the names of sheets, which
+formulas refer to, and file names stay as they are.
+
+A file gets the safeguards an upload to a server would: an Office file that declares it unpacks
+past 200 MB, or past 64 MB of XML read whole, is refused unread, a picture of more than 50 million
+pixels is not given to OCR, and a damaged file is reported as unreadable without quoting it. OCR
+needs the `ocr` extra and the tesseract program with its Polish data, which pip cannot install:
+`apt install tesseract-ocr tesseract-ocr-pol` on Debian and Ubuntu, or tesseract's installer for
+Windows with Polish ticked.
 
 ## Streaming
 
@@ -717,15 +774,20 @@ after one, links to a person's profile (LinkedIn, GitHub, GitHub Pages, GitLab, 
 and IPv6, MAC addresses, vehicle registrations after their label ("nr rej."), VINs, passport
 numbers, driving licence numbers after their label, land register (księga wieczysta) numbers
 checked by their check digit, land parcel numbers after their label and parcels' full
-identifiers, court, bailiff and prosecutor case numbers and notarial deed numbers, birth dates,
-API keys, tokens and passwords, Polish first names with their surnames, and
+identifiers, court, bailiff and prosecutor case numbers and notarial deed numbers, offices' case
+references (znak sprawy, "GK.6730.123.2024.AB"), KSeF invoice numbers checked by their
+checksum, GPS coordinates of a point to a hundred metres or closer, in a map's link too, birth
+dates, API keys, tokens and passwords, Polish first names with their surnames, and
 company names anchored on a legal form ("Sp. z o.o.", "S.A.", "Ltd", "GmbH"). Once a person or a
 profile link is masked, the surname or the handle alone is masked wherever it appears in the same
 text: "Kowalski" after "Jan Kowalski", in another case too, "Lisowi" after "Katarzyna Lis",
 "Dudzie" after "Anna Duda" and "Koziołowi" or "Kozła" after "Adam Kozieł", and "jkowalski" in a
 JSON field after "github.com/jkowalski". A case whose stem changes, "Kozła" or "Dudzie", is
 masked as a whole word where its capital tells a name: inside a sentence and not in a place's
-name, so "Zimą jest zimno" and "w Zielonej Górze" stay after "Jan Zima" and "Michał Góra".
+name, so "w Zielonej Górze" stays after "Michał Góra". At the start of a sentence, where every
+word has a capital, it is masked in a case a sentence may open with, written as the surname
+declines: "Kozła nie było" and "Dudzie wysłałem ofertę" are masked, and so is "Zimą jest zimno"
+after "Jan Zima", while "Kocie oczy" stays after "Jan Kot".
 With the `ner` extra, a spaCy model adds the places outside an address or a form field and the
 names nothing else marks. An optional second stage lets a small local model review the *masked*
 text for what still identifies someone
