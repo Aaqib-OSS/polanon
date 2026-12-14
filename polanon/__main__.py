@@ -15,6 +15,14 @@ document. --save-key keeps it in a file encrypted under a password instead, and 
 what was replaced, for the records; the report holds the originals:
 
     polanon --file umowa.txt --save-key umowa.key --report umowa.csv > masked.txt
+
+A PDF, DOCX or XLSX file, and a scan with OCR, is read as text too, with the docs extra. With --out
+a masked copy of the file is written in its own format instead, and with several --file the copies
+go to the directory --out names, masked with one mapping, which --mapping, --save-key and --report
+take for all of them:
+
+    polanon --file umowa.docx --out umowa-zamaskowana.docx --mapping mapping.json
+    polanon --file umowa.docx --file aneks.pdf --out zamaskowane --save-key sprawa.key
 """
 
 import argparse
@@ -30,21 +38,51 @@ from pathlib import Path
 from typing import TextIO
 
 from polanon import Anonymizer, __version__, default_guards
+from polanon.docs import (
+    IMAGE_TOO_LARGE,
+    MASKABLE_SUFFIXES,
+    OCR_UNAVAILABLE,
+    UNPACKS_TOO_LARGE,
+    UNREADABLE,
+    UNSUPPORTED,
+    UnsupportedFileError,
+    extract_text,
+    mask_file,
+    masked_name,
+)
+from polanon.docs.extract import IMAGE_SUFFIXES
+from polanon.docs.mask import _mask_case
 from polanon.keyfile import _require_cryptography, save_mapping
 from polanon.report import ReplacementReport, replacement_report
+from polanon.types import MaskingUnavailableError
 
 DESCRIPTION = (
     "Mask personal data in text before it goes to an LLM; the mapping goes to stderr. With "
     "--restore, put the originals back into masked text."
 )
 
-#: Exit status when something asked for is not installed: the language model for --ner, or the
-#: cryptography package for --save-key.
+#: Exit status when something asked for is not installed: the language model for --ner, the
+#: cryptography package for --save-key, the docs extra for a PDF, DOCX or XLSX file, OCR for a scan.
 MISSING_MODEL = 3
 
 #: The environment variable --save-key takes the password from; without it, the password is asked
 #: for at the terminal. Never an argument: other users of the machine can read those.
 PASSWORD_VARIABLE = "POLANON_KEY_PASSWORD"  # noqa: S105 - a variable's name, not a password
+
+#: Files read as documents rather than as text, with the docs extra or OCR.
+_DOCUMENTS = frozenset({".pdf", ".docx", ".xlsx", ".xlsm"}) | IMAGE_SUFFIXES
+
+#: Why a file could not be read or masked, as the command says it.
+_FILE_PROBLEMS = {
+    UNSUPPORTED: "polanon masks "
+    + ", ".join(sorted(MASKABLE_SUFFIXES))
+    + " files; save it as one of them",
+    UNREADABLE: "the file is damaged, protected with a password, or not what its name says",
+    OCR_UNAVAILABLE: 'it is a scan, and OCR is not installed: pip install "polanon[ocr]", and '
+    "tesseract with its Polish language data",
+    UNPACKS_TOO_LARGE: "it unpacks to more than polanon reads",
+    IMAGE_TOO_LARGE: "its picture has more pixels than OCR reads",
+}
 
 # Longer byte order marks first: the UTF-32 LE mark starts with the UTF-16 LE one.
 _BYTE_ORDER_MARKS = (
@@ -69,9 +107,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     Returns:
         0 on success, 2 when there was no text or it could not be read or decoded, the mapping, the
-        key file or the report could not be written, the mapping could not be read, or there was
-        no password for --save-key, 3 when --ner is given without spaCy or --save-key without the
-        cryptography package.
+        key file or the report could not be written, the mapping could not be read, there was no
+        password for --save-key, or a file could not be masked, 3 when --ner is given without
+        spaCy, --save-key without the cryptography package, or a file needs the docs extra or
+        OCR that is not installed.
     """
     parser = argparse.ArgumentParser(prog="polanon", description=DESCRIPTION)
     parser.add_argument("--version", action="version", version=f"polanon {__version__}")
@@ -79,7 +118,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--file",
         metavar="PATH",
-        help="read the text from this file: UTF-8, UTF-16 or cp1250, told apart by its bytes",
+        action="append",
+        help="read the text from this file: UTF-8, UTF-16 or cp1250, told apart by its bytes; a "
+        "PDF, DOCX or XLSX file needs the docs extra, a scan OCR as well. Give it again for "
+        "several files, with --out",
+    )
+    parser.add_argument(
+        "--out",
+        metavar="PATH",
+        help="write a masked copy of the --file there, in its own format (a PDF or a scan as "
+        ".txt or .docx), and print where; with several --file, the directory for their copies, "
+        "all masked with one mapping",
     )
     parser.add_argument(
         "--mapping",
@@ -127,7 +176,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="with --ner, mask every name the model finds, also in English prose and code",
     )
     args = parser.parse_args(argv)
-    if args.file is not None and args.text:
+    files: list[str] = args.file or []
+    if files and args.text:
         parser.error("--file cannot be combined with text arguments")
     if args.paranoid and not args.ner:
         parser.error("--paranoid needs --ner: it sets what the spaCy model may leave out")
@@ -137,17 +187,34 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--restore finds nothing, so it takes no --ner or --paranoid")
     if args.restore and args.save_key is not None:
         parser.error("--save-key writes a mapping when masking; --restore reads one from --mapping")
+    if args.restore and args.out is not None:
+        parser.error("--restore writes the text to stdout, so it takes no --out")
+    if args.out is not None and not files:
+        parser.error("--out writes masked copies of files: name them with --file")
+    if len(files) > 1 and args.out is None:
+        parser.error("several --file need --out: the directory to write their masked copies to")
+    clash = _clash(args, files)
+    if clash is not None:
+        parser.error(clash)
 
     _write_utf8(sys.stdout)
     _write_utf8(sys.stderr)
+    if args.out is not None:
+        return _mask_files(files, args)
+    source = files[0] if files else None
     try:
-        text = _read_input(args.file, args.text)
+        text = _read_input(source, args.text)
     except OSError as exc:
-        print(f"polanon: cannot read {args.file}: {_reason(exc)}", file=sys.stderr)
+        print(f"polanon: cannot read {source}: {_reason(exc)}", file=sys.stderr)
         return 2
     except UndecodableInputError as exc:
         print(f"polanon: {exc}; save the text as UTF-8 and try again", file=sys.stderr)
         return 2
+    except ModuleNotFoundError as exc:
+        print(f"polanon: {exc}", file=sys.stderr)
+        return MISSING_MODEL
+    except UnsupportedFileError as exc:
+        return _file_problem(exc, "read")
     if not text.strip():
         print(
             f"nothing to {'restore' if args.restore else 'mask'}: pass text as arguments, with "
@@ -157,42 +224,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     if args.restore:
         return _restore(text, args.mapping, as_json=args.json, report=args.report)
-    password = ""
-    if args.save_key is not None:
-        # Before the password is asked for, and before anything is masked.
-        try:
-            _require_cryptography()
-        except ModuleNotFoundError as exc:
-            print(f"polanon: {exc}", file=sys.stderr)
-            return MISSING_MODEL
-        try:
-            password = _key_password()
-        except _NoPasswordError as exc:
-            print(f"polanon: {exc}", file=sys.stderr)
-            return 2
-    try:
-        guards = default_guards(
-            with_ner=args.ner,
-            spacy_model=args.spacy_model,
-            mode="paranoid" if args.paranoid else "normal",
-        )
-    except ModuleNotFoundError as exc:
-        print(f"polanon: {exc}", file=sys.stderr)
+    status, password = _key_password_for(args)
+    if status:
+        return status
+    anonymizer = _anonymizer(args)
+    if anonymizer is None:
         return MISSING_MODEL
 
-    result = Anonymizer(guards).anonymize_sync(text)
+    result = anonymizer.anonymize_sync(text)
     # The files first: masked text that cannot be restored is of no use to anyone.
-    if args.save_key is not None and not _written(
-        args.save_key, lambda path: save_mapping(result.mapping, path, password)
-    ):
-        return 2
-    if args.mapping is not None and not _written(
-        args.mapping, lambda path: _write_mapping(path, result.mapping)
-    ):
-        return 2
-    if args.report is not None and not _written(
-        args.report, lambda path: _write_report(path, replacement_report(result))
-    ):
+    if not _kept(args, result.mapping, replacement_report(result), password):
         return 2
     if args.mapping is None and args.save_key is None:
         if args.json:
@@ -204,6 +245,160 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     print(_object({"text": result.anonymized}) if args.json else result.anonymized)
     return 0
+
+
+def _key_password_for(args: argparse.Namespace) -> tuple[int, str]:
+    """Check that --save-key can work and get its password, before anything is masked.
+
+    Returns:
+        0 and the password, "" without --save-key; or the exit status and "" once it has said
+        why --save-key cannot work.
+    """
+    if args.save_key is None:
+        return 0, ""
+    # Before the password is asked for, and before anything is masked.
+    try:
+        _require_cryptography()
+    except ModuleNotFoundError as exc:
+        print(f"polanon: {exc}", file=sys.stderr)
+        return MISSING_MODEL, ""
+    try:
+        return 0, _key_password()
+    except _NoPasswordError as exc:
+        print(f"polanon: {exc}", file=sys.stderr)
+        return 2, ""
+
+
+def _anonymizer(args: argparse.Namespace) -> Anonymizer | None:
+    """The anonymizer the options ask for, or None once it has said what to install."""
+    try:
+        guards = default_guards(
+            with_ner=args.ner,
+            spacy_model=args.spacy_model,
+            mode="paranoid" if args.paranoid else "normal",
+        )
+    except ModuleNotFoundError as exc:
+        print(f"polanon: {exc}", file=sys.stderr)
+        return None
+    return Anonymizer(guards)
+
+
+def _kept(
+    args: argparse.Namespace, mapping: Mapping[str, str], report: ReplacementReport, password: str
+) -> bool:
+    """Write the key file, the mapping and the report the options ask for; False after a failure."""
+    if args.save_key is not None and not _written(
+        args.save_key, lambda path: save_mapping(mapping, path, password)
+    ):
+        return False
+    if args.mapping is not None and not _written(
+        args.mapping, lambda path: _write_mapping(path, mapping)
+    ):
+        return False
+    return args.report is None or _written(args.report, lambda path: _write_report(path, report))
+
+
+def _mask_files(files: Sequence[str], args: argparse.Namespace) -> int:
+    """Write masked copies of the files with one mapping, and print where each one went.
+
+    One file goes to the path --out names, or into it when it is a directory; several go into
+    the directory, which is made when it is missing. The password for --save-key is asked for
+    before anything is masked. The copies are written first, then the key file, the mapping and
+    the report, which counts the tokens of every copy.
+    """
+    status, password = _key_password_for(args)
+    if status:
+        return status
+    anonymizer = _anonymizer(args)
+    if anonymizer is None:
+        return MISSING_MODEL
+    sources = [Path(name) for name in files]
+    copies = _copies(files, args.out)
+    try:
+        if _into_directory(files, args.out):
+            mapping, results = _mask_case(sources, Path(args.out), anonymizer)
+        else:
+            result = mask_file(sources[0], copies[0], anonymizer)
+            mapping, results = result.mapping, [result]
+    except ModuleNotFoundError as exc:
+        print(f"polanon: {exc}", file=sys.stderr)
+        return MISSING_MODEL
+    except UnsupportedFileError as exc:
+        return _file_problem(exc, "mask")
+    except OSError as exc:
+        name = str(exc.filename or args.out)
+        doing = "read" if name in {str(source) for source in sources} else "write"
+        print(f"polanon: cannot {doing} {name}: {_reason(exc)}", file=sys.stderr)
+        return 2
+    except (ValueError, MaskingUnavailableError) as exc:
+        print(f"polanon: {exc}", file=sys.stderr)
+        return 2
+    # Every copy's tokens are counted: a token several copies hold, in all of them.
+    report = replacement_report(mapping, "\n".join(result.anonymized for result in results))
+    if not _kept(args, mapping, report, password):
+        return 2
+    names = [str(copy) for copy in copies]
+    if args.mapping is None and args.save_key is None:
+        if args.json:
+            print(_object({"files": names, "mapping": mapping}))
+            return 0
+        print("\n".join(names), flush=True)
+        print(json.dumps(mapping, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 0
+    print(_object({"files": names}) if args.json else "\n".join(names))
+    return 0
+
+
+def _into_directory(files: Sequence[str], out: str) -> bool:
+    """Whether --out names a directory for the copies, rather than the one copy itself."""
+    return len(files) > 1 or Path(out).is_dir() or out.endswith(("/", "\\"))
+
+
+def _copies(files: Sequence[str], out: str | None) -> list[Path]:
+    """Where --out writes the masked copies of the files: nowhere without --out."""
+    if out is None:
+        return []
+    if _into_directory(files, out):
+        return [Path(out) / masked_name(Path(name)) for name in files]
+    return [Path(out)]
+
+
+def _clash(args: argparse.Namespace, files: Sequence[str]) -> str | None:
+    """Say which file the command would write over one it reads or writes already, or None.
+
+    A mapping written over the document it came from, or a report over the mapping, loses what
+    the masking was for, so such a command is refused before anything is read.
+    """
+    taken: dict[str, str] = {_same(name): f"--file {name}" for name in files}
+    if args.restore and args.mapping is not None:
+        taken[_same(args.mapping)] = f"--mapping {args.mapping}"
+    written = [(str(copy), f"the masked copy {copy}") for copy in _copies(files, args.out)]
+    if not args.restore and args.mapping is not None:
+        written.append((args.mapping, f"--mapping {args.mapping}"))
+    for option, path in (("--save-key", args.save_key), ("--report", args.report)):
+        if path is not None:
+            written.append((path, f"{option} {path}"))
+    for path, what in written:
+        key = _same(path)
+        if key in taken:
+            return f"{what} would be written over {taken[key]}: give it another path"
+        taken[key] = what
+    return None
+
+
+def _same(path: str) -> str:
+    """A path as the file system tells it apart: absolute, and in one case where case is ignored."""
+    return os.path.normcase(os.path.abspath(path))
+
+
+def _file_problem(exc: UnsupportedFileError, doing: str) -> int:
+    """Say why a file could not be read or masked; OCR that is not installed is a missing piece."""
+    which = exc.filename or "the file"
+    print(
+        f"polanon: cannot {doing} {which}: {_FILE_PROBLEMS.get(exc.reason, exc.reason)}",
+        file=sys.stderr,
+    )
+    return MISSING_MODEL if exc.reason == OCR_UNAVAILABLE else 2
 
 
 def _restore(text: str, path: str, *, as_json: bool, report: str | None) -> int:
@@ -314,8 +509,13 @@ def _object(fields: Mapping[str, object]) -> str:
 
 
 def _read_input(path: str | None, words: Sequence[str]) -> str:
-    """Return the text to mask from the file, the arguments or standard input, in that order."""
+    """Return the text to mask from the file, the arguments or standard input, in that order.
+
+    A PDF, DOCX or XLSX file, or a picture, is read as a document, whole.
+    """
     if path is not None:
+        if Path(path).suffix.lower() in _DOCUMENTS:
+            return extract_text(path, max_chars=None)
         return _decode(Path(path).read_bytes())
     if words:
         return " ".join(words)

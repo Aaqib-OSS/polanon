@@ -59,6 +59,12 @@ gateway = ["httpx>=0.27", "uvicorn>=0.30"]
 # A mapping saved to a file encrypted under a password: polanon.keyfile, and --save-key. Version 44
 # is the first with Argon2id.
 keyfile = ["cryptography>=44"]
+# PDF, DOCX and XLSX files, polanon.docs: their text, and masked copies in their own format.
+# Text, CSV and JSON files need nothing beyond the standard library.
+docs = ["pypdf>=6.21.1", "python-docx>=1.1", "openpyxl>=3.1"]
+# Scans and photos, read by OCR. Also needs the tesseract program with its Polish data, which pip
+# cannot install: apt install tesseract-ocr tesseract-ocr-pol, or the Windows installer.
+ocr = ["pytesseract>=0.3", "pillow>=10"]
 # Tests, lint and types. The recipes in examples/ are tested against the real provider SDKs when
 # those are installed (pip install anthropic openai), and skipped when they are not.
 dev = [
@@ -135,8 +141,9 @@ warn_return_any = false
 [tool.coverage.run]
 source = ["polanon"]
 branch = true
-# Measured in the haystack job, where Haystack is installed: tests/haystack.coveragerc.
-omit = ["polanon/integrations/haystack.py"]
+# Measured in the jobs that install their extras: tests/haystack.coveragerc in the haystack job,
+# tests/docs.coveragerc in the docs job.
+omit = ["polanon/integrations/haystack.py", "polanon/docs/*"]
 
 [tool.coverage.report]
 # A floor, not a target: the suite sits well above it, and this is what stops it sliding back.

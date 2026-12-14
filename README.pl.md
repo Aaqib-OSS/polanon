@@ -131,6 +131,8 @@ odpowiedź liczą się tak samo jak numery.
 | Mapowanie w [pliku klucza](#przechowywanie-mapowania-plik-klucza-i-raport) zaszyfrowanym hasłem | `pip install "polanon[keyfile]"` |
 | Komponenty do potoków [Haystacka 3](#z-haystackiem) | `pip install "polanon[haystack]"` |
 | [Bramka](#bramka-dla-każdego-narzędzia-zgodnego-z-api-openai) dla narzędzi korzystających z API OpenAI | `pip install "polanon[gateway]"` |
+| Tekst z plików PDF, DOCX i XLSX oraz ich [zamaskowane kopie](#dokumenty-pdf-docx-xlsx-i-skany) | `pip install "polanon[docs]"` |
+| Do tego skany i zdjęcia, odczytywane przez OCR | `pip install "polanon[docs,ocr]"` oraz tesseract z polskimi danymi |
 | Bramka jako obraz Dockera, z modelem spaCy w środku | `docker pull ghcr.io/boromat/polanon-gateway:0.4` |
 
 Następnie użyj `default_guards()` z modelem albo `default_guards(with_ner=False)` bez niego.
@@ -152,6 +154,7 @@ polanon --file umowa.txt --ner --mapping mapping.json > masked.txt
 cat umowa.txt | polanon --ner > masked.txt 2> mapping.json
 polanon --restore --mapping mapping.json --file answer.txt  # przywrócona odpowiedź modelu
 polanon --json "Jan Kowalski, PESEL 50810112354"  # {"text": "...", "mapping": {...}}
+polanon --file umowa.docx --out umowa-zamaskowana.docx --mapping mapping.json  # zamaskowana kopia
 ```
 
 `--restore` wstawia oryginały z powrotem do zamaskowanego tekstu, na przykład odpowiedzi modelu,
@@ -172,6 +175,60 @@ PowerShell 5.1 przekodowuje tekst przekazywany potokiem do programu na ASCII, wi
 docierają jako `?`, a zniekształcone imię i nazwisko nie zostaje rozpoznane; do tego jego `2>`
 opakowuje stderr w rekordy błędów. Jeśli mimo to używasz potoku, najpierw wykonaj
 `$OutputEncoding = [System.Text.UTF8Encoding]::new($false)`; w `cmd.exe` wykonaj `chcp 65001`.
+
+## Dokumenty: PDF, DOCX, XLSX i skany
+
+Z dodatkiem `docs` moduł `polanon.docs` czyta dokumenty jako tekst dla modelu i zapisuje ich
+zamaskowane kopie w ich własnym formacie:
+
+```python
+from polanon import Anonymizer, default_guards
+from polanon.docs import extract_text, mask_file, mask_files
+
+anonymizer = Anonymizer(default_guards(with_ner=False))
+
+text = extract_text("umowa.pdf")  # zwykły tekst, ucięty po 200 000 znaków
+text = extract_text("umowa.pdf", max_chars=None)  # cały
+
+result = mask_file("umowa.docx", "umowa-zamaskowana.docx", anonymizer)
+result.mapping  # {"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": "50810112354", ...}
+
+# Pliki jednej sprawy z jednym mapowaniem: osoba ma ten sam token we wszystkich.
+mapping = mask_files(["umowa.docx", "aneks.pdf", "klienci.xlsx"], "zamaskowane", anonymizer)
+```
+
+W wierszu poleceń `--file` czyta dokument jako tekst, a `--out` zapisuje zamiast tego jego
+zamaskowaną kopię; przy kilku `--file` `--out` to katalog na kopie, maskowane jednym mapowaniem.
+[`--save-key` i `--report`](#przechowywanie-mapowania-plik-klucza-i-raport) biorą to jedno
+mapowanie dla całej sprawy, a raport liczy tokeny we wszystkich kopiach:
+
+```bash
+polanon --file umowa.docx  # zamaskowany tekst na stdout, jak dla pliku .txt
+polanon --file umowa.docx --out umowa-zamaskowana.docx --mapping mapping.json
+polanon --file umowa.docx --file aneks.pdf --file klienci.xlsx --out zamaskowane \
+    --save-key sprawa.key --report sprawa.csv
+```
+
+| Plik | Jego zamaskowana kopia |
+|---|---|
+| DOCX | Plik DOCX z formatowaniem. Wartość rozpięta na kilku fragmentach (runach) trafia do pierwszego z nich, z jego formatowaniem, a pozostałe tracą ten tekst. Maskowane są treść, tabele, pola tekstowe, nagłówki, stopki, przypisy, komentarze i właściwości, a także to, co Word przechowuje, choć tego nie pokazuje: tekst usunięty przy śledzeniu zmian, kody pól, adresy linków. |
+| XLSX, XLSM | Skoroszyt maskowany komórka po komórce jednym mapowaniem, także PESEL zapisany jako liczba. Formuła zachowuje kod, a tekst w jej cudzysłowach jest maskowany; maskowane są też komentarze, nagłówki, stopki i linki. |
+| TXT, MD, LOG, JSON, CSV, TSV | Ten sam plik w UTF-8, zamaskowany jak tekst; CSV komórka po komórce, z jego separatorem. |
+| PDF oraz obrazy przez OCR | Tekst, `.txt` albo `.docx`: układ strony nie jest odtwarzany. |
+
+Każdy plik jest maskowany jako jeden tekst, więc wartość rozpoznana w dowolnym miejscu jest
+maskowana wszędzie, także przed miejscem, w którym ją rozpoznano. Kto napisał, zmienił albo
+skomentował dokument, jest usuwane, a nie maskowane. Tabela przestawna przechowuje kopię wszystkich
+wierszy źródłowych, więc w zamaskowanym skoroszycie jej nie ma, a jej komórki zostają jako
+wartości; wykres porzuca swoje kopie komórek i przy otwarciu pliku czyta zamaskowane. Obrazy
+w dokumencie, nazwy arkuszy, do których odwołują się formuły, i nazwy plików zostają bez zmian.
+
+Plik dostaje te same zabezpieczenia co plik przesłany na serwer: plik Office, który deklaruje, że
+rozpakuje się do ponad 200 MB albo ponad 64 MB XML czytanego w całości, jest odrzucany bez
+czytania, obraz większy niż 50 milionów pikseli nie trafia do OCR, a uszkodzony plik jest zgłaszany
+jako nieczytelny bez cytowania jego treści. OCR potrzebuje dodatku `ocr` oraz programu tesseract
+z polskimi danymi, których pip nie zainstaluje: `apt install tesseract-ocr tesseract-ocr-pol` na
+Debianie i Ubuntu albo instalator tesseracta dla Windows z zaznaczonym językiem polskim.
 
 ## Strumieniowanie
 
