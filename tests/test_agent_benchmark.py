@@ -18,6 +18,8 @@ sys.path.insert(0, str(ROOT / "benchmarks"))
 from agent_corpus import MARK, MARKED_CALLS, calls  # noqa: E402
 from run_agent import anonymizer_for, occurrences, run, score_call, strings  # noqa: E402
 
+from polanon import MaskedTurn  # noqa: E402
+from polanon.gateway.payloads import mask_chat_request  # noqa: E402
 from polanon.policy import ENTITY_TYPES  # noqa: E402
 
 #: What leaks with the default masking: "sopotu" by design, and a name written in Cyrillic,
@@ -170,6 +172,22 @@ def test_a_court_letter_goes_out_with_its_courts_and_offices_readable():
     assert readable.leaked == masked.leaked == 0
     assert dict(readable.for_nothing) == {}
     assert masked.wasted_uses >= 12
+
+
+@needs_model
+@pytest.mark.slow
+def test_with_the_towns_readable_the_defendant_s_own_town_stays_masked():
+    """`institutions="readable_with_town"` sends the towns of the courts and the prosecutor's
+    office, but not the office's "Rumi": it is the defendant's own town, which his address masks
+    as "Rumia", written in another case."""
+    requests, _ = calls()
+    court = requests["wezwanie"]
+    assert "input" not in court  # a Chat Completions call
+    turn = MaskedTurn(anonymizer_for(with_ner=True, institutions="readable_with_town"))
+    texts = list(strings(mask_chat_request(turn, court)))
+    assert any("Sąd Rejonowy w Wejherowie" in text for text in texts)
+    assert any("Urzędu Miasta <MIEJSCE_" in text for text in texts)
+    assert not any("Rumi" in text for text in texts)
 
 
 @pytest.mark.parametrize("mode", ["normal", "paranoid"])

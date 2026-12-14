@@ -107,10 +107,10 @@ have gone out as written.
 
 | Configuration | Leaked | Tokens that hide nothing | Their uses |
 |---|---:|---:|---:|
-| polanon, guards only, no model | 28 of 284 | 0 | 0 of 316 |
+| polanon, guards only, no model | 28 of 284 | 0 | 0 of 318 |
 | polanon 0.3.5, guards + `pl_core_news_md` | 5 of 243 | 37 | 110 of 410 |
 | polanon, guards + `pl_core_news_md` | **2 of 284** | 6 | **6 of 361** |
-| the same, `institutions="readable_with_town"` | 2 of 284 | 6 | 6 of 352 |
+| the same, `institutions="readable_with_town"` | 2 of 284 | 6 | 6 of 354 |
 | the same, `institutions="masked"` | 2 of 284 | 15 | 18 of 365 |
 | the same, `mode="paranoid"` | 1 of 284 | 267 | 424 of 785 |
 
@@ -135,13 +135,12 @@ The court's summons is what a lawyer's mail holds: a district court and its civi
 bailiff at another court with his case number, a city office's decision with its case reference
 and a prosecutor's office, around the defendant's name, address and PESEL and the company that
 sues him. polanon leaves every one of those names readable and masks the four towns in them as
-places; `institutions="readable_with_town"` sends the towns too, 4 tokens and 9 uses fewer. With
-`institutions="masked"`, as polanon masked them before, 9 tokens used 12 times hide the court,
-its department, the bailiff's title and court, the office and the prosecutor's office, and a
-model drafting the reply could not tell which court it goes to. The office is in the
-defendant's own town, written in another case, "Urząd Miasta Rumi" next to "Rumia": the town
-masked where he lives is not found in the office's name, so `"readable_with_town"` sends it
-there.
+places; `institutions="readable_with_town"` sends three of them too, 3 tokens and 7 uses fewer.
+The fourth is the defendant's own town, the office's, written in another case, "Urząd Miasta
+Rumi" next to "Rumia": a town masked where somebody lives stays masked in a court's or an
+office's name in any case. With `institutions="masked"`, as polanon masked them before, 9 tokens
+used 12 times hide the court, its department, the bailiff's title and court, the office and the
+prosecutor's office, and a model drafting the reply could not tell which court it goes to.
 
 Each call also has the model's answer, in
 [`agent_corpus.ANSWERS`](agent_corpus.py): Polish lines and a tool call written with the call's

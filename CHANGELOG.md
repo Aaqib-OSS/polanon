@@ -272,9 +272,12 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   word, they read as forms of one nominative: "Słupcy" is not "Słupsk", nor "Lublińcu" "Lublin",
   nor "Brzegu Dolnym" "Brzeg", while a district after a hyphen, "Łodzi-Śródmieścia", is its
   town's. `institutions="masked"` reads no names and is unchanged. On OpenPII's 1,000 texts,
-  KPWr's 1,557 values, the 13 documents and the agent's calls every number stays the same in every
-  mode, with the model and without it: none of them names a masked place in another case in a
-  court's or an office's name.
+  KPWr's 1,557 values and the 13 documents every number stays the same in every mode, with the
+  model and without it. Among the agent's calls only the court's summons changes, whose city
+  office is in the defendant's own town: with `"readable_with_town"` its "Rumi" is masked now,
+  281 tokens and 354 token uses instead of 280 and 352, of which 6 still hide nothing, and with
+  the rules alone, by default too, 249 and 318 instead of 248 and 316, none for nothing. As many
+  marked occurrences reach the model as before, 2 of 284 with `pl_core_news_md` and 28 without.
 
 ## [0.4.8] - 2026-12-14
 
