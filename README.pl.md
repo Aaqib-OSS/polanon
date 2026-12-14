@@ -1192,8 +1192,8 @@ nazwy. Osoba obok niej („sędzia Anna Nowak”, „komornik Jan Kowalski”), 
 identyfikator, firma, której nazwa tylko zawiera taką nazwę („Urząd Skarbowy Consulting Sp. z
 o.o.”), wpisy z denylisty i każda wartość zamaskowana już wcześniej w rozmowie zostają
 zamaskowane. Miejscowość zamaskowana jako czyjeś miejsce zamieszkania jest zamaskowana także
-w nazwie sądu czy urzędu, w jakimkolwiek przypadku nazwa ją zapisuje: przy „84-230 Rumia”
-w adresie „Urząd Miasta Rumi” wychodzi jako „Urząd Miasta <MIEJSCE_2>”, także
+w nazwie sądu czy urzędu, również odmieniona przez przypadki: przy „84-230 Rumia” w adresie
+„Urząd Miasta Rumi” wychodzi jako „Urząd Miasta <MIEJSCE_2>”, także
 z `"readable_with_town"`. Na OpenPII i KPWr ustawienie domyślne maskuje każdą wartość, którą
 maskowało wcześniej, przy 2 fałszywych alarmach mniej; `"readable_with_town"` zostawia jawnymi
 3 z 437 miejscowości KPWr, miejscowości sądów i urzędów, które KPWr oznacza jako miejscowości,

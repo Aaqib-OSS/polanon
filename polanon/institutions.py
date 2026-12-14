@@ -27,8 +27,8 @@ By default the town stays masked where a guard found one, as a place: "Sąd Rejo
 <MIEJSCE_1>". A court sits where the parties live, so its town tells where to look for them, and
 annotated Polish corpora mark it as a town. ``"readable_with_town"`` leaves it readable as well.
 In both, a town that is a place masked elsewhere in the text or the conversation stays masked, in
-whatever case either writes it: "84-230 Rumia" in an address masks the "Rumi" of "Urząd Miasta
-Rumi", where no guard found it too (see :func:`towns_of_places`).
+whichever grammatical case either writes it: "84-230 Rumia" in an address masks the "Rumi" of
+"Urząd Miasta Rumi", also where no guard found it (see :func:`towns_of_places`).
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ from polanon.types import Span
 #: What the names of courts, prosecutors' offices and public authorities become. "readable" leaves
 #: them readable but for the town in them, which stays masked as a place where a guard found it;
 #: "readable_with_town" leaves the town readable too; "masked" masks them as any organisation. A
-#: town that is a place masked elsewhere stays masked in the first two, in any case.
+#: town that is a place masked elsewhere stays masked in the first two, in any grammatical case.
 Institutions = Literal["readable", "readable_with_town", "masked"]
 INSTITUTION_MODES: tuple[Institutions, ...] = ("readable", "readable_with_town", "masked")
 

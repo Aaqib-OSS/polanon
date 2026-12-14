@@ -192,8 +192,6 @@ def _readings(word: str) -> frozenset[str]:
     stem and putting a nominative's ending on, and kept only when its forms give the word back.
     """
     found = {word}
-    if word in _IRREGULAR_NOMINATIVES:
-        found.add(_IRREGULAR_NOMINATIVES[word])
     for ending in _ENDINGS:
         if not word.endswith(ending) or len(word) - len(ending) < 2:
             continue

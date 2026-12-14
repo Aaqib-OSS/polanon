@@ -67,6 +67,7 @@ def test_a_town_in_another_case_is_the_same_town(written, known):
     ("written", "known"),
     [
         ("Wejherowie", "Rumia"),
+        ("Wejherowie", "Wieliczka"),
         ("Słupcy", "Słupsk"),  # alike in spelling, of another stem
         ("Lublińcu", "Lublin"),
         ("Chełmnie", "Chełm"),
