@@ -7,19 +7,36 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-12-14
+
+A release that changes no masking: polanon now has a Polish stage-2 judge of its own, a model on
+Hugging Face that runs offline, and the README shows how to use it. The stable tokens and the
+benchmarks are those of 0.4.7.
+
 ### Added
 
-- **A Polish judge of what the guards leave, trained and measured on public data**,
-  `benchmarks/judge_*.py`. `judge_data.py` masks OpenPII's Polish rows, KPWr and pl-pii-bench
-  with `default_guards()` and records every annotated value left in the clear, and
-  `judge_eval.py` scores a stage-2 judge on those texts through `RemoteJudge` or `OllamaJudge`.
-  `judge_train.py` teaches Bielik-1.5B-v3.0-Instruct (SpeakLeash, Apache-2.0) with LoRA to
-  answer polanon's own judge prompt, and `judge_synth.py` writes invented documents full of
-  numbers that identify no one for it to learn from. As Q4_K_M in llama.cpp, 973 MB, it names
-  90% of the leaks in the test part with 1.9 false alarms per 100 texts; Bielik as it is names 9
-  to 12%. Served with `llama-server --no-jinja` it works with `RemoteJudge` unchanged, in about
-  1.3 GB on six CPU cores. `judge_tagger.py` tries a token-classification head instead. polanon
-  does not ship the model; `benchmarks/README.md` has the numbers and the commands.
+- **polanon's own judge, a Polish model that runs offline**:
+  [polanon-judge-1.5B](https://huggingface.co/Boromat/polanon-judge-1.5B-GGUF) on Hugging Face,
+  and the benchmarks that made it, `benchmarks/judge_*.py`. `judge_data.py` masks OpenPII's Polish
+  rows, KPWr and pl-pii-bench with `default_guards()` and records every annotated value left in the
+  clear, and `judge_eval.py` scores a stage-2 judge on those texts through `RemoteJudge` or
+  `OllamaJudge`. `judge_train.py` teaches Bielik-1.5B-v3.0-Instruct (SpeakLeash, Apache-2.0) with
+  LoRA to answer polanon's own judge prompt, and `judge_synth.py` writes invented documents full of
+  numbers that identify no one for it to learn from. As Q4_K_M in llama.cpp, 973 MB, it names 90%
+  of the leaks in the test part with 1.9 false alarms per 100 texts; Bielik as it is names 9 to
+  12%. Served with `llama-server -hf Boromat/polanon-judge-1.5B-GGUF:Q4_K_M --no-jinja`, it works
+  with `RemoteJudge` unchanged, in under 2 GB of memory on six CPU cores. `judge_tagger.py` tries a
+  token-classification head instead. The benchmark notes have the numbers and the commands.
+
+### Changed
+
+- **The README's judge is polanon's own.** Its second opinion is now polanon-judge-1.5B, served by
+  llama.cpp on your own machine and reached through `RemoteJudge`, in place of qwen2.5:1.5b in
+  Ollama; `OllamaJudge` is unchanged. The threat model places a judge by where it runs: on your
+  own machine it is trusted, on someone else's server it is a testing aid.
+- **AInonim is listed under "Used by"**: an independent Chrome extension by Dariusz Koryto that
+  runs polanon's rule-based guards in the browser, through Pyodide, before a chat or a form sends
+  the text.
 
 ## [0.4.7] - 2026-12-07
 

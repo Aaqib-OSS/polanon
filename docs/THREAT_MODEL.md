@@ -16,8 +16,8 @@ tokens reach the provider, and puts the originals back into the answer, also whi
 | Your process | the original text, the mapping, restored answers | yes |
 | The mapping, wherever you keep it | token to original value | yes, and as sensitive as the documents |
 | The LLM provider | masked text only | **no**, this is the boundary the library exists for |
-| A stage-2 judge on Ollama | masked text, on your own machine | yes |
-| `RemoteJudge` | masked text, sent to an API | **no**, a testing aid only |
+| A stage-2 judge on your own machine: polanon's own in llama.cpp, or a model in Ollama | masked text, on your own machine | yes |
+| A judge on someone else's server, through `RemoteJudge` | masked text, sent to their API | **no**, a testing aid only |
 | The key of `Pseudonyms` | what turns a guessed value into its stable token | yes, and as sensitive as the mapping |
 | A search index with stable tokens | masked passages and their embeddings | **no** more than the provider: it is masked text |
 | `polanon-gateway` | the calls of the tools that use it, in the clear, and their keys | yes: it runs on the operator's machine, and the operator answers for it |

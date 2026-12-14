@@ -123,7 +123,7 @@ odpowiedź liczą się tak samo jak numery.
 | Identyfikatory, dane kontaktowe, sekrety, polskie imiona i nazwiska, nazwy firm rozpoznawane po formie prawnej | `pip install polanon` |
 | Dodatkowo miejsca oraz imiona, nazwiska i organizacje, których nie wychwyci żadna reguła | `pip install "polanon[ner]"`, a potem `python -m spacy download pl_core_news_md` |
 | Więcej osób i miejsc, z FastPDN obok modelu spaCy ([arbiter](#więcej-nazw-arbiter)) | `pip install "polanon[arbiter]"`, model spaCy, a potem raz `python -m polanon.fastpdn` |
-| Sędziowie etapu 2 (lokalny model w Ollamie albo zdalny) | `pip install "polanon[judge]"` |
+| Sędziowie etapu 2 ([własny sędzia polanon](#druga-opinia-sędzia) w llama.cpp albo inny model) | `pip install "polanon[judge]"` |
 | Komponenty do potoków [Haystacka 3](#z-haystackiem) | `pip install "polanon[haystack]"` |
 | [Bramka](#bramka-dla-każdego-narzędzia-zgodnego-z-api-openai) dla narzędzi korzystających z API OpenAI | `pip install "polanon[gateway]"` |
 | Bramka jako obraz Dockera, z modelem spaCy w środku | `docker pull ghcr.io/boromat/polanon-gateway:0.4` |
@@ -513,7 +513,7 @@ i potrzebuje `POLANON_UPSTREAM_KEY`, klucza dostawcy, który wysyła zamiast nie
 `-p 127.0.0.1:8787:8787` zostawia port na tym komputerze. Każda opcja `polanon-gateway` idzie
 po nazwie obrazu. Model na tym samym komputerze, na przykład Ollama, to `--upstream
 http://host.docker.internal:11434/v1`, a na Linuksie dodatkowo
-`--add-host=host.docker.internal:host-gateway`. Obraz ma tagi z wersją, na przykład `0.4.7`,
+`--add-host=host.docker.internal:host-gateway`. Obraz ma tagi z wersją, na przykład `0.4.8`,
 z wersją pomniejszą, `0.4`, i `latest`.
 
 | Narzędzie | Gdzie wpisać adres bazowy |
@@ -843,18 +843,24 @@ Bramka przyjmuje go jako `--arbiter`.
 
 Reguły i model językowy przeoczają to, co pozwala kogoś zidentyfikować wyłącznie z kontekstu:
 „dyrektor finansowy jedynej huty w mieście”. Sędzia to mały model, który czyta *zamaskowany* tekst
-po etapie 1 i oznacza takie fragmenty. Uruchom go lokalnie w Ollamie, a przegląd nigdy nie opuści
-twojej sieci:
+po etapie 1 i oznacza takie fragmenty. polanon ma własnego, do polskiego:
+[polanon-judge-1.5B](https://huggingface.co/Boromat/polanon-judge-1.5B-GGUF), czyli Bielika 1.5B
+wytrenowanego na tym, co strażnicy zostawiają jawnym tekstem. Uruchom go na własnym komputerze w
+llama.cpp, a przegląd nigdy nie opuści twojej sieci:
+
+```bash
+llama-server -hf Boromat/polanon-judge-1.5B-GGUF:Q4_K_M --no-jinja -c 2048
+```
 
 ```python
 import asyncio
 
 from polanon import Anonymizer, JudgeError, default_guards
-from polanon.judge import OllamaJudge
+from polanon.judge import RemoteJudge
 
 anonymizer = Anonymizer(
     default_guards(),
-    judge=OllamaJudge(model="qwen2.5:1.5b"),
+    judge=RemoteJudge(base_url="http://127.0.0.1:8080/v1", api_key="local", model="polanon-judge"),
     judge_fallback="block",  # nie idź dalej, gdy sędzia nie działa
 )
 
@@ -869,14 +875,20 @@ async def main(text: str) -> None:
 asyncio.run(main("..."))
 ```
 
-Potrzebne są `pip install "polanon[ner,judge]"`, model spaCy, działająca Ollama i
-`ollama pull qwen2.5:1.5b`. Z `judge_fallback="send_stage1"` wywołanie idzie dalej, gdy sędzia nie
-działa, a `result.judge_failed` informuje, że tekst wyszedł po samym etapie 1.
+Potrzebne są `pip install "polanon[ner,judge]"`, model spaCy i `llama-server` z llama.cpp, który
+przy pierwszym uruchomieniu pobiera model (973 MB). Nie pomijaj `--no-jinja`: z szablonami Jinja
+w llama.cpp każde zapytanie o JSON kończy się na tym modelu błędem. Na publicznych danych
+testowych, których nie widział w treningu, wskazuje 90% tego, co domyślni strażnicy zostawiają
+jawnym tekstem, przy 1,9 fałszywego alarmu na 100 tekstów. Na sześciu rdzeniach CPU potrzebuje
+ok. 1,3 s na tekst i mniej niż 2 GB pamięci. Jak go wytrenowano i zmierzono, opisują
+[notatki z benchmarków](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#a-judge-of-what-is-left).
+Z `judge_fallback="send_stage1"` wywołanie idzie dalej, gdy sędzia nie działa, a
+`result.judge_failed` informuje, że tekst wyszedł po samym etapie 1.
 
 Sędziowie są asynchroniczni, więc `anonymize_sync` odmawia pracy z anonimizatorem, który ma
-sędziego. `RemoteJudge` wysyła zamiast tego zapytania do endpointu zgodnego z OpenAI; zamaskowany
-tekst opuszcza wtedy twoją sieć, przez co jest to narzędzie do testów, a nie mechanizm ochrony
-prywatności.
+sędziego. `RemoteJudge` przyjmuje dowolny endpoint zgodny z OpenAI, a `OllamaJudge` model w
+Ollamie. Gdy sędzia działa na serwerze poza twoją siecią, zamaskowany tekst ją opuszcza, przez co
+jest to narzędzie do testów, a nie mechanizm ochrony prywatności.
 
 ## Nazwy, które mają zostać czytelne
 
@@ -980,6 +992,13 @@ już wiadomo z profilu, na przykład dla linku do LinkedIna z imieniem i nazwisk
 to sekcja [Dodawanie detektora](https://github.com/boromat/polanon/blob/main/README.pl.md#dodawanie-detektora). polanon jest
 tam opcjonalny: aplikacja instaluje go na żądanie, komunikuje się z nim przez niewielki most
 JSON-lines i nie wysyła zupełnie nic, gdy maskowanie jest włączone, a polanon nie działa.
+
+[AInonim](https://chromewebstore.google.com/detail/ainonim/amodncdmbdpdoljgebacpdhccmphlmgd) to
+niezależne rozszerzenie Chrome (autor: Dariusz Koryto, [kod źródłowy](https://github.com/dkoryto/ainonim)),
+które maskuje polskie dane osobowe w czatach AI, takich jak ChatGPT, Claude i Gemini, oraz w
+formularzach na stronach, zanim tekst zostanie wysłany. Uruchamia detektory regułowe polanon
+w samej przeglądarce przez Pyodide (WebAssembly), bez serwera i bez konta, a w odpowiedziach czatu
+pokazuje z powrotem oryginały, we właściwym przypadku, tylko na ekranie użytkownika.
 
 ## Pisali o polanon
 
