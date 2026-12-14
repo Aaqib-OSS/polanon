@@ -193,6 +193,33 @@ def test_the_mapping_goes_back_to_clients_only_when_the_operator_says_so(capsys)
     assert "clients may ask for each call's mapping" in capsys.readouterr().err
 
 
+def test_browsers_may_call_only_from_the_origins_the_operator_names(capsys):
+    status, served = run(UPSTREAM)
+    assert status == 0
+    assert served.app._config.cors_origins == ()
+    assert "browsers" not in capsys.readouterr().err
+    argv = [
+        *UPSTREAM,
+        "--cors-origin",
+        "app://obsidian.md",
+        "--cors-origin",
+        "http://localhost:3000/",
+    ]
+    status, served = run(argv)
+    assert status == 0
+    assert served.app._config.cors_origins == ("app://obsidian.md", "http://localhost:3000")
+    banner = capsys.readouterr().err
+    assert "browsers may call it from app://obsidian.md, http://localhost:3000" in banner
+
+
+@pytest.mark.parametrize("origin", ["*", "null", "obsidian.md"])
+def test_an_origin_any_page_could_call_from_or_that_is_not_one_is_refused(origin, capsys):
+    status, served = run([*UPSTREAM, "--cors-origin", origin])
+    assert status == BAD_SETTING
+    assert served.calls == []
+    assert "app://obsidian.md" in capsys.readouterr().err
+
+
 def test_one_call_is_masked_at_a_time_in_the_gateway_s_own_process_by_default(capsys):
     status, served = run(UPSTREAM)
     assert status == 0

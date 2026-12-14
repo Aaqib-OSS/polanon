@@ -122,6 +122,7 @@ and the restored answer matter as much as the numbers.
 | Also places, and names and organisations no rule can see | `pip install "polanon[ner]"` then `python -m spacy download pl_core_news_md` |
 | More people and places, with FastPDN beside the spaCy model ([the arbiter](#more-names-the-arbiter)) | `pip install "polanon[arbiter]"`, the spaCy model, then `python -m polanon.fastpdn` once |
 | The stage-2 judges ([polanon's own](#a-second-opinion-the-judge) in llama.cpp, or another model) | `pip install "polanon[judge]"` |
+| The mapping in a [key file](#keeping-the-mapping-a-key-file-and-a-report) encrypted under a password | `pip install "polanon[keyfile]"` |
 | Components for [Haystack 3](#with-haystack) pipelines | `pip install "polanon[haystack]"` |
 | A [gateway](#a-gateway-for-any-openai-compatible-tool) for tools that use the OpenAI API | `pip install "polanon[gateway]"` |
 | The gateway as a Docker image, with the spaCy model inside | `docker pull ghcr.io/boromat/polanon-gateway:0.4` |
@@ -150,7 +151,9 @@ polanon --json "Jan Kowalski, PESEL 50810112354"  # {"text": "...", "mapping": {
 `--restore` puts the originals back into masked text, such as the model's answer, with the mapping
 `--mapping` wrote, a person named in another case included; a token the mapping does not hold
 stays as it is. `--json` writes one JSON object to stdout instead, for a script: the text, and the
-mapping unless `--mapping` takes it.
+mapping unless `--mapping` or `--save-key` takes it. `--save-key` keeps the mapping in a file
+encrypted under a password, and `--report` writes what was replaced: see
+[Keeping the mapping](#keeping-the-mapping-a-key-file-and-a-report).
 
 A non-zero exit status means something went wrong and stderr says what. `--file` reads the file's
 bytes itself and tells UTF-8, UTF-16 (what Windows PowerShell 5.1 writes with `>`) and cp1250
@@ -510,6 +513,7 @@ The image is tagged with the version, such as `0.4.8`, the minor version, `0.4`,
 | Open WebUI | the URL of an OpenAI API connection; a team already on it can start both with [deploy/open-webui](deploy/open-webui/), and one choosing a chat now has [PolGate](#used-by) |
 | LibreChat | the `baseURL` of a custom endpoint in `librechat.yaml` |
 | an app on Anthropic's SDK, Claude Code | `base_url`, or `ANTHROPIC_BASE_URL`, as `http://127.0.0.1:8787` |
+| Obsidian, with Copilot or AI Providers | the Base URL of the plugin's provider, with the gateway started with `--cors-origin app://obsidian.md`: [Obsidian](#obsidian) |
 
 A tool that speaks Anthropic's Messages API needs a gateway of its own, started with
 `--upstream https://api.anthropic.com/v1`; its key, sent as `x-api-key` or as a bearer token, is
@@ -556,6 +560,11 @@ What it does with a call:
   the call's mapping: with `"return_pii_map": true` in the request, the answer carries
   `"return_pii_map": {"<OSOBA_1>": "Jan Kowalski"}`, and a stream carries it in its last event.
   The provider never sees the field. Without the switch such a request is refused.
+- `--cors-origin ORIGIN`, given once for each origin, lets a browser call the gateway from that
+  origin, such as `app://obsidian.md`, the window Obsidian's plugins run in: its preflight is
+  answered without the gateway key, which the call itself still needs, and every answer names the
+  origin. A call from any other web page is refused with a 403 before it is read, and the
+  provider's own CORS headers never pass. `*` and `null` are refused: any page can call from them.
 - It keeps nothing on disk. A tool sends the whole conversation with every call, and each call is
   masked and restored on its own. With `POLANON_KEY` set to 64 hexadecimal characters, a person
   keeps one token in every call and in every grammatical case.
@@ -595,13 +604,55 @@ for that machine, its keys and the provider the calls go to. The
 [threat model](https://github.com/boromat/polanon/blob/main/docs/THREAT_MODEL.md#the-gateway) says
 what the gateway protects and what it does not.
 
+### Obsidian
+
+Obsidian's AI plugins send the open note to the model with the question: through the gateway it
+leaves masked, and the answer comes back with the real names in it. No plugin of polanon's own is
+needed. Tested with Obsidian 1.15.1 and Copilot for Obsidian 4.1.2 in front of OpenRouter, and
+with AI Providers 1.13.0:
+
+```bash
+polanon-gateway --upstream https://openrouter.ai/api/v1 --cors-origin app://obsidian.md --allow Obsidian
+```
+
+`--cors-origin app://obsidian.md` lets Obsidian's window call the gateway. `--allow Obsidian`
+keeps the app's name readable: Copilot's system prompt names it, and the Polish model takes it for
+a company. In Copilot, Settings → Copilot → BYOK → Add a provider → Add a custom provider:
+
+| Field | Value |
+|---|---|
+| Base URL | `http://127.0.0.1:8787/v1` |
+| API key | the provider's key, which the gateway passes on, or `POLANON_GATEWAY_KEY` when the gateway has one, as in Docker |
+| Enable CORS | off |
+| Model ID | the provider's name for the model, such as `anthropic/claude-haiku-5.5` |
+
+Then pick the model in Copilot's Quick Chat, the command "Copilot: Open Copilot Quick Chat window":
+the open note goes with the question, masked, and the answer streams back restored. The title
+Copilot asks the model for is masked the same way.
+
+- Without `--cors-origin` Copilot reports "Connection error … Failed to fetch": Obsidian's window
+  asks the gateway first, with a CORS preflight, and gets no answer it accepts.
+- Copilot's own "Enable CORS" works without `--cors-origin`, since the call then leaves through
+  Obsidian rather than its window, but the answer appears only once it is whole, not streamed.
+- AI Providers takes a provider of the type OpenAI with the Provider URL
+  `http://127.0.0.1:8787/v1`. Its calls leave through Electron and need no `--cors-origin`, unless
+  its developer option "Use native Fetch" is on. Its "Check" asks about vision with an image, which
+  the gateway refuses unless started with `--drop-unsupported` or `--pass-unsupported`.
+- Smart Connections 4.7.2 embeds notes with its own local model; embedding through an API is in
+  its Pro version, which was not tested.
+- Every plugin in Obsidian calls from `app://obsidian.md`, so naming it lets each of them use the
+  gateway. A page in a web browser cannot: its call is refused.
+
 ## What it detects
 
 Checksum-validated Polish identifiers (PESEL, NIP, REGON, ID card, IBAN, payment cards), KRS numbers
 next to their label, e-mail addresses and phone numbers, street addresses, postcodes and the town
 after one, links to a person's profile (LinkedIn, GitHub, GitHub Pages, GitLab, social media) up to the handle, IPv4
 and IPv6, MAC addresses, vehicle registrations after their label ("nr rej."), VINs, passport
-numbers, driving licence numbers after their label, birth dates, API keys, tokens and passwords, Polish first names with their surnames, and
+numbers, driving licence numbers after their label, land register (księga wieczysta) numbers
+checked by their check digit, land parcel numbers after their label and parcels' full
+identifiers, court, bailiff and prosecutor case numbers and notarial deed numbers, birth dates,
+API keys, tokens and passwords, Polish first names with their surnames, and
 company names anchored on a legal form ("Sp. z o.o.", "S.A.", "Ltd", "GmbH"). Once a person or a
 profile link is masked, the surname or the handle alone is masked wherever it appears in the same
 text: "Kowalski" after "Jan Kowalski", in another case too, "Lisowi" after "Katarzyna Lis",
@@ -698,7 +749,8 @@ too.
 
 **The mapping is the sensitive half.** `result.anonymized` holds a token for everything the
 detectors found, and only what they missed in the clear; `result.mapping` is the key that undoes
-it. Store the mapping the way you would store the original document.
+it. Store the mapping the way you would store the original document; a
+[key file](#keeping-the-mapping-a-key-file-and-a-report) keeps it encrypted under a password.
 
 **Replaying a conversation?** `mask_known_values(text, mapping)` masks every value a mapping already
 holds in text that was masked earlier, such as history sent again after a new value got its token.
@@ -721,6 +773,65 @@ digits or more, such as a NIP, however its digits are grouped.
 **Checking the answer.** After restoring, `anonymizer.sweep(restored, mapping)` reports tokens the
 model invented and personal data its answer added: `report.is_clean`, or `report.unknown_tokens`
 and `report.new_spans` to look at.
+
+## Keeping the mapping: a key file and a report
+
+The mapping is what turns the tokens back into names, so it has to be kept as safely as the
+original document. `pip install "polanon[keyfile]"` adds a file for it, encrypted under a password,
+to keep, to back up or to move to another machine:
+
+```python
+from polanon.keyfile import load_mapping, save_mapping
+
+save_mapping(result.mapping, "umowa.key", password)
+mapping = load_mapping("umowa.key", password)  # on any machine, with the same password
+print(Anonymizer.restore(answer, mapping))
+```
+
+The mapping is encrypted with AES-256-GCM under a key that Argon2id derives from the password, with
+64 MiB of memory, 3 passes and 4 lanes, as RFC 9106 recommends. The salt and the nonce are new for
+every save and sit in the file's header, which the encryption authenticates along with the mapping.
+A wrong password raises `WrongPasswordError`; a file that is not a key file, is cut short or was
+changed after it was saved raises `CorruptKeyFileError`, and one a newer polanon wrote
+`UnsupportedKeyFileError`. All three are `KeyFileError`, a `ValueError`, and no message holds a
+value or the password. Whoever gets the file can try passwords against it at the cost of one
+Argon2id run each, so a long passphrase keeps it shut and a short one does not. A save replaces an
+existing file only once the new one is whole on disk.
+
+`replacement_report` lists what the masking replaced, for the records data protection asks you to
+keep: each token, its entity type, the original, and how many times the masked text holds it, a
+person's token in another case such as `<OSOBA_1:celownik>` included. A surname written alone has a
+row of its own under the token the mapping holds it with, `<OSOBA_1:nazwisko:celownik>` for
+"Kowalskiemu", as a `PERSON`. Each token in the text counts toward the token whose value restoring
+puts back for it, so the counts are what restoring replaces. It needs no extra:
+
+```python
+from pathlib import Path
+
+from polanon.report import replacement_report
+
+report = replacement_report(result)  # or replacement_report(mapping, masked_text)
+Path("zamiany.csv").write_text(report.to_csv(), encoding="utf-8-sig")  # opens in Excel
+report.to_json()  # [{"token": "<OSOBA_1>", "entity_type": "PERSON", "original": ..., "occurrences": 1}]
+```
+
+**The report holds the originals.** Keep it, send it and delete it as you would the mapping. In the
+CSV, a value a spreadsheet would read as a formula, such as a phone number starting with "+", is
+written after an apostrophe, so the spreadsheet shows it and runs nothing; the JSON holds every
+value exactly. A placeholder you wrote yourself, which stands for itself in the mapping, replaced
+nothing and has no row.
+
+From the command line, `--save-key` keeps the mapping in a key file instead of printing it, and
+`--report` writes the report, as JSON for a name ending in `.json` and as CSV for any other:
+
+```bash
+polanon --file umowa.txt --save-key umowa.key --report umowa.csv > masked.txt
+```
+
+The password comes from the `POLANON_KEY_PASSWORD` environment variable, or is asked for twice at
+the terminal. It is never an argument, which other users of the machine could read in the list of
+processes. With `--restore`, `--report` counts the tokens of the masked text it restores, such as
+the model's answer.
 
 ## Choosing what to mask
 
@@ -906,6 +1017,8 @@ values a conversation has already masked stay masked.
 | `integrations/haystack.py` | Haystack components that mask documents and questions and restore answers |
 | `gateway/` | a gateway compatible with the OpenAI API, run on the operator's own machine |
 | `output_sweep.py` | flags invented tokens and personal data the answer introduced |
+| `keyfile.py` | saves the mapping to a file encrypted under a password, and reads it back (`polanon[keyfile]`) |
+| `report.py` | lists what was replaced, token by token, as CSV or JSON, for data-protection records |
 
 ## Adding a detector
 

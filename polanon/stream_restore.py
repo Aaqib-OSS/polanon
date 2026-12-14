@@ -75,40 +75,59 @@ def restored(
     return _TOKEN_RE.sub(value, text)
 
 
+def restoring_key(match: re.Match[str], mapping: _Values, *, as_held: bool = False) -> str | None:
+    """Return the key of `mapping` whose value a token puts back, or None when it stays as written.
+
+    `match` is a match of :data:`RESTORED_TOKEN_PATTERN`. A token with a case puts back its
+    person's value: ``<OSOBA_1:celownik>`` the value of ``<OSOBA_1>``. A surname's token puts back
+    what the mapping holds under the token itself where it holds it, and otherwise its person's
+    value: ``<OSOBA_1:nazwisko:biernik>`` that of ``<OSOBA_1>`` when the mapping holds only
+    ``<OSOBA_1:nazwisko:celownik>``. With `as_held`, as :func:`restored` takes it, a surname's
+    token puts back its person's value wherever the mapping holds one. A token the mapping does
+    not hold stays as written, and so does a placeholder typed as it is, which holds itself.
+    """
+    source = _source(match, mapping, as_held=as_held)
+    return None if source is None else source[0]
+
+
+def _source(match: re.Match[str], mapping: _Values, *, as_held: bool) -> tuple[str, str] | None:
+    """Return the key whose value a token puts back, and the value; see :func:`restoring_key`."""
+    token = f"<{match['label']}_{match['n']}>"
+    original = _held(mapping, token)
+    if match["part"] is not None and (not as_held or original is None):
+        key = _surname_key(match)
+        held = None if key is None else _held(mapping, key)
+        if key is not None and held is not None:
+            return key, held
+    return None if original is None else (token, original)
+
+
+def _held(mapping: _Values, key: str) -> str | None:
+    """Return what `mapping` holds under `key`; None for nothing or a placeholder holding itself."""
+    value = mapping.get(key)
+    return None if value == key else value
+
+
 def _original(match: re.Match[str], mapping: _Values, *, as_held: bool) -> str | None:
     """Return what a token in a text puts back, or None when it is to stay as written."""
-    token = f"<{match['label']}_{match['n']}>"
-    original = mapping.get(token)
-    if original == token:
-        original = None  # a placeholder typed as it is
+    source = _source(match, mapping, as_held=as_held)
+    if source is None:
+        return None
+    key, original = source
+    if key != f"<{match['label']}_{match['n']}>":
+        return original  # a surname as the masking wrote it
     entity_type = LABEL_TO_ENTITY.get(match["label"], match["label"])
-    case = match["case"]
+    case = None if as_held else match["case"]
     if match["part"] is not None:
-        return _surname(match, mapping, original, entity_type, as_held=as_held)
-    if original is not None and case is not None and not as_held:
+        return _surname_of(original, entity_type, case)
+    if case is not None:
         return inflected(original, entity_type, case) or original
     return original
 
 
-def _surname(
-    match: re.Match[str],
-    mapping: _Values,
-    original: str | None,
-    entity_type: str,
-    *,
-    as_held: bool,
-) -> str | None:
-    """Return what a surname's token puts back; see :func:`restored`."""
-    key = _surname_key(match)
-    held = None if key is None else mapping.get(key)
-    if held == key:
-        held = None
-    if held is not None and (not as_held or original is None):
-        return held
-    if original is None:
-        return None
-    case = None if as_held or case_of(match["case"] or "") is None else match["case"]
-    if case is None:
+def _surname_of(original: str, entity_type: str, case: str | None) -> str:
+    """Return the surname of a person's value, declined into `case`; see :func:`restored`."""
+    if case is None or case_of(case) is None:
         return surname(original) or original
     return surname(original, case) or inflected(original, entity_type, case) or original
 

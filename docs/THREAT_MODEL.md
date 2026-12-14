@@ -15,6 +15,8 @@ tokens reach the provider, and puts the originals back into the answer, also whi
 |---|---|---|
 | Your process | the original text, the mapping, restored answers | yes |
 | The mapping, wherever you keep it | token to original value | yes, and as sensitive as the documents |
+| A replacement report from `polanon.report` | every token with the original it replaced | yes, and as sensitive as the mapping |
+| A key file from `polanon.keyfile` | the mapping, encrypted under a password | as safe as its password: whoever has the file can guess passwords offline |
 | The LLM provider | masked text only | **no**, this is the boundary the library exists for |
 | A stage-2 judge on your own machine: polanon's own in llama.cpp, or a model in Ollama | masked text, on your own machine | yes |
 | A judge on someone else's server, through `RemoteJudge` | masked text, sent to their API | **no**, a testing aid only |
@@ -103,7 +105,10 @@ tokens reach the provider, and puts the originals back into the answer, also whi
 - **Polish inflection of tokens.** A model may write `<OSOBA_1>a`. Restoration matches tokens
   exactly, so the suffix survives and the sentence reads oddly. It does not leak anything.
 - **The mapping.** It is the key that undoes the masking. The library keeps it in memory and hands it
-  to you; storing it encrypted, expiring it and keeping it out of logs is your application's job.
+  to you; `polanon.keyfile` saves it to a file encrypted under a password when asked, and that file
+  is as safe as the password. Where the mapping is kept, when it expires and keeping it out of logs
+  is your application's job, and so is a replacement report made from it, which holds the originals
+  in the clear.
 - **What you send yourself.** The library masks the text you pass it. A system prompt, a file name,
   tool arguments or metadata built from unmasked data are outside it. Before a call,
   `mask_known_values(payload, mapping) == payload` confirms that no value the mapping holds is left
@@ -224,7 +229,12 @@ calls, the keys or the logs. What it protects:
   between calls to restore it with. Encrypted reasoning and compaction pass unread; the provider
   sealed them from masked text, so they hold tokens, not values.
 - **Who can use it.** It listens on `127.0.0.1`. On any other address it refuses to start without
-  `POLANON_GATEWAY_KEY`, which every client must then send, compared in constant time.
+  `POLANON_GATEWAY_KEY`, which every client must then send, compared in constant time. A web page
+  open in the operator's browser reaches `127.0.0.1` too, so a call that names a page's origin is
+  refused before it is read, unless `--cors-origin` names that origin: a page cannot spend the key
+  the gateway holds for its provider, not even with a call a browser sends without a preflight.
+  The provider's own CORS headers are dropped, so a provider's `*` lets no page read an answer,
+  and the browser's `Origin` and `Referer` do not go on to the provider.
 - **What it keeps.** Nothing on disk: each call is masked and restored with a mapping that lives as
   long as the call. The log holds the path, the status, the time and counts of masked types. With
   `--workers` a call goes to one of the gateway's own processes and comes back masked, with its
@@ -247,6 +257,9 @@ What it does not protect, and is the operator's part:
   history and out of files others can read.
 - **Encryption on the network.** The gateway speaks plain HTTP. Beyond `127.0.0.1`, put it behind
   TLS, or keep it on a network the operator trusts.
+- **Every page of an origin it names.** `--cors-origin app://obsidian.md` lets every plugin in
+  Obsidian call the gateway, not only the one the operator set up, and with the provider's key
+  the gateway holds when it holds one. Name only origins whose code may use that key.
 - **Names the operator leaves readable.** A name given with `--allow` or `--allow-file` goes to
   the provider as it is, wherever it stands, a person's too: the assistant's own name or the
   company it speaks for are meant for the model, and so is whatever the operator lists there.
