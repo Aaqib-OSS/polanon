@@ -107,6 +107,10 @@ def names(text: str) -> list[tuple[str, list[str]]]:
         "[Starostwo Powiatowe w {Nowym Dworze Mazowieckim}]",
         "[Sąd Rejonowy] w dniu 12 maja",
         "pismo do [Urzędu Miasta]\nTorunia",
+        # A code is no town, and capitals are a town only in a name written in capitals.
+        "Pismo do [Urzędu Miasta] GK.6730.123.2024.AB",
+        "[Sąd Rejonowy] w OR.0012.3.2024",
+        "[Urząd Gminy] ŁOMIANKI ogłasza",
         "wyrokiem [WSA w {Gliwicach}]",
         "zgodnie z wyrokiem [SA w {Krakowie}]",
         "[SĄD REJONOWY W {RZESZOWIE}]",
@@ -149,6 +153,7 @@ def test_a_person_after_the_town_ends_the_name(text, name):
         "Orlen SA w Płocku oraz Budex SA",
         "SO, SR i SA bez miasta",
         "W sadzie rosną jabłonie.",
+        "Jan Kowalski zapłaci 1200 zł do 12 marca.",
     ],
 )
 def test_words_that_merely_look_like_a_name_are_no_institution(text):
@@ -219,6 +224,9 @@ def test_a_town_stays_an_organisation_where_places_are_not_masked():
         ("Rejonowy", "CASE_NUMBER", "regex_pl"),  # nor an identifier
         ("Sąd Rejonowy", "ORG", "denylist"),  # nor what somebody asked to mask
         ("Rzeszowie", "LOCATION", "mapping_store"),  # nor what an index holds a token for
+        ("Rzeszowie", "CASE_REFERENCE", "regex_pl"),
+        ("Rejonowy", "KSEF", "regex_pl"),
+        ("Rzeszowie", "COORDINATES", "regex_pl"),
     ],
 )
 def test_what_must_stay_masked_stays_whatever_name_it_is_in(value, kind, source):
@@ -293,6 +301,22 @@ def test_a_company_named_like_an_office_stays_masked_whole(text):
     model = WordGuard("ORG", "Urząd Skarbowy", "Prokuratura")
     result = anonymizer(model, mode="readable_with_town").anonymize_sync(text)
     assert result.anonymized == "Fakturę wystawiła <FIRMA_1>"
+
+
+@pytest.mark.parametrize("mode", ["readable", "readable_with_town"])
+def test_a_case_reference_a_ksef_number_and_coordinates_next_to_an_office_stay_masked(mode):
+    """An identifier is never released, even where the model's span runs into it."""
+    text = (
+        "Decyzja Urzędu Skarbowego w Opolu, znak sprawy GK.6730.123.2024.AB, faktura KSeF "
+        "5260000005-20250626-0A1B2C3D4E5F-F9, działka GPS 50.0413, 21.9990. "
+        "Pismo do Urzędu Miasta GK.6730.123.2024.AB."
+    )
+    model = WordGuard("ORG", "Urzędu Skarbowego w Opolu", "Urzędu Miasta GK")
+    town = "Opolu" if mode == "readable_with_town" else "<MIEJSCE_1>"
+    assert anonymizer(model, mode=mode).anonymize_sync(text).anonymized == (
+        f"Decyzja Urzędu Skarbowego w {town}, znak sprawy <ZNAK_SPRAWY_1>, faktura KSeF "
+        "<KSEF_1>, działka GPS <GPS_1>. Pismo do <FIRMA_1> <ZNAK_SPRAWY_1>."
+    )
 
 
 def test_a_town_masked_elsewhere_is_masked_in_a_court_too():
@@ -417,6 +441,12 @@ def polish():
         (
             "Urząd Skarbowy Consulting Sp. z o.o. wystawił fakturę.",
             "<FIRMA_1> wystawił fakturę.",
+        ),
+        (
+            "Decyzja Urzędu Skarbowego w Opolu, znak sprawy GK.6730.123.2024.AB, faktura KSeF "
+            "5260000005-20250626-0A1B2C3D4E5F-F9.",
+            "Decyzja Urzędu Skarbowego w <MIEJSCE_1>, znak sprawy <ZNAK_SPRAWY_1>, faktura KSeF "
+            "<KSEF_1>.",
         ),
     ],
 )

@@ -294,7 +294,8 @@ def _part_at(text: str, tokens: list[_Token], index: int, floor: int) -> _Part |
     end, described, town_follows = _described(text, tokens, index + 1)
     if head in _HEAD_NEEDS and (not described or tokens[index + 1].folded != _HEAD_NEEDS[head]):
         return None
-    towns, end = _towns(text, tokens, end, described or abbreviation, town_follows)
+    shouted = token.text.isupper()
+    towns, end = _towns(text, tokens, end, described or abbreviation, town_follows, shouted)
     if token.text in _ABBREVIATIONS_BEFORE_A_TOWN and (not towns or _after_a_name(tokens, index)):
         return None
     bare = head in _BARE_HEADS and token.text.lower() in _SPELLED_HEADS
@@ -343,37 +344,44 @@ def _described(text: str, tokens: list[_Token], index: int) -> tuple[int, bool, 
 
 
 def _towns(
-    text: str, tokens: list[_Token], index: int, described: bool, town_follows: bool
+    text: str,
+    tokens: list[_Token],
+    index: int,
+    described: bool,
+    town_follows: bool,
+    shouted: bool,
 ) -> tuple[list[tuple[int, int]], int]:
     """Read the town after the words of a name, where one stands, and return the index after it.
 
     "Urząd Miasta Torunia" names its town right after "Miasta"; "Sąd Rejonowy Gdańsk-Północ w
     Gdańsku" a district with a hyphen and then its town, "Sąd Rejonowy dla Krakowa-Śródmieścia w
     Krakowie" its district after "dla". A name with no word after its head takes no town:
-    "w sądzie w Rzeszowie" names a place, not a court.
+    "w sądzie w Rzeszowie" names a place, not a court. A town is written in capitals only where
+    the name is, as a letterhead writes "SĄD REJONOWY W RZESZOWIE", so "GK" of "Urzędu Miasta
+    GK.6730.123.2024" is no town.
     """
     towns: list[tuple[int, int]] = []
     if town_follows:
-        town = _town_at(text, tokens, index)
+        town = _town_at(text, tokens, index, shouted)
         if town is not None:
             towns.append((tokens[index].start, tokens[town - 1].end))
             index = town
     if not described:
         return towns, index
-    if not towns and _adjacent_at(text, tokens, index) and _district(tokens[index]):
-        town = _continued(text, tokens, index + 1)
+    if not towns and _adjacent_at(text, tokens, index) and _district(text, tokens[index], shouted):
+        town = _continued(text, tokens, index + 1, shouted)
         towns.append((tokens[index].start, tokens[town - 1].end))
         index = town
     for preposition in ({_FOR}, _IN):
         if _adjacent_at(text, tokens, index) and tokens[index].folded in preposition:
-            town = _town_at(text, tokens, index + 1)
+            town = _town_at(text, tokens, index + 1, shouted)
             if town is not None:
                 towns.append((tokens[index + 1].start, tokens[town - 1].end))
                 index = town
     return towns, index
 
 
-def _town_at(text: str, tokens: list[_Token], index: int) -> int | None:
+def _town_at(text: str, tokens: list[_Token], index: int, shouted: bool) -> int | None:
     """Return the index after a town that starts at `index`, or None when no town starts there."""
     if not _adjacent_at(text, tokens, index):
         return None
@@ -381,40 +389,56 @@ def _town_at(text: str, tokens: list[_Token], index: int) -> int | None:
         index += 1
         if not _adjacent_at(text, tokens, index):
             return None
-    if not _capitalised(tokens[index].text):
+    if not _town_word(text, tokens[index], shouted):
         return None
-    return _continued(text, tokens, index + 1)
+    return _continued(text, tokens, index + 1, shouted)
 
 
-def _continued(text: str, tokens: list[_Token], index: int) -> int:
+def _continued(text: str, tokens: list[_Token], index: int, shouted: bool) -> int:
     """Return the index after the second and third words of a town, where it has them."""
     for _ in range(2):
-        if not _adjacent_at(text, tokens, index) or not _capitalised(tokens[index].text):
+        if not _adjacent_at(text, tokens, index):
             break
         word = tokens[index].folded
+        if not _capitalised(tokens[index].text, shouted):
+            break
         if word in _TOWN_ABBREVIATIONS and _stop_after(text, tokens, index + 1):
             return index + 2
-        if word not in _TOWN_CONTINUATION:
+        if word not in _TOWN_CONTINUATION or _glued(text, tokens[index]):
             break
         index += 1
     return index
 
 
-def _district(token: _Token) -> bool:
+def _district(text: str, token: _Token, shouted: bool) -> bool:
     """Return whether a word is a district written with its town: "Gdańsk-Północ"."""
-    return "-" in token.text and all(_capitalised(part) for part in token.text.split("-"))
+    return "-" in token.text and _town_word(text, token, shouted)
 
 
-def _capitalised(word: str) -> bool:
-    """Return whether every part of a word starts with a capital: "Rzeszowie", "BIELSKU-BIAŁEJ"."""
+def _town_word(text: str, token: _Token, shouted: bool) -> bool:
+    """Return whether a word may be a town's first word: a name, not a piece of a code."""
+    return _capitalised(token.text, shouted) and not _glued(text, token)
+
+
+def _capitalised(word: str, shouted: bool) -> bool:
+    """Return whether every part of a word starts with a capital: "Rzeszowie", "Bielsku-Białej".
+
+    A word in capitals, "RZESZOWIE", counts only in a name written in capitals, `shouted`.
+    """
     parts = word.split("-")
     return all(
         len(part) >= 2
         and part.isalpha()
         and part[0].isupper()
-        and (part[1:].islower() or part.isupper())
+        and (part[1:].islower() or (shouted and part.isupper()))
         for part in parts
     )
+
+
+def _glued(text: str, token: _Token) -> bool:
+    """Return whether a word goes on into a code: "GK" of "GK.6730.123.2024", "AB" of "AB-12"."""
+    after = text[token.end : token.end + 2]
+    return len(after) == 2 and after[0] in ".-/_:" and after[1].isalnum()
 
 
 def _after_a_name(tokens: list[_Token], index: int) -> bool:
