@@ -605,6 +605,7 @@ def _with_hits(anonymizer: Anonymizer, hits: Mapping[str, list[Span]]) -> Anonym
         enabled=anonymizer.enabled,
         allowlist=anonymizer.allowlist,
         pseudonyms=anonymizer.pseudonyms,
+        institutions=anonymizer.institutions,
     )
 
 
