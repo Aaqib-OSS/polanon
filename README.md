@@ -651,8 +651,10 @@ after one, links to a person's profile (LinkedIn, GitHub, GitHub Pages, GitLab, 
 and IPv6, MAC addresses, vehicle registrations after their label ("nr rej."), VINs, passport
 numbers, driving licence numbers after their label, land register (księga wieczysta) numbers
 checked by their check digit, land parcel numbers after their label and parcels' full
-identifiers, court, bailiff and prosecutor case numbers and notarial deed numbers, birth dates,
-API keys, tokens and passwords, Polish first names with their surnames, and
+identifiers, court, bailiff and prosecutor case numbers and notarial deed numbers, offices' case
+references (znak sprawy, "GK.6730.123.2024.AB"), KSeF invoice numbers checked by their
+checksum, GPS coordinates of a point to a hundred metres or closer, in a map's link too, birth
+dates, API keys, tokens and passwords, Polish first names with their surnames, and
 company names anchored on a legal form ("Sp. z o.o.", "S.A.", "Ltd", "GmbH"). Once a person or a
 profile link is masked, the surname or the handle alone is masked wherever it appears in the same
 text: "Kowalski" after "Jan Kowalski", in another case too, "Lisowi" after "Katarzyna Lis",
