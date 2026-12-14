@@ -1725,6 +1725,7 @@ def test_ksef_checksum(value, ok):
             "numer KSeF: <KSEF_1>",
         ),
         ("nr ksef 5260000005-20250626-0a1b2c3d4e5f-f9", "nr ksef <KSEF_1>"),
+        ("UPO_5260000005-20250626-0A1B2C3D4E5F-F9.xml", "UPO_<KSEF_1>.xml"),  # a file's name
     ],
 )
 def test_ksef_number_is_masked(text, expected):
@@ -1743,6 +1744,7 @@ def test_a_ksef_number_is_masked_whole_rather_than_its_seller_s_nip():
         "NIP 5260000005, data 20250626.",
         "Zamówienie 5260000005-20250626 w KSeF.",
         "Plik 5260000005-20251326-0A1B2C3D4E5F-F9 z miesiącem 13.",
+        "Numer 15260000005-20250626-0A1B2C3D4E5F-F9 ma jedenaście cyfr na początku.",
     ],
 )
 def test_ksef_lookalikes_are_not_masked(text):
@@ -1760,12 +1762,13 @@ def test_ksef_lookalikes_are_not_masked(text):
         ("Pismo 1471-SPV.4011.1.2024 urzędu.", "Pismo <ZNAK_SPRAWY_1> urzędu."),
         ("Pismo 0111-KDIB1-3.4010.123.2024.1.AB.", "Pismo <ZNAK_SPRAWY_1>."),
         ("WSO.ZP.271.1.2024", "<ZNAK_SPRAWY_1>"),
+        ("Decyzja_GK.6730.123.2024.pdf", "Decyzja_<ZNAK_SPRAWY_1>.pdf"),  # a file's name
         (
             "W odpowiedzi na pismo o znaku RG.6220.5.2024.MKo informuję",
             "W odpowiedzi na pismo o znaku <ZNAK_SPRAWY_1> informuję",
         ),
         # After its label in lowercase, without the department or with the year in two digits.
-        ("nasz znak: gk.6730.123.2024", "nasz znak: <ZNAK_SPRAWY_1>"),
+        ("nasz znak: gk.6730.123.2024.ab", "nasz znak: <ZNAK_SPRAWY_1>"),
         ("Wasz znak: 6730.123.24", "Wasz znak: <ZNAK_SPRAWY_1>"),
     ],
 )

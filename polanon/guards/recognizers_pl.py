@@ -692,13 +692,15 @@ _DEPARTMENT_PART = rf"[{_UPPER}][{_LETTER}0-9]{{0,9}}(?:-[{_LETTER}0-9]{{1,10}})
 #: symbols of the units above it, "WSO.ZP".
 _DEPARTMENT = rf"(?:\d{{4}}-)?{_DEPARTMENT_PART}(?:\.{_DEPARTMENT_PART}){{0,2}}"
 #: What may follow the year: the number of the letter in the case and the initials of the clerk
-#: who handles it, ".1.AB". The number of a later part is no part of it: "2024.0712" goes on.
-_CASE_REFERENCE_END = rf"(?:\.\d{{1,3}})?(?:\.[{_LETTER}]{{1,4}})?(?![\w/]|[.-]\d)"
+#: who handles it, ".1.AB", ".MKo", which start with a capital, so a file's ".pdf" stays. A number
+#: that goes on is no reference: "PL61.1090.1014.2024.0712" is an account.
+_CASE_REFERENCE_END = rf"(?:\.\d{{1,3}})?(?:\.[{_UPPER}][{_LETTER}]{{0,3}})?(?![^\W_]|/|[.-]\d)"
 #: An office's case reference (znak sprawy) in the shape the uniform filing plan (JRWA) gives
 #: it: the department's symbol, the class of the matter, of three or four digits, the case's
 #: number in that class and the year, "GK.6730.123.2024.AB", "OR.0012.3.2024", "ZP.271.1.2024".
+#: A file's name may glue it to a word with "_": "Decyzja_GK.6730.123.2024.pdf".
 _CASE_REFERENCE = (
-    rf"(?<![\w.-]){_DEPARTMENT}\.\d{{3,4}}\.\d{{1,6}}\.(?:19|20)\d\d{_CASE_REFERENCE_END}"
+    rf"(?<![^\W_])(?<![.-]){_DEPARTMENT}\.\d{{3,4}}\.\d{{1,6}}\.(?:19|20)\d\d{_CASE_REFERENCE_END}"
 )
 #: Words that end right before a case reference: "znak sprawy:", "nasz znak:", "wasz znak", "o
 #: znaku", "znak pisma".
@@ -706,10 +708,10 @@ _CASE_REFERENCE_LABEL = (
     r"(?i:\b(?:(?:nasz|wasz|pana|pani|państwa)\s+)?znak(?:u|iem)?"
     r"(?:\s+(?:sprawy|pisma|akt))?)\s*[:-]?\s*"
 )
-#: After its label a case reference may be in lowercase, lack its department's symbol or end in
-#: a year of two digits: "znak: gk.6730.123.2024", "znak sprawy: 6730.123.24".
+#: After its label a case reference may be in lowercase, its initials too, lack its department's
+#: symbol or end in a year of two digits: "znak: gk.6730.123.2024.ab", "znak sprawy: 6730.123.24".
 _LABELLED_CASE_REFERENCE = (
-    rf"(?:(?i:{_DEPARTMENT})\.\d{{2,4}}|\d{{3,4}})\.\d{{1,6}}\.(?:19|20)?\d\d{_CASE_REFERENCE_END}"
+    rf"(?i:(?:{_DEPARTMENT}\.\d{{2,4}}|\d{{3,4}})\.\d{{1,6}}\.(?:19|20)?\d\d{_CASE_REFERENCE_END})"
 )
 
 
@@ -897,10 +899,11 @@ PATTERNS: list[Rule] = [
     ("COORDINATES", LABELLED_COORDINATES_PATTERN, None),
     ("COORDINATES", KEYED_COORDINATES_PATTERN, None),
     ("COORDINATES", MAP_LINK_COORDINATES_PATTERN, None),
-    # A KSeF number carries a checksum, so it is found anywhere; after its name the shape is
-    # enough. The seller's NIP it starts with is masked with the rest of it, as one value.
-    ("KSEF", re.compile(rf"(?<![\w-]){_KSEF_VALUE}(?![\w-])"), is_valid_ksef),
-    ("KSEF", re.compile(rf"{_KSEF_LABEL}(?P<value>{_KSEF_VALUE})(?![\w-])"), None),
+    # A KSeF number carries a checksum, so it is found anywhere, a file's name included,
+    # "UPO_5260000005-…-F9.xml"; after its name the shape is enough. The seller's NIP it starts
+    # with is masked with the rest of it, as one value.
+    ("KSEF", re.compile(rf"(?<!\d){_KSEF_VALUE}(?![^\W_])"), is_valid_ksef),
+    ("KSEF", re.compile(rf"{_KSEF_LABEL}(?P<value>{_KSEF_VALUE})(?![^\W_])"), None),
     # A case reference's full shape is found anywhere; after "znak sprawy" a part of it too.
     ("CASE_REFERENCE", re.compile(_CASE_REFERENCE), None),
     (
