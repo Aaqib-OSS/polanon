@@ -530,6 +530,7 @@ z wersją pomniejszą, `0.4`, i `latest`.
 | Open WebUI | adres połączenia z API OpenAI; zespół, który już go używa, uruchomi oba naraz z [deploy/open-webui](deploy/open-webui/), a ten, który dopiero wybiera czat, ma [PolGate](#kto-korzysta-z-polanon) |
 | LibreChat | `baseURL` własnego endpointu w `librechat.yaml` |
 | aplikacja na SDK Anthropic, Claude Code | `base_url` albo `ANTHROPIC_BASE_URL` jako `http://127.0.0.1:8787` |
+| Obsidian z Copilotem albo AI Providers | Base URL dostawcy we wtyczce, a bramka uruchomiona z `--cors-origin app://obsidian.md`: [Obsidian](#obsidian) |
 
 Narzędzie, które mówi Messages API Anthropic, potrzebuje osobnej bramki, uruchomionej
 z `--upstream https://api.anthropic.com/v1`; jego klucz, wysłany jako `x-api-key` albo token
@@ -576,6 +577,12 @@ Co robi z jednym wywołaniem:
   poprosić o mapowanie wywołania: z `"return_pii_map": true` w żądaniu odpowiedź niesie
   `"return_pii_map": {"<OSOBA_1>": "Jan Kowalski"}`, a strumień niesie je w ostatnim zdarzeniu.
   Dostawca nigdy nie widzi tego pola. Bez tej opcji takie żądanie jest odrzucane.
+- `--cors-origin ORIGIN`, podane raz dla każdego originu, pozwala przeglądarce wołać bramkę
+  z tego originu, na przykład z `app://obsidian.md`, okna, w którym działają wtyczki Obsidiana:
+  zapytanie wstępne (preflight) dostaje odpowiedź bez klucza bramki, którego samo wywołanie i tak
+  potrzebuje, a każda odpowiedź podaje ten origin. Wywołanie z każdej innej strony internetowej
+  jest odrzucane kodem 403, zanim bramka je przeczyta, a nagłówki CORS dostawcy nigdy nie
+  przechodzą. `*` i `null` są odrzucane: z nich może wołać każda strona.
 - Niczego nie zapisuje na dysku. Narzędzie wysyła całą rozmowę przy każdym wywołaniu, a każde
   wywołanie jest maskowane i przywracane osobno. Z `POLANON_KEY` ustawionym na 64 znaki
   szesnastkowe dana osoba ma jeden token w każdym wywołaniu i w każdym przypadku gramatycznym.
@@ -616,6 +623,46 @@ Nie ma żadnej usługi w chmurze: bramka działa tam, gdzie ją zainstalowano, a
 odpowiada za ten komputer, swoje klucze i dostawcę, do którego idą wywołania.
 [Model zagrożeń](https://github.com/boromat/polanon/blob/main/docs/THREAT_MODEL.md#the-gateway)
 opisuje, przed czym bramka chroni, a przed czym nie.
+
+### Obsidian
+
+Wtyczki AI Obsidiana wysyłają modelowi otwartą notatkę razem z pytaniem: przez bramkę wychodzi ona
+zamaskowana, a odpowiedź wraca już z prawdziwymi danymi. Własna wtyczka polanon nie jest potrzebna.
+Sprawdzone z Obsidianem 1.15.1 i Copilot for Obsidian 4.1.2 przed OpenRouterem, a także z AI
+Providers 1.13.0:
+
+```bash
+polanon-gateway --upstream https://openrouter.ai/api/v1 --cors-origin app://obsidian.md --allow Obsidian
+```
+
+`--cors-origin app://obsidian.md` pozwala oknu Obsidiana wołać bramkę. `--allow Obsidian` zostawia
+czytelną nazwę aplikacji: prompt systemowy Copilota ją wymienia, a polski model bierze ją za firmę.
+W Copilocie: Settings → Copilot → BYOK → Add a provider → Add a custom provider:
+
+| Pole | Wartość |
+|---|---|
+| Base URL | `http://127.0.0.1:8787/v1` |
+| API key | klucz dostawcy, który bramka przekazuje dalej, albo `POLANON_GATEWAY_KEY`, gdy bramka go ma, jak w Dockerze |
+| Enable CORS | wyłączone |
+| Model ID | nazwa modelu u dostawcy, na przykład `anthropic/claude-haiku-5.5` |
+
+Potem wybierz model w Quick Chat Copilota, poleceniem „Copilot: Open Copilot Quick Chat window”:
+otwarta notatka idzie z pytaniem zamaskowana, a odpowiedź spływa strumieniem już przywrócona. Tytuł
+rozmowy, o który Copilot prosi model, jest maskowany tak samo.
+
+- Bez `--cors-origin` Copilot zgłasza „Connection error … Failed to fetch”: okno Obsidiana najpierw
+  pyta bramkę zapytaniem wstępnym CORS i nie dostaje odpowiedzi, którą przyjmie.
+- Własny przełącznik Copilota „Enable CORS” działa bez `--cors-origin`, bo wywołanie wychodzi wtedy
+  przez Obsidiana, a nie przez jego okno, ale odpowiedź pojawia się dopiero w całości, bez
+  strumienia.
+- AI Providers przyjmuje dostawcę typu OpenAI z Provider URL `http://127.0.0.1:8787/v1`. Jego
+  wywołania wychodzą przez Electron i nie potrzebują `--cors-origin`, chyba że włączysz opcję
+  deweloperską „Use native Fetch”. Jego „Check” sprawdza obsługę obrazów obrazkiem, który bramka
+  odrzuca, jeśli nie uruchomiono jej z `--drop-unsupported` albo `--pass-unsupported`.
+- Smart Connections 4.7.2 liczy embeddingi notatek własnym modelem lokalnym; embeddingi przez API
+  są w jego wersji Pro, której nie sprawdzaliśmy.
+- Każda wtyczka w Obsidianie woła z `app://obsidian.md`, więc ten origin pozwala używać bramki
+  każdej z nich. Strona w przeglądarce nie może: jej wywołanie jest odrzucane.
 
 ## Co wykrywa
 
@@ -687,8 +734,17 @@ nazwisko, firma i miejsce wracają tak, jak były zapisane, a przypadek znika. I
 która ma już token, dostają jej numer i swój przypadek: po „Jan Kowalski” forma „Janowi
 Kowalskiemu” idzie jako `<OSOBA_1:celownik>`, więc model widzi jedną osobę, a przywracanie odmienia
 imię i nazwisko z powrotem dokładnie do formy z tekstu. Forma, której odmiana nie odtwarza litera
-w literę, na przykład zapisana wielkimi literami, dostaje własny token, a stały token z kluczem
-nie ma przypadku. `CASED_TOKEN_PATTERN` rozpoznaje token z przypadkiem i bez. Zapisy różniące się
+w literę, na przykład zapisana wielkimi literami, dostaje własny token, a stały token z kluczem nie
+ma przypadku. Samo nazwisko też dostaje token swojej osoby, z dopiskiem `nazwisko` i swoim
+przypadkiem: po „Jan Kowalski” forma „Kowalskiemu” idzie jako `<OSOBA_1:nazwisko:celownik>`, a
+„Kowalski” jako `<OSOBA_1:nazwisko>`. Dzieje się tak tylko wtedy, gdy tę formę nazwiska ma jedna
+osoba w rozmowie, a o rodzaju decyduje imię: „Nowakowi” to Jan Nowak, nigdy Anna Nowak, a nazwisko
+wspólne dla dwóch osób dostaje własny token, także od chwili, gdy druga osoba o tym nazwisku pojawi
+się w rozmowie. Mapowanie trzyma nazwisko pod tym tokenem tak, jak zapisał je tekst,
+`{"<OSOBA_1:nazwisko:celownik>": "Kowalskiemu"}`, więc przywracanie oddaje je dokładnie, a nazwisko
+jest maskowane wszędzie, gdzie pojawi się później. Model może sam napisać taki token i dostanie samo
+nazwisko, odmienione. `CASED_TOKEN_PATTERN` rozpoznaje token z przypadkiem i bez oraz token
+nazwiska. Zapisy różniące się
 tylko wielkością liter, rodzajem białych znaków (spacja
 niełamiąca, podział wiersza, kilka spacji z rzędu) albo niewidocznymi znakami to ta sama wartość;
 tak samo identyfikator, którego grupy zapisano osobno albo razem: wszystkie te zapisy dzielą jeden
@@ -771,8 +827,11 @@ dopiero wtedy, gdy nowy jest w całości na dysku.
 
 `replacement_report` wypisuje, co maskowanie zastąpiło tokenami, do dokumentacji, której wymaga
 ochrona danych osobowych: każdy token, jego typ, oryginał i to, ile razy występuje w zamaskowanym
-tekście, także jako token osoby w innym przypadku, na przykład `<OSOBA_1:celownik>`. Nie wymaga
-żadnego extra:
+tekście, także jako token osoby w innym przypadku, na przykład `<OSOBA_1:celownik>`. Samo nazwisko
+ma własny wiersz z tokenem, pod którym trzyma je mapowanie, na przykład
+`<OSOBA_1:nazwisko:celownik>` dla „Kowalskiemu”, i typem `PERSON`. Każdy token w tekście liczy się
+przy tym kluczu mapowania, z którego przywracanie bierze dla niego wartość, więc liczby zgadzają
+się z tym, co przywracanie zastępuje. Nie wymaga żadnego extra:
 
 ```python
 from pathlib import Path

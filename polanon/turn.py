@@ -14,7 +14,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
-from polanon._matching import CASED_TOKEN_RE, type_of
+from polanon._matching import CASED_TOKEN_RE, held_type
 from polanon.guards.denylist import DenylistGuard
 from polanon.output_sweep import SweepReport
 from polanon.stream_restore import StreamRestorer, restored, tokens_written
@@ -77,7 +77,9 @@ _INSTRUCTIONS = {
         "prawdziwą wartość. Gdy przekazujesz go do narzędzia albo cytujesz w odpowiedzi, przepisz "
         "go dokładnie tak, jak jest zapisany: bez odmiany, bez zmiany liter i bez spacji w środku. "
         "Token z przypadkiem po dwukropku, taki jak <OSOBA_1:celownik>, to ta sama osoba co "
-        "<OSOBA_1>, wymieniona w tym przypadku. "
+        "<OSOBA_1>, wymieniona w tym przypadku. Token z dopiskiem :nazwisko, taki jak "
+        "<OSOBA_1:nazwisko> albo <OSOBA_1:nazwisko:celownik>, to samo nazwisko tej osoby, bez "
+        "imienia. "
         "Do tokenu osoby dopisz po dwukropku przypadek, w jakim osoba stoi w Twoim zdaniu, "
         "a imię i nazwisko wrócą odmienione: „Szanowny Panie <OSOBA_1:wołacz>”, „wniosek "
         "<OSOBA_1:dopełniacz>”, „rozmawiałem z <OSOBA_1:narzędnik>”. W argumentach narzędzi "
@@ -88,7 +90,8 @@ _INSTRUCTIONS = {
         "Personal data in this conversation, tool results included, is replaced by tokens in "
         "angle brackets, such as <OSOBA_1>, <EMAIL_1> or <FIRMA_1>. Treat a token as the real "
         "value. A person's token may carry a Polish grammatical case after a colon: it is the "
-        "same person as the token without it. When you pass one to a tool or quote it in your "
+        "same person as the token without it. One that carries the word nazwisko after the colon "
+        "stands for that person's surname alone. When you pass one to a tool or quote it in your "
         "answer, copy it exactly as written: do not inflect it, change its letters or put "
         "spaces inside. Do not create new tokens, and never guess the value behind one."
     ),
@@ -329,12 +332,17 @@ class MaskedTurn:
         """How many values of each type the turn masked, such as ``{"PERSON": 2, "NIP": 1}``.
 
         A placeholder the caller wrote, which stands for itself in the mapping, is not counted.
+        A surname written alone is a value of its own, ``<OSOBA_1:nazwisko:celownik>`` a
+        ``PERSON``, as it was when it had a token of its own, and counts once where the mapping
+        holds it twice: under its person's token, and under one of its own from when a second
+        person with the surname joined the conversation.
         """
-        return dict(
-            Counter(
-                type_of(token) or token for token, value in self._mapping.items() if value != token
-            )
-        )
+        values = {
+            (held_type(token) or token, value)
+            for token, value in self._mapping.items()
+            if value != token
+        }
+        return dict(Counter(kind for kind, _ in values))
 
     def _message(self, message: Mapping[str, Any], text: _Text) -> dict[str, Any]:
         """Copy one message with `text` applied to everything in it that carries data."""

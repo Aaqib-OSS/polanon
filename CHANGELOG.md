@@ -7,6 +7,18 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ## [Unreleased]
 
+### Security
+
+- **The gateway refuses a call from a web page it was not told to answer.** A request with an
+  `Origin` header that `--cors-origin` does not name gets a 403, and nothing is sent. A page open
+  in the operator's browser could send a call without a preflight, as `text/plain`, and spend the
+  key the gateway holds for its provider, even though it could not read the answer. Clients that
+  are not browsers send no origin, and are served as before.
+- **The provider's CORS headers no longer reach the client.** OpenRouter, for one, answers with
+  `access-control-allow-origin: *`, which the gateway passed on with every answer that was not
+  streamed, and which would have doubled the gateway's own. The browser's `Origin` and `Referer`
+  no longer go on to the provider either.
+
 ### Added
 
 - **Land registers, land parcels and case numbers are masked**, as three new types on by default.
@@ -49,14 +61,44 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - **A report of what was replaced, for data-protection records**:
   `polanon.report.replacement_report(result)`, or `(mapping, masked_text)`, lists each token with
   its entity type, the original and how many times the masked text holds it, a person's token in
-  another case such as `<OSOBA_1:celownik>` counted with its token. `to_csv()` writes it for a
-  spreadsheet, a value that would run as a formula after an apostrophe, and `to_json()` exactly.
+  another case such as `<OSOBA_1:celownik>` counted with its token. A surname written alone has a
+  row of its own, `<OSOBA_1:nazwisko:celownik>`, a `PERSON`: each token counts toward the token
+  whose value restoring puts back for it. `to_csv()` writes it for a spreadsheet, a value that
+  would run as a formula after an apostrophe, and `to_json()` exactly.
   `--report PATH` writes it from the command line, as JSON for a name ending in `.json` and as CSV
   with a byte order mark for Excel otherwise; with `--restore` it counts the tokens of the answer.
   The report holds the originals: keep it as safe as the mapping.
+- **The gateway answers the browsers its operator names, such as Obsidian's window**:
+  `--cors-origin ORIGIN`, once for each origin, such as `app://obsidian.md`, answers a browser's
+  preflight from that origin without the gateway key, which the call that follows still needs,
+  and names the origin in every answer, streamed or not, an error too. Copilot for Obsidian 4.1.2
+  then streams its answers through the gateway; without it, it reported "Failed to fetch", and its
+  own "Enable CORS" switch, which worked, gave each answer only once it was whole. `*` and `null`
+  are refused. The README has a section on Obsidian, tested with Obsidian 1.15.1 and Copilot
+  4.1.2 in front of OpenRouter, and with AI Providers 1.13.0.
 
 ### Changed
 
+- **A surname written alone is its person, not a second one.** After "Jan Kowalski", a CRM
+  note's "Kowalskiemu" went out as `<OSOBA_2>`, and the model read two people. A surname alone now
+  takes its person's token with `nazwisko` and its case after it, `<OSOBA_1:nazwisko:celownik>`,
+  or `<OSOBA_1:nazwisko>` for the surname as the person's kept form writes it. It goes to a person
+  only where one person of the conversation has that surname in that form, declined as the first
+  name tells: "Nowakowi" is Jan Nowak's, never Anna Nowak's, and a surname two people share, or
+  one the rules cannot decline, keeps a token of its own, as does one that had a token of its own
+  in an earlier turn. Once a second person with the surname joins the conversation, the surname
+  written alone takes a token of its own from then on; the mapping then holds it under both, and
+  `MaskedTurn.counts()` counts it once. A surname written before the person's name in the same
+  text takes the number the person gets. The mapping keeps the surname under that token as the text
+  wrote it, `{"<OSOBA_1:nazwisko:celownik>": "Kowalskiemu"}`, so restoring gives the text back
+  exactly and the surname stays a value of the mapping: it is masked wherever it comes later and
+  found by the last check before sending, as before, so nothing is masked less. A model may write
+  such a token itself, and every restore, streams and the gateway included, gives the surname alone,
+  declined; the token instructions say what it means. Masked text and mappings change shape:
+  `CASED_TOKEN_PATTERN` matches the new token, its word in a new group, `part`, and a key of a
+  mapping may now be such a token, which `TOKEN_PATTERN` does not match. Code that copied the
+  pattern should take the new one. A stable token from a key carries no surname, as it carries no
+  case.
 - **The comparison chart and the terminal demo show polanon three ways next to Presidio**: with
   `pl_core_news_md`, with the arbiter, and with the arbiter and its judge, all from the run above.
   The chart had kept older numbers, 71% masked whole and 78% of places, and said 6× fewer false

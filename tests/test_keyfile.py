@@ -78,6 +78,24 @@ def test_a_path_may_be_given_as_text(tmp_path):
     assert load_mapping(path, PASSWORD) == MAPPING
 
 
+#: A surname written alone, which the mapping holds under its person's token.
+LONE = "Umowę podpisał Jan Kowalski. Kowalskiemu przekazano klucze."
+
+
+@needs_cryptography
+def test_a_surname_s_token_loads_back_and_restores_the_text_exactly(tmp_path):
+    result = Anonymizer(default_guards(with_ner=False)).anonymize_sync(LONE)
+    assert result.mapping == {
+        "<OSOBA_1>": "Jan Kowalski",
+        "<OSOBA_1:nazwisko:celownik>": "Kowalskiemu",
+    }
+    path = tmp_path / "umowa.key"
+    save_mapping(result.mapping, path, PASSWORD)
+    loaded = load_mapping(path, PASSWORD)
+    assert list(loaded.items()) == list(result.mapping.items())
+    assert Anonymizer.restore(result.anonymized, loaded) == LONE
+
+
 @needs_cryptography
 def test_the_file_holds_neither_a_value_nor_a_token_in_the_clear(saved):
     data = saved.read_bytes()
@@ -382,6 +400,21 @@ def test_save_key_and_mapping_write_both(tmp_path, capsys):
     assert main([TEXT, "--save-key", str(key), "--mapping", str(plain)]) == 0
     assert load_mapping(key, PASSWORD) == json.loads(plain.read_text(encoding="utf-8"))
     assert capsys.readouterr().err == ""
+
+
+@needs_cryptography
+@pytest.mark.usefixtures("password_in_environment")
+def test_save_key_and_report_keep_a_surname_s_token_as_the_person_s(tmp_path, capsys):
+    key, report = tmp_path / "umowa.key", tmp_path / "zamiany.json"
+    assert main([LONE, "--save-key", str(key), "--report", str(report)]) == 0
+    masked = capsys.readouterr().out.strip()
+    assert masked == "Umowę podpisał <OSOBA_1>. <OSOBA_1:nazwisko:celownik> przekazano klucze."
+    assert Anonymizer.restore(masked, load_mapping(key, PASSWORD)) == LONE
+    rows = json.loads(report.read_text(encoding="utf-8"))
+    assert [(row["token"], row["entity_type"], row["occurrences"]) for row in rows] == [
+        ("<OSOBA_1>", "PERSON", 1),
+        ("<OSOBA_1:nazwisko:celownik>", "PERSON", 1),
+    ]
 
 
 @needs_cryptography
