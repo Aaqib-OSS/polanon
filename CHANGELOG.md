@@ -105,6 +105,31 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   alarms where the run gave 8.6×; every number in it now comes from one measurement, and a share
   just short of 100% shows as 99.5%.
 
+### Fixed
+
+- **A surname's case that opens a sentence is masked.** With the rules alone, "Wróbla nie było"
+  after "Paweł Wróbel", "Kozła nie było" after "Adam Kozieł" and "Dudzie wysłałem ofertę" after
+  "Ewa Duda" went out in the clear: a case whose stem changes was masked only where a capital
+  tells a name, and at the start of a sentence every word has one, so such a case joined the
+  mapping only once a sentence had held it inside. It is now masked at the start of a sentence or
+  a line as well, after quotes or a dash, in a case a sentence may open with, the genitive, the
+  dative, the accusative and the instrumental, written as the surname declines, Polish letters and
+  all, and it takes the token it takes inside a sentence: `<OSOBA_1:nazwisko:dopełniacz>` where
+  the rules decline the name. The surname is declined from its stem, as inside a sentence, and
+  with the person's first name where the rules read the name for sure, which gives "Stępnia" for
+  "Jan Stępień". A locative needs a preposition and a surname is seldom called out, so "Kocie
+  oczy" stays after "Jan Kot"; so do "Muszę" after "Ewa Mucha", spelled otherwise than "Musze",
+  "Sowie Góry", a place, and "Marka" after "Jan Marek", whose Marek the guard reads as a first
+  name. The cost: a case that is a word too is masked at the start of a sentence while a person
+  of that surname is in the conversation, "Zimą jest zimno" after "Jan Zima" or "Kozła widziałem
+  na łące" after "Adam Kozieł", as "Zima jest zimna" already was, and it comes back as written.
+  On 12,707 documents, KPWr's, OpenPII's Polish rows, europriv, cee and pl-pii-bench, nothing
+  more is masked: no sentence there opens with such a case of a surname the document names. Over
+  the 47,569 sentence openers of KPWr and OpenPII, a man or a woman with one of 140 surnames that
+  are words too in the conversation adds 6 words masked for nothing: "Prawdę" twice, "Wody",
+  "Kawę", "Kiełbasą" and "Marszałka" after "im.". The 13 documents, the agent's calls and the
+  external benchmark give the same numbers, and a turn of 120 notes takes as long as before.
+
 ## [0.4.8] - 2026-12-14
 
 A release that changes no masking: polanon now has a Polish stage-2 judge of its own, a model on

@@ -668,9 +668,10 @@ def form_matches(
     """Find the capitalised words that are a known surname's forms, as ``(start, end, payload)``.
 
     A form, "Kozła" of "Kozieł", is a whole word, never part of a longer one, and found only
-    where `reads_as_a_name` says its capital tells a name. Looking each word of the text up
-    costs the same however many forms the conversation knows; searching for every form the way
-    a known value is searched for made a turn of 400 people twice as slow.
+    where `reads_as_a_name` says it reads as a name there: inside a sentence where its capital
+    tells a name, or, among the forms a sentence may open with, at the start of one. Looking each
+    word of the text up costs the same however many forms the conversation knows; searching for
+    every form the way a known value is searched for made a turn of 400 people twice as slow.
 
     Args:
         haystack: the text, prepared.
