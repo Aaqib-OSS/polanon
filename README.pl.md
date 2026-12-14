@@ -95,7 +95,7 @@ pocztowe.
 | Polskie identyfikatory z sumą kontrolną | PESEL, NIP, REGON, dowód osobisty, IBAN, karty płatnicze | PESEL; IBAN i karty płatnicze w wersji ogólnej | PESEL, NIP, REGON, IBAN, karty płatnicze; dowód osobisty i paszport tylko według wzorca | Brak; IBAN i karty płatnicze w wersji ogólnej |
 | Polskie imiona i nazwiska w każdym przypadku gramatycznym | Dla imion z listy i zgodnych z nimi nazwisk, bez modelu językowego; resztę dokłada spaCy | Z polskim modelem spaCy i zmapowaną etykietą `persName` | Nie są wykrywane | Nie są wykrywane; jego README sugeruje dodanie modelu NER |
 | Czego potrzebuje rdzeń | Niczego poza biblioteką standardową | spaCy, numpy, pydantic i kilku innych pakietów; modelu językowego tylko do imion i nazwisk oraz miejsc | pii-core i typer | Niczego poza biblioteką standardową |
-| Na polskich danych, na których żadne nie było strojone ([OpenPII, KPWr](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#on-data-polanon-was-never-tuned-on)) | 72% z 5255 wartości zamaskowanych w całości z `pl_core_news_md`, 306 fałszywych alarmów, a z [jej sędzią](#druga-opinia-sędzia) 92% przy 309; 90% osób w prawdziwych tekstach, 96% z sędzią | 66%, 2641 fałszywych alarmów; 90% osób (presidio-analyzer 2.2.366, ten sam model) | Nie mierzono | Nie mierzono |
+| Na polskich danych, na których żadne nie było strojone ([OpenPII, KPWr](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#on-data-polanon-was-never-tuned-on)) | 72% z 5255 wartości zamaskowanych w całości z `pl_core_news_md`, 306 fałszywych alarmów; z [arbitrem](#więcej-nazw-arbiter) 77% przy 263; z arbitrem i [jej sędzią](#druga-opinia-sędzia) 95% przy 277; 90% osób w prawdziwych tekstach, 98% z arbitrem i sędzią | 66%, 2641 fałszywych alarmów; 90% osób (presidio-analyzer 2.2.366, ten sam model) | Nie mierzono | Nie mierzono |
 | Na własnych [przykładowych dokumentach](https://github.com/boromat/polanon/blob/main/benchmarks/README.md) biblioteki polanon, na których była strojona | 99% zamaskowanych w całości z `pl_core_news_md`, 93% przy samych regułach | 67% z tym samym modelem | Nie mierzono | Nie mierzono |
 | Licencja | MIT | MIT | Apache-2.0 | MIT |
 
@@ -109,9 +109,9 @@ na mierzonych częściach polanon nigdy nie był strojony, a różnica maleje ta
 i osiem razy mniej fałszywych alarmów, z remisem na osobach, gdzie pracuje ten sam model spaCy.
 Presidio wygrywa na losowych kodach bez etykiety, które czyta wzorcami o niskiej pewności,
 oznaczającymi też kody produktów i numery zamówień. Własny sędzia polanon, model czytający
-zamaskowany tekst na twoim komputerze, rozpoznaje takie kody po kontekście: z nim polanon maskuje
-92% tych wartości przy trzech fałszywych alarmach więcej i 96% osób, kosztem ok. 1,3 s na tekst
-na sześciu rdzeniach CPU. Każde z tych narzędzi ma swoje miejsce. Presidio
+zamaskowany tekst na twoim komputerze, rozpoznaje takie kody po kontekście: z arbitrem i sędzią
+polanon maskuje 95% tych wartości przy 277 fałszywych alarmach i 98% osób, kosztem ok. 1,3 s więcej
+na tekst na sześciu rdzeniach CPU. Każde z tych narzędzi ma swoje miejsce. Presidio
 służy do wielu języków, danych ustrukturyzowanych i integracji z Azure, pii-veil do polskich
 identyfikatorów na licencji Apache-2.0, gdy imiona i nazwiska nie mają znaczenia, a piimask do
 identyfikatorów niezależnych od języka (e-mail, numery telefonów, karty płatnicze, IBAN, adresy IP,

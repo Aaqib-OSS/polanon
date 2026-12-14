@@ -17,6 +17,14 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   with 2,641. On KPWr's 1,557 values it masks 1,495 (96.0%) with the judge, against 1,393 (89.5%)
   without and Presidio's 1,384 (88.9%).
 
+### Changed
+
+- **The comparison chart and the terminal demo show polanon three ways next to Presidio**: with
+  `pl_core_news_md`, with the arbiter, and with the arbiter and its judge, all from the run above.
+  The chart had kept older numbers, 71% masked whole and 78% of places, and said 6× fewer false
+  alarms where the run gave 8.6×; every number in it now comes from one measurement, and a share
+  just short of 100% shows as 99.5%.
+
 ## [0.4.8] - 2026-12-14
 
 A release that changes no masking: polanon now has a Polish stage-2 judge of its own, a model on
