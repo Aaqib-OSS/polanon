@@ -215,6 +215,21 @@ def test_an_organisation_only_fastpdn_finds_is_never_a_candidate(monkeypatch):
 
 
 @pytest.mark.slow
+def test_the_label_of_a_number_a_rule_found_is_no_candidate(monkeypatch):
+    """Both models read "KW nr AB1C/00012345/4" as one name. The rule for land registers takes
+    the number, and what is left of the candidate, "KW nr", is the number's label: it went out
+    as a company with the spaCy guard, and as a place when FastPDN's reading was added."""
+    monkeypatch.setitem(fitted.THRESHOLDS, "LOCATION", 0.0)
+    text = "Nieruchomość, KW nr AB1C/00012345/4, jest obciążona hipoteką."
+    found = FastPDN(("KW nr AB1C/00012345/4", "nam_loc_gpe_city", 0.99))
+    assert masked(ArbiterGuard(fastpdn=found), text) == []
+    for anonymizer in both(found):
+        result = anonymizer.anonymize_sync(text, {})
+        assert result.anonymized == "Nieruchomość, KW nr <KW_1>, jest obciążona hipoteką."
+        assert result.mapping == {"<KW_1>": "AB1C/00012345/4"}
+
+
+@pytest.mark.slow
 def test_lines_fastpdn_does_not_read_are_decided_as_the_spacy_guard_decides():
     text = (
         "Use the tool to read the calendar of Anna Lindqvist and reply to Henrik.\n"

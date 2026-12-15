@@ -91,6 +91,30 @@ _CONTRACT_PARTIES = """
     strona strony stronie stronę stroną stron stronom stronami
 """
 
+#: The label of a land register's number and the word for a number in its cases: "KW nr", "Numer
+#: KW:", "KW o numerze". "KW" is a cash voucher too, and neither is a company. One that is called
+#: so is written with its legal form, "KW sp. z o.o.", which the company rules read. "EKW" is the
+#: register kept electronically, which the model read as a place. The sections of a register are
+#: numbered II, III and IV, and the model read "IV KW nr" of "w dziale IV KW nr" as a company;
+#: the first is "I-O" and "I-Sp".
+_REGISTER_LABELS = """
+    kw ekw numer numeru numerowi numerem numerze numery numerów numerow numerom numerami numerach
+    ii iii iv
+"""
+
+#: The register's name spelled out, "księga wieczysta" in its cases, with or without the Polish
+#: letters: a label as "KW" is. Its two words are no labels apart. Written with capitals, "Księgi
+#: Wieczystej KW nr", the model read a company from the second word on, and that word is a label
+#: only after the first: "Wieczysta" alone is the name of a street, and stays one.
+_REGISTER_NAME = re.compile(
+    r"\bksi(?:[ęe]g(?:i|[aęeą]|om|ami|ach)|[ąa]g|[ęe]dze)\s+(wieczyst(?:ej|[aąe]|ych|ymi?)\b)",
+    re.IGNORECASE,
+)
+
+#: How far before a span the first word of the register's name is looked for: its longest form,
+#: "księgami", and the space after it.
+_REGISTER_NAME_REACH = 16
+
 #: Form and document labels the Polish models sometimes tag as names. Masking them only makes the
 #: text harder to read, and they identify nobody. A span is dropped when *every* word in it is on
 #: this list, which is what catches a heading like "NOTATKA WEWNĘTRZNA" without needing the phrase.
@@ -345,6 +369,9 @@ LABEL_STOPWORDS = frozenset(
         # The parties of a Polish contract, which it writes with a capital letter as defined
         # terms: in a lease read by an agent the model took "Najemcy" for a company.
         *_CONTRACT_PARTIES.split(),
+        # The label of a land register's number: "Numer KW: AB1C/00012345/4" went out as "Numer
+        # <FIRMA_1>: <KW_1>", a company where the text said what the number was.
+        *_REGISTER_LABELS.split(),
     }
 )
 
@@ -816,10 +843,93 @@ def _without_english_misreadings(text: str, spans: list[Span]) -> list[Span]:
     return kept
 
 
+#: What parts the words of a label: spaces, and the slash of "KW/nr".
+_LABEL_BREAKS = re.compile(r"[\s/]+")
+
+
 def _is_only_labels(fragment: str) -> bool:
-    """Return whether a detected span is made entirely of form and heading words."""
-    words = [word.strip(".:,()").lower() for word in fragment.split()]
-    return all(word in LABEL_STOPWORDS for word in words if word)
+    """Return whether a detected span is made entirely of form and heading words.
+
+    The name of the land register, "księga wieczysta" in any of its cases, is such words too.
+    The dash of a form is no word: of "KW - AB1C/00012345/4" the model read "KW -" as a company.
+    """
+    words = _LABEL_BREAKS.split(_REGISTER_NAME.sub(" ", fragment))
+    labels = [word.strip(".:,()").lower() for word in words if any(map(str.isalnum, word))]
+    return all(word in LABEL_STOPWORDS for word in labels)
+
+
+#: What stands around the words of a piece of a span: spaces, a colon, a bracket, a dash.
+_PIECE_EDGES = re.compile(r"^[\W_]+|[\W_]+$")
+
+
+def _without_labels_of_values(text: str, spans: list[Span], others: list[Span]) -> list[Span]:
+    """Drop a span of which only label words are left once a surer guard took its value.
+
+    The Polish model reads a label and the number after it as one name: "KW nr AB1C/00012345/4"
+    came back as a company. The rule that knows the number takes it, merging leaves the model's
+    span what it covered outside the number, and "KW nr" went out as "<FIRMA_1>", a company in
+    the mapping from then on. A span made only of label words is dropped where the model reads
+    it (:func:`_is_only_labels`); so is one of which nothing else is left once the detections of
+    another type and a higher score, which win their characters when the spans are merged, are
+    taken out of it.
+
+    A span that opens with the second word of the land register's name is read from the first:
+    of "Księgi Wieczystej KW nr AB1C/00012345/4" the model read a company from "Wieczystej" on,
+    and "KSIĘGI <OSOBA_1>" was a person with the filter off. With that word before it the span
+    is a label, a number in it or not.
+
+    Three kinds of span stay as they are. One with a name left in it: of "Lindqvist PESEL
+    50810112354" the person is masked as before. One that another guard read as the same type,
+    since the two are merged into one value. And one the surer detections cover whole: no word
+    of it is left to be a label, merging drops it, and it still stands when what covered it is
+    dropped first, as a well-known name is.
+    """
+    if not spans:
+        return spans
+    ordered = sorted(others, key=lambda other: other.start)
+    starts = [other.start for other in ordered]
+    reach = list(accumulate((other.end for other in ordered), max))
+    kept = []
+    for span in spans:
+        # The others that start before the span ends, past those that all end before it starts.
+        last = bisect_left(starts, span.end)
+        first = bisect_right(reach, span.start, 0, last)
+        inside = [other for other in ordered[first:last] if other.end > span.start]
+        if not _only_labels_left(text, span, inside):
+            kept.append(span)
+    return kept
+
+
+def _only_labels_left(text: str, span: Span, inside: list[Span]) -> bool:
+    """Return whether the surer detections in a span leave label words of it, and nothing else.
+
+    A span that holds none of them is read only where it opens inside the land register's name.
+    """
+    if any(other.entity_type == span.entity_type for other in inside):
+        return False
+    surer = sorted((other.start, other.end) for other in inside if other.score > span.score)
+    cursor = _register_name_start(text, span)
+    if not surer and cursor == span.start:
+        return False
+    pieces = []
+    for start, end in surer:
+        pieces.append(text[cursor:start])  # empty where two of them touch or overlap
+        cursor = max(cursor, end)
+    pieces.append(text[cursor : span.end])
+    left = [words for words in (_PIECE_EDGES.sub("", piece) for piece in pieces) if words]
+    return bool(left) and all(_is_only_labels(words) for words in left)
+
+
+def _register_name_start(text: str, span: Span) -> int:
+    """Return where the land register's name starts if `span` opens with its second word.
+
+    Where it does not, that is where the span starts.
+    """
+    nearby = max(0, span.start - _REGISTER_NAME_REACH)
+    for name in _REGISTER_NAME.finditer(text, nearby, span.end):
+        if name.start(1) == span.start:
+            return name.start()
+    return span.start
 
 
 def _is_lowercase_adjective(fragment: str) -> bool:
@@ -1093,7 +1203,11 @@ class NerGuard(Guard):
         remembered keeps every span: more masked, nothing let through. What the filter kept of a
         text it reviewed with the same spans is remembered, as :meth:`detect` remembers what the
         model found: a chat sends its whole history with every call.
+
+        A span that is only the label of a value another guard found in it is dropped first, in
+        every mode and with the filter off too: see :func:`_without_labels_of_values`.
         """
+        spans = _without_labels_of_values(text, spans, others)
         if not spans or not self._filters_by_ml():
             return spans
         digest = hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()

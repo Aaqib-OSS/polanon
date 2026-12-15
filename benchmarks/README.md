@@ -112,7 +112,7 @@ have gone out as written.
 | polanon, guards + `pl_core_news_md` | **2 of 284** | 6 | **6 of 361** |
 | the same, `institutions="readable_with_town"` | 2 of 284 | 6 | 6 of 354 |
 | the same, `institutions="masked"` | 2 of 284 | 15 | 18 of 365 |
-| the same, `mode="paranoid"` | 1 of 284 | 267 | 424 of 785 |
+| the same, `mode="paranoid"` | 1 of 284 | 266 | 423 of 784 |
 
 Without a model the places, the companies without a legal form and the foreign names leak, and
 nothing is masked for nothing. With the model one value leaks by design: "sopotu", a place typed
@@ -186,12 +186,12 @@ On the 1,000 OpenPII texts never read, with 5,255 values:
 | Configuration | Masked whole | Spans outside the values |
 |---|---:|---:|
 | polanon, guards only, no model | 2,795 (53%) | 105 |
-| polanon, guards + `pl_core_news_md` | **3,764 (72%)** | **305** |
-| the same with its ML filter off | 3,764 (72%) | 433 |
-| the same, `mode="paranoid"` | 3,811 (73%) | 867 |
-| guards + the [arbiter](#the-arbiter) | 4,031 (77%) | 262 |
-| guards + `pl_core_news_md` + polanon's [judge](#a-judge-of-what-is-left) | 4,850 (92%) | 308 |
-| guards + the arbiter + the judge | 4,968 (95%) | 276 |
+| polanon, guards + `pl_core_news_md` | **3,764 (72%)** | **299** |
+| the same with its ML filter off | 3,764 (72%) | 425 |
+| the same, `mode="paranoid"` | 3,811 (73%) | 858 |
+| guards + the [arbiter](#the-arbiter) | 4,031 (77%) | 256 |
+| guards + `pl_core_news_md` + polanon's [judge](#a-judge-of-what-is-left) | 4,851 (92%) | 287 |
+| guards + the arbiter + the judge | 4,968 (95%) | 256 |
 | Presidio 2.2.366, set up for Polish with the same model | 3,456 (66%) | 2,641 |
 
 | Value | Annotated | polanon, with the model | the same with the judge | Presidio |
@@ -257,8 +257,8 @@ above never use, and measured on data nothing else read:
 |---|---:|---:|
 | OpenPII held out, 1,290 texts: the hand-written filters alone | 4,878 | 539 |
 | the same with the ML filter | 4,878 | **400** |
-| OpenPII test part above: the hand-written filters alone | 3,764 | 433 |
-| the same with the ML filter | 3,764 | **305** |
+| OpenPII test part above: the hand-written filters alone | 3,764 | 425 |
+| the same with the ML filter | 3,764 | **299** |
 
 On KPWr's test part and its held-out documents it masks the same values whole, and on the sample
 documents it changes nothing. On the agent's calls it drops one token, "Przewodniczącego", the
@@ -319,8 +319,8 @@ for that. On the final part, measured once, with 0.4.5:
 | KPWr, 316 sentences with values: the spaCy guard | 380 | 188 |
 | the same with the arbiter | 430 | 188 |
 
-On OpenPII's test part it masks 4,031 values whole instead of 3,764, with 262 spans outside the
-values instead of 305: 1,439 of 1,558 people instead of 1,231, 479 of 701 streets instead of
+On OpenPII's test part it masks 4,031 values whole instead of 3,764, with 256 spans outside the
+values instead of 299: 1,439 of 1,558 people instead of 1,231, 479 of 701 streets instead of
 451, 455 of 503 cities instead of 424. On KPWr's test part, 1,502 of 1,557 instead of 1,393: 920
 people instead of 856, 89 streets of 95 instead of 66. (0.4.5 masked 5 and 1 more whole: what is
 only added no longer takes the type or the place of what the spaCy guard masks.) FastPDN learned KPWr's train part, so the

@@ -430,7 +430,11 @@ class ArbiterGuard(Guard):
 
         Called by the pipeline once every guard has read `text`. What it kept of a text it decided
         with the same spans is remembered, under the text's digest and where the spans stand.
+
+        A candidate that is only the label of a value another guard found in it is dropped first,
+        as the spaCy guard drops it: "KW nr" of "KW nr AB1C/00012345/4" is no company.
         """
+        spans = ner._without_labels_of_values(text, spans, others)
         if not spans:
             return spans
         digest = hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
