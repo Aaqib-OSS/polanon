@@ -91,12 +91,12 @@ Plusgiro and sort codes, international phone numbers, street addresses and postc
 | Polish identifiers with a checksum | PESEL, NIP, REGON, ID card, IBAN, payment cards | PESEL; IBAN and payment cards in general | PESEL, NIP, REGON, IBAN, payment cards; ID card and passport by pattern only | None; IBAN and payment cards in general |
 | Polish names in every grammatical case | For listed first names and the surnames that agree with them, without a language model; spaCy adds the rest | With a Polish spaCy model and its `persName` label mapped | Not detected | Not detected; its README suggests adding an NER model |
 | What the core needs | Nothing beyond the standard library | spaCy, numpy, pydantic and a few more; a language model only for names and places | pii-core and typer | Nothing beyond the standard library |
-| On Polish data neither was tuned on ([OpenPII, KPWr](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#on-data-polanon-was-never-tuned-on)) | 72% of 5,255 values masked whole with `pl_core_news_md`, 305 false alarms; 77% and 262 with the [arbiter](#more-names-the-arbiter); 95% and 276 with the arbiter and [its judge](#a-second-opinion-the-judge); 90% of people in real text, 98% with both | 66%, 2,641 false alarms; 90% of people (presidio-analyzer 2.2.366, same model) | Not measured | Not measured |
+| On Polish data neither was tuned on ([OpenPII, KPWr](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#on-data-polanon-was-never-tuned-on)) | 72% of 5,255 values masked whole with `pl_core_news_md`, 299 false alarms; 77% and 256 with the [arbiter](#more-names-the-arbiter); 95% and 256 with the arbiter and [its judge](#a-second-opinion-the-judge); 90% of people in real text, 98% with both | 66%, 2,640 false alarms; 90% of people (presidio-analyzer 2.2.366, same model) | Not measured | Not measured |
 | On polanon's own [sample documents](https://github.com/boromat/polanon/blob/main/benchmarks/README.md), tuned on | 99% fully masked with `pl_core_news_md`, 93% with rules alone | 67% with the same model | Not measured | Not measured |
 | License | MIT | MIT | Apache-2.0 | MIT |
 
 Compared from each project's own documentation and source on 3 November 2026; measured on 17
-November 2026, and again on 14 December 2026 for polanon 0.5.0, with its judge added.
+November 2026, and again on 15 December 2026 for polanon 0.5.1, with its judge added.
 Only Presidio was run, with the scripts in `benchmarks/`. polanon's own thirteen
 documents are not neutral ground: its author wrote them and tuned its rules on them, and Presidio
 had only the Polish model, also for the three invoices from abroad. The Polish rows of ai4privacy's
@@ -105,7 +105,7 @@ gap narrows to five points and eight times fewer false alarms, with a tie on peo
 spaCy model does the work. Presidio wins on random codes written without a label, which it reads
 with low-score patterns that also mark product codes and order numbers. polanon's own judge, a model
 that reads the masked text on your machine, takes such codes from their context instead: with the
-arbiter and the judge, polanon masks 95% of those values with 276 false alarms and 98% of the
+arbiter and the judge, polanon masks 95% of those values with 256 false alarms and 98% of the
 people, at about 1.3 s a text more on six CPU cores. Each has its place:
 Presidio for many languages, structured data and its Azure integration; pii-veil for Polish
 identifiers under Apache-2.0 when names do not matter; piimask for language-neutral identifiers
@@ -599,7 +599,7 @@ Inside a container the gateway listens on every interface, so it starts only wit
 keeps the port on this machine. Every option of `polanon-gateway` goes after the image's
 name. A model on the same machine, such as Ollama, is `--upstream
 http://host.docker.internal:11434/v1`, on Linux with `--add-host=host.docker.internal:host-gateway`.
-The image is tagged with the version, such as `0.5.0`, the minor version, `0.5`, and `latest`.
+The image is tagged with the version, such as `0.5.1`, the minor version, `0.5`, and `latest`.
 
 | Tool | Where the base URL goes |
 |---|---|
@@ -1104,7 +1104,7 @@ code or JSON, is decided as the spaCy guard decides it.
 | Benchmark | spaCy guard | Arbiter |
 |---|---:|---:|
 | OpenPII test part: values masked whole, of 5,255 | 3,764 | **4,031** |
-| the same: spans outside the values | 305 | **262** |
+| the same: spans outside the values | 299 | **256** |
 | OpenPII, a part held out until it was done, measured once, with 0.4.5: values masked whole | 4,916 | **5,229** |
 | the same: spans outside the values | 401 | **346** |
 | KPWr test part: people, cities, streets and companies masked whole, of 1,557 | 1,393 | 1,502 |

@@ -194,12 +194,12 @@ def _scenes(language: str) -> list[list[Line]]:
     header = (
         "OpenPII, 1,000 held-out Polish texts" if en else "OpenPII, 1000 polskich tekstów do testu"
     )
-    alarms = "2,641" if en else "2 641"
+    alarms = "2,640" if en else "2 640"
     # polanon with spaCy's model, then with the arbiter, then with the arbiter and the judge;
     # Presidio last. The best of each row is green.
     rows = [
         ("values masked whole" if en else "zamaskowane w całości", "72%", "77%", "95%", "66%"),
-        ("false alarms" if en else "fałszywe alarmy", "305", "262", "276", alarms),
+        ("false alarms" if en else "fałszywe alarmy", "299", "256", "256", alarms),
         ("postcodes" if en else "kody pocztowe", "98%", "98%", "99%", "0%"),
         ("street addresses" if en else "adresy", "64%", "68%", "83%", "33%"),
         ("phone numbers" if en else "telefony", "60%", "60%", "83%", "34%"),

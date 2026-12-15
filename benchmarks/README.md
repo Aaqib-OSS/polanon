@@ -192,7 +192,7 @@ On the 1,000 OpenPII texts never read, with 5,255 values:
 | guards + the [arbiter](#the-arbiter) | 4,031 (77%) | 256 |
 | guards + `pl_core_news_md` + polanon's [judge](#a-judge-of-what-is-left) | 4,851 (92%) | 287 |
 | guards + the arbiter + the judge | 4,968 (95%) | 256 |
-| Presidio 2.2.366, set up for Polish with the same model | 3,456 (66%) | 2,641 |
+| Presidio 2.2.366, set up for Polish with the same model | 3,456 (66%) | 2,640 |
 
 | Value | Annotated | polanon, with the model | the same with the judge | Presidio |
 |---|---:|---:|---:|---:|
@@ -212,14 +212,20 @@ passes its checksum, so the two are counted apart: polanon masks every valid one
 fails only after its label, where a typo is likely. Presidio reads random codes without a label
 too, which wins it the driving licences, with patterns of low score that also take product codes
 and order numbers. A span outside the values is not always an error: dates and ages are left out
-of the values, so a masked date of birth counts there for both.
+of the values, so a masked date of birth counts there for both. Presidio's spans are scored as
+polanon's are, after the step that since 0.5.1 leaves the quotation marks around a name out of
+it. One of its spans was a closing mark and the line break after it, read as a place, so it has
+2,640 spans outside the values and not the 2,641 of before.
 
 polanon's judge, the model that reads the masked text after the guards, takes those codes from
 their context instead. With it polanon masks every driving licence and 793 of the 794 numbers
-that fail their checksum, and three spans more fall outside the values. That costs time: 257
-seconds for the 1,000 texts on an RTX 4070 Ti, against 15 without the judge and 22 for Presidio,
-and about 1.3 s a text on six CPU cores. The judge learned from the other parts of OpenPII and
-KPWr, never these, but OpenPII's texts all come from one generator, so its gain there flatters.
+that fail their checksum, and no more spans fall outside the values than without it. That costs
+time: 257 seconds for the 1,000 texts on an RTX 4070 Ti, against 15 without the judge and 22 for
+Presidio, and about 1.3 s a text on six CPU cores. The judge's rows do not repeat to the digit
+and move by a value or two between runs: measured once more for 0.5.1, the row without the
+arbiter gave 4,850 and 289, and the row with it the same 4,968 and 256. The judge learned from
+the other parts of OpenPII and KPWr, never these, but OpenPII's texts all come from one
+generator, so its gain there flatters.
 On pl-pii-bench, which nothing here learned from, the judge names 78.1% of what 0.5.0's guards
 leave, 548 of 702 leaks, with 4.5 false alarms per 100 texts; with 0.4.8's guards it named 77.5%,
 the number the comparisons of judges below were made on.

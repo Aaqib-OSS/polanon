@@ -7,6 +7,18 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-15
+
+A patch release with three fixes to what 0.5.0 masks, each found after it went out: a parcel's
+number after "na działce" and "działek" went out as written, a court named in Polish quotation
+marks went out as two companies, and with the spaCy model the label "KW" before a land register's
+number went out as a company. No type is new and the tokens are those of 0.5.0; with stable
+tokens, a name that 0.5.0 masked together with its quotation marks now has the token of the name
+alone. On OpenPII's test part polanon masks what it masked, 3,764 of 5,255 values whole with
+`pl_core_news_md`, 4,031 with the arbiter and 4,968 with the arbiter and its judge, with fewer
+false alarms, since a label is no longer masked with its value: 299, 256 and 256, where 0.5.0 had
+305, 262 and 276. KPWr, the 13 sample documents and the agent's calls score as in 0.5.0.
+
 ### Fixed
 
 - **A parcel's number is masked after "działce" and "działek".** "Dom stoi na działce nr 123/4",
@@ -74,11 +86,9 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   it read none of them through the marks. It does now, so "„Wykonawcą”", "(dalej: „Sprzedawca”)"
   and "„Zamawiającym”" go out as written. A quoted word that is on no list and that the model
   still takes for a company, "„Kredytobiorcą”", is masked as before, and now as the word alone,
-  so the same form further down the text is masked with it.
-
-On OpenPII's test part, KPWr, the 13 sample documents and the agent's calls every score is the
-one of 0.5.0, with the arbiter too.
-
+  so the same form further down the text is masked with it. The three fixes for quotation marks
+  change no score: on OpenPII's test part, KPWr, the 13 sample documents and the agent's calls
+  each is the one of 0.5.0, with the arbiter too.
 - **The label of a land register's number is not masked as a company.** With the spaCy guard
   "Nieruchomość, KW nr AB1C/00012345/4, jest obciążona hipoteką." went out as "Nieruchomość,
   <FIRMA_1> <KW_1>, jest obciążona hipoteką." and "Numer KW: AB1C/00012345/4." as "Numer
@@ -119,8 +129,8 @@ one of 0.5.0, with the arbiter too.
   paranoid mode and 256 instead of 262 with the arbiter; with the judge 287 and 256, where
   0.5.0 measured again beside it gives 306 and 276. KPWr, the 13 sample documents and the
   agent's calls score as before, and in paranoid mode the agent's calls carry 266 tokens that
-  hide nothing instead of 267. The README's headline numbers, its chart and its demo are those
-  of 0.5.0 until the next release is measured.
+  hide nothing instead of 267. The README's headline numbers, its chart and its demo are
+  measured again for this release.
 
 ### Changed
 

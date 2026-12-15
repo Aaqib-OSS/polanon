@@ -30,7 +30,7 @@ CLASSES = ("p1", "p2", "p3", "pre")
 #: OpenPII's held-out part, 5,255 values: masked whole, and spans over nothing annotated.
 VALUES = 5255
 WHOLE = (3764, 4031, 4968, 3456)
-FALSE_ALARMS = (305, 262, 276, 2641)
+FALSE_ALARMS = (299, 256, 256, 2640)
 
 #: (label key, annotated, masked whole per series) on OpenPII's held-out part.
 BY_TYPE = [
@@ -78,7 +78,7 @@ TEXT = {
         "tie": "With the same spaCy model a tie; the arbiter and the judge pull ahead",
         "footer": "Data never used to tune polanon. All with spaCy pl_core_news_md; the arbiter "
         "adds CLARIN-PL's FastPDN, the judge is polanon-judge-1.5B.",
-        "footer2": "presidio-analyzer 2.2.366 set up for Polish. Measured on 14 December 2026.",
+        "footer2": "presidio-analyzer 2.2.366 set up for Polish. Measured on 15 December 2026.",
         "thousands": ",",
         "decimal": ".",
     },
@@ -110,7 +110,7 @@ TEXT = {
         "tie": "Z tym samym modelem spaCy remis; arbiter i sędzia wychodzą na prowadzenie",
         "footer": "Dane, na których polanon nie był strojony. Wszystkie z modelem spaCy "
         "pl_core_news_md; arbiter dokłada FastPDN, sędzia to polanon-judge-1.5B.",
-        "footer2": "presidio-analyzer 2.2.366 ustawiony dla polskiego. Pomiar z 14 grudnia 2026 r.",
+        "footer2": "presidio-analyzer 2.2.366 ustawiony dla polskiego. Pomiar z 15 grudnia 2026 r.",
         "thousands": " ",
         "decimal": ",",
     },
