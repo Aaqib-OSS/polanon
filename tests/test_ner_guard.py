@@ -2,7 +2,10 @@
 
 import pytest
 
-from polanon.guards.ner import LABEL_MAP, NerGuard, _is_only_labels
+from polanon import Anonymizer, RegexGuard, default_guards, merge_spans
+from polanon._detection import detect
+from polanon.guards.ner import LABEL_MAP, NerGuard, _is_only_labels, _without_labels_of_values
+from polanon.types import Span
 
 pytestmark = pytest.mark.slow
 
@@ -25,6 +28,12 @@ needs_model = pytest.mark.skipif(not _model_available(), reason="pl_core_news_md
 @pytest.fixture(scope="module")
 def guard() -> NerGuard:
     return NerGuard()
+
+
+@pytest.fixture(scope="module")
+def anonymizer(guard) -> Anonymizer:
+    """The default guards, with the model the `guard` fixture has loaded."""
+    return Anonymizer([*default_guards(with_ner=False), guard])
 
 
 @needs_model
@@ -509,6 +518,250 @@ def test_the_parties_of_a_contract_are_no_names():
         _Entity(text, "Strony", "orgName"),
     ]
     assert _found(NerGuard(), text, entities) == ["Ola Kowalska"]
+
+
+KW_SENTENCE = "Nieruchomość, KW nr AB1C/00012345/4, jest obciążona hipoteką."
+KW_ANSWER = "Tak, nieruchomość objęta KW AB1C/00012345/4 ma hipotekę."
+REGISTER_COPY = "Odpis z Księgi Wieczystej KW Nr AB1C/00012345/4 w załączeniu."
+REGISTER_FORM = "NR KSIĘGI WIECZYSTEJ: AB1C/00012345/4"
+ADDRESS_LINES = "Pani Ewa Zawadzka\nWieczysta 30\n00-950 Zalesie"
+
+
+def test_the_label_of_a_land_register_s_number_is_no_name():
+    """ "Numer KW: AB1C/00012345/4" went out as "Numer <FIRMA_1>: <KW_1>": the model took the label
+    of a land register's number for a company. "KW", the word for a number, the register's name
+    spelled out and the section a register is cited with are labels. With any other word the span
+    is a name still."""
+    text = (
+        "Numer KW: AB1C/00012345/4 i KW Nr 7, czyli Księga Wieczysta o numerze 7; w dziale IV KW "
+        "wpisano hipotekę. Fakturę wystawiła KW Trans, a towar dostarczyła Spółka KW."
+    )
+    entities = [
+        _Entity(text, "KW", "orgName"),
+        _Entity(text, "KW Nr", "orgName"),
+        _Entity(text, "Księga Wieczysta", "geogName"),
+        _Entity(text, "numerze", "persName"),
+        _Entity(text, "IV KW", "orgName"),
+        _Entity(text, "KW Trans", "orgName"),
+        _Entity(text, "Spółka KW", "orgName"),
+    ]
+    assert _found(NerGuard(), text, entities) == ["KW Trans", "Spółka KW"]
+
+
+@pytest.mark.parametrize(
+    ("fragment", "only_labels"),
+    [
+        ("KW", True),
+        ("KW nr", True),
+        ("Nr KW:", True),
+        ("NUMER KW", True),
+        ("IV KW nr", True),
+        ("Nr EKW:", True),
+        ("Księga Wieczysta", True),
+        ("księgi wieczystej nr", True),
+        ("KSIĘDZE WIECZYSTEJ KW NR", True),
+        ("Nr ksiag wieczystych:", True),
+        ("KW Trans", False),
+        ("Spółka KW", False),
+        ("KW sp. z o.o.", False),
+        # The two words of the register's name are no labels apart: the second names a street.
+        ("Wieczysta", False),
+        ("Wieczystej KW nr", False),
+        ("Księgi", False),
+        ("Wydział Ksiąg Wieczystych", False),
+        # The dash and the slash of a form are no words.
+        ("KW \u2013", True),
+        ("- Numer KW:", True),
+        ("KW/nr", True),
+        ("Nr / KW", True),
+        ("KW \u2013 Trans", False),
+        ("Zawadzka \u2013 Lindqvist", False),
+    ],
+)
+def test_the_words_before_a_land_register_s_number_are_labels(fragment, only_labels):
+    assert _is_only_labels(fragment) is only_labels
+
+
+def test_the_dash_of_a_form_is_no_word_of_a_label():
+    """ "KW - AB1C/00012345/4", a line of a form, went out as "<FIRMA_1> <KW_1>": the model read
+    "KW -" as a company, and the dash kept the span from being a label."""
+    text = "KW - AB1C/00012345/4, KW/nr: 7, w imieniu spółki Zawadzka - Lindqvist"
+    entities = [
+        _Entity(text, "KW -", "orgName"),
+        _Entity(text, "KW/nr", "orgName"),
+        _Entity(text, "Zawadzka - Lindqvist", "orgName"),
+    ]
+    assert _found(NerGuard(), text, entities) == ["Zawadzka - Lindqvist"]
+
+
+def _span(text: str, word: str, entity_type: str, score: float = 0.85) -> Span:
+    start = text.index(word)
+    return Span(start, start + len(word), entity_type, score, "test")
+
+
+def test_a_label_left_of_a_span_once_a_rule_took_its_number_is_no_name():
+    """The model read "KW nr AB1C/00012345/4" as one company. The rule for land registers took
+    the number, and what the model's span covered outside it, "KW nr", went out as "<FIRMA_1>",
+    a company in the mapping from then on."""
+    number = _span(KW_SENTENCE, "AB1C/00012345/4", "LAND_REGISTER", 1.0)
+    label = _span(KW_SENTENCE, "KW nr AB1C/00012345/4", "ORG")
+    assert _without_labels_of_values(KW_SENTENCE, [label], [number]) == []
+
+
+def test_labels_around_and_between_two_values_are_no_name_either():
+    text = "Biuro: tel. 600 100 200, e-mail biuro@lumen.example (kontakt)."
+    span = _span(text, "tel. 600 100 200, e-mail biuro@lumen.example (kontakt", "ORG")
+    others = [
+        _span(text, "600 100 200", "PHONE", 1.0),
+        _span(text, "biuro@lumen.example", "EMAIL", 1.0),
+    ]
+    assert _without_labels_of_values(text, [span], others) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "span", "others"),
+    [
+        # With capitals the model read a company from the second word of the register's name on.
+        (
+            REGISTER_COPY,
+            ("Wieczystej KW Nr AB1C/00012345/4", "ORG"),
+            [("AB1C/00012345/4", "LAND_REGISTER", 1.0)],
+        ),
+        # The second word alone, the number after it: a person, with the filter off.
+        (REGISTER_FORM, ("WIECZYSTEJ", "PERSON"), [("AB1C/00012345/4", "LAND_REGISTER", 1.0)]),
+        # No number at all, and no other guard found a thing.
+        ("Wypis z KSIĘGI WIECZYSTEJ w załączeniu.", ("WIECZYSTEJ", "ORG"), []),
+        ("Wpis do ksiąg wieczystych nr 7 i 8.", ("wieczystych nr", "ORG"), []),
+    ],
+)
+def test_a_span_that_opens_with_the_second_word_of_the_register_s_name_is_a_label(
+    text, span, others
+):
+    found = _span(text, *span)
+    surer = [_span(text, *other) for other in others]
+    assert _without_labels_of_values(text, [found], surer) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "span", "others"),
+    [
+        # A name is left beside the number: the person stays masked.
+        (
+            "Wniosek złożył Lindqvist PESEL 50810112354.",
+            ("Lindqvist PESEL 50810112354", "PERSON"),
+            [("50810112354", "PESEL", 1.0)],
+        ),
+        # Nothing surer stands in it: a first name alone scores below the model.
+        ("Kontakt Ola w biurze.", ("Kontakt Ola", "ORG"), [("Ola", "PERSON", 0.8)]),
+        ("Kontakt Ola w biurze.", ("Kontakt Ola", "ORG"), [("Ola", "PERSON", 0.85)]),
+        # Another guard read a part of it as the same type: the two are merged into one value.
+        (
+            "NIP 1234563218 Lumen sp. z o.o.",
+            ("NIP 1234563218 Lumen", "ORG"),
+            [("1234563218", "NIP", 1.0), ("Lumen sp. z o.o.", "ORG", 0.95)],
+        ),
+        # The rule's number covers it whole: no word is left to be a label.
+        (
+            "Numer KW: AB1C/00012345/4.",
+            ("AB1C/00012345/4", "PERSON"),
+            [("AB1C/00012345/4", "LAND_REGISTER", 1.0)],
+        ),
+        # What the other guard found stands next to it, not in it.
+        ("KW nr AB1C/00012345/4", ("KW nr", "ORG"), [("AB1C/00012345/4", "LAND_REGISTER", 1.0)]),
+        # A street called as the second word of the register's name, which nothing here precedes.
+        (ADDRESS_LINES, ("Wieczysta", "PERSON"), [("00-950", "POSTAL_CODE", 1.0)]),
+        ("Biuro przy Wieczystej 30.", ("Wieczystej", "ORG"), []),
+        # A name after the register's: not a label any more.
+        (
+            "Wpis do Księgi Wieczystej Lumen AB1C/00012345/4.",
+            ("Wieczystej Lumen AB1C/00012345/4", "ORG"),
+            [("AB1C/00012345/4", "LAND_REGISTER", 1.0)],
+        ),
+    ],
+)
+def test_a_span_that_is_more_than_the_label_of_a_value_stays(text, span, others):
+    found = _span(text, *span)
+    surer = [_span(text, *other) for other in others]
+    assert _without_labels_of_values(text, [found], surer) == [found]
+    assert _without_labels_of_values(text, [found], []) == [found]
+
+
+@pytest.mark.parametrize("options", [{}, {"ml_filter": False}, {"mode": "paranoid"}])
+@pytest.mark.parametrize(
+    ("text", "read"),
+    [(KW_SENTENCE, "KW nr AB1C/00012345/4"), (REGISTER_COPY, "Wieczystej KW Nr AB1C/00012345/4")],
+)
+def test_the_label_of_a_value_goes_in_every_mode_once_the_guards_have_read(options, text, read):
+    guard = NerGuard(**options)
+    guard._nlp = lambda _text: _Document([_Entity(text, read, "orgName")])
+    enabled = {"ORG", "LAND_REGISTER"}
+    assert [text[s.start : s.end] for s in guard.detect(text, enabled)] == [read]
+    spans = merge_spans(detect(text, None, enabled, [RegexGuard(), guard]), text)
+    assert [(s.entity_type, text[s.start : s.end]) for s in spans] == [
+        ("LAND_REGISTER", "AB1C/00012345/4")
+    ]
+
+
+def test_a_street_called_as_the_second_word_of_the_register_s_name_stays_masked():
+    guard = NerGuard(ml_filter=False)
+    guard._nlp = lambda _text: _Document(
+        [
+            _Entity(ADDRESS_LINES, "Ewa Zawadzka", "persName"),
+            _Entity(ADDRESS_LINES, "Wieczysta", "persName"),
+        ]
+    )
+    result = Anonymizer([RegexGuard(), guard]).anonymize_sync(ADDRESS_LINES)
+    assert result.anonymized == "Pani <OSOBA_1>\n<OSOBA_2> 30\n<KOD_POCZTOWY_1> <MIEJSCE_1>"
+    assert result.mapping["<OSOBA_2>"] == "Wieczysta"
+
+
+def test_an_answer_that_repeats_the_label_holds_nothing_new():
+    """What was left of the model's span in a restored answer, "KW", was reported as personal
+    data the answer had invented."""
+    guard = NerGuard(ml_filter=False)
+    guard._nlp = lambda _text: _Document([_Entity(KW_ANSWER, "KW AB1C/00012345/4", "orgName")])
+    anonymizer = Anonymizer([RegexGuard(), guard])
+    assert anonymizer.sweep(KW_ANSWER, {"<KW_1>": "AB1C/00012345/4"}).is_clean
+
+
+@needs_model
+@pytest.mark.parametrize(
+    ("text", "masked"),
+    [
+        (KW_SENTENCE, "Nieruchomość, KW nr <KW_1>, jest obciążona hipoteką."),
+        ("Numer KW: AB1C/00012345/4.", "Numer KW: <KW_1>."),
+        ("Odpis z KW Nr AB1C/00012345/4 w załączeniu.", "Odpis z KW Nr <KW_1> w załączeniu."),
+        (
+            "W dziale IV KW nr AB1C/00012345/4 wpisana jest hipoteka umowna.",
+            "W dziale IV KW nr <KW_1> wpisana jest hipoteka umowna.",
+        ),
+        (REGISTER_COPY, "Odpis z Księgi Wieczystej KW Nr <KW_1> w załączeniu."),
+        ("Odpis z EKW nr AB1C/00012345/4 w załączeniu.", "Odpis z EKW nr <KW_1> w załączeniu."),
+        ("KSIĘGI WIECZYSTEJ KW NR AB1C/00012345/4", "KSIĘGI WIECZYSTEJ KW NR <KW_1>"),
+        # A line of a form, with a dash or a slash at the label.
+        ("KW \u2013 AB1C/00012345/4", "KW \u2013 <KW_1>"),
+        ("KW/nr: AB1C/00012345/4", "KW/nr: <KW_1>"),
+        # These two went out so before, and still do.
+        ("Nieruchomość objęta KW AB1C/00012345/4.", "Nieruchomość objęta KW <KW_1>."),
+        (
+            "Nieruchomość objęta księgą wieczystą AB1C/00012345/4.",
+            "Nieruchomość objęta księgą wieczystą <KW_1>.",
+        ),
+    ],
+)
+def test_a_land_register_s_number_is_masked_and_its_label_stays_readable(anonymizer, text, masked):
+    result = anonymizer.anonymize_sync(text)
+    assert result.anonymized == masked
+    assert result.mapping == {"<KW_1>": "AB1C/00012345/4"}
+    assert anonymizer.sweep(text, result.mapping).is_clean
+
+
+@needs_model
+def test_a_company_called_kw_is_masked_with_its_legal_form(anonymizer):
+    text = "Umowę podpisała KW sp. z o.o., a fakturę wystawiła KW S.A. w marcu."
+    result = anonymizer.anonymize_sync(text)
+    assert result.anonymized == "Umowę podpisała <FIRMA_1>, a fakturę wystawiła <FIRMA_2> w marcu."
+    assert result.mapping == {"<FIRMA_1>": "KW sp. z o.o.", "<FIRMA_2>": "KW S.A."}
 
 
 def test_in_paranoid_mode_every_name_the_model_finds_is_kept():
