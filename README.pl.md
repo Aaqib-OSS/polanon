@@ -95,13 +95,13 @@ pocztowe.
 | Polskie identyfikatory z sumą kontrolną | PESEL, NIP, REGON, dowód osobisty, IBAN, karty płatnicze | PESEL; IBAN i karty płatnicze w wersji ogólnej | PESEL, NIP, REGON, IBAN, karty płatnicze; dowód osobisty i paszport tylko według wzorca | Brak; IBAN i karty płatnicze w wersji ogólnej |
 | Polskie imiona i nazwiska w każdym przypadku gramatycznym | Dla imion z listy i zgodnych z nimi nazwisk, bez modelu językowego; resztę dokłada spaCy | Z polskim modelem spaCy i zmapowaną etykietą `persName` | Nie są wykrywane | Nie są wykrywane; jego README sugeruje dodanie modelu NER |
 | Czego potrzebuje rdzeń | Niczego poza biblioteką standardową | spaCy, numpy, pydantic i kilku innych pakietów; modelu językowego tylko do imion i nazwisk oraz miejsc | pii-core i typer | Niczego poza biblioteką standardową |
-| Na polskich danych, na których żadne nie było strojone ([OpenPII, KPWr](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#on-data-polanon-was-never-tuned-on)) | 72% z 5255 wartości zamaskowanych w całości z `pl_core_news_md`, 305 fałszywych alarmów; z [arbitrem](#więcej-nazw-arbiter) 77% przy 262; z arbitrem i [jej sędzią](#druga-opinia-sędzia) 95% przy 276; 90% osób w prawdziwych tekstach, 98% z arbitrem i sędzią | 66%, 2641 fałszywych alarmów; 90% osób (presidio-analyzer 2.2.366, ten sam model) | Nie mierzono | Nie mierzono |
+| Na polskich danych, na których żadne nie było strojone ([OpenPII, KPWr](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#on-data-polanon-was-never-tuned-on)) | 72% z 5255 wartości zamaskowanych w całości z `pl_core_news_md`, 299 fałszywych alarmów; z [arbitrem](#więcej-nazw-arbiter) 77% przy 256; z arbitrem i [jej sędzią](#druga-opinia-sędzia) 95% przy 256; 90% osób w prawdziwych tekstach, 98% z arbitrem i sędzią | 66%, 2641 fałszywych alarmów; 90% osób (presidio-analyzer 2.2.366, ten sam model) | Nie mierzono | Nie mierzono |
 | Na własnych [przykładowych dokumentach](https://github.com/boromat/polanon/blob/main/benchmarks/README.md) biblioteki polanon, na których była strojona | 99% zamaskowanych w całości z `pl_core_news_md`, 93% przy samych regułach | 67% z tym samym modelem | Nie mierzono | Nie mierzono |
 | Licencja | MIT | MIT | Apache-2.0 | MIT |
 
 Porównanie na podstawie własnej dokumentacji i kodu źródłowego każdego z projektów, stan na
-3 listopada 2026 r.; pomiary z 17 listopada 2026 r., powtórzone 14 grudnia 2026 r. dla polanonu
-0.5.0, z jego sędzią. Uruchomiono tylko Presidio, skryptami z `benchmarks/`.
+3 listopada 2026 r.; pomiary z 17 listopada 2026 r., powtórzone 15 grudnia 2026 r. dla polanonu
+0.5.1, z jego sędzią. Uruchomiono tylko Presidio, skryptami z `benchmarks/`.
 Trzynaście własnych dokumentów biblioteki polanon nie jest neutralnym terenem:
 napisał je jej autor i dostrajał na nich reguły, a Presidio dostał tylko polski model, także do
 trzech faktur z zagranicy. Neutralne są polskie wiersze OpenPII od ai4privacy i KPWr od CLARIN-PL:
@@ -110,7 +110,7 @@ i osiem razy mniej fałszywych alarmów, z remisem na osobach, gdzie pracuje ten
 Presidio wygrywa na losowych kodach bez etykiety, które czyta wzorcami o niskiej pewności,
 oznaczającymi też kody produktów i numery zamówień. Własny sędzia polanon, model czytający
 zamaskowany tekst na twoim komputerze, rozpoznaje takie kody po kontekście: z arbitrem i sędzią
-polanon maskuje 95% tych wartości przy 276 fałszywych alarmach i 98% osób, kosztem ok. 1,3 s więcej
+polanon maskuje 95% tych wartości przy 256 fałszywych alarmach i 98% osób, kosztem ok. 1,3 s więcej
 na tekst na sześciu rdzeniach CPU. Każde z tych narzędzi ma swoje miejsce. Presidio
 służy do wielu języków, danych ustrukturyzowanych i integracji z Azure, pii-veil do polskich
 identyfikatorów na licencji Apache-2.0, gdy imiona i nazwiska nie mają znaczenia, a piimask do
@@ -618,7 +618,7 @@ i potrzebuje `POLANON_UPSTREAM_KEY`, klucza dostawcy, który wysyła zamiast nie
 `-p 127.0.0.1:8787:8787` zostawia port na tym komputerze. Każda opcja `polanon-gateway` idzie
 po nazwie obrazu. Model na tym samym komputerze, na przykład Ollama, to `--upstream
 http://host.docker.internal:11434/v1`, a na Linuksie dodatkowo
-`--add-host=host.docker.internal:host-gateway`. Obraz ma tagi z wersją, na przykład `0.5.0`,
+`--add-host=host.docker.internal:host-gateway`. Obraz ma tagi z wersją, na przykład `0.5.1`,
 z wersją pomniejszą, `0.5`, i `latest`.
 
 | Narzędzie | Gdzie wpisać adres bazowy |
@@ -1144,7 +1144,7 @@ nie jest polska, czyli angielski tekst, kod albo JSON, rozstrzyga się tak jak u
 | Benchmark | Strażnik spaCy | Arbiter |
 |---|---:|---:|
 | OpenPII, część testowa: wartości zamaskowane w całości, z 5 255 | 3 764 | **4 031** |
-| to samo: fragmenty poza wartościami | 305 | **262** |
+| to samo: fragmenty poza wartościami | 299 | **256** |
 | OpenPII, część odłożona do samego końca, zmierzona raz, na 0.4.5: wartości w całości | 4 916 | **5 229** |
 | to samo: fragmenty poza wartościami | 401 | **346** |
 | KPWr, część testowa: osoby, miasta, ulice i firmy w całości, z 1 557 | 1 393 | 1 502 |
