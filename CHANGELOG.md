@@ -7,6 +7,51 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The label of a land register's number is not masked as a company.** With the spaCy guard
+  "Nieruchomość, KW nr AB1C/00012345/4, jest obciążona hipoteką." went out as "Nieruchomość,
+  <FIRMA_1> <KW_1>, jest obciążona hipoteką." and "Numer KW: AB1C/00012345/4." as "Numer
+  <FIRMA_1>: <KW_1>.": the Polish model took "KW nr" and "KW" for a company, the mapping kept
+  it as one, and the check of a model's answer reported the "KW" of the answer as personal data
+  it had made up. "KW", "EKW", the word for a number in its cases and the section a register is
+  cited with are read as labels now: "KW nr", "nr KW", "Numer KW:", "KW o numerze", "EKW nr" and
+  "w dziale IV KW nr" go out as written, with the number masked as it was, "Nieruchomość, KW nr
+  <KW_1>, jest obciążona hipoteką." and "Numer KW: <KW_1>.". So does a label written with the
+  dash or the slash of a form, "KW – AB1C/00012345/4" and "KW/nr:", and the register's name
+  written with capitals: of "Odpis z Księgi Wieczystej KW Nr AB1C/00012345/4" the model read a
+  company from "Wieczystej" on, "Odpis z Księgi <FIRMA_1> <KW_1>", and "Księga Wieczysta nr"
+  went out as a place. "Wieczysta" is a label only after "księga": alone it is the name of a
+  street, and is masked as before. A company called KW is written with its legal form, and "KW
+  sp. z o.o." and "KW S.A." are masked as they were, by the rules for companies; "KW Trans" and
+  "Spółka KW" are companies still, and a bare "KW", in "Proszę o odpis z KW." or the cash
+  voucher of "dokument KW 12/2026", is none. Of 2,800 sentences written around a register's
+  number, 140 ways to write its label in twenty sentences, 0.5.0 masked a label in 1,024. None
+  is masked now, in either mode, with the ML filter off or with the arbiter.
+- **A label is not masked with the value a rule found next to it.** The Polish model reads a
+  label and the value after it as one name. The rule that knows the value took it, and what the
+  model's span covered besides, the label, went out as a token of its own. That is how "KW nr"
+  became a company, and in the texts kept for the benchmarks it happened to other labels:
+  "rachunek IBAN" before an account went out as "rachunek <FIRMA_1> <IBAN_1>", "Adres –" before
+  an address as "<FIRMA_1> – <ADRES_1>", "e-mail" before a mailbox as "<FIRMA_1> <EMAIL_1>",
+  "Numer NIP:" before the number as "<MIEJSCE_1>: <NIP_1>", the title "Inż" before a person as
+  "<FIRMA_1> <OSOBA_1>". A span of which only the words of a form are left, once what a surer
+  guard found in it as another type is taken out, is dropped now. The spaCy guard does so in
+  every mode and with its ML filter off, and the arbiter does the same. The dash of a form is
+  no word of a label either: "Nazwisko –" and "ulica –" were masked as a person and a place. A
+  span that holds a name beside the value is masked as before, "Lindqvist PESEL 50810112354"
+  still hides the person, and so is one that another guard read as the same type. Of the 40,071
+  texts kept for the benchmarks, OpenPII's Polish rows, KPWr, WikiANN, three smaller sets and
+  the 13 sample documents, 50 go out differently with the spaCy guard and 40 with the arbiter:
+  in each a label is no longer masked, and every value is masked as it was. On
+  OpenPII's 1,000 texts polanon masks every value it masked before, with 299 spans outside the
+  values instead of 305, 425 instead of 433 with the ML filter off, 858 instead of 867 in
+  paranoid mode and 256 instead of 262 with the arbiter; with the judge 287 and 256, where
+  0.5.0 measured again beside it gives 306 and 276. KPWr, the 13 sample documents and the
+  agent's calls score as before, and in paranoid mode the agent's calls carry 266 tokens that
+  hide nothing instead of 267. The README's headline numbers, its chart and its demo are those
+  of 0.5.0 until the next release is measured.
+
 ## [0.5.0] - 2026-12-14
 
 A minor release, since masked text changes: six new types are masked by default and their labels
