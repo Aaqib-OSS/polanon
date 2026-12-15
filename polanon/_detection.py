@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 
+from polanon._quotes import without_quotes
 from polanon._view import View
 from polanon.guards.base import Guard
 from polanon.policy import ENTITY_TYPES
@@ -30,6 +31,10 @@ def detect(text: str, view: View | None, enabled: set[str], guards: list[Guard])
     `view` is the text's :func:`~polanon._view.detection_view`, computed once by the caller. A
     guard that reviews its spans once it knows what the others found, as the NER guard with its
     ML filter does, gets to do so before they are returned.
+
+    The quotation marks around a name are left out of it once the guard is done (see
+    :mod:`polanon._quotes`): the review reads the spans it was fitted on, and whatever comes
+    next, the names of courts and offices, the merging and the tokens, reads the name alone.
     """
     seen = text if view is None else view.text
     found = [
@@ -42,6 +47,7 @@ def detect(text: str, view: View | None, enabled: set[str], guards: list[Guard])
         if review is not None:
             others = [span for at, other in enumerate(found) if at != index for span in other]
             spans = review(seen, spans, others)
+        spans = without_quotes(spans, seen)
         detected.extend(spans if view is None else [view.to_original(span) for span in spans])
     return detected
 

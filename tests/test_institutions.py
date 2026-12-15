@@ -272,6 +272,107 @@ def test_the_names_are_readable_by_default():
     )
 
 
+# The language model reads a quotation mark as a letter of the name next to it: of the first
+# sentence it finds "„Sąd Rejonowy" and "I Wydział Cywilny”", of the second the department alone.
+QUOTED_LETTER = "Pismo kieruję do sądu „Sąd Rejonowy, I Wydział Cywilny”."
+QUOTED_MODEL = WordGuard("ORG", "„Sąd Rejonowy", "I Wydział Cywilny”")
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        (QUOTED_LETTER, ["„Sąd Rejonowy", "I Wydział Cywilny”"]),
+        (
+            "Sąd za to zostaje sądem. „Sąd Rejonowy, I Wydział Cywilny” idzie do modelu czytelnie",
+            ["I Wydział Cywilny”"],
+        ),
+        ("Pismo kieruję do sądu „Sąd Rejonowy, I Wydział Cywilny”.", ["„Sąd Rejonowy, I Wydział"]),
+        ("Pismo kieruję do sądu »Sąd Rejonowy, I Wydział Cywilny«.", ["»Sąd Rejonowy", "Cywilny«"]),
+        (
+            "Pismo kieruję do sądu ‚Sąd Rejonowy, I Wydział Cywilny’.",  # noqa: RUF001
+            ["‚Sąd Rejonowy", "I Wydział Cywilny’"],  # noqa: RUF001
+        ),
+        ("Pismo kieruję do sądu “Sąd Rejonowy, I Wydział Cywilny”.", ["“Sąd Rejonowy", "Cywilny”"]),
+        ("Pismo kieruję do sądu „Sąd Rejonowy, I Wydział Cywilny“.", ["„Sąd Rejonowy", "Cywilny“"]),
+        ("Pismo kieruję do sądu «Sąd Rejonowy, I Wydział Cywilny».", ["«Sąd Rejonowy", "Cywilny»"]),
+        ("Skarga do „Sądu Najwyższego”.", ["„Sądu Najwyższego”"]),
+        ("Wniosek do »Trybunału Konstytucyjnego«.", ["»Trybunału Konstytucyjnego«"]),
+        ("Pismo z „ Urzędu do Spraw Cudzoziemców ”.", ["„ Urzędu do Spraw Cudzoziemców ”"]),
+    ],
+)
+def test_a_name_in_quotation_marks_is_as_readable_as_one_without(text, found):
+    """The marks are no part of the name, however the model read them: nothing is masked."""
+    result = anonymizer(WordGuard("ORG", *found)).anonymize_sync(text)
+    assert result.anonymized == text
+    assert result.mapping == {}
+
+
+@pytest.mark.parametrize(
+    ("text", "found", "expected"),
+    [
+        (
+            "Pozew wnoszę do „Sądu Rejonowego w Rzeszowie, I Wydział Cywilny”.",
+            ["„Sądu Rejonowego w Rzeszowie", "I Wydział Cywilny”"],
+            "Pozew wnoszę do „Sądu Rejonowego w <MIEJSCE_1>, I Wydział Cywilny”.",
+        ),
+        (
+            "Pismo trafiło do »Prokuratury Rejonowej w Rzeszowie«.",
+            ["»Prokuratury Rejonowej w Rzeszowie«"],
+            "Pismo trafiło do »Prokuratury Rejonowej w <MIEJSCE_1>«.",
+        ),
+        (
+            "Wniosek złożono w ‚Urzędzie Skarbowym w Rzeszowie’.",  # noqa: RUF001
+            ["‚Urzędzie Skarbowym w Rzeszowie’"],  # noqa: RUF001
+            "Wniosek złożono w ‚Urzędzie Skarbowym w <MIEJSCE_1>’.",  # noqa: RUF001
+        ),
+        (
+            "Wyrok wydał „Sąd Apelacyjny w Rzeszowie”.",
+            ["Rzeszowie”"],  # the town alone, as a place
+            "Wyrok wydał „Sąd Apelacyjny w <MIEJSCE_1>”.",
+        ),
+    ],
+)
+def test_the_town_of_a_name_in_quotation_marks_is_masked_as_a_place(text, found, expected):
+    """The town is a value in a readable name too; the mark next to it stays in the text."""
+    result = anonymizer(WordGuard("ORG", *found)).anonymize_sync(text)
+    assert result.anonymized == expected
+    assert result.mapping == {"<MIEJSCE_1>": "Rzeszowie"}
+    assert Anonymizer.restore(result.anonymized, result.mapping) == text
+    with_town = anonymizer(WordGuard("ORG", *found), mode="readable_with_town")
+    assert with_town.anonymize_sync(text).anonymized == text
+
+
+def test_with_names_masked_a_court_in_quotation_marks_is_masked_as_one_without():
+    """The mode masks the names as it did; the marks stay in the text, outside the tokens."""
+    result = anonymizer(QUOTED_MODEL, mode="masked").anonymize_sync(QUOTED_LETTER)
+    assert result.anonymized == "Pismo kieruję do sądu „<FIRMA_1>, <FIRMA_2>”."
+    assert result.mapping == {"<FIRMA_1>": "Sąd Rejonowy", "<FIRMA_2>": "I Wydział Cywilny"}
+    bare = anonymizer(MODEL, mode="masked").anonymize_sync(LETTER)
+    quoted = anonymizer(
+        WordGuard("ORG", "„Sąd Rejonowy w Rzeszowie", "I Wydział Cywilny”"), mode="masked"
+    ).anonymize_sync(f"„{LETTER[:-1]}”.")
+    assert quoted.anonymized == f"„{bare.anonymized[:-1]}”."
+    assert quoted.mapping == bare.mapping
+
+
+@pytest.mark.parametrize("mode", ["readable", "readable_with_town", "masked"])
+def test_a_company_in_quotation_marks_stays_masked_without_them(mode):
+    text = "Umowę podpisała „Kowalski i Wspólnicy sp. z o.o.” z siedzibą w Rzeszowie."
+    model = WordGuard("ORG", "„Kowalski i Wspólnicy sp. z o.o.”")
+    result = anonymizer(model, mode=mode).anonymize_sync(text)
+    assert result.anonymized == "Umowę podpisała „<FIRMA_1>” z siedzibą w Rzeszowie."
+    assert result.mapping == {"<FIRMA_1>": "Kowalski i Wspólnicy sp. z o.o."}
+
+
+def test_a_company_named_like_an_office_stays_masked_in_quotation_marks():
+    """Without its marks the name still runs past the office's, so it is no office's name."""
+    text = "Fakturę wystawiła „Urząd Skarbowy Consulting”."
+    model = WordGuard("ORG", "„Urząd Skarbowy Consulting”")
+    result = anonymizer(model, mode="readable_with_town").anonymize_sync(text)
+    assert result.anonymized == "Fakturę wystawiła „<FIRMA_1>”."
+    assert result.mapping == {"<FIRMA_1>": "Urząd Skarbowy Consulting"}
+
+
 @pytest.mark.parametrize("mode", ["readable", "readable_with_town"])
 def test_people_and_identifiers_next_to_a_court_stay_masked(mode):
     text = (
@@ -470,6 +571,13 @@ async def test_the_judge_cannot_mask_a_name_left_readable():
     assert result.judge_hits == 1
 
 
+async def test_the_judge_cannot_mask_a_name_it_quotes_with_its_marks():
+    judge = MockJudge({"„I Wydział Cywilny”": "ORG", "„Sąd Rejonowy": "ORG"})
+    result = await anonymizer(mode="readable", judge=judge).anonymize(QUOTED_LETTER)
+    assert result.anonymized == QUOTED_LETTER
+    assert result.judge_hits == 0
+
+
 async def test_the_judge_still_masks_a_name_when_asked_to():
     judge = MockJudge({"I Wydział Cywilny": "ORG"})
     result = await anonymizer(mode="masked", judge=judge).anonymize("I Wydział Cywilny.")
@@ -489,6 +597,19 @@ def test_the_sweep_does_not_report_a_court_the_answer_names():
     report = anonymizer(model, mode="readable").sweep(answer, {})
     assert [answer[s.start : s.end] for s in report.new_spans] == ["Krakowie"]
     assert len(anonymizer(model, mode="masked").sweep(answer, {}).new_spans) == 2
+
+
+def test_the_sweep_does_not_report_a_court_the_answer_names_in_quotation_marks():
+    answer = "Pozew należy złożyć w „Sądzie Rejonowym w Krakowie, I Wydział Cywilny”."
+    model = WordGuard("ORG", "„Sądzie Rejonowym w Krakowie", "I Wydział Cywilny”")
+    assert anonymizer(model, mode="readable_with_town").sweep(answer, {}).is_clean
+    report = anonymizer(model, mode="readable").sweep(answer, {})
+    assert [answer[s.start : s.end] for s in report.new_spans] == ["Krakowie"]
+    masked = anonymizer(model, mode="masked").sweep(answer, {})
+    assert [answer[s.start : s.end] for s in masked.new_spans] == [
+        "Sądzie Rejonowym w Krakowie",
+        "I Wydział Cywilny",
+    ]
 
 
 def test_a_turn_and_an_index_keep_the_mode():
@@ -575,10 +696,50 @@ def polish():
             "Decyzja Urzędu Skarbowego w <MIEJSCE_1>, znak sprawy <ZNAK_SPRAWY_1>, faktura KSeF "
             "<KSEF_1>.",
         ),
+        # In quotation marks, which the model reads as letters of the name next to them.
+        (QUOTED_LETTER, QUOTED_LETTER),
+        (
+            "Sąd za to zostaje sądem. „Sąd Rejonowy, I Wydział Cywilny” idzie do modelu czytelnie",
+            "Sąd za to zostaje sądem. „Sąd Rejonowy, I Wydział Cywilny” idzie do modelu czytelnie",
+        ),
+        (
+            "Pozew wnoszę do „Sądu Rejonowego w Rzeszowie, I Wydział Cywilny”.",
+            "Pozew wnoszę do „Sądu Rejonowego w <MIEJSCE_1>, I Wydział Cywilny”.",
+        ),
+        (
+            "Pismo trafiło do »Prokuratury Rejonowej w Rzeszowie«.",
+            "Pismo trafiło do »Prokuratury Rejonowej w <MIEJSCE_1>«.",
+        ),
+        (
+            "Wniosek złożono w ‚Urzędzie Skarbowym w Rzeszowie’.",  # noqa: RUF001
+            "Wniosek złożono w ‚Urzędzie Skarbowym w <MIEJSCE_1>’.",  # noqa: RUF001
+        ),
+        (
+            "Wyrok wydał “Sąd Apelacyjny w Gdańsku”.",
+            "Wyrok wydał “Sąd Apelacyjny w <MIEJSCE_1>”.",
+        ),
+        (
+            "Umowę podpisała „Kowalski i Wspólnicy sp. z o.o.” z siedzibą w Rzeszowie.",
+            "Umowę podpisała „<FIRMA_1>” z siedzibą w <MIEJSCE_1>.",
+        ),
     ],
 )
 def test_the_polish_model_leaves_courts_and_offices_readable(polish, text, expected):
     assert Anonymizer(polish).anonymize_sync(text).anonymized == expected
+
+
+@pytest.mark.slow
+@needs_model
+def test_the_polish_model_masks_a_court_in_quotation_marks_when_names_are_masked(polish):
+    """As a court without the marks is masked, and the marks stay in the text."""
+    result = Anonymizer(polish, institutions="masked").anonymize_sync(QUOTED_LETTER)
+    assert result.anonymized == "Pismo kieruję do sądu „<FIRMA_1>, <FIRMA_2>”."
+    assert result.mapping == {"<FIRMA_1>": "Sąd Rejonowy", "<FIRMA_2>": "I Wydział Cywilny"}
+    bare = Anonymizer(polish, institutions="masked").anonymize_sync(
+        "Pozew wnoszę do: Sąd Rejonowy, I Wydział Cywilny."
+    )
+    assert bare.anonymized == "Pozew wnoszę do: <FIRMA_1>, <FIRMA_2>."
+    assert bare.mapping == result.mapping
 
 
 @pytest.mark.slow

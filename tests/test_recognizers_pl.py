@@ -162,6 +162,29 @@ def test_a_bailiffs_case_number_is_found_in_linear_time(text):
     assert time.perf_counter() - started < 1.0
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "na działce ewidencyjnej " * 20_000,
+        "działek " + "ewidencyjnych " * 20_000,
+        "numer działek 1/" * 20_000,
+        "działka " + "niezabudowana ew. " * 20_000,
+        "działka oznaczona w ewidencji gruntów " * 10_000,
+        "dz. ew. nr ew. " * 20_000,
+        "numer ewidencyjny działki " * 20_000,
+        "działka" + " " * 100_000 + "nr",
+        "działki 12/3" + ", 12/4" * 30_000,
+        "działki nr 101" + ", nr 102" * 30_000,
+        "działka nr 123/4, 250" + " 000" * 40_000,
+        "udział w działce 1/" + "9" * 100_000,  # no integer to Python, and no error
+    ],
+)
+def test_a_parcel_number_is_found_in_linear_time(text):
+    started = time.perf_counter()
+    RegexGuard().detect(text, {"PARCEL"})
+    assert time.perf_counter() - started < 1.0
+
+
 def test_email_match_stays_linear_when_a_long_run_has_no_at_sign():
     """A pasted hex dump or base64 blob was rescanned from every one of its positions."""
     started = time.perf_counter()
@@ -1504,15 +1527,329 @@ def test_parcel_number_is_masked(text, expected):
 
 
 @pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # "Działce" and "działek" have no "k" after the "ł".
+        ("Dom stoi na działce nr 123/4.", "Dom stoi na działce nr <DZIALKA_1>."),
+        ("Dom stoi na działce 123/4.", "Dom stoi na działce <DZIALKA_1>."),
+        (
+            "Dom stoi na działce ewidencyjnej nr 123/4.",
+            "Dom stoi na działce ewidencyjnej nr <DZIALKA_1>.",
+        ),
+        ("Sprzedaż działek nr 12/3 i 12/4.", "Sprzedaż działek nr <DZIALKA_1> i <DZIALKA_2>."),
+        (
+            "Podział działek nr 12/3, 12/4 i 15/1.",
+            "Podział działek nr <DZIALKA_1>, <DZIALKA_2> i <DZIALKA_3>.",
+        ),
+        ("na działce gruntu o numerze 245", "na działce gruntu o numerze <DZIALKA_1>"),
+        (
+            "działek oznaczonych numerami 101 i 102",
+            "działek oznaczonych numerami <DZIALKA_1> i <DZIALKA_2>",
+        ),
+        ("DOM NA DZIAŁCE NR 123/4", "DOM NA DZIAŁCE NR <DZIALKA_1>"),
+        # The reversed order.
+        ("numery działek 45/6 i 45/7", "numery działek <DZIALKA_1> i <DZIALKA_2>"),
+        ("Nr działek: 45/6, 45/7", "Nr działek: <DZIALKA_1>, <DZIALKA_2>"),
+        # Typed without Polish letters.
+        ("dom stoi na dzialce nr 123/4", "dom stoi na dzialce nr <DZIALKA_1>"),
+        ("dom stoi na dzialce 123/4", "dom stoi na dzialce <DZIALKA_1>"),
+        ("sprzedaz dzialek nr 12/3 i 12/4", "sprzedaz dzialek nr <DZIALKA_1> i <DZIALKA_2>"),
+        ("numery dzialek 45/6", "numery dzialek <DZIALKA_1>"),
+    ],
+)
+def test_parcel_number_is_masked_after_dzialce_and_dzialek(text, expected):
+    assert masked(text, {"PARCEL"}) == expected
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        *("działka", "działki", "działce", "działkę", "działką", "działko"),  # one, in each case
+        *("działek", "działkom", "działkami", "działkach"),  # several
+        *("dzialka", "dzialki", "dzialce", "dzialke", "dzialek", "dzialkach"),  # no Polish letters
+        *("Działce", "DZIAŁEK"),
+    ],
+)
+def test_parcel_number_is_masked_after_every_form_of_the_word(word):
+    assert masked(f"{word} nr 123/4", {"PARCEL"}) == f"{word} nr <DZIALKA_1>"
+    assert masked(f"{word} 123/4", {"PARCEL"}) == f"{word} <DZIALKA_1>"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # The register after the word for a number.
+        ("działka o numerze ewidencyjnym 123/4", "działka o numerze ewidencyjnym <DZIALKA_1>"),
+        (
+            "na działce oznaczonej numerem ewidencyjnym 123/4",
+            "na działce oznaczonej numerem ewidencyjnym <DZIALKA_1>",
+        ),
+        (
+            "działki o numerach ewidencyjnych 12/3 i 12/4",
+            "działki o numerach ewidencyjnych <DZIALKA_1> i <DZIALKA_2>",
+        ),
+        ("działka nr ew. 123/4", "działka nr ew. <DZIALKA_1>"),
+        ("działka nr ewid. 123/4", "działka nr ewid. <DZIALKA_1>"),
+        ("działka o nr. ewid.: 123/4", "działka o nr. ewid.: <DZIALKA_1>"),
+        ("działka o numerze geodezyjnym 123/4", "działka o numerze geodezyjnym <DZIALKA_1>"),
+        ("działka nr geod. 123/4", "działka nr geod. <DZIALKA_1>"),
+        # The register right after the word "działka".
+        ("studnia na działce ew. nr 245", "studnia na działce ew. nr <DZIALKA_1>"),
+        ("działka ewid. nr 123/4", "działka ewid. nr <DZIALKA_1>"),
+        ("działka ew. 123/4", "działka ew. <DZIALKA_1>"),
+        ("działka geodezyjna nr 123/4", "działka geodezyjna nr <DZIALKA_1>"),
+        # "Oznaczona", cut short and with the register's full name.
+        ("działka ozn. nr 123/4", "działka ozn. nr <DZIALKA_1>"),
+        (
+            "działka oznaczona w ewidencji gruntów numerem 123/4",
+            "działka oznaczona w ewidencji gruntów numerem <DZIALKA_1>",
+        ),
+        (
+            "działka gruntu oznaczona w ewidencji gruntów i budynków numerem 245",
+            "działka gruntu oznaczona w ewidencji gruntów i budynków numerem <DZIALKA_1>",
+        ),
+    ],
+)
+def test_parcel_number_is_masked_next_to_the_name_of_its_register(text, expected):
+    assert masked(text, {"PARCEL"}) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("działka niezabudowana nr 123/4", "działka niezabudowana nr <DZIALKA_1>"),
+        ("działka gruntu niezabudowana nr 123/4", "działka gruntu niezabudowana nr <DZIALKA_1>"),
+        ("działka sąsiednia nr 123/5", "działka sąsiednia nr <DZIALKA_1>"),
+        ("do dzialki sasiedniej 123/5", "do dzialki sasiedniej <DZIALKA_1>"),
+        ("działka rekreacyjna nr 123/4", "działka rekreacyjna nr <DZIALKA_1>"),
+        ("działka inwestycyjna 123/4", "działka inwestycyjna <DZIALKA_1>"),
+        ("działka drogowa nr 245", "działka drogowa nr <DZIALKA_1>"),
+        ("działka ogrodowa nr 245", "działka ogrodowa nr <DZIALKA_1>"),
+        ("działka gminna nr 245/1", "działka gminna nr <DZIALKA_1>"),
+    ],
+)
+def test_parcel_number_is_masked_after_a_word_describing_the_parcel(text, expected):
+    assert masked(text, {"PARCEL"}) == expected
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        *("gruntu", "gruntowa", "budowlana", "rolna", "leśna", "lesna"),
+        *("zabudowana", "niezabudowana", "uzbrojona", "nieuzbrojona"),
+        *("drogowa", "inwestycyjna", "usługowa", "uslugowa", "przemysłowa", "przemyslowa"),
+        *("rekreacyjna", "letniskowa", "siedliskowa", "ogrodowa", "gminna", "wydzielona"),
+        *("sąsiednia", "sasiednia", "przyległa", "przylegla"),
+        *("ewidencyjna", "geodezyjna", "ew.", "ewid.", "geod."),
+    ],
+)
+def test_parcel_number_is_masked_after_each_word_describing_a_parcel(kind):
+    assert masked(f"działka {kind} nr 123/4", {"PARCEL"}) == f"działka {kind} nr <DZIALKA_1>"
+    assert masked(f"działka {kind} 123/4", {"PARCEL"}) == f"działka {kind} <DZIALKA_1>"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # No word for a number: each one needs its slash.
+        (
+            "Inwestycja na działkach 12/3, 12/4 i 15/1.",
+            "Inwestycja na działkach <DZIALKA_1>, <DZIALKA_2> i <DZIALKA_3>.",
+        ),
+        ("działki 12/3 oraz 12/4", "działki <DZIALKA_1> oraz <DZIALKA_2>"),
+        ("udziały w działkach 12/3 i 12/4", "udziały w działkach <DZIALKA_1> i <DZIALKA_2>"),
+        ("działki 12/3 i 150", "działki <DZIALKA_1> i 150"),
+        # The word for a number said again.
+        (
+            "działki nr 12/3, nr 12/4 i nr 15/1",
+            "działki nr <DZIALKA_1>, nr <DZIALKA_2> i nr <DZIALKA_3>",
+        ),
+        ("działek nr 12/3 i nr 12/4", "działek nr <DZIALKA_1> i nr <DZIALKA_2>"),
+        # In capitals.
+        ("SPRZEDAŻ DZIAŁEK NR 12/3 I 12/4", "SPRZEDAŻ DZIAŁEK NR <DZIALKA_1> I <DZIALKA_2>"),
+        ("DZIAŁKI NR 12/3 ORAZ 12/4", "DZIAŁKI NR <DZIALKA_1> ORAZ <DZIALKA_2>"),
+        # Without a slash, after the word for a number.
+        (
+            "Działki nr 101, 102 i 103 położone w obrębie 0005.",
+            "Działki nr <DZIALKA_1>, <DZIALKA_2> i <DZIALKA_3> położone w obrębie 0005.",
+        ),
+        ("dz. nr 101, 102, 103", "dz. nr <DZIALKA_1>, <DZIALKA_2>, <DZIALKA_3>"),
+        # Joined by "a".
+        (
+            "Granica między działkami 245/3 a 245/4 biegnie wzdłuż rowu.",
+            "Granica między działkami <DZIALKA_1> a <DZIALKA_2> biegnie wzdłuż rowu.",
+        ),
+        ("między działkami nr 245 a 246", "między działkami nr <DZIALKA_1> a <DZIALKA_2>"),
+    ],
+)
+def test_every_parcel_of_a_list_is_masked(text, expected):
+    assert masked(text, {"PARCEL"}) == expected
+
+
+def test_a_parcel_after_a_comma_and_a_new_clause_is_not_of_the_list():
+    """Without the word for a number each one needs its slash, and ", a" opens a new clause."""
+    text = "Działki 245/3 i 245/4 kupiono w 2019 r., a 246 w 2021 r."
+    assert masked(text, {"PARCEL"}) == (
+        "Działki <DZIALKA_1> i <DZIALKA_2> kupiono w 2019 r., a 246 w 2021 r."
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("dz nr 123/4", "dz nr <DZIALKA_1>"),  # the dot left out
+        ("dz. ewid. nr 123/4", "dz. ewid. nr <DZIALKA_1>"),
+        ("dz. nr ew. 123/4", "dz. nr ew. <DZIALKA_1>"),
+        ("dz. nr ewid. 123/4", "dz. nr ewid. <DZIALKA_1>"),
+        ("dz. o nr ew. 123/4", "dz. o nr ew. <DZIALKA_1>"),
+        ("dz. ewid. 123/4", "dz. ewid. <DZIALKA_1>"),
+        ("dz. geod. 123/4", "dz. geod. <DZIALKA_1>"),
+        ("dz. nr: 123/4", "dz. nr: <DZIALKA_1>"),
+        ("DZ. NR 123/4", "DZ. NR <DZIALKA_1>"),
+        # The reversed order.
+        ("Nr ewid. działki: 123/4", "Nr ewid. działki: <DZIALKA_1>"),
+        ("nr ew. działki 245", "nr ew. działki <DZIALKA_1>"),
+        ("numer ewidencyjny działki: 245", "numer ewidencyjny działki: <DZIALKA_1>"),
+        ("numer geodezyjny działki 245", "numer geodezyjny działki <DZIALKA_1>"),
+        (
+            "Numery ewidencyjne działek: 12/3, 12/4",
+            "Numery ewidencyjne działek: <DZIALKA_1>, <DZIALKA_2>",
+        ),
+        ("numer działki gruntu 245", "numer działki gruntu <DZIALKA_1>"),
+    ],
+)
+def test_parcel_number_is_masked_after_the_abbreviation_and_in_the_reversed_order(text, expected):
+    assert masked(text, {"PARCEL"}) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Działka: 123/4, obręb 0001", "Działka: <DZIALKA_1>, obręb 0001"),
+        ("Działki: 12/3, 12/4", "Działki: <DZIALKA_1>, <DZIALKA_2>"),
+        ("Działka: nr 123/4, obręb 0001", "Działka: nr <DZIALKA_1>, obręb 0001"),
+        ("działka (nr 123/4) przy lesie", "działka (nr <DZIALKA_1>) przy lesie"),
+    ],
+)
+def test_parcel_number_is_masked_after_a_colon_and_in_a_bracket(text, expected):
+    assert masked(text, {"PARCEL"}) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # An area and a price.
+        (
+            "Działka nr 123/4, 1500 m2, cena 250 000 zł.",
+            "Działka nr <DZIALKA_1>, 1500 m2, cena 250 000 zł.",
+        ),
+        ("działka nr 123/4 i 300 m2 ogrodu", "działka nr <DZIALKA_1> i 300 m2 ogrodu"),
+        ("dz. nr 123/4, 120 m²", "dz. nr <DZIALKA_1>, 120 m²"),
+        ("nr działki 245, 1200 mkw", "nr działki <DZIALKA_1>, 1200 mkw"),
+        (
+            "działka nr 123/4, 1500 metrów kwadratowych",
+            "działka nr <DZIALKA_1>, 1500 metrów kwadratowych",
+        ),
+        (
+            "Działka nr 123/4, 350 000 do negocjacji.",
+            "Działka nr <DZIALKA_1>, 350 000 do negocjacji.",
+        ),
+        ("Działka nr 123/4, 250 tys. zł.", "Działka nr <DZIALKA_1>, 250 tys. zł."),
+        ("działka nr 123/4, 100% udziałów", "działka nr <DZIALKA_1>, 100% udziałów"),
+        ("działka nr 123/4, 600 700 800", "działka nr <DZIALKA_1>, 600 700 800"),
+        # A year and a date.
+        (
+            "Działka nr 123/4, 2024 r., akt notarialny.",
+            "Działka nr <DZIALKA_1>, 2024 r., akt notarialny.",
+        ),
+        (
+            "działki nr 12/3, 15/03/2024 r. podpisano umowę",
+            "działki nr <DZIALKA_1>, 15/03/2024 r. podpisano umowę",
+        ),
+        ("działki 12/3, 15/03/2024 r.", "działki <DZIALKA_1>, 15/03/2024 r."),
+        # A share.
+        ("działka nr 123/4, 1/2 udziału w drodze", "działka nr <DZIALKA_1>, 1/2 udziału w drodze"),
+        ("działka 12/3, 1/2 udziału w drodze", "działka <DZIALKA_1>, 1/2 udziału w drodze"),
+        (
+            "działki 12/3, 12/4 i 1/2 części drogi",
+            "działki <DZIALKA_1>, <DZIALKA_2> i 1/2 części drogi",
+        ),
+    ],
+)
+def test_an_area_an_amount_a_date_or_a_share_after_a_parcel_is_not_read_as_one_more(text, expected):
+    assert masked(text, {"PARCEL"}) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("działka nr 24/7", "działka nr <DZIALKA_1>"),
+        ("działki 12/3 i 24/7", "działki <DZIALKA_1> i <DZIALKA_2>"),
+        ("działka nr 1/2", "działka nr <DZIALKA_1>"),
+        ("obręb 5, działka 1/2", "obręb 5, działka <DZIALKA_1>"),
+        ("udział w działce 123/4", "udział w działce <DZIALKA_1>"),
+        ("udział w działce nr 1/2", "udział w działce nr <DZIALKA_1>"),
+        ("działka nr 12/3/2024", "działka nr <DZIALKA_1>"),
+        # After the word for a number, whatever follows: the next field of a form.
+        ("Nr działki 245 Rok budowy 1985", "Nr działki <DZIALKA_1> Rok budowy 1985"),
+        ("Działka nr 245 ha 0,5", "Działka nr <DZIALKA_1> ha 0,5"),
+        (
+            "Działki nr 101, 102 Rok budowy 1985",
+            "Działki nr <DZIALKA_1>, <DZIALKA_2> Rok budowy 1985",
+        ),
+        # With a slash and no part of a whole, before an area too.
+        ("Działka 123/4 567 m2", "Działka <DZIALKA_1> 567 m2"),
+        ("dz. 123/4 567 m2", "dz. <DZIALKA_1> 567 m2"),
+    ],
+)
+def test_a_parcel_number_that_could_be_read_otherwise_is_still_masked(text, expected):
+    """A word for a number, or a slash in a number that is no part of a whole, settles it."""
+    assert masked(text, {"PARCEL"}) == expected
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "Działka 1200 m2 w spokojnej okolicy.",  # its area
         "Art. 123/4 kodeksu, udział 1/2 w nieruchomości.",
         "To nie moja działka, 12/3 zespołu się zgodziło.",  # a field of work, a comma between
+        "Dom stoi na działce 1200 m2.",
+        "Na działce stoi 5 domów.",
+        "Z 20 działek 12 jest zabudowanych, na dzialce 1200 m2 nic.",  # a count
+        "Na działce 5 domów, a 12/3 zespołu na urlopie.",
+        "Odczyt na podziałce 1/10 mm, wśród podziałek 12/3.",  # a scale, not a parcel
+        "Jestem na działce 24/7.",  # round the clock
+        "Monitoring działki 24/7, 365 dni w roku.",
+        "Dostęp do działki 24/7/365.",
+        "Podział działki 50/50 między rodzeństwo.",  # in halves
+        "Działka 1/2 ha pod lasem.",  # a part of a hectare
+        "Dom na działce 3/4 hektara.",
+        "Sprzedam udział w działce 1/2.",  # a share
+        "Udział w działce: 1/2",
+        "Kupię działkę ew. 1/2 działki.",  # "ewentualnie", and a half of one
+        "Dom 150 m2, pow. dz. 800 m2, garaż.",  # the parcel's area after the abbreviation
+        "Dom z garażem, pow. dz. 1200 mkw.",
+        "Działka przy drodze wojewódzkiej nr 780.",  # the road's number
+        "dz 123/4",  # neither the dot nor "nr"
+        "Dz. U. 2024 poz. 1256",
+        "Dz. U. Nr 16, poz. 93",
     ],
 )
 def test_parcel_lookalikes_are_not_masked(text):
     assert masked(text, {"PARCEL"}) == text
+
+
+def test_a_parcel_in_a_listing_is_masked_among_every_type():
+    text = "Działka nr 123/4, 1500 m2, cena 250 000 zł, tel. 600 700 800."
+    assert masked(text) == "Działka nr <DZIALKA_1>, 1500 m2, cena 250 000 zł, tel. <TELEFON_1>."
+
+
+def test_a_parcel_after_na_dzialce_is_masked_among_every_type():
+    text = "Dom stoi na działce nr 123/4, obok działek nr 12/3 i 12/4, tel. 600 700 800."
+    assert masked(text) == (
+        "Dom stoi na działce nr <DZIALKA_1>, obok działek nr <DZIALKA_2> i <DZIALKA_3>, "
+        "tel. <TELEFON_1>."
+    )
 
 
 def test_a_date_after_a_list_of_parcels_is_not_read_as_one_more():

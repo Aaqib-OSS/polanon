@@ -9,6 +9,76 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Fixed
 
+- **A parcel's number is masked after "działce" and "działek".** "Dom stoi na działce nr 123/4",
+  "na działce 123/4", "na działce ewidencyjnej nr 123/4" and "sprzedaż działek nr 12/3 i 12/4"
+  went out as written. The recognizer read the word as "działk" and an ending, and two of its
+  forms have no "k" after the "ł": "działce", the dative and the locative, and "działek", the
+  genitive of the plural. Both are read now, typed without the Polish letter too, "na dzialce nr
+  123/4", and in the reversed order, "numery działek 45/6 i 45/7". What makes a number a parcel's
+  is as in 0.5.0: the word for a number before it, or a slash in a number right after the word.
+  A bare number is none, so "na działce 1200 m2", "na działce stoi 5 domów" and "z 20 działek 12
+  jest zabudowanych" stay as written.
+- **A parcel's number is masked in more of the ways it is written.** With the register next to
+  the word for a number or to the word "działka": "działka o numerze ewidencyjnym 123/4",
+  "działka nr ew. 123/4", "nr ewid.", "nr geod.", "na działce ew. nr 245", "działka oznaczona w
+  ewidencji gruntów numerem 123/4". After more of the words that describe a parcel: "działka
+  niezabudowana nr 123/4", "sąsiednia", "rekreacyjna", "inwestycyjna", "drogowa", "ogrodowa",
+  "gminna". After a colon and in a bracket: "Działka: 123/4", "Działka: nr 123/4", "działka (nr
+  123/4)". After the abbreviation with the register or without its dot, "dz. ewid. nr 123/4",
+  "dz. nr ew. 123/4", "dz nr 123/4", and in the reversed order with the register, "numer
+  ewidencyjny działki: 245", "nr ewid. działki: 123/4". And every number of a list, where 0.5.0
+  took the first: "na działkach 12/3, 12/4 i 15/1", each with its slash, "działki nr 12/3, nr
+  12/4 i nr 15/1", "między działkami 245/3 a 245/4" and, in capitals, "DZIAŁEK NR 12/3 I 12/4".
+  Of the 40,414 texts kept for the benchmarks three are masked otherwise than by 0.5.0, each at
+  a parcel's number in a public notice: "działce ew. nr" twice, "na działkach o nr geodezyjnym"
+  once. OpenPII, KPWr, the 13 sample documents and the agent's calls score as they did.
+- **What follows a parcel's number is not taken for one more parcel.** In "Działka nr 123/4,
+  1500 m2, cena 250 000 zł" 0.5.0 read "1500" as the second parcel of a list, and in "pow. dz.
+  800 m2" it read the area as a parcel. A masked value is masked wherever it appears again, so
+  every "1500" and "800" further on went with them. A number that no word for a number
+  announces, which is every number of a list but its first and a number right after "działka"
+  or "dz.", is now read for what else it may be: an area ("1500 m2", "800 mkw"), an amount
+  ("250 000 zł", "250 tys."), a year with its word ("2024 r."), a date with slashes
+  ("15/03/2024"), a share ("1/2 udziału", "udział w działce 1/2"), a part of a hectare ("działka
+  1/2 ha") and, alone after the word, "24/7" and "50/50". The number right after "nr", "numer"
+  or "ozn." is a parcel's whatever follows it, as it was, and so is a number with a slash that
+  is no part of a whole: "działka 123/4 567 m2".
+- **A court, a prosecutor's office or a public authority named in quotation marks stays
+  readable.** The Polish model reads a quotation mark as a letter of the name next to it: of
+  "Pismo kieruję do sądu „Sąd Rejonowy, I Wydział Cywilny”." it found "„Sąd Rejonowy" and "I
+  Wydział Cywilny”", each one character past the court's name, so the court went out as
+  "<FIRMA_1>, <FIRMA_2>", and as "„Sąd Rejonowy, <FIRMA_1>" where the model found the department
+  alone. The marks around a name, „…”, »…«, ‚…’ and the ways other languages and a keyboard write
+  them, are now left out of what a guard found once the guard, its ML filter and the arbiter are
+  done, so the name is read as it is without them: both sentences go out as written, the town of
+  a quoted name is still masked as a place, "„Sądu Rejonowego w <MIEJSCE_1>, I Wydział Cywilny”",
+  and with `institutions="masked"` the court is masked as one without the marks is, "„<FIRMA_1>,
+  <FIRMA_2>”". A name in straight quotes was readable already, and so was one without any.
+- **No quotation mark around a name goes into its token, and the name is masked where it stands
+  without the marks too.** A value kept with its marks is another value than the name: of
+  "Fakturę wystawiła firma „Zorzabud”. Zorzabud nie odpowiada na wezwania." the model found
+  "„Zorzabud”", which went out as "<FIRMA_1>", and the "Zorzabud" after it went to the model as
+  written. Both go out as "<FIRMA_1>" now, and the marks stay in the text, "„<FIRMA_1>”", so the
+  answer restores to what was written. This holds for a person, an organisation, a place and the
+  judge's context, from every guard, a custom one too, and for a finding the judge quotes with
+  its marks. A mark stays in a name only with the one it pairs with: "Spółdzielnia Mieszkaniowa
+  „Zorza”" and "„ABC” Sp. z o.o." are masked whole, as registers write them. An identifier, an
+  address or a secret is masked as its guard found it, and what the denylist names or a mapping
+  already holds letter for letter, as before. With stable tokens a quoted name gets the token it
+  has without the marks. With the arbiter the same sentences went out worse, "Wyrok wydał
+  <FIRMA_1>”." with the opening mark in the token and the closing one left behind; they go out
+  the same way now.
+- **A party of a contract defined in quotation marks is not masked as a company.** "zwany dalej
+  „Wykonawcą”" went out as "zwany dalej <FIRMA_1>": the spaCy guard drops the parties of a
+  contract, the labels of a form and a lowercase adjective that the model takes for names, and
+  it read none of them through the marks. It does now, so "„Wykonawcą”", "(dalej: „Sprzedawca”)"
+  and "„Zamawiającym”" go out as written. A quoted word that is on no list and that the model
+  still takes for a company, "„Kredytobiorcą”", is masked as before, and now as the word alone,
+  so the same form further down the text is masked with it.
+
+On OpenPII's test part, KPWr, the 13 sample documents and the agent's calls every score is the
+one of 0.5.0, with the arbiter too.
+
 - **The label of a land register's number is not masked as a company.** With the spaCy guard
   "Nieruchomość, KW nr AB1C/00012345/4, jest obciążona hipoteką." went out as "Nieruchomość,
   <FIRMA_1> <KW_1>, jest obciążona hipoteką." and "Numer KW: AB1C/00012345/4." as "Numer
@@ -51,6 +121,17 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   agent's calls score as before, and in paranoid mode the agent's calls carry 266 tokens that
   hide nothing instead of 267. The README's headline numbers, its chart and its demo are those
   of 0.5.0 until the next release is measured.
+
+### Changed
+
+- **`WELL_KNOWN_NAMES` holds "Word" and "MIT".** With the list, as the gateway uses it, "Word
+  wraca zamaskowany" went out as "<OSOBA_1> wraca zamaskowany", "do Worda" as "do <FIRMA_1>" and
+  "na licencji MIT" as "na licencji <FIRMA_1>", after which a "Mit" that opened a sentence, the
+  myth, went out as the same company. Neither is a first name. A person of either name whom the
+  name guard finds, "pani Word" or "Jan Mit", stays masked, as "pani Płatnik" does; a "Mita" or a
+  "Word" that only the language model takes for somebody now goes out as written. "Claude" is
+  still not on the list, since it is a first name too: "ChatGPT, Claude czy Gemini" goes out with
+  "<OSOBA_1>" for the model, and "Claude Code" as written.
 
 ## [0.5.0] - 2026-12-14
 
