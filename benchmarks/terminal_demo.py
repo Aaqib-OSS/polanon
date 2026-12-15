@@ -194,7 +194,7 @@ def _scenes(language: str) -> list[list[Line]]:
     header = (
         "OpenPII, 1,000 held-out Polish texts" if en else "OpenPII, 1000 polskich tekstów do testu"
     )
-    alarms = "2,641" if en else "2 641"
+    alarms = "2,640" if en else "2 640"
     # polanon with spaCy's model, then with the arbiter, then with the arbiter and the judge;
     # Presidio last. The best of each row is green.
     rows = [
