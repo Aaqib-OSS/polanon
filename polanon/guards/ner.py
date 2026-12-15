@@ -19,6 +19,7 @@ from itertools import accumulate, pairwise
 from pathlib import Path
 from typing import Any
 
+from polanon._quotes import unquoted
 from polanon.guards._software_english import SOFTWARE_WORDS
 from polanon.guards.base import Guard
 from polanon.guards.names_pl import NAME_FORMS, fold, is_common_adjective
@@ -1179,6 +1180,12 @@ class NerGuard(Guard):
         next line. A name never spans two lines in the documents this library is written for, nor
         two cells of a CSV file or a Markdown table: across "FV/2026/10/014;Studio Lumen" the model
         read one company, and the invoice number was masked with it.
+
+        A label is one in quotation marks too. The model reads the marks as letters of the word
+        between them, so of "zwany dalej „Wykonawcą”" it found a company, "„Wykonawcą”", which
+        the list of labels did not hold. The span of a name stays as the model found it, marks
+        included: the ML filter and the arbiter were fitted on such spans, and the pipeline
+        leaves the marks out once they are done (see :mod:`polanon._quotes`).
         """
         spans: list[Span] = []
         cursor = start
@@ -1186,7 +1193,8 @@ class NerGuard(Guard):
             piece_start = cursor
             cursor += len(piece) + 1
             stripped = piece.strip().strip(_EAST_ASIAN_MARKS).strip()
-            if not stripped or _is_only_labels(stripped) or _is_lowercase_adjective(stripped):
+            named = unquoted(stripped)
+            if not named or _is_only_labels(named) or _is_lowercase_adjective(named):
                 continue
             offset = piece.index(stripped)
             spans.append(

@@ -1209,7 +1209,9 @@ court, tax, city and municipal offices, county offices (starostwa), the self-gov
 boards, the police and the social insurance office (Zakład Ubezpieczeń Społecznych), in every
 grammatical case, in capitals and without Polish letters.
 Only what a guard or the judge took for an organisation or a place wholly inside such a name is
-left readable. A person next to one ("sędzia Anna Nowak", "komornik Jan Kowalski"), a case
+left readable. Quotation marks around a name are no part of it: "„Sąd Rejonowy w Rzeszowie”" is
+read as the name between them, and the marks stay in the text. A person next to one ("sędzia
+Anna Nowak", "komornik Jan Kowalski"), a case
 number, any other identifier, a company whose name merely holds one ("Urząd Skarbowy Consulting
 Sp. z o.o."), the denylist and every value the conversation has already masked stay masked. A
 town masked as where somebody lives is masked in a court's or an office's name too, in whichever
@@ -1274,8 +1276,11 @@ anonymizer.anonymize_sync("Wniosek EMP-11111").anonymized  # "Wniosek <EMPLOYEE_
 The score decides who wins where detections overlap: 1.0 for a value a checksum, a label or an
 official format vouches for, 0.85 for a statistical guess; the judge's findings score 0.5. A Polish
 name with its surname scores 0.9 and a first name alone 0.8, so a guess of a place wins over it. A
-secret is masked whole, with whatever was detected inside it. A span outside the text, a type
-spelled any other way, or one spelled like a built-in token label (`OSOBA`, `DATA`) raises
+secret is masked whole, with whatever was detected inside it. A quotation mark at an end of a
+name, a span of the type `PERSON`, `ORG`, `LOCATION` or `OTHER`, stays in the text, outside the
+token, "„<FIRMA_1>”", unless the mark it pairs with is inside the name, as in "Spółdzielnia
+„Zorza”"; a span of any other type is masked as your guard returned it. A span outside the text,
+a type spelled any other way, or one spelled like a built-in token label (`OSOBA`, `DATA`) raises
 `ValueError` naming your guard.
 
 ## Before you rely on it

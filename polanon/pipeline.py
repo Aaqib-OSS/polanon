@@ -39,6 +39,7 @@ from polanon._matching import (
     type_of,
     value_keys,
 )
+from polanon._quotes import unquoted
 from polanon._view import View, detection_view
 from polanon.allowlist import Allowlist
 from polanon.guards.base import Guard
@@ -785,14 +786,21 @@ def _apply_findings(
 
     The names of courts, prosecutors' offices and public authorities stay as stage 1 left them: a
     finding placed inside one is dropped as a guard's detection would be.
+
+    A finding quoted with the quotation marks around it is the name between them, as a guard's
+    detection is (see :mod:`polanon._quotes`): "„Zorzabud”" masks every "Zorzabud" of the text,
+    and the marks stay outside the token.
     """
-    wanted = [
-        (finding.text.strip(), finding.entity_type)
+    named = [
+        (unquoted(finding.text.strip()), finding.entity_type)
         for finding in findings
-        if finding.entity_type in enabled
-        and len(finding.text.strip()) >= MIN_FINDING_CHARS
-        and CASED_TOKEN_RE.search(finding.text) is None
-        and (allowlist is None or not allowlist.exempts(finding.entity_type, finding.text))
+        if finding.entity_type in enabled and CASED_TOKEN_RE.search(finding.text) is None
+    ]
+    wanted = [
+        (text, entity_type)
+        for text, entity_type in named
+        if len(text) >= MIN_FINDING_CHARS
+        and (allowlist is None or not allowlist.exempts(entity_type, text))
     ]
     masked = masking.masked
     view = detection_view(masked)

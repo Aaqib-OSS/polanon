@@ -117,6 +117,9 @@ ignore = [
 "tests/**" = ["D", "ANN", "S105", "S106"]
 # The judges import httpx when they load, so they are imported after the skip that checks for it.
 "tests/test_judges.py" = ["E402"]
+# The quotation marks of every language, which the linter reads as look-alikes of a comma or an
+# accent, are what these tests are about.
+"tests/test_quotes.py" = ["RUF001"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
