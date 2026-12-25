@@ -1,0 +1,198 @@
+"""Values written next to the name of their field: a table, a CSV file, JSON, code, a query string.
+
+The rules read a label right before a value, as a sentence or a form has it. In data the name of
+the field stands elsewhere: in quotes before a colon, before "=", in the cell to the left or at the
+top of the column. This module only finds which text names which value; what a name says about its
+value is for :mod:`polanon.guards._fields` and the secrets guard to tell.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterator
+from itertools import pairwise
+from typing import NamedTuple
+
+
+class Named(NamedTuple):
+    """A value and the name of its field, with where the value stands in the text."""
+
+    name: str
+    start: int
+    end: int
+
+
+#: The longest text read as the name of a field, and the longest line read as a row.
+_LONGEST_NAME = 60
+_LONGEST_ROW = 5_000
+_QUOTES = "\"'"
+
+#: A key in quotes and its value, as JSON, a Python dictionary or a PHP array writes them. Without
+#: quotes a value is a number, so ``null`` and a variable's name are none.
+_QUOTED_KEY = re.compile(
+    r"[\"'`](?P<key>[@$#]?[^\W\d][\w .:/-]{0,59})[\"'`]\s{0,20}(?::|=>?)\s{0,20}"
+    r"(?:\"(?P<dq>[^\"\n]{1,200})\"|'(?P<sq>[^'\n]{1,200})'"
+    r"|\[(?P<items>[^\[\]{}]{1,1000})\]|(?P<bare>\d(?:[ -]?\d){3,33})(?![\w.]))"
+)
+_ITEM = re.compile(r"\"(?P<dq>[^\"\n]{1,200})\"|'(?P<sq>[^'\n]{1,200})'")
+#: A name before "=", as code, a query string, a log or an XML attribute writes it, ``city=Radom``,
+#: or before a colon when the value is in quotes, ``city: "Radom"``. A value without quotes runs to
+#: the next separator or the next name; one that a bracket follows is a call, ``Column(String)``.
+_ASSIGNED = re.compile(
+    r"(?<![\w\"'`.-])(?P<key>[^\W\d][\w.-]{1,59})[ \t]{0,20}"
+    r"(?:=[ \t]{0,20}(?:\"(?P<dq>[^\"\n]{1,200})\"|'(?P<sq>[^'\n]{1,200})'"
+    r"|(?P<bare>[^\s\"'=,;&|<>(){}\[\]][^\"'=,;&|<>(){}\[\]\n\t]{0,80}?)"
+    r"(?=[ \t]*(?:[,;&|<>)}\]\n\t\r]|$)|[ \t]+[^\W\d][\w.-]*=))"
+    r"|:[ \t]{0,20}(?:\"(?P<cdq>[^\"\n]{1,200})\"|'(?P<csq>[^'\n]{1,200})'))"
+)
+#: The line under the headings of a Markdown table.
+_RULE = re.compile(r"[ \t|:]*--[ \t|:-]*")
+_CELL = {
+    separator: re.compile(
+        rf"[ \t]*\"(?:[^\"\n]|\"\")*\"[ \t]*(?=[{separator}]|$)|[^{separator}\n]*"
+        if separator != "\t"
+        else r"[^\t\n]*"
+    )
+    for separator in ("\t", "|", ";", ",")
+}
+
+
+def keyed(text: str) -> Iterator[Named]:
+    """Yield every value written after a key: ``"city": "Radom"``, ``city=Radom``."""
+    for match in _QUOTED_KEY.finditer(text):
+        if match["items"] is None:
+            yield _named(match, match["key"], ("dq", "sq", "bare"))
+            continue
+        for item in _ITEM.finditer(text, *match.span("items")):
+            yield _named(item, match["key"], ("dq", "sq"))
+    if "=" in text or ":" in text:
+        for match in _ASSIGNED.finditer(text):
+            yield _named(match, match["key"], ("dq", "sq", "bare", "cdq", "csq"))
+
+
+def _named(match: re.Match[str], key: str, groups: tuple[str, ...]) -> Named:
+    group = next(group for group in groups if match[group] is not None)
+    return Named(key, *match.span(group))
+
+
+def in_cells(text: str, names_a_field: Callable[[str], bool]) -> Iterator[Named]:
+    """Yield every cell of a table with the name of its field, from its left or from the top.
+
+    Rows are lines with their cells apart by tabs, "|" or ";". A comma stands in every sentence, so
+    lines with commas are a table only under a row of headings, and only while each has as many
+    cells as it. A first row of names alone heads its columns, "imie;nazwisko;kwota"; elsewhere a
+    cell is named by the one before it, "PESEL;50810112354".
+
+    Args:
+        text: the text to read.
+        names_a_field: whether a cell is the name of a field, any field a table may have.
+    """
+    rows: list[list[tuple[int, int]]] = []
+    current = ""
+    ruled = False
+    position = 0
+    for line in text.split("\n"):
+        start, position = position, position + len(line) + 1
+        line = line.rstrip("\r")
+        if current == "|" and _RULE.fullmatch(line):
+            ruled = ruled or len(rows) == 1
+            continue
+        separator = _separator(line, current)
+        if separator != current:
+            yield from _table(text, rows, current, ruled, names_a_field)
+            rows, current, ruled = [], separator, False
+        if separator:
+            rows.append(_cells(line, start, separator))
+    yield from _table(text, rows, current, ruled, names_a_field)
+
+
+def _separator(line: str, current: str) -> str:
+    """What keeps the cells of a line apart, the one of the rows above it first."""
+    if len(line) > _LONGEST_ROW:
+        return ""
+    if current and current in line:
+        return current
+    return next((separator for separator in _CELL if separator in line), "")
+
+
+def _cells(line: str, start: int, separator: str) -> list[tuple[int, int]]:
+    """Where each cell of a row stands in the text, its quotes and the spaces around it left out."""
+    cells = []
+    position = 0
+    while position <= len(line):
+        match = _CELL[separator].match(line, position)
+        first, last = (position, position) if match is None else match.span()
+        position = last + 1
+        while first < last and line[first] in " \t":
+            first += 1
+        while first < last and line[last - 1] in " \t":
+            last -= 1
+        if last - first >= 2 and line[first] in _QUOTES and line[first] == line[last - 1]:
+            first, last = first + 1, last - 1
+        cells.append((start + first, start + last))
+    if separator == "|" and len(cells) > 2:  # "| a | b |" has no cell outside its bars
+        cells = cells[line.lstrip().startswith("|") : len(cells) - line.rstrip().endswith("|")]
+    return cells
+
+
+def _table(
+    text: str,
+    rows: list[list[tuple[int, int]]],
+    separator: str,
+    ruled: bool,
+    names_a_field: Callable[[str], bool],
+) -> Iterator[Named]:
+    if not rows:
+        return
+    heading = [text[start:end] for start, end in rows[0]]
+    if len(rows) > 1 and _heads_columns(
+        text, heading, rows[0], rows[1], separator, ruled, names_a_field
+    ):
+        named = [column for column, name in enumerate(heading) if names_a_field(name)]
+        for row in rows[1:]:
+            if len(row) != len(heading):
+                if separator == ",":
+                    return
+                continue
+            for column in tuple(named):
+                start, end = row[column]
+                if names_a_field(text[start:end]):
+                    named.remove(column)  # another table under this one, with headings of its own
+                elif start < end:
+                    yield Named(heading[column], start, end)
+        return
+    if separator == ",":
+        return
+    for row in rows:
+        for (name_start, name_end), (start, end) in pairwise(row):
+            name = text[name_start : min(name_end, name_start + _LONGEST_NAME + 1)]
+            if start < end and names_a_field(name) and not names_a_field(text[start:end]):
+                yield Named(name, start, end)
+
+
+def _heads_columns(
+    text: str,
+    heading: list[str],
+    first_row: list[tuple[int, int]],
+    second: list[tuple[int, int]],
+    separator: str,
+    ruled: bool,
+    names_a_field: Callable[[str], bool],
+) -> bool:
+    """Whether the first row of a table names its columns, not the first of its values."""
+    if not any(names_a_field(name) for name in heading):
+        return False
+    if ruled:
+        return True
+    if any(len(name) > _LONGEST_NAME or any(map(str.isdigit, name)) for name in heading):
+        return False
+    if separator == ",":
+        if len(second) != len(heading) or not all(heading):
+            return False
+        # "Podaj miasto, ulicę" is a sentence: a file has no space after its commas, or only names.
+        spaced = any(text[start - 1].isspace() for start, _ in first_row[1:])
+        if spaced and not (len(heading) > 2 and all(map(names_a_field, heading))):
+            return False
+    first = text[slice(*second[0])]
+    # "Nazwisko;Lis" over "Stanowisko;Kierownik" is a list of fields, one in a row.
+    return not (len(heading) == 2 and names_a_field(first))

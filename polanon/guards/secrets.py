@@ -10,7 +10,8 @@ import re
 import unicodedata
 from collections.abc import Callable, Iterator
 
-from polanon.guards.base import Guard
+from polanon.guards import _tables
+from polanon.guards.base import Guard, not_found_yet
 from polanon.types import Span
 
 #: The header of a private key in any armor: PEM ("RSA", "EC", "ENCRYPTED", "OPENSSH", none) and
@@ -30,7 +31,9 @@ _WHOLE_MATCH: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}"),  # GitLab personal access tokens
     re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}"),
     re.compile(r"https://hooks\.slack\.com/services/[A-Za-z0-9/_-]+"),
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),  # AWS keys, the temporary ones too
+    re.compile(r"\bnpm_[A-Za-z0-9]{36,}"),
+    re.compile(r"\bhf_[A-Za-z0-9]{30,}"),  # Hugging Face
     re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),
     # A JWT starts where a base64url run starts: "\b" also let a match start after every "-" in a
     # long "eyJ-eyJ-..." run, and each start scanned to the end of the run, quadratically.
@@ -57,6 +60,15 @@ _BEARER = re.compile(r"(?i)\bBearer\s+(?P<value>[A-Za-z0-9._~+/-]{12,}=*)")
 
 #: The base64 ``user:password`` pair of an ``Authorization: Basic ...`` header.
 _BASIC_AUTH = re.compile(r"(?i)\bAuthorization\s*:\s*Basic\s+(?P<value>[A-Za-z0-9+/]{8,}=*)")
+
+#: The key of an Azure connection string, "AccountKey=...;EndpointSuffix=...".
+_ACCOUNT_KEY = re.compile(
+    r"(?i)\b(?:Account|SharedAccess)Key\s*=\s*(?P<value>[A-Za-z0-9+/]{20,}={0,2})"
+)
+#: The password of ``curl -u user:password``; a variable, ``"$USER:$PASS"``, is none.
+_CURL_USER = re.compile(
+    r"\bcurl\b[^\n|]{0,300}?[ \t](?:-u|--user)[ \t=]*[\"']?[^\s:\"'$]{1,100}:(?P<value>[^\s\"'$]+)"
+)
 
 #: The words that name a password-like value. They may name what it opens, "hasło do Wi-Fi:".
 _CREDENTIAL_LABELS = r"password|passwd|has[łl]o|has[łl]a|pin|kod\s+dost[ęe]pu"
@@ -103,6 +115,22 @@ _LABELLED = re.compile(
 _NAMED_ASSIGNMENT = re.compile(
     rf"(?i)(?<![A-Za-z0-9])(?:{_CREDENTIAL_LABELS})(?:[ \t]+(?:do|dla|od))?"
     r"(?:[ \t]+[^\W\d_][\w-]{0,19}){1,2}[ \t]*:[ \t]*" + _VALUE.format(stop="", shortest=4)
+)
+
+#: The password in a sentence that names what it opens, "Hasło do poczty to Zima2026!", or that
+#: says what it is, "hasło brzmi Zima2026!", and after "pass:", which is also "Pass: 12 tests". The
+#: value must look like a password: "hasło do poczty to podstawa" is advice.
+_SAID = re.compile(
+    r"(?i)(?<![A-Za-z0-9])(?:(?:has[łl]o|password|kod\s+dost[ęe]pu)"
+    r"(?:[ \t]+(?:do|dla|od|na)(?:[ \t]+[^\W\d_][\w-]{0,19}){1,3}?)?"
+    r"[ \t]+(?:to|brzmi|jest|is)[ \t]*:?"
+    r"|pass[ \t]*[:=])[ \t]*" + _VALUE.format(stop=",;", shortest=6)
+)
+#: The six digits of a BLIK payment, "kod BLIK: 123456". "BLIK 123456 zł" is an amount.
+_BLIK = re.compile(
+    r"(?i)(?<!\w)kod(?:u|em)?[ \t]{1,9}(?:p[łl]atno[śs]ci[ \t]{1,9})?BLIK(?:-?(?:a|u|iem))?"
+    r"(?:[ \t]{1,9}to)?"
+    r"[ \t]{0,9}[:=-]?[ \t]{0,9}(?P<value>\d{3}[ -]?\d{3})(?!\d)"
 )
 
 #: A PIN is four to eight digits, shorter than any other labelled secret, so it gets its own rule:
@@ -166,6 +194,16 @@ _DATE_OR_TIME = re.compile(r"\d{1,4}(?:[-./:]\d{1,4}){1,2}")
 def _looks_like_a_named_secret(value: str) -> bool:
     """Return whether the value after "Hasło administratora:" is the password, not a date."""
     return _looks_like_a_secret(value) and _DATE_OR_TIME.fullmatch(value) is None
+
+
+def _looks_like_a_said_secret(value: str) -> bool:
+    """Whether a word a sentence gives as the password has letters and a digit or a symbol."""
+    return _looks_like_a_named_secret(value) and any(map(str.isalpha, value))
+
+
+def _looks_like_a_cell_secret(value: str) -> bool:
+    """Whether a cell under "Hasło" is a password: "hasło" also heads the entries of a glossary."""
+    return len(value) >= 4 and not re.search(r"\s", value) and _looks_like_a_named_secret(value)
 
 
 #: A quoted key and its value, as JSON, a Python dictionary or a PHP array writes them:
@@ -300,10 +338,14 @@ _VALUE_RULES: tuple[tuple[re.Pattern[str], float, Callable[[str], bool] | None],
     (_URL_CREDENTIALS, 1.0, None),
     (_BEARER, 1.0, _looks_like_a_token),
     (_BASIC_AUTH, 1.0, None),
+    (_ACCOUNT_KEY, 1.0, None),
+    (_CURL_USER, 1.0, None),
+    (_BLIK, 0.9, None),
     (_ASSIGNMENT, 0.9, None),
     (_NAMED_ASSIGNMENT, 0.9, _looks_like_a_named_secret),
     (_PIN, 0.9, None),
     (_LABELLED, 0.88, _looks_like_a_secret),
+    (_SAID, 0.88, _looks_like_a_said_secret),
 )
 
 
@@ -328,6 +370,26 @@ def _keyed_credentials(text: str) -> Iterator[tuple[int, int]]:
             start, end = _value_span(one)
             if _is_the_credential(kind, text[start:end]):
                 yield start, end
+
+
+def _credentials_in_cells(text: str) -> Iterator[tuple[int, int]]:
+    """The extent of every password in a table: "Hasło;Zima2026!", "| Hasło | Zima2026! |"."""
+    if _PASSWORD_HEADING.search(text) is None:
+        return
+    for name, start, end in _tables.in_cells(text, _heads_a_credential_table):
+        value = text[start:end]
+        kind = credential_kind(name)
+        if _is_the_credential(kind, value) and (kind == "pin" or _looks_like_a_cell_secret(value)):
+            yield start, end
+
+
+#: What a text with a password in a table holds.
+_PASSWORD_HEADING = re.compile(r"(?i)has[łl]|passw|pwd|\bpin\b|token|secret|key|klucz")
+
+
+def _heads_a_credential_table(cell: str) -> bool:
+    """Whether a cell names a credential. Other headings need no name here, only no digit."""
+    return len(cell) <= 60 and credential_kind(cell) is not None
 
 
 class SecretsGuard(Guard):
@@ -359,4 +421,7 @@ class SecretsGuard(Guard):
         spans.extend(
             Span(start, end, "SECRET", 0.9, self.name) for start, end in _keyed_credentials(text)
         )
-        return spans
+        in_cells = [
+            Span(start, end, "SECRET", 0.9, self.name) for start, end in _credentials_in_cells(text)
+        ]
+        return spans + not_found_yet(in_cells, spans)
