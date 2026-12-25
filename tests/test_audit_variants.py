@@ -111,6 +111,29 @@ def test_a171_what_only_looks_like_one_stays(text):
     assert masked(text) == text
 
 
+# --- A172: somebody's own XML, indented ---
+
+
+def test_a172_a_value_on_its_own_line_in_xml_is_masked(tmp_path):
+    pytest.importorskip("docx")
+    import zipfile
+
+    from polanon.docs import mask_file
+    from tests.docs_files import docx_of
+
+    source, target = tmp_path / "a.docx", tmp_path / "b.docx"
+    data = "<k><nazwisko>\n  Wichrowska\n</nazwisko><krs> 0000123450 </krs></k>"
+    body = "<w:p><w:r><w:t>x</w:t></w:r></w:p>"
+    docx_of(source, body, {"customXml/item5.xml": ("", "application/xml", data.encode())})
+    mapping = mask_file(source, target, ANONYMIZER).mapping
+    with zipfile.ZipFile(target) as archive:
+        copy = archive.read("customXml/item5.xml").decode()
+    assert "Wichrowska" not in copy
+    assert "0000123450" not in copy
+    assert "<nazwisko>\n  <" in copy.replace("&lt;", "<")
+    assert "Wichrowska" in mapping.values()
+
+
 # --- A177: more surnames that change their stem ---
 
 

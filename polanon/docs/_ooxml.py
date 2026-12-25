@@ -251,6 +251,11 @@ def _named(element: Any, name: str | None = None) -> _Label | None:
 
 def _under(label: _Label | None, value: str, write: Callable[[str], None]) -> Segment:
     """A value read after the label its name gives it; the label is written nowhere."""
+    held = value.strip()
+    if held != value and held:
+        # Indented XML has the value on a line of its own, where its label did not reach it.
+        before, after = value[: value.index(held)], value[value.index(held) + len(held) :]
+        return _under(label, held, lambda new: write(before + new + after))
     text = with_lost_zeros(value, labelled=label is not None and label.before == "PESEL: ")
     if label is None or not (label.texts or text.strip().isdigit()):
         return single(text, write)
