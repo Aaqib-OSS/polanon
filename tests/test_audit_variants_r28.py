@@ -91,3 +91,20 @@ def test_a203_marks_are_read_in_linear_time(piece):
     started = time.perf_counter()
     detection_view((piece * 100_000)[:100_000])
     assert time.perf_counter() - started < 2
+
+
+# --- A204: Marek, a brand in lowercase, with a surname nothing else tells ---
+
+
+@pytest.mark.parametrize(
+    "text", ["Klient: Marek Żółw", "Marek Kozioł podpisał umowę.", "Dzwonił Mikołaj Żółw."]
+)
+def test_a204_marek_with_a_capital_takes_the_name_after_him(text):
+    assert not any(name in masked(text) for name in ("Marek", "Mikołaj", "Żółw", "Kozioł"))
+
+
+@pytest.mark.parametrize(
+    "text", ["nowych marek Kozioł", "MAREK ODZIEŻOWYCH", "Lista marek: Toyota", "Marek nie ma"]
+)
+def test_a204_brands_stay(text):
+    assert masked(text) == text

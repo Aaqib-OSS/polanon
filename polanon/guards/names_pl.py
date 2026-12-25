@@ -1743,7 +1743,9 @@ def _around_first_name(
     index = position[0]
     ambiguous = words[index].key in AMBIGUOUS_FORMS
     governed = ambiguous and address is None and _stands_in_the_genitive(text, words, index)
-    trusted = address is not None or not ambiguous or governed
+    # "Klient: Marek Żółw": with a capital and a word written as a name after it, Marek is no brand.
+    called = words[index].key in _LONE_IN_A_CELL and _is_title_case(words[index].text)
+    trusted = address is not None or not ambiguous or governed or called
     tags = (readings & address or readings) if address is not None else readings
     first = last = index
     cell = None
@@ -1781,7 +1783,7 @@ def _around_first_name(
             else:
                 cell = surname_index
 
-    if governed and last == index:
+    if (governed or (called and address is None)) and last == index:
         trusted = False  # "od Marka" alone would mask "Marka" the brand in the rest of the text
     if last == index and cell is None and address is None:
         before = _surname_before(text, words, position, tags, trusted)
@@ -1855,7 +1857,8 @@ def _names_in_cells(text: str) -> Iterator[tuple[int, int]]:
                     yield table.rows[number][column]
 
 
-#: Ambiguous first names that, filling a cell on their own with a capital, are nothing else.
+#: Ambiguous first names that, filling a cell on their own with a capital or with a surname after
+#: them, are nothing else.
 _LONE_IN_A_CELL = frozenset({"marek", "mikolaj"})
 
 
@@ -1987,6 +1990,11 @@ _TAKES_A_GENITIVE = frozenset(
         """
     )
 )
+
+
+def _is_title_case(word: str) -> bool:
+    """Whether a word has a capital in front alone: "Marek", not "MAREK", which may be brands."""
+    return word[:1].isupper() and word[1:].islower()
 
 
 def _stands_in_the_genitive(text: str, words: list[_Word], index: int) -> bool:
