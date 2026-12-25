@@ -1198,3 +1198,31 @@ async def test_a_provider_s_error_comes_back_as_it_was_without_the_mapping():
     assert response.status_code == 429
     assert "return_pii_map" not in response.text
     assert "Kowalski" not in response.text
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\x85"])
+async def test_a_line_separator_inside_a_streamed_event_does_not_cut_it(separator):
+    """httpx ends a line at these too: the event was cut in two, and its token never restored."""
+    chunk = {"id": "s1", "choices": [{"index": 0, "delta": {"content": f"A{separator}<OSOBA_1>"}}]}
+    event = f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n"
+    async with client(_stream_provider([event, "data: [DONE]\n\n"])) as gw:
+        response = await gw.post("/v1/chat/completions", json=chat("Jan Kowalski?", stream=True))
+    assert separator not in response.text  # escaped, for a client that ends lines there as well
+    events = [json.loads(line[6:]) for line in response.text.split("\n") if line[:7] == "data: {"]
+    text = "".join(event["choices"][0]["delta"]["content"] for event in events)
+    assert text == f"A{separator}Jan Kowalski"
+
+
+async def test_the_lines_of_a_stream_are_the_same_however_its_bytes_are_cut():
+    from polanon.gateway.app import _event_lines
+
+    stream = "event: a\r\ndata: ż\u2028ó\r\n\r\ndata: b\rdata: c\n\ndata: łd".encode()
+    lines = ["event: a", "data: ż\u2028ó", "", "data: b", "data: c", "", "data: łd"]
+    for size in range(1, len(stream) + 1):
+
+        async def cut(size=size):
+            for start in range(0, len(stream), size):
+                yield stream[start : start + size]
+                yield b""
+
+        assert [line async for line in _event_lines(cut())] == lines

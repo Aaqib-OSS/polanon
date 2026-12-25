@@ -25,6 +25,8 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - **A short message in a long conversation is masked four times faster.** The form of every person of
   the mapping was worked out again for each text: a sentence of 70 characters took 22 ms beside 400
   people and takes 6 ms, and a conversation of 200 messages that each name a person 1.8 s, not 4.2.
+- **A streamed event with U+2028, U+2029 or U+0085 in it is not cut in two.** Its client got broken
+  JSON and a token in place of the value. The gateway now sends the three as escapes.
 - **The gateway masks the fields it does not know.** `documents` of a RAG call, a tool's
   `input_examples` or `user_location`, `stop`, `prompt_cache_key`, a custom tool's description and
   any field an API adds went to the provider as they came, with nothing in the log. They are now

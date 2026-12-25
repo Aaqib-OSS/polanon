@@ -31,7 +31,7 @@ import logging
 import re
 import time
 from collections import Counter
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -462,7 +462,7 @@ class Gateway:
                         ],
                     }
                 )
-                async for line in response.aiter_lines():
+                async for line in _event_lines(response.aiter_bytes()):
                     for out in lines.line(line):
                         await send({"type": "http.response.body", "body": out, "more_body": True})
                 for out in lines.end():
@@ -896,6 +896,34 @@ def _with_mapping(answer: Any, turn: MaskedTurn) -> Any:
     return {**answer, "return_pii_map": _returned(turn)} if isinstance(answer, dict) else answer
 
 
+#: What ends a line of an event stream, and nothing else does.
+_LINE_END = re.compile(rb"\r\n|\n|\r")
+
+
+async def _event_lines(chunks: AsyncIterable[bytes]) -> AsyncIterator[str]:
+    """The lines of an event stream, however its bytes were cut into chunks.
+
+    httpx's ``aiter_lines`` also ends a line at U+2028, U+2029 and U+0085, which JSON may hold as
+    they are: an event with one was cut in two, and neither half was JSON to restore.
+    """
+    held: list[bytes] = []
+    after_return = False
+    async for chunk in chunks:
+        if not chunk:
+            continue
+        if after_return and chunk.startswith(b"\n"):
+            chunk = chunk[1:]  # the second half of a "\r\n" cut between two chunks
+        after_return = chunk.endswith(b"\r")
+        *lines, rest = _LINE_END.split(chunk)
+        for line in lines:
+            yield b"".join([*held, line]).decode("utf-8", "replace")
+            held.clear()
+        if rest:
+            held.append(rest)
+    if held:
+        yield b"".join(held).decode("utf-8", "replace")
+
+
 class _ChatLines:
     """The event stream of a chat completion, restored line by line.
 
@@ -998,8 +1026,14 @@ class _MessagesLines(_ResponsesLines):
         self._stream = MessagesStream(mapping)  # type: ignore[assignment]
 
 
+#: Characters some clients end a line at, written as escapes in an event, where only JSON's
+#: strings can hold them.
+_LINE_SEPARATORS = str.maketrans({char: f"\\u{ord(char):04x}" for char in "\u0085\u2028\u2029"})
+
+
 def _dumps(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False)
+    """A value as the JSON of one event of a stream, on one line for every client."""
+    return json.dumps(value, ensure_ascii=False).translate(_LINE_SEPARATORS)
 
 
 async def _send_json(
