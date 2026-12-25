@@ -108,7 +108,7 @@ _NAMED_ASSIGNMENT = re.compile(
 #: "PIN 4321", "PIN do karty: 4321", "kod PIN to 4321".
 _PIN = re.compile(
     r"(?i)(?<![A-Za-z0-9])PIN(?:-?(?:u|em|y))?(?:\s+(?:do\s+[\w-]+|karty|kod|code|to))*"
-    r"\s*[:=]?\s*(?P<value>\d{4,8})(?!\d)"
+    r"\s*(?:[:=]\s*)?(?P<value>\d{4,8})(?!\d)"
 )
 
 

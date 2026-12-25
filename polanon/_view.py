@@ -61,6 +61,8 @@ _NEEDS_VIEW = re.compile(
     + DASHES
     + "".join(sorted(INVISIBLE))
     + "]|"
+    # Only where a run of backslashes starts: tried at each of them, a long run took quadratic time.
+    + r"(?<!\\)"
     + _ESCAPE.pattern
     + "|"
     + _WORD_AFTER_THE_COLON

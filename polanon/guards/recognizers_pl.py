@@ -307,7 +307,7 @@ _SHORT_HOUSE = (
 ADDRESS_BEFORE_POSTCODE_PATTERN = re.compile(
     rf"(?<![\w.]){_NAME_PART}"
     rf"(?:[ \t]+(?:{_NAME_PART}|{_TITLE}|{_STREET_LINKS})){{0,{_STREET_WORDS - 1}}}[ \t]+"
-    rf"(?:{_HOUSE_NR}[ \t]*)?{_SHORT_HOUSE}(?=[ \t]*,?[ \t]*\d{{2}}-\d{{3}}\b)"
+    rf"(?:{_HOUSE_NR}[ \t]*)?{_SHORT_HOUSE}(?=[ \t]*(?:,[ \t]*)?\d{{2}}-\d{{3}}\b)"
 )
 
 #: A street without its prefix that a sentence names: "Adres: Japczaka 17", "zam. Długa 5",
@@ -322,7 +322,7 @@ _STREET_WITHOUT_PREFIX = (
 )
 ADDRESS_AFTER_LABEL_PATTERN = re.compile(
     r"(?<![\w.])(?i:adres|zam\.|zamieszka[łl][aey]|mieszka(?:[ \t]+(?:przy|na))?)(?!\w)"
-    rf"[ \t]*:?[ \t]*(?P<value>{_STREET_WITHOUT_PREFIX})"
+    rf"[ \t]*(?::[ \t]*)?(?P<value>{_STREET_WITHOUT_PREFIX})"
 )
 ADDRESS_BEFORE_TOWN_PATTERN = re.compile(
     rf"(?<![\w.])(?i:z|ze|na|przy|do)[ \t]+(?P<value>{_STREET_WITHOUT_PREFIX})"
@@ -508,34 +508,34 @@ _DOCUMENT_SERIES = frozenset(
 #: Words that end right before an ID card number: "dowód osobisty nr", "seria i numer:".
 _ID_CARD_LABEL = re.compile(
     r"(?i)(?:dow[oó]d\w*|seri[aięy]\w*|identity\s+card|id\s+card)"
-    r"(?:\s+(?:osobist\w*|i\s+numer\w*|nr|no|number|numer\w*|to))*\.?\s*[:-]?\s*$"
+    r"(?:\s+(?:osobist\w*|i\s+numer\w*|nr|no|number|numer\w*|to))*\.?\s*(?:[:-]\s*)?$"
 )
 #: Words that end right before a passport number: "nr paszportu:", "passport no.".
 _PASSPORT_LABEL = re.compile(
-    r"(?i)(?:paszport\w*|passport)(?:\s+(?:nr|no|numer|number|to))?\.?\s*[:-]?\s*$"
+    r"(?i)(?:paszport\w*|passport)(?:\s+(?:nr|no|numer|number|to))?\.?\s*(?:[:-]\s*)?$"
 )
 #: Words that end right before a PESEL: "PESEL:", "nr PESEL", "numer PESEL to", and the social
 #: insurance number a translated form asks for, which in Poland is the PESEL.
 _PESEL_LABEL = re.compile(
     r"(?i)(?:pesel\w*|(?:nr|numer\w*)\.?\s+ubezpieczenia(?:\s+społeczn\w*)?)"
-    r"(?:\s+(?:nr|numer|to))?\.?\s*[:(-]?\s*$"
+    r"(?:\s+(?:nr|numer|to))?\.?\s*(?:[:(-]\s*)?$"
 )
 #: Words that end right before a KRS number: "KRS", "KRS nr", "wpisana do KRS pod numerem".
 _KRS_LABEL = re.compile(r"(?i)\bKRS(?:\s*(?:pod\s+)?(?:nr|numer\w*|no|number)\.?)?[\s:#-]*$")
 #: Words that end right before a NIP: "NIP:", "nr NIP", "NIP UE". A label starts a word.
-_NIP_LABEL = re.compile(r"(?i)(?<![^\W\d_])nip(?:\s+(?:ue|nr|numer|to))?\.?\s*[:(-]?\s*$")
+_NIP_LABEL = re.compile(r"(?i)(?<![^\W\d_])nip(?:\s+(?:ue|nr|numer|to))?\.?\s*(?:[:(-]\s*)?$")
 #: Words that end right before a payment card's number: "numer karty kredytowej", "nr karty:",
 #: "karta płatnicza nr", "card number".
 _CARD_LABEL = re.compile(
     r"(?i)(?:(?:nr|numer\w*)\.?\s+kart\w*(?:\s+(?:kredytow|płatnicz|debetow)\w*)?"
     r"|kart[aą]\s+(?:kredytow|płatnicz|debetow)\w*(?:\s+(?:nr|numer))?"
-    r"|(?:credit\s+|debit\s+)?card\s+(?:no|number))\.?\s*[:(-]?\s*$"
+    r"|(?:credit\s+|debit\s+)?card\s+(?:no|number))\.?\s*(?:[:(-]\s*)?$"
 )
 #: Phone labels: a nine-digit REGON-looking number after these is a phone (#8). A label starts a
 #: word, so the "tel" that ends "hotel" is none.
 _PHONE_LABEL = re.compile(
     r"(?i)(?<![^\W\d_])(?:tel(?:\.\s*kom\.?|\.)?|kom\.?|telefon\w*|komórk\w*|fax|phone)"
-    r"\s*[:-]?\s*$"
+    r"\s*(?:[:-]\s*)?$"
 )
 #: How far back a label is looked for: one short phrase, never the previous sentence.
 _LABEL_REACH = 40
@@ -555,7 +555,7 @@ _LAND_REGISTER_VALUE = r"[A-Za-z]{2}\d[A-Za-z]\s?/\s?\d{8}\s?/\s?\d"
 #: "w księdze wieczystej KW o numerze".
 _LAND_REGISTER_LABEL = (
     r"(?i:(?:\b(?:nr|numer)\.?\s+)?(?:\bKW\b|\bksi[ęe]g\w*\s+wieczyst\w*)"
-    r"(?:\s+(?:KW|nr|numer\w*|o\s+numerze)\.?)*)\s*[:-]?\s*"
+    r"(?:\s+(?:KW|nr|numer\w*|o\s+numerze)\.?){0,4})\s*(?:[:-]\s*)?"
 )
 
 #: One parcel number: the parcel and its divisions, "123", "123/4" or "123/4/2". Not the start of
@@ -576,7 +576,7 @@ _SLASHED_PARCEL_LIST = rf"{_SLASHED_PARCEL}(?:{_PARCEL_JOINT}{_SLASHED_PARCEL})*
 _PARCEL_NAME = r"dzia[łl](?:k\w*|ce|ek)"
 #: The register a parcel's number is kept in, cut short as it is next to "dz.": "ew.", "ewid.",
 #: "geod.".
-_PARCEL_REGISTER_SHORT = r"(?:(?:ew(?:id)?|geod)\.\s*)?"
+_PARCEL_REGISTER_SHORT = r"(?:(?:ew(?:id)?|geod)\.\s*+)?"
 #: The same written out too, next to "działka" or to the word for a number: "ewidencyjna",
 #: "o numerze ewidencyjnym", "numer geodezyjny", "nr ew.".
 _PARCEL_REGISTER = r"(?:ewidencyjn\w*|geodezyjn\w*|(?:ew(?:id)?|geod)\.)"
@@ -605,7 +605,7 @@ _PARCEL_NUMBER_WORD = (
 #: with a slash that are none either.
 _PARCEL_AFTER_NAME = (
     rf"(?i:\b{_PARCEL_NAME}{_PARCEL_KIND})"
-    rf"(?:(?i:{_PARCEL_NUMBER_WORD})\s*:?\s*(?P<value>{_PARCEL_LIST})"
+    rf"(?:(?i:{_PARCEL_NUMBER_WORD})\s*(?::\s*)?(?P<value>{_PARCEL_LIST})"
     rf"|(?:\s*:\s*|\s+)(?P<slashed>{_SLASHED_PARCEL_LIST}))"
 )
 #: The abbreviation and the reversed order: "dz. nr 123/4", "dz. ew. 12/3", "dz. nr ewid. 123/4",
@@ -613,9 +613,9 @@ _PARCEL_AFTER_NAME = (
 #: 45/7", "numer ewidencyjny działki: 245".
 _PARCEL_AFTER_ABBREVIATION = (
     r"(?i:"
-    rf"\bdz\.\s*{_PARCEL_REGISTER_SHORT}(?:(?:o\s+)?nr\.?\s*)?{_PARCEL_REGISTER_SHORT}"
-    rf"|\bdz\s+{_PARCEL_REGISTER_SHORT}nr\.?\s*{_PARCEL_REGISTER_SHORT}"
-    rf"|\b(?:nr|numer\w*)\.?(?:\s+{_PARCEL_REGISTER})?\s+{_PARCEL_NAME}{_PARCEL_KIND}\s*"
+    rf"\bdz\.\s*+{_PARCEL_REGISTER_SHORT}(?:(?:o\s+)?nr\.?\s*+)?{_PARCEL_REGISTER_SHORT}"
+    rf"|\bdz\s+{_PARCEL_REGISTER_SHORT}nr\.?\s*+{_PARCEL_REGISTER_SHORT}"
+    rf"|\b(?:nr|numer\w*)\.?(?:\s+{_PARCEL_REGISTER})?\s+{_PARCEL_NAME}{_PARCEL_KIND}\s*+"
     r")"
     rf":?\s*(?P<value>{_PARCEL_LIST})"
 )
@@ -642,7 +642,7 @@ _PROSECUTOR_CASE = (
 #: sygnaturą", "nr akt".
 _CASE_LABEL = (
     r"(?i:\bsyg(?:n|natur\w*)?\.?(?:\s+akt)?(?:\s+(?:sprawy|post[ęe]powania))?"
-    r"(?:\s+(?:nr|numer))?|\bnr\s+akt)\.?\s*[:-]?\s*"
+    r"(?:\s+(?:nr|numer))?|\bnr\s+akt)\.?\s*(?:[:-]\s*)?"
 )
 #: After its label a case number needs no Roman numeral: a bailiff's "Km 123/24", a
 #: Constitutional Tribunal's "K 12/23", an electronic writ's "Nc-e 1234/25".
@@ -665,14 +665,16 @@ _BAILIFF_CASE = rf"\b(?<!\d[ \t\u00a0]){_BAILIFF_REPERTORY}\.?[ \t\u00a0]*{_CASE
 #: km 1532/23", "komornik km 1532/23". Without them "km 12/24" is a kilometre.
 _BAILIFF_LABEL = (
     rf"(?:{_CASE_LABEL}|(?i:\b(?:spraw(?:ie|ach|om|[ayęeą])?|egzekuc\w*|komorni(?:k|cz)\w*)\b"
-    r"(?:\s+(?:egzekucyjn\w*|komornicz\w*))?(?:\s+(?:nr|numer)\b\.?)?)\s*[:-]?\s*)"
+    r"(?:\s+(?:egzekucyjn\w*|komornicz\w*))?(?:\s+(?:nr|numer)\b\.?)?)\s*(?:[:-]\s*)?)"
 )
 _LABELLED_BAILIFF_CASE = (
     rf"{_BAILIFF_LABEL}(?P<value>(?i:{_BAILIFF_REPERTORY})\.?[ \t\u00a0]*{_CASE_TAIL})"
 )
 #: A notarial deed's number in the notary's repertory A: "Repertorium A nr 1234/2024", "Rep. A
 #: 1234/2024".
-_NOTARIAL_DEED = r"(?i:\brep(?:ertorium)?\.?\s*A)\s*(?i:nr|numer)?\.?\s*(?P<value>\d{1,6}/\d{4})"
+_NOTARIAL_DEED = (
+    r"(?i:\brep(?:ertorium)?\.?\s*A)\s*(?:(?:(?i:nr|numer)\.?|\.)\s*)?(?P<value>\d{1,6}/\d{4})"
+)
 
 #: A degree to the third decimal or finer, a point to a hundred metres or closer: a house. A
 #: sign, the typographic minus too, may stand before it, and a degree sign after it.
@@ -747,9 +749,9 @@ _COORDINATE_KEY = (
 #: A latitude and a longitude under keys of their own, in either order: "lat": 50.0413, "lng":
 #: 21.9990, as a smart home's or a weather service's JSON gives a place.
 KEYED_COORDINATES_PATTERN = re.compile(
-    rf"(?i:(?P<first_key>{_COORDINATE_KEY}))[\"']?\s*[:=]?\s*[\"']?"
-    r"(?P<first>[-+\u2212]?\d{1,3}[.,]\d{3,15})(?!\d)[\"']?\s*[,;&]?\s*[\"']?"
-    rf"(?i:(?P<second_key>{_COORDINATE_KEY}))[\"']?\s*[:=]?\s*[\"']?"
+    rf"(?i:(?P<first_key>{_COORDINATE_KEY}))[\"']?\s*(?:[:=]\s*)?[\"']?"
+    r"(?P<first>[-+\u2212]?\d{1,3}[.,]\d{3,15})(?!\d)[\"']?\s*(?:[,;&]\s*)?[\"']?"
+    rf"(?i:(?P<second_key>{_COORDINATE_KEY}))[\"']?\s*(?:[:=]\s*)?[\"']?"
     r"(?P<second>[-+\u2212]?\d{1,3}[.,]\d{3,15})(?![\w]|[.,]\d)"
 )
 #: Coordinates in a map's link: "maps?q=50.0413,21.9990", "@50.0413,21.9990,17z",
@@ -765,7 +767,7 @@ MAP_LINK_COORDINATES_PATTERN = re.compile(
 #: characters and two of a checksum, "5260000005-20250626-0A1B2C3D4E5F-F9".
 _KSEF_VALUE = r"\d{10}-20\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-(?i:[0-9A-F]{12}-[0-9A-F]{2})"
 #: Words that end right before a KSeF number: "KSeF", "numer KSeF:", "nr KSeF faktury".
-_KSEF_LABEL = r"(?i:\bKSeF\b(?:\s+(?:nr|numer\w*|no|number|id|faktury))*\.?)\s*[:#-]?\s*"
+_KSEF_LABEL = r"(?i:\bKSeF\b(?:\s+(?:nr|numer\w*|no|number|id|faktury))*\.?)\s*(?:[:#-]\s*)?"
 
 #: Letters of a department's symbol, the Polish ones included.
 _UPPER = "A-ZĄĆĘŁŃÓŚŹŻ"
@@ -790,7 +792,7 @@ _CASE_REFERENCE = (
 #: znaku", "znak pisma".
 _CASE_REFERENCE_LABEL = (
     r"(?i:\b(?:(?:nasz|wasz|pana|pani|państwa)\s+)?znak(?:u|iem)?"
-    r"(?:\s+(?:sprawy|pisma|akt))?)\s*[:-]?\s*"
+    r"(?:\s+(?:sprawy|pisma|akt))?)\s*(?:[:-]\s*)?"
 )
 #: After its label a case reference may be in lowercase, its initials too, lack its department's
 #: symbol or end in a year of two digits: "znak: gk.6730.123.2024.ab", "znak sprawy: 6730.123.24".
@@ -863,7 +865,7 @@ PATTERNS: list[Rule] = [
             r"|kart(?:a|y|ę|ą|cie)\s+kierowcy)"
             r"(?:\s+kat(?:\.|egorii)\s*[A-Z][A-Z0-9+]*(?:\s*,\s*[A-Z][A-Z0-9+]*)*)?"
             r"(?:\s+(?:nr|numer|no|number))?\.?)"
-            r"(?:\s*\([^()\n]{1,30}\))?\s*[:#(\u2013\u2014-]?\s*"
+            r"(?:\s*\([^()\n]{1,30}\))?\s*(?:[:#(\u2013\u2014-]\s*)?"
             r"(?P<value>(?=[A-Za-z0-9/-]*\d)[A-Za-z0-9][A-Za-z0-9/-]{3,18}[A-Za-z0-9])(?![\w/-])"
         ),
         None,
@@ -934,7 +936,7 @@ PATTERNS: list[Rule] = [
     (
         "VIN",
         re.compile(
-            r"(?i:\bVIN\b(?:\s+(?:auta|samochodu|pojazdu|nr|no|numer|number))*)\.?\s*[:#-]?\s*"
+            r"(?i:\bVIN\b(?:\s+(?:auta|samochodu|pojazdu|nr|no|numer|number))*)\.?\s*(?:[:#-]\s*)?"
             r"(?P<value>(?i:[A-HJ-NPR-Z0-9]{17}))\b"
         ),
         is_valid_vin,
@@ -966,7 +968,7 @@ PATTERNS: list[Rule] = [
         "LAND_REGISTER",
         re.compile(
             r"(?i:\bksi[ęe]g\w*\s+wieczyst\w*(?:\s+KW)?\s+(?:nr|numer\w*|o\s+numerze)\.?)"
-            r"\s*:?\s*(?P<value>\d{3,8})(?![\w/]|[.,]\d)"
+            r"\s*(?::\s*)?(?P<value>\d{3,8})(?![\w/]|[.,]\d)"
         ),
         None,
     ),
@@ -1006,7 +1008,7 @@ PATTERNS: list[Rule] = [
     (
         "BIRTH_DATE",
         re.compile(
-            rf"{_BIRTH_LABEL}[\"']?\s*[:=-]?\s*[\"']?(?:(?:w\s+)?dniu\s+|dnia\s+|on\s+|am\s+)?"
+            rf"{_BIRTH_LABEL}[\"']?\s*(?:[:=-]\s*)?[\"']?(?:(?:w\s+)?dniu\s+|dnia\s+|on\s+|am\s+)?"
             rf"(?P<value>{_DATE_VALUE})(?!\d)"
         ),
         None,
@@ -1227,7 +1229,7 @@ def _locate_pesel(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
 #: Words that introduce a bank account: "konto", "nr konta", "rachunek bankowy", "IBAN".
 _ACCOUNT_LABEL = re.compile(
     r"(?i)\b(?:kont[aou]?|koncie|kontem|rachun\w*|iban|account|acct)"
-    r"(?:\s+(?:bankow\w*|bank|number|no\.?|nr\.?|numer))*\s*[:-]?\s*$"
+    r"(?:\s+(?:bankow\w*|bank|number|no\.?|nr\.?|numer))*\s*(?:[:-]\s*)?$"
 )
 
 

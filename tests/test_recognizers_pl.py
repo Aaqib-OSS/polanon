@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from polanon import Anonymizer
+from polanon import Anonymizer, default_guards
 from polanon.guards.international import InternationalGuard
 from polanon.guards.recognizers_pl import (
     RegexGuard,
@@ -2394,3 +2394,53 @@ def test_coordinates_are_found_after_every_form_of_their_label(label):
     text = label + "50,0413 21,9990"
     spans = RegexGuard().detect(text, {"COORDINATES"})
     assert [text[span.start : span.end] for span in spans] == ["50,0413 21,9990"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *(
+            label + " " * 16_000 + end
+            for label in (
+                "Contact",
+                "adres",
+                'birth_date"',
+                "Moms",
+                "MVA/ IVA",
+                "nasz znak",
+                "St Nr.",
+            )
+            for end in ("", "brak")
+        ),
+        *(
+            label + " " * 16_000
+            for label in ("Bankgiro nr.", "Plusgiro nr", "Cell", "Company No", "A/C.", "Sort Code")
+        ),
+        *(label + " " * 16_000 for label in ("ABA", "code postal", "Długa 5")),
+        *(
+            label + gap * 16_000
+            for gap in " \n"
+            for label in (
+                "nr akt",
+                "sprawa egzekucyjna nr",
+                "driver's licence",
+                "VIN",
+                "dz. ewid. nr",
+                "PIN",
+                "rep. A",
+                "KSeF",
+                "księga wieczysta KW numer",
+            )
+        ),
+        "Dr " * 5_000,
+        "KW\n" * 5_000,
+        "\\" * 16_000,
+        "".join(f"Adres{' ' * 160}brak\nContact{' ' * 160}brak\n" for _ in range(200)),
+    ],
+)
+def test_a_label_before_a_long_run_of_spaces_is_read_in_linear_time(text):
+    """`\\s*[:-]?\\s*` shared a run of spaces out between its two halves in every way: "Contact" and
+    4 KB of spaces took 4 s, and a table padded with spaces, as a PDF gives it, seconds."""
+    started = time.perf_counter()
+    Anonymizer(default_guards(with_ner=False)).anonymize_sync(text)
+    assert time.perf_counter() - started < 1.0

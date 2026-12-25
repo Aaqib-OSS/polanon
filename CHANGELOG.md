@@ -18,6 +18,10 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   characters, took 5 s to mask and twice as long with every further repeat, and the gateway
   answered no one meanwhile. A pair glued to its label, "współrzędne geograficzne50,0413 21,9990",
   also no longer leaves its first digit in clear.
+- **A label before a long run of spaces or blank lines is read in linear time.** "Contact" and 4 KB
+  of spaces took 4 s to mask, and a table padded with spaces, as text from a PDF is, 1.5 s for 200
+  rows. The same goes for a long run of backslashes and of "Dr Dr Dr ...". What is masked does not
+  change.
 - **The gateway masks the fields it does not know.** `documents` of a RAG call, a tool's
   `input_examples` or `user_location`, `stop`, `prompt_cache_key`, a custom tool's description and
   any field an API adds went to the provider as they came, with nothing in the log. They are now

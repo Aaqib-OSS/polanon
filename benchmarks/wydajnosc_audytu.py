@@ -727,6 +727,9 @@ def etykiety(ner: bool) -> None:
     wzor = [_wynik(a, t, None) for t in probki]
     tabela(a)
     dawny_adres = recognizers_pl.ADDRESS_AFTER_LABEL_PATTERN
+    if r"[ \t]*:?[ \t]*(?P<value>" not in dawny_adres.pattern:
+        print("wzorce są już naprawione w bibliotece (R11), prototyp nie ma czego zmieniać")
+        return
     dawne_intl, dawne_pl = list(international.RULES), list(PATTERNS)
 
     def zmien(wzorzec: re.Pattern[str], stary: str, nowy: str) -> re.Pattern[str]:

@@ -83,7 +83,10 @@ def _words(block: str) -> frozenset[str]:
 
 #: Between a label and its value: spaces or tabs and at most one punctuation mark, never a line
 #: break, because values in extracted documents are laid out in columns.
-_SEP = r"[ \t]*[:#.]?[ \t]*"
+#: The spaces are split by the sign between them: written `[ \t]*[:#.]?[ \t]*`, a long run of
+#: spaces could be shared out between the two in every way, in quadratic time. Every rule that
+#: allows a sign between spaces is written so.
+_SEP = r"[ \t]*(?:[:#.][ \t]*)?"
 
 #: Capital letters of the Latin alphabets foreign names, firms and towns are written in.
 _UPPER = "A-ZÀ-ÖØ-ÞĀĂĄĆĈĊČĎĐĒĔĖĘĚĜĞĠĢĤĦĨĪĬĮİĶĹĻĽĿŁŃŅŇŊŌŎŐŒŔŖŘŚŜŞŠŢŤŦŨŪŬŮŰŲŴŶŸŹŻŽ"
@@ -118,12 +121,12 @@ _TAX_QUALIFIER = (
 
 #: A label that names a tax identifier, in the languages the samples came in.
 _TAX_ID_LABEL = (
-    rf"(?i:\b(?:UID|EIN|TIN|UTR|(?:{_TAX_NAME})(?:[ \t]*[/-]?[ \t]*(?:{_TAX_NAME})){{0,2}}"
-    rf"(?:[ \t]*[/-]?[ \t]*(?:{_TAX_QUALIFIER})\.?){{1,3}})\.?)"
+    rf"(?i:\b(?:UID|EIN|TIN|UTR|(?:{_TAX_NAME})(?:[ \t]*(?:[/-][ \t]*)?(?:{_TAX_NAME})){{0,2}}"
+    rf"(?:[ \t]*(?:[/-][ \t]*)?(?:{_TAX_QUALIFIER})\.?){{1,3}})\.?)"
 )
 
 #: A bare tax name, which labels a number only when a colon or a hash follows it ("VAT: ...").
-_TAX_NAME_LABEL = rf"(?i:\b(?:{_TAX_NAME})(?:[ \t]*[/-]?[ \t]*(?:{_TAX_NAME})){{0,2}})"
+_TAX_NAME_LABEL = rf"(?i:\b(?:{_TAX_NAME})(?:[ \t]*(?:[/-][ \t]*)?(?:{_TAX_NAME})){{0,2}})"
 
 #: A tax number after its label: an optional country prefix, then digits in groups. A value that
 #: runs on into a decimal part, a slash, more digits or a currency is an amount or an invoice
@@ -307,7 +310,8 @@ _PARTICLE = (
 #: The forms of address in front of a name after a label, kept out of the name: "z. Hd. Frau
 #: Wiśniewska" read whole made "Frau" the first name, so every "Frau" further down was masked as
 #: that person, and "Attn: Mr Oliver Bennett" got a token apart from "Oliver Bennett".
-_TITLE_BEFORE = rf"(?:{_HONORIFIC}[ \t]+)*{_NOT_A_TITLE}"
+#: Six at most, more than anyone has: without a bound a run of "Dr Dr Dr ..." took quadratic time.
+_TITLE_BEFORE = rf"(?:{_HONORIFIC}[ \t]+){{0,6}}{_NOT_A_TITLE}"
 
 #: A personal name: first and last name, or initials and a surname ("F.Coggle", "J. R. Smith").
 #: Names in capitals count only with at least two words, as "OLIVER BENNETT" under a sign-off.
@@ -549,7 +553,7 @@ RULES: list[Rule] = [
     (
         "TAX_ID",
         re.compile(
-            r"(?i:\b(?:Steuernummer|Steuer-?Nr|St\.?[ \t]*-?[ \t]*Nr)\.?)"
+            r"(?i:\b(?:Steuernummer|Steuer-?Nr|St\.?[ \t]*(?:-[ \t]*)?Nr)\.?)"
             + _SEP
             + r"(?P<value>\d{2,3}/\d{3,4}/\d{4,5}|\d{10,13})(?![\d/])"
         ),
@@ -577,7 +581,7 @@ RULES: list[Rule] = [
     (
         "BANK_ACCOUNT",
         re.compile(
-            r"(?i:\b(?:Bankgiro(?:nummer|nr|t)?|BG)(?:[ \t]*-?[ \t]*(?:nr|no))?\.?)"
+            r"(?i:\b(?:Bankgiro(?:nummer|nr|t)?|BG)(?:[ \t]*(?:-[ \t]*)?(?:nr|no))?\.?)"
             + _SEP
             + r"(?P<value>\d{3,4}-\d{4})\b"
         ),
@@ -587,8 +591,8 @@ RULES: list[Rule] = [
     (
         "BANK_ACCOUNT",
         re.compile(
-            r"(?i:\b(?:Plusgiro(?:nummer|nr|t)?|Postgiro|PG)(?:[ \t]*-?[ \t]*(?:nr|no))?\.?)"
-            r"[ \t]*[:.]?[ \t]*(?P<value>\d{1,2}(?:[ ]?\d{2}){0,3}-\d)\b"
+            r"(?i:\b(?:Plusgiro(?:nummer|nr|t)?|Postgiro|PG)(?:[ \t]*(?:-[ \t]*)?(?:nr|no))?\.?)"
+            r"[ \t]*(?:[:.][ \t]*)?(?P<value>\d{1,2}(?:[ ]?\d{2}){0,3}-\d)\b"
         ),
         None,
         1.0,
@@ -692,7 +696,7 @@ RULES: list[Rule] = [
     (
         "POSTAL_CODE",
         re.compile(
-            r"(?i:\b(?:post(?:al)?[ \t]*code|code[ \t]+postal))[ \t]*[:#]?[ \t]*"
+            r"(?i:\b(?:post(?:al)?[ \t]*code|code[ \t]+postal))[ \t]*(?:[:#][ \t]*)?"
             r"(?P<value>[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ ]?\d[ABCEGHJ-NPRSTV-Z]\d)\b"
         ),
         None,
@@ -749,13 +753,13 @@ RULES: list[Rule] = [
     ),
     (
         "PERSON",
-        re.compile(rf"{_HONORIFIC}(?:[ \t]+{_HONORIFIC})*[ \t]+{_ADDRESSED_NAME}"),
+        re.compile(rf"{_HONORIFIC}(?:[ \t]+{_HONORIFIC}){{0,5}}[ \t]+{_ADDRESSED_NAME}"),
         None,
         0.9,
     ),
     (
         "PERSON",
-        re.compile(rf"{_PERSON_LABEL}[ \t]*[:-]?[ \t]*(?:\r?\n[ \t]*)?{_PERSON_NAME}"),
+        re.compile(rf"{_PERSON_LABEL}[ \t]*(?:[:-][ \t]*)?(?:\r?\n[ \t]*)?{_PERSON_NAME}"),
         None,
         0.9,
     ),
