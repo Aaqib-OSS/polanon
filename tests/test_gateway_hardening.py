@@ -593,3 +593,61 @@ def test_a58_the_health_check_asks_the_port_the_gateway_was_started_with(argumen
 
     start = ["/usr/local/bin/python", "/usr/local/bin/polanon-gateway", "--host", "0.0.0.0"]  # noqa: S104
     assert _health.address([*start, "--port", "8787", *arguments]) == address
+
+
+# --- A189: the operator's key in an answer that calls itself no error -----------------------------
+
+#: No address or JSON the tests build holds it by chance.
+SECRET = "sk/operator+atrapa=0123456789"
+PLACEHOLDER = "sk-no-key-required"
+
+
+def _percent(key, safe=""):
+    from urllib.parse import quote
+
+    return quote(key, safe=safe)
+
+
+@pytest.mark.parametrize("path", [CHAT, "/v1/responses", "/v1/messages", "/v1/embeddings"])
+@pytest.mark.parametrize("written", [SECRET, _percent(SECRET), _percent(SECRET).lower()])
+async def test_a189_a_key_in_a_field_that_is_no_error_does_not_come_back(path, written):
+    asked = {**chat(), "input": "Hej."}
+    if path == "/v1/responses":
+        del asked["messages"]
+    provider = httpx.Response(
+        200, json={"detail": f"bad key {written}!"}, headers={"x-debug": f"key={written};"}
+    )
+    response, _ = await call(provider, asked, path, upstream_key=SECRET)
+    assert response.json() == {"detail": "bad key ***!"}
+    assert response.headers["x-debug"] == "key=***;"
+
+
+@pytest.mark.parametrize("path", [CHAT, "/v1/messages"])
+async def test_a189_a_key_in_an_event_that_is_no_error_does_not_come_back(path):
+    content = f'data: {{"detail": "bad key {SECRET}"}}\n\n'.encode()
+    provider = httpx.Response(200, headers=SSE, content=content)
+    response, _ = await call(provider, chat(stream=True), path, upstream_key=SECRET)
+    assert "bad key ***" in response.text
+
+
+@pytest.mark.parametrize(
+    "written",
+    [_percent(SECRET), _percent(_percent(SECRET)), "".join(f"%{b:02X}" for b in SECRET.encode())],
+)
+async def test_a189_an_error_with_the_key_as_an_address_writes_it_loses_it(written):
+    text = f"no answer from https://h.example/v1?key={written}&n=1"
+    response, _ = await call(httpx.Response(502, text=text), chat(), upstream_key=SECRET)
+    assert response.text == "no answer from https://h.example/v1?key=***&n=1"
+
+
+async def test_a189_a_backslash_before_the_key_stays_whole():
+    """Half of the escape went with the key, and what was left was no JSON."""
+    answer = {"choices": [{"index": 0, "message": {"content": f"C:\\{KEY}"}}]}
+    response, _ = await call(httpx.Response(200, json=answer), chat(), upstream_key=KEY)
+    assert response.json()["choices"][0]["message"]["content"] == "C:\\***"
+
+
+async def test_a189_a_placeholder_for_a_key_stays_in_an_answer():
+    answer = {"choices": [{"index": 0, "message": {"content": f"Wpisz {PLACEHOLDER}."}}]}
+    response, _ = await call(httpx.Response(200, json=answer), chat(), upstream_key=PLACEHOLDER)
+    assert PLACEHOLDER in response.text

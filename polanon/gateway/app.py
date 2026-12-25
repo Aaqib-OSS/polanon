@@ -134,6 +134,9 @@ _MODELS = re.compile(r"/models(?:/(?!\.{1,2}(?:/|\Z))[A-Za-z0-9._:@~+-]+)*")
 _CLIENT_GONE = 499
 #: A key shorter than this is no secret but a word a local model's client has to send.
 _SHORTEST_KEY = 8
+#: A key this long with a digit in it was drawn at random, unlike the "sk-no-key-required" of a
+#: local server: no answer holds it by chance, so it is looked for in answers that are no error too.
+_SHORTEST_RANDOM_KEY = 16
 #: An error in an answer with status 200 or in an event of a stream, by its field, its type or the
 #: event's name; an answer without one may hold ``"error": null``, and a quote in a text of the
 #: model is escaped.
@@ -430,6 +433,7 @@ class Gateway:
         )
         key = config.upstream_key or ""
         self._key = _key_pattern(key) if len(key) >= _SHORTEST_KEY else None
+        self._key_is_random = len(key) >= _SHORTEST_RANDOM_KEY and any(map(str.isdigit, key))
         self._client: httpx.AsyncClient | None = None
         self._parameters: frozenset[str] = frozenset()
         if config.upstream is not None:
@@ -665,7 +669,8 @@ class Gateway:
             await self._pass_on(send, response)
             return response.status_code
         try:
-            answer = response.json()
+            # Before restoring: a value the client wrote itself comes back to it as it was.
+            answer = json.loads(self._without_random_key(response.content))
             if endpoint.restore is not None:
                 answer = endpoint.restore(call.turn, answer)
             if call.wants_map:
@@ -680,6 +685,7 @@ class Gateway:
                 502, "the provider answered with JSON nested too deeply", "bad_upstream"
             ) from None
         headers = [item for item in _passed_back(response.headers) if item[0] != b"content-type"]
+        headers = [(name, self._without_random_key(value)) for name, value in headers]
         if _QUIET_ERROR.search(body):
             body = self._without_key(body)
             headers = [(name, self._without_key(value)) for name, value in headers]
@@ -741,6 +747,8 @@ class Gateway:
                     }
                 )
                 async for line in _event_lines(response.aiter_bytes()):
+                    if self._key_is_random:
+                        line = self._without_key(line.encode()).decode()
                     await sent(events.line(line))
                 await sent(events.end())
                 await send({"type": "http.response.body", "body": b""})
@@ -758,10 +766,11 @@ class Gateway:
     async def _pass_on(self, send: Send, response: httpx.Response) -> None:
         """Pass the provider's answer on as it came: an error, a list of models or embeddings.
 
-        An error may quote the key it was asked with, which is the operator's.
+        It may quote the key it was asked with, which is the operator's: an error does, and so may
+        an answer that calls itself none, ``{"detail": "bad key ..."}`` with status 200.
         """
         body, headers = response.content, _passed_back(response.headers)
-        if not response.is_success or _QUIET_ERROR.search(body):
+        if self._key_is_random or not response.is_success or _QUIET_ERROR.search(body):
             body = self._without_key(body)
             headers = [(name, self._without_key(value)) for name, value in headers]
         headers.append((b"content-length", str(len(body)).encode()))
@@ -770,13 +779,18 @@ class Gateway:
         await send({"type": "http.response.body", "body": body})
 
     def _without_key(self, data: bytes) -> bytes:
-        """An error of the provider's with the operator's key, where it quotes it, as asterisks.
+        """An answer of the provider's with the operator's key, where it quotes it, as asterisks.
 
-        JSON may write any character of the key as an escape, and some writers do so with a slash.
+        JSON may write any character of the key as an escape, and some writers do so with a slash;
+        an address writes one as ``%2F``.
         A key of a few characters is a placeholder a local model takes, such as ``ollama``, and
         its error may well hold that word.
         """
         return data if self._key is None else self._key.sub(b"***", data)
+
+    def _without_random_key(self, data: bytes) -> bytes:
+        """The same for an answer that is no error, which may name a placeholder for a key."""
+        return self._without_key(data) if self._key_is_random else data
 
     @property
     def _provider(self) -> httpx.AsyncClient:
@@ -1259,14 +1273,19 @@ def _values(raw: bytes) -> int:
 
 
 def _key_pattern(key: str) -> re.Pattern[bytes]:
-    r"""What finds a key in JSON however it is written there: with ``\/`` or ``\u002f`` in it."""
+    r"""What finds a key however an answer writes it: with ``\/``, ``\u002f`` or ``%2F`` in it."""
     written = []
     for char in key:
         escaped = "".join(
             f"\\\\u(?i:{unit:04x})"
             for unit in memoryview(char.encode("utf-16-le", "surrogatepass")).cast("H")
         )
-        written.append(f"(?:\\\\?{re.escape(char)}|{escaped})")
+        in_address = "".join(
+            f"%(?:25)*(?i:{byte:02x})" for byte in char.encode("utf-8", "surrogatepass")
+        )
+        # JSON puts a backslash before these alone; taken before another, it left half an escape.
+        plain = ("\\\\?" if char in '/"\\' else "") + re.escape(char)
+        written.append(f"(?:{plain}|{escaped}|{in_address})")
     return re.compile("".join(written).encode())
 
 
