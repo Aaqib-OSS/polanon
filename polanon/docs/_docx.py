@@ -29,6 +29,7 @@ from polanon.docs._cells import (
     NEARBY,
     boxes_in,
     check_document,
+    may_hold_boxes,
     refuse_doctype,
     refuse_long_text,
 )
@@ -521,7 +522,7 @@ def _join_boxes(row: Any, segments: list[Segment], places: dict[Any, int]) -> No
         return
     held = [[places[p] for p in cell.iter(_W + "p") if segments[places[p]].text] for cell in cells]
     texts = ["\n".join(segments[place].text for place in cell) for cell in held]
-    if sum(len(text.strip()) == 1 for text in texts) < 3:
+    if not may_hold_boxes(texts):
         return
     first = next(place for cell in held for place in cell)
     last = max(place for cell in held for place in cell)

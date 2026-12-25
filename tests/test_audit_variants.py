@@ -261,6 +261,63 @@ def test_a177_the_forms_of_a_surname_that_loses_its_vowel_are_masked(surname, fo
     assert form not in masked(f"Klient: Paweł {surname}. Pismo do {form} wysłano.")
 
 
+# --- A178: a birth date in three cells ---
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("a.csv", "Data urodzenia,12,03,1985\n"),
+        ("a.csv", "Data urodzenia,1985,3,12\n"),
+        ("a.csv", "Data urodzenia:\n12,03,1985\n"),
+    ],
+)
+def test_a178_a_birth_date_in_three_cells_of_a_csv_is_masked(tmp_path, name, text):
+    from polanon.docs import mask_file
+
+    source, target = tmp_path / name, tmp_path / "b.csv"
+    source.write_text(text, encoding="utf-8")
+    mask_file(source, target, ANONYMIZER)
+    assert "1985" not in target.read_text(encoding="utf-8")
+    assert "<DATA_URODZENIA_1>" in target.read_text(encoding="utf-8")
+
+
+def test_a178_three_numbers_of_a_table_are_no_birth_date(tmp_path):
+    from polanon.docs import mask_file
+
+    source, target = tmp_path / "a.csv", tmp_path / "b.csv"
+    text = "Lp.,Klasa,Rok,Data urodzenia\n1,5,2001,\n2,6,2002,\n"
+    source.write_text(text, encoding="utf-8")
+    mask_file(source, target, ANONYMIZER)
+    assert target.read_text(encoding="utf-8") == text
+
+
+def test_a178_a_birth_date_in_three_cells_of_a_word_form_is_masked(tmp_path):
+    pytest.importorskip("docx")
+    from polanon.docs import extract_text, mask_file
+    from tests.docs_files import docx_of
+
+    cells = "".join(
+        f"<w:tc><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:tc>"
+        for text in ("Data urodzenia", "12", "03", "1985")
+    )
+    source, target = tmp_path / "a.docx", tmp_path / "b.docx"
+    docx_of(source, f"<w:tbl><w:tr>{cells}</w:tr></w:tbl>")
+    mask_file(source, target, ANONYMIZER)
+    assert "1985" not in extract_text(target)
+
+
+def test_a178_a_birth_date_in_three_cells_of_a_sheet_is_masked(tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    from polanon.docs import extract_text, mask_file
+
+    book = openpyxl.Workbook()
+    book.active.append(["Data urodzenia", 12, 3, 1985])
+    book.save(tmp_path / "a.xlsx")
+    mask_file(tmp_path / "a.xlsx", tmp_path / "b.xlsx", ANONYMIZER)
+    assert "1985" not in extract_text(tmp_path / "b.xlsx")
+
+
 # --- findings of R19-R22 that had no test of their own ---
 
 

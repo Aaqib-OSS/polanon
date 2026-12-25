@@ -195,6 +195,7 @@ _NAMES_A_NUMBER = re.compile(
     r"(?i)pesel|\bnip\b|regon|\bkrs\b|kont[aou]\b|rachun|iban|\bnrb\b|\btel|\bkom\b|kart[ayęą]\b"
     r"|dow[oó]d|paszport|urodz|\bur\b"
 )
+_YEAR = re.compile(r"(?:19|20)[0-9]{2}")
 _FEWEST_DIGITS = 8
 _FEWEST_LETTERS = 3
 #: How many texts before a row of boxes, and characters of each, are looked through for a label.
@@ -227,9 +228,11 @@ def boxes_in(texts: Sequence[str], near: Iterable[str] = ()) -> list[Boxes]:
     found: list[Boxes] = []
     current: list[int] = []
     stripped = [text.strip() for text in texts]
-    if sum(len(text) == 1 for text in stripped) < _FEWEST_LETTERS:
+    if not may_hold_boxes(stripped):
         return found
+    near = list(near)
     around = [text[: _LONGEST_LABEL * 2] for text in (*near, *stripped) if len(text) > 1]
+    found += _dates_in_three(stripped, [text for text in near if text.strip()])
     for place, text in enumerate([*stripped, "end"]):
         if len(text) == 1 and (text.isalnum() or text in "-/."):
             current.append(place)
@@ -238,6 +241,40 @@ def boxes_in(texts: Sequence[str], near: Iterable[str] = ()) -> list[Boxes]:
             if box is not None:
                 found.append(box)
             current = []
+    return found
+
+
+def may_hold_boxes(texts: Iterable[str]) -> bool:
+    """Whether a row may hold a value in pieces: several cells of one character, or a year."""
+    held = [text.strip() for text in texts]
+    return sum(len(text) == 1 for text in held) >= _FEWEST_LETTERS or any(
+        map(_YEAR.fullmatch, held)
+    )
+
+
+def _dates_in_three(texts: Sequence[str], near: Iterable[str]) -> list[Boxes]:
+    """The birth dates a row holds as a day, a month and a year in a cell each: "12", "03", "1985".
+
+    Their label is the cell before them, or a text near a row of three cells: in a wider
+    table with a column of birth dates three numbers side by side are other columns.
+    """
+    filled = [place for place, text in enumerate(texts) if text]
+    found: list[Boxes] = []
+    for places in zip(filled, filled[1:], filled[2:], strict=False):
+        first, month, last = (texts[place] for place in places)
+        before = filled.index(places[0]) - 1
+        labels = [texts[filled[before]]] if before >= 0 else near if len(texts) == 3 else ()
+        if not any(map(names_birth_dates, labels)):
+            continue
+        if _YEAR.fullmatch(first):
+            first, last = last, first
+        if (
+            _YEAR.fullmatch(last)
+            and all(len(one) <= 2 and one.isdecimal() for one in (first, month))
+            and 1 <= int(first) <= 31
+            and 1 <= int(month) <= 12
+        ):
+            found.append(Boxes(list(places), frozenset({1, 2})))
     return found
 
 
