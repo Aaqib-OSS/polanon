@@ -333,9 +333,9 @@ A192 | `mask_data` z liczbą dłuższą niż 4300 cyfr daje `ValueError` zamiast
 
 Szczegóły: [24-naprawy-k.md](24-naprawy-k.md). A193 i A195 występują też na `main`; A194 jest kosztem naprawy A155.
 
-A193 | Dwa dni ze wspólnym miesiącem: „urodzeni 12 i 14 maja 1985” wychodzą jawnie | B | polanon/guards/recognizers_pl.py:574 | [odtworzone] | `anonymize_sync` tego zdania | otwarte
-A194 | W tabeli bez nagłówka miasto, dział lub rzecz spoza listy obok imienia jest maskowane jako osoba: „\| Szczepan \| Karlino \|”; same reguły, 12 z 40 słów | C | polanon/guards/_beside_names.py:1 | [odtworzone] | [24-naprawy-k.md](24-naprawy-k.md), część 4 | otwarte
-A195 | Rodzina w dopełniaczu lub bierniku bez słowa, które ją odróżnia od miasta, zostaje jawna: „Zaprosiliśmy Sokołów”, „Wężów nie było” | C | polanon/guards/names_pl.py:832 | [odtworzone] | `anonymize_sync` po „Klient: Adam Sokół.” | otwarte
+A193 | Dwa dni ze wspólnym miesiącem: „urodzeni 12 i 14 maja 1985” wychodzą jawnie | B | polanon/guards/recognizers_pl.py:574 | [odtworzone] | `anonymize_sync` tego zdania | **naprawione w 8b0fbc8** (R35): dni przed datą biorą jej miesiąc i rok; jeden token na całość, a każda z dat znika też osobno; reszta: A202
+A194 | W tabeli bez nagłówka miasto, dział lub rzecz spoza listy obok imienia jest maskowane jako osoba: „\| Szczepan \| Karlino \|”; same reguły, 12 z 40 słów | C | polanon/guards/_beside_names.py:1 | [odtworzone] | [24-naprawy-k.md](24-naprawy-k.md), część 4 | **naprawione w 6732003** (R35): pełny wykaz miast, listy słów i końcówki; 12 -> 5 z 40, ślepa próbka 44 -> 22 z 80; nazwiska bez zmian (28 i 29 z 30)
+A195 | Rodzina w dopełniaczu lub bierniku bez słowa, które ją odróżnia od miasta, zostaje jawna: „Zaprosiliśmy Sokołów”, „Wężów nie było” | C | polanon/guards/names_pl.py:832 | [odtworzone] | `anonymize_sync` po „Klient: Adam Sokół.” | **naprawione w bf75db5** (R35): rodzina po czasowniku o ludziach i przy przeczeniu; „znamy Sokołów” i „odwiedziliśmy Sokołów” zostają, bo to też miasto
 
 ## R25 - naprawy L
 
@@ -357,3 +357,9 @@ Szczegóły: [27-naprawy-n.md](27-naprawy-n.md). Obie pozycje występują też n
 
 A200 | Miasto spoza listy w polu bez dwukropka i bez innego pola obok zostaje jawne: samo „Miasto Karlino”, także ze spaCy; „Miasto Nowy Sącz” tylko na samych regułach | C | polanon/guards/recognizers_pl.py:1616 | [odtworzone] | `anonymize_sync` tego tekstu | otwarte; „Miasto Kobiet” to tytuł, więc sama wielka litera nie wystarcza
 A201 | W kodzie formuły jawna zostaje wartość sklejana na granicy litery: seria i numer dowodu `"ABC"&"412345"`, nazwisko `"Kowal"&"ski"` | C | polanon/docs/_xlsx.py:866 | [odtworzone] | `mask_file` skoroszytu z taką formułą | otwarte; sklejenie „Jan Kowalski” z numerem obok ukryłoby jedno i drugie przed regułami
+
+## R35 - naprawy O
+
+Szczegóły: [35-naprawy-o.md](35-naprawy-o.md). Występuje też na `main`.
+
+A202 | Rzadsze zapisy dwóch dat urodzenia ze wspólnym rokiem zostają jawne: „urodzeni 12 V i 14 V 1985”, „urodzeni między 12 a 14 maja 1985”, „urodzeni 12 i 14 maja 85” | C | polanon/guards/recognizers_pl.py:576 | [odtworzone] | `anonymize_sync` tych tekstów, same reguły | otwarte

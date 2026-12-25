@@ -106,14 +106,17 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   masked and the password went out in clear.
 - **A surname in the cell beside a first name is masked in a table without headings:** "Żółw" in
   "| Szczepan | Żółw |" and "Szczepan;Żółw;600". A heading, a list of towns, departments and trades,
-  and the other cells of the column tell it from a town or a department. **One that is not on the list
-  is masked too,** "| Szczepan | Karlino |", where there is no heading.
+  and the other cells of the column tell it from a town or a department. The lists hold every Polish
+  town of one word, things, papers and remarks, but for those many people bear as a surname. **A word
+  that is on none is masked too,** "| Szczepan | Laptop |", where there is no heading.
 - **A birth date before the words that name it is masked,** "W dniu 12.03.1985 r. urodził się Jan",
   and so is every date of a list: "urodzeni 12.03.1985 i 14.05.1987", "Daty urodzenia: ..." and the
-  lines with bullets under "Data urodzenia:".
+  lines with bullets under "Data urodzenia:". Days that share a month or a year, "urodzeni 12 i 14
+  maja 1985", are masked as one value.
 - **More forms of a masked person's surname are masked:** "Białej" after "Anna Biała", "Nowakowej"
-  after "Nowakowa", and the family: "u Wężów", "Wężowie", "Kowalscy". "Sokołów" and "w Kurowie" stay
-  where a town reads the same. "DLA MARKA KOZŁA" is Marek, not a brand.
+  after "Nowakowa", and the family: "u Wężów", "Wężowie", "Kowalscy", "zaprosiliśmy Sokołów",
+  "Sokołów nie było". "Odwiedziliśmy Sokołów" and "w Kurowie" stay, where a town reads the same.
+  "DLA MARKA KOZŁA" is Marek, not a brand.
 - **The same data written another way is masked:** a surname's form at the end of a line, a value on
   the line under its label, "seria i nr:", "data ur:", "12-go marca 1985", a birth date in three cells
   or in `DATEVALUE("12.03.1985")`, indented `customXml`, and numpy arrays and dates in Haystack's `meta`.
