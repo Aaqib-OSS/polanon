@@ -262,8 +262,8 @@ A154 | `index_chunks` zostawia kawałki PESEL-u, gdy ustępy przyjdą w innej ko
 
 Szczegóły: [18-naprawy-f.md](18-naprawy-f.md). Numery linii pochodzą z `6875cfa`. A155-A158 występują też na `main`; A159 wprowadziła R18.
 
-A155 | Nazwisko w komórce obok imienia, bez nagłówka i bez nazwy pola, wychodzi jawnie, gdy nie ma końcówki nazwiska: „\| Szczepan \| Żółw \|”; bez nagłówka następna komórka to równie dobrze miasto lub dział | B | polanon/guards/names_pl.py:1578 | [odtworzone] | `proby --czesc proby` (A13: 1 w części) | otwarte
-A156 | Data urodzenia przed słowem, które ją nazywa, wychodzi jawnie: „W dniu 12.03.1985 r. urodził się Jan Nowak” | B | polanon/guards/recognizers_pl.py:528 | [odtworzone] | `anonymize_sync` tego zdania | otwarte
+A155 | Nazwisko w komórce obok imienia, bez nagłówka i bez nazwy pola, wychodzi jawnie, gdy nie ma końcówki nazwiska: „\| Szczepan \| Żółw \|”; bez nagłówka następna komórka to równie dobrze miasto lub dział | B | polanon/guards/names_pl.py:1578 | [odtworzone] | `proby --czesc proby` (A13: 1 w części) | **naprawione w 39530e0 i 4e035aa** (R24): jedno słowo obok imienia jest nazwiskiem, chyba że nagłówek, lista miast i działów albo reszta kolumny mówi co innego; koszt: A194
+A156 | Data urodzenia przed słowem, które ją nazywa, wychodzi jawnie: „W dniu 12.03.1985 r. urodził się Jan Nowak” | B | polanon/guards/recognizers_pl.py:528 | [odtworzone] | `anonymize_sync` tego zdania | **naprawione w 44bcdb2** (R24): data przed „urodził się”, „przyszła na świat” i „(data urodzenia)”
 A157 | Wartość, którą nazywa znacznik XML w zwykłym tekście, wychodzi jawnie: `<nazwisko>Bździągwa</nazwisko>`; ta sama przyczyna co A151, ale poza DOCX | B | polanon/guards/_tables.py:41 | [odtworzone] | `anonymize_sync` tego tekstu | otwarte
 A158 | „Miasto Radom” bez dwukropka zostaje jawne, także z modelem spaCy | C | polanon/guards/recognizers_pl.py:401 | [odtworzone] | `proby --czesc macierze`, „miasto”, „e w” | otwarte; „Miasto Radom ogłosiło przetarg” to urząd, nie adres
 A159 | Czytanie tabel podwaja czas strażników na dużym CSV (3000 wierszy, 65 KB: 329 -> 690 ms); zwykły tekst wolniejszy o ok. 13-22%, wzrost liniowy | C | polanon/guards/_tables.py:78 | [odtworzone] | rozdział 4 w 18-naprawy-f.md | otwarte
@@ -317,14 +317,22 @@ A178 | Data urodzenia w trzech komórkach („12”, „03”, „1985”) jawna
 A179 | `DATEVALUE("12.03.1985")` w XLSX zostaje jawne obok zamaskowanej daty | C | polanon/docs/_xlsx.py | [odtworzone] | `test_a179_...` w `tests/test_audit_variants.py` | **naprawione w c77d115** (R23): napis z datą czytany jak data
 A180 | Strumień dostawcy zaczynający się od BOM: pierwsze zdarzenie wraca z tokenami | C | polanon/gateway/app.py | [odtworzone] | `test_a180_...` w `tests/test_audit_variants.py` | **naprawione w a02a34e** (R23): BOM jest zdejmowany
 A181 | `Pseudonyms` nie ostrzega przy kluczu z kolejnych bajtów (`bytes(range(32))`) | C | polanon/pseudonyms.py | [odtworzone] | `test_a181_...` w `tests/test_audit_variants.py` | **naprawione w b87f438** (R23): dopisane ostrzeżenie
-A182 | Druga data po „urodzeni 12.03.1985 i 14.05.1987” oraz lista dat z myślnikami pod „Data urodzenia:” jawne | B | polanon/guards/recognizers_pl.py | [odtworzone] | `weryfikacja3 A10` | otwarte
+A182 | Druga data po „urodzeni 12.03.1985 i 14.05.1987” oraz lista dat z myślnikami pod „Data urodzenia:” jawne | B | polanon/guards/recognizers_pl.py | [odtworzone] | `weryfikacja3 A10` | **naprawione w 44bcdb2** (R24): kolejne daty po „urodzeni”, „Daty urodzenia”, „ur. ... i ...” oraz lista z punktorami; bez poprawki jawna była też pierwsza data
 A183 | Etykieta i wartość w `INSERT INTO ... VALUES`, w `<td>KRS</td><td>...</td>` i w `<pole nazwa="nazwisko">` nie są łączone | B | polanon/guards/_tables.py, polanon/docs/_ooxml.py | [odtworzone] | `weryfikacja3 A12 A13 A151` | otwarte
-A184 | „Anna Biała” i później „Białej”; „DLA MARKA KOZŁA” wersalikami; liczba mnoga „Wężów” | B | polanon/guards/names_pl.py | [odtworzone] | `weryfikacja3 A17 A18` | otwarte
+A184 | „Anna Biała” i później „Białej”; „DLA MARKA KOZŁA” wersalikami; liczba mnoga „Wężów” | B | polanon/guards/names_pl.py | [odtworzone] | `weryfikacja3 A17 A18` | **naprawione w 3d49611** (R24): forma „-ej”, „MARKA” po słowie z dopełniaczem i liczba mnoga; „Wężów” bez „u”, „do”, „dla”: A195
 A185 | „Hasło tymczasowe do konta brzmi: ...” jawne | B | polanon/guards/secrets.py | [odtworzone] | `weryfikacja3 A21` | otwarte
 A186 | Token zapisany jako `<OSOBA1>`, `<OSOBĄ_1>` lub `<Osoba nr 1>` nie wraca i nie jest zgłaszany | C | polanon/output_sweep.py | [odtworzone] | `weryfikacja3 A60` | otwarte
-A187 | `leaked_tokens` nie zgłasza znanego telefonu bez `+48`, IBAN-u bez `PL` ani „Wichrowscy”; samo maskowanie je łapie | C | polanon/leaks.py | [odtworzone] | `weryfikacja3 A62` | otwarte
+A187 | `leaked_tokens` nie zgłasza znanego telefonu bez `+48`, IBAN-u bez `PL` ani „Wichrowscy”; samo maskowanie je łapie | C | polanon/leaks.py | [odtworzone] | `weryfikacja3 A62` | otwarte; „Wichrowscy” zgłaszane od 3d49611 (R24), reszta otwarta
 A188 | `sweep` zgłasza zdrobnienie znanej osoby („Panie Janku”) jako nową | C | polanon/output_sweep.py | [odtworzone] | `weryfikacja3 A64` | otwarte
 A189 | Klucz operatora w polu innym niż błąd (`{"detail": ...}`) przy kodzie 200, w nagłówku odpowiedzi 200 i w zapisie `%2F` wraca do klienta | C | polanon/gateway/app.py | [odtworzone] | `weryfikacja3 A147` | otwarte
 A190 | Numer sklejany w formule z trzech kawałków lub przez `CONCATENATE` zostaje w kodzie | C | polanon/docs/_xlsx.py | [odtworzone] | `weryfikacja3 A152` | otwarte
 A191 | Hasła „qwertyuiop12” i „password1234” bez ostrzeżenia | C | polanon/keyfile.py | [odtworzone] | `weryfikacja3 A98` | otwarte
 A192 | `mask_data` z liczbą dłuższą niż 4300 cyfr daje `ValueError` zamiast `MaskingUnavailableError`; wynik narzędzia z BOM przed JSON-em wraca jako niepoprawny JSON | C | polanon/turn.py | [odtworzone] | `mask_data({"n": 10**5000})` | otwarte
+
+## R24 - naprawy K
+
+Szczegóły: [24-naprawy-k.md](24-naprawy-k.md). A193 i A195 występują też na `main`; A194 jest kosztem naprawy A155.
+
+A193 | Dwa dni ze wspólnym miesiącem: „urodzeni 12 i 14 maja 1985” wychodzą jawnie | B | polanon/guards/recognizers_pl.py:574 | [odtworzone] | `anonymize_sync` tego zdania | otwarte
+A194 | W tabeli bez nagłówka miasto, dział lub rzecz spoza listy obok imienia jest maskowane jako osoba: „\| Szczepan \| Karlino \|”; same reguły, 12 z 40 słów | C | polanon/guards/_beside_names.py:1 | [odtworzone] | [24-naprawy-k.md](24-naprawy-k.md), część 4 | otwarte
+A195 | Rodzina w dopełniaczu lub bierniku bez słowa, które ją odróżnia od miasta, zostaje jawna: „Zaprosiliśmy Sokołów”, „Wężów nie było” | C | polanon/guards/names_pl.py:832 | [odtworzone] | `anonymize_sync` po „Klient: Adam Sokół.” | otwarte
