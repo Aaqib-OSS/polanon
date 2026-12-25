@@ -248,7 +248,7 @@ def test_a184_a_brand_stays(text):
         ("Anna Kowalska", "Byłem u Kowalskich wczoraj.", "Kowalskich"),
         ("Jan Kowalski", "Wczoraj Kowalscy milczeli.", "Kowalscy"),
         ("Anna Biała", "Byłem u Białych wczoraj.", "Białych"),
-        ("Anną Kowalską", "Byłem u Kowalskich wczoraj.", "Kowalskich"),
+        ("Annie Kowalskiej", "Byłem u Kowalskich wczoraj.", "Kowalskich"),
     ],
 )
 def test_a184_a_family_is_masked_after_one_of_its_people(name, text, form):
