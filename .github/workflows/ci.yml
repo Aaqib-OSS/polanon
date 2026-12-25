@@ -128,14 +128,14 @@ jobs:
 
       - name: Test reading and masking documents, and the command line that does it
         run: >-
-          pytest tests/test_docs_extract.py tests/test_docs_mask.py tests/test_cli.py
+          pytest tests/test_docs_*.py tests/test_cli.py
           tests/test_layering.py --cov --cov-config=tests/docs.coveragerc --cov-report=term-missing
 
       # The extra allows these releases, so the oldest of each is tested as well.
       - name: Test against the oldest packages allowed
         run: >-
           pip install "pypdf==6.21.1" "python-docx==1.1.0" "openpyxl==3.1.0" &&
-          pytest tests/test_docs_extract.py tests/test_docs_mask.py -p no:cacheprovider
+          pytest tests/test_docs_*.py -p no:cacheprovider
 
   # The command line reads files and pipes in Windows's code pages and UTF-16 and writes UTF-8 to
   # its console, which only Windows exercises; the rest of the suite runs there as well.
