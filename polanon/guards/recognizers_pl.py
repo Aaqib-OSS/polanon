@@ -718,11 +718,14 @@ ARC_COORDINATE_PAIR_PATTERN = re.compile(
 )
 #: Words that end right before a point's coordinates: "GPS:", "współrzędne geograficzne",
 #: "lokalizacja (WGS84):", "lat/lng". "lat" alone is the Polish for "years": "67 lat".
+#: The repeats are possessive and few: read in two ways each, "gps(geograficzn1" written 22 times
+#: took 5 s, twice as long with every further one. Letters only follow "geograficzn", so a number
+#: glued to the label is still read.
 _COORDINATES_LABEL = (
     r"(?i:\b(?:gps|wsp[óo][łl]rz[ęe]dn\w*|koordynat\w*|lokalizacj\w*"
     r"|lat\s*[/,]\s*(?:lng|lon|long)|coordinates|coords)\b"
-    r"(?:\s*\(?(?:gps|wgs\s?-?84|geograficzn\w*|geogr\.)\)?)*)"
-    r"\s*(?:[:=]|-(?!\d))?\s*[(\[]?\s*"
+    r"(?:\s*\(?(?:gps|wgs\s?-?84|geograficzn[^\W\d]*+|geogr\.)\)?){0,6}+)"
+    r"\s*+(?:(?:[:=]|-(?!\d))\s*+)?(?:[(\[]\s*+)?"
 )
 #: After its label a pair may take a Polish decimal comma, and only a space between its numbers:
 #: "współrzędne: 50,0413 21,9990".

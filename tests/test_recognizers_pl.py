@@ -2361,3 +2361,36 @@ def test_coordinates_ksef_numbers_and_case_references_are_masked_by_default():
     assert result.anonymized == (
         "Pozycja GPS <GPS_1>, faktura KSeF <KSEF_1>, znak sprawy <ZNAK_SPRAWY_1>."
     )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "gps(geograficzn1" * 22,  # each repeat doubled the time: 5 s for these 352 characters
+        "gps(geograficzn1" * 5_000,
+        "gps geograficzngps" * 5_000,
+        "gps " * 20_000,
+        "gps" + " " * 5_000 + "x",
+    ],
+)
+def test_the_label_of_coordinates_is_read_in_linear_time(text):
+    started = time.perf_counter()
+    RegexGuard().detect(text, {"COORDINATES"})
+    assert time.perf_counter() - started < 1.0
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "GPS: ",
+        "współrzędne geograficzne GPS (WGS84): ",
+        "współrzędne geograficzne",
+        "lokalizacja (geogr.) - ",
+        "GPS = [ ",
+        "współrzędne\n(",
+    ],
+)
+def test_coordinates_are_found_after_every_form_of_their_label(label):
+    text = label + "50,0413 21,9990"
+    spans = RegexGuard().detect(text, {"COORDINATES"})
+    assert [text[span.start : span.end] for span in spans] == ["50,0413 21,9990"]

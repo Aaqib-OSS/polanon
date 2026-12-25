@@ -14,6 +14,10 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   wrote a copy with everything in clear, an empty mapping and no error. It now raises
   `UnsupportedFileError` with `unreadable`, as `extract_text` did, also for a file with one such
   part or with no body.
+- **The label of coordinates is read in linear time.** `gps(geograficzn1` written 22 times, 352
+  characters, took 5 s to mask and twice as long with every further repeat, and the gateway
+  answered no one meanwhile. A pair glued to its label, "współrzędne geograficzne50,0413 21,9990",
+  also no longer leaves its first digit in clear.
 
 ## [0.5.2] - 2026-12-20
 
