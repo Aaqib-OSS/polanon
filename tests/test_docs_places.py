@@ -280,3 +280,15 @@ def test_a_style_named_after_a_person_loses_the_id_made_of_the_name(tmp_path, an
     assert read == {"Pan Jan Kowalski", "/APA.XSL", "APA", "Pismo Jan Kowalski"}
     assert "Kowalski" not in archive_text(target)
     assert Document(str(target)).paragraphs[0].style.name == "Pismo <OSOBA_1>"
+
+
+def test_leaving_the_macros_out_is_said_in_the_log(tmp_path, anonymizer, caplog):
+    from openpyxl import Workbook
+
+    source = tmp_path / "makra.xlsm"
+    Workbook().save(str(source))
+    mask_file(source, tmp_path / "bez.xlsm", anonymizer)
+    assert not caplog.records
+    _rewrite(source, parts={"xl/vbaProject.bin": PESEL})
+    mask_file(source, tmp_path / "kopia.xlsm", anonymizer)
+    assert ["without its macros" in record.message for record in caplog.records] == [True]

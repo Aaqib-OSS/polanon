@@ -15,13 +15,15 @@ of comments and of the file are cleared. A chart keeps copies of the cells it dr
 dropped: Excel reads the masked cells again when the file is opened, as it does for a chart
 openpyxl made. A pivot table keeps a copy of all its source rows, so it is left out of the masked
 copy, and its cells stay in the sheet as values, masked like any other. Sheet names are kept as
-they are, since formulas refer to them, and so are pictures.
+they are, since formulas refer to them, and so are pictures. Macros, controls and the ribbon are
+left out: no rule reads a compiled macro.
 """
 
 from __future__ import annotations
 
 import datetime
 import io
+import logging
 import re
 import shutil
 import zipfile
@@ -50,6 +52,8 @@ from polanon.docs._formulas import (
 from polanon.docs._segments import MASKED_TOKEN_RE, Run, Segment, single
 from polanon.guards.recognizers_pl import names_birth_dates
 
+logger = logging.getLogger(__name__)
+
 #: A string in a formula, its quotes doubled inside: ``"Jan ""Janek"" Kowalski"``.
 _FORMULA_STRING = re.compile(r'"((?:[^"]|"")*)"')
 
@@ -70,12 +74,14 @@ class Book:
         results: the last results of its formulas, by sheet and by the name of the cell.
         masked: the cells something was masked in.
         headings: each column of a table with the cell that names it.
+        macros: whether the file holds macros, controls or a ribbon, which the copy does not.
     """
 
     workbook: Any
     results: dict[str, dict[str, Result]] = field(default_factory=dict)
     masked: set[_Place] = field(default_factory=set)
     headings: list[tuple[Any, Any]] = field(default_factory=list)
+    macros: bool = False
 
     def set(self, cell: Any, value: Any, data_type: str | None = None) -> None:
         """Put masked text in a cell, as text unless it held a formula."""
@@ -85,8 +91,12 @@ class Book:
         self.masked.add((cell.parent.title, cell.row, cell.column))
 
 
+#: The parts of an .xlsm that run or start something.
+_MACROS = re.compile(r"(?i)xl/(?:vba|ctrlProps/|activeX/)|customUI/")
+
+
 def load(path: Path) -> Book:
-    """Read a workbook for masking, its rich text and, for an .xlsm, its macros kept.
+    """Read a workbook for masking, its rich text kept.
 
     Raises:
         TooMuchError: for a workbook that would fill the memory; it is not read then.
@@ -96,10 +106,12 @@ def load(path: Path) -> Book:
     has_formulas = check_workbook(path)
     with quiet():
         # What openpyxl's load_workbook does; the reader also knows which part each sheet is.
-        reader = ExcelReader(str(path), keep_vba=path.suffix.lower() == ".xlsm", rich_text=True)
+        reader = ExcelReader(str(path), keep_vba=False, rich_text=True)
         reader.read()
         parts = {sheet.name: rel.target for sheet, rel in reader.parser.find_sheets()}
     book = Book(reader.wb)
+    with zipfile.ZipFile(path) as archive:
+        book.macros = any(_MACROS.match(name) for name in archive.namelist())
     for sheet in book.workbook.worksheets:
         if has_formulas and sheet.title in parts:
             book.results[sheet.title] = results_of(path, parts[sheet.title])
@@ -144,12 +156,16 @@ def save(book: Book, target: Path) -> None:
         if (cell.parent.title, cell.row, cell.column) in book.masked:
             column.name = str(cell.value)
     kept = _results_to_keep(book)
-    if not kept:
+    if book.macros:
+        logger.warning("the masked copy of the workbook is written without its macros and controls")
+    macro_enabled = target.suffix.lower() == ".xlsm"
+    if not kept and not macro_enabled:
         workbook.save(str(target))
         return
-    # A result kept, or left out, is worked out anew by Excel as soon as it opens the copy.
-    workbook.calculation = workbook.calculation or CalcProperties()
-    workbook.calculation.fullCalcOnLoad = True
+    if kept:
+        # A result kept, or left out, is worked out anew by Excel as soon as it opens the copy.
+        workbook.calculation = workbook.calculation or CalcProperties()
+        workbook.calculation.fullCalcOnLoad = True
     written = io.BytesIO()
     workbook.save(written)
     parts = {
@@ -166,8 +182,17 @@ def save(book: Book, target: Path) -> None:
                 sheet_xml = with_results(source.read(member), parts[member.filename])
                 archive.writestr(member.filename, sheet_xml, zipfile.ZIP_DEFLATED)
                 continue
+            if macro_enabled and member.filename == "[Content_Types].xml":
+                # Excel opens no .xlsm that calls itself an .xlsx, macros or none.
+                types = source.read(member).replace(_XLSX_TYPE, _XLSM_TYPE)
+                archive.writestr(member.filename, types, zipfile.ZIP_DEFLATED)
+                continue
             with source.open(member) as reader, archive.open(member.filename, "w") as writer:
                 shutil.copyfileobj(reader, writer)
+
+
+_XLSX_TYPE = b"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+_XLSM_TYPE = b"application/vnd.ms-excel.sheet.macroEnabled.main+xml"
 
 
 def _results_to_keep(book: Book) -> dict[str, dict[str, Result]]:
