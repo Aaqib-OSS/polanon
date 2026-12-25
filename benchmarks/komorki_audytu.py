@@ -6,7 +6,9 @@ Użycie z katalogu repozytorium, bez sieci i na zmyślonych danych:
 
 Ten sam plik uruchomiony z `PYTHONPATH` wskazującym na stary kod pokazuje wynik przed naprawą.
 Pierwsza próbka powstała po napisaniu listy `polanon/guards/_beside_names.py`, a przed jej
-rozszerzeniem, druga tuż przed rozszerzeniem. Nie dopisuj stąd słów do listy: próbka straci sens.
+rozszerzeniem, druga tuż przed rozszerzeniem. Trzecią (R35) napisał ktoś, kto nie widział kodu ani
+list, już po ich zamknięciu; nazwisk w niej nie ma. Nie dopisuj stąd słów do listy: próbka straci
+sens.
 """
 
 from __future__ import annotations
@@ -37,6 +39,18 @@ PROBKI = {
         """Bąbel Kłoda Skiba Grzęda Pyrek Żaba Kapusta Ptak Mroczek Cichoń Wierzba Stolarz Gawron
         Dudek Wójt Świerszcz Kopeć Łoś Mazurek Rak Wierzbicki Tkacz Osa Ślimak Karp Młot Górny
         Czarny Siwek Pająk""",
+    ),
+    "trzecia": (
+        """Magazyn Kuchnia Recepcja Szatnia Świetlica Biblioteka Laboratorium Portiernia Kotłownia
+        Gabinet Kadry Logistyka Spedycja Księgowość Rehabilitacja Kask Kamizelka Rękawice Fartuch
+        Uprząż Latarka Krótkofalówka Identyfikator Tablet Wiertarka Drabina Umowa Zlecenie Faktura
+        Skierowanie Zaświadczenie Legitymacja Protokół Etat Staż Praktyka Wolontariat Kontrakt
+        Aktywny Zawieszony Obecny Nieobecny Zatrudniony Zwolniony Opłacone Zaległe Wydane Zwrócone
+        Przyjęty Zapisany Zaszczepiona Przeszkolony Urlopowany Pilne Rezerwa Zgoda Brak Pierogi
+        Żurek Naleśniki Cement Styropian Pustaki Pływanie Szermierka Judo Matematyka Przyroda
+        Religia Ceramika Kierownik Magazynier Kelnerka Pielęgniarka Brukarz Dekarz Trener Woźna
+        Intendent Sommelier""",
+        "",
     ),
 }
 WIERSZE = {
