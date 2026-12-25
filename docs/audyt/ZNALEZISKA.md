@@ -3,6 +3,7 @@
 Format: `ID | tytuł | waga | plik:linia | etykieta dowodu | jak sprawdzić | status`. Brak statusu znaczy: otwarte.
 Numery linii pochodzą z `v0.5.2`. Naprawy partii A: [10-naprawy-a.md](10-naprawy-a.md).
 Naprawy partii B: [11-naprawy-b.md](11-naprawy-b.md). Weryfikacja napraw: [12-weryfikacja.md](12-weryfikacja.md).
+Naprawy partii C, bramka: [14-naprawy-c.md](14-naprawy-c.md).
 
 Waga: **A** - wyciek danych, błędne odtworzenie albo awaria w zwykłym użyciu; **B** - realny problem
 w określonych warunkach; **C** - drobne ryzyko, niespójność dokumentacji, dług.
@@ -11,7 +12,7 @@ w określonych warunkach; **C** - drobne ryzyko, niespójność dokumentacji, d�
 
 R01 nie szukała błędów systematycznie; to rzeczy zauważone przy inwentaryzacji i potwierdzone.
 
-A01 | Bramka przekazuje dostawcy nieznane sobie nagłówki klienta, w tym `X-Forwarded-For`, `X-Real-IP`, `Forwarded` i własne (np. `X-User-Email`), bez maskowania i bez słowa o tym w dokumentacji; za reverse proxy dostawca poznaje IP użytkownika | B | polanon/gateway/app.py:66, polanon/gateway/app.py:694 | [odtworzone] | wywołać `Gateway` z `httpx.MockTransport`, wysłać te nagłówki do `/v1/chat/completions` i obejrzeć `request.headers`: wszystkie cztery doszły
+A01 | Bramka przekazuje dostawcy nieznane sobie nagłówki klienta, w tym `X-Forwarded-For`, `X-Real-IP`, `Forwarded` i własne (np. `X-User-Email`), bez maskowania i bez słowa o tym w dokumentacji; za reverse proxy dostawca poznaje IP użytkownika | B | polanon/gateway/app.py:66, polanon/gateway/app.py:694 | [odtworzone] | wywołać `Gateway` z `httpx.MockTransport`, wysłać te nagłówki do `/v1/chat/completions` i obejrzeć `request.headers`: wszystkie cztery doszły | **naprawione w 473b1d1** (R14)
 A02 | Ostatnia kontrola `_check` (`leaked_tokens`) działa na pętli zdarzeń, nie w wątku, także przy `--workers`; na ten czas stają wszystkie strumienie. README pisze, że przy `--workers` proces bramki dalej obsługuje strumienie | B | polanon/gateway/app.py:668 | [odtworzone] | zadanie `asyncio` budzące się co 5 ms obok wywołania z treścią 200 tys. znaków: przerwa 183 ms; 600 tys. znaków: 573 ms (sama kontrola 536 ms); rośnie liniowo, a limit treści to 10 MB | **naprawione w 965a967** (R11); przerwa krótsza ok. 3 razy, nie zerowa (GIL); potwierdzone w R12
 A03 | Sprzeczne obietnice o wątkach: docstring `Anonymizer` pozwala dzielić instancję między wątki, a README i bramka piszą, że model spaCy nie jest bezpiecznie współdzielony; w próbie różnic nie było, więc do poprawy jest co najmniej dokumentacja | C | polanon/__init__.py:328, polanon/gateway/app.py:259, README.md:678 | [z kodu] | porównać trzy miejsca; próba: 8 wątków, `cache_texts=0`, 1320 maskowań, 0 różnic, 0 wyjątków (nie dowodzi bezpieczeństwa)
 A04 | `forget()` nie czyści bufora `_forms` w `output_sweep`, więc nazwiska z mapowania zostają w pamięci procesu po `sweep()` (do 4096 osób), wbrew docstringowi `forget()`; bramka `sweep()` nie woła, dotyczy to aplikacji używających biblioteki | C | polanon/output_sweep.py:79, polanon/_matching.py:486 | [odtworzone] | `a.sweep("... Jana Kowalskiego", mapping); _matching.forget(); output_sweep._forms.cache_info()` daje `currsize=1`
@@ -69,23 +70,23 @@ Szczegóły, tabela kodów odpowiedzi i polecenia `curl`: [04-bramka.md](04-bram
 `.venv312/bin/python benchmarks/bramka_audytu.py`.
 
 A40 | Pola, których bramka nie zna (`documents`, `tools[].input_examples`, `stop`, `user_location`, `prompt_cache_key` i inne), wychodzą do dostawcy jawnie i bez ostrzeżenia, wbrew README | A | polanon/gateway/payloads.py:97, polanon/gateway/payloads.py:125, polanon/gateway/payloads.py:207, polanon/gateway/payloads.py:287 | [odtworzone] | `bramka pola` | **naprawione w 2d9151c i a802b03** (R10); obejścia w R12: A128, A134
-A41 | `GET /v1/models/../files` (także `..%2F`) omija listę adresów: dowolny GET na hoście dostawcy z kluczem operatora, a odpowiedź wraca do klienta | B | polanon/gateway/app.py:328, polanon/gateway/app.py:423 | [odtworzone] | `bramka sciezki`; `curl --path-as-is` z 04-bramka.md
+A41 | `GET /v1/models/../files` (także `..%2F`) omija listę adresów: dowolny GET na hoście dostawcy z kluczem operatora, a odpowiedź wraca do klienta | B | polanon/gateway/app.py:328, polanon/gateway/app.py:423 | [odtworzone] | `bramka sciezki`; `curl --path-as-is` z 04-bramka.md | **naprawione w 6af77b1** (R14)
 A42 | Responses API: `arguments`, `output` i `content` jako obiekt, `reasoning.content` jako tekst i `instructions` jako lista idą jawnie zamiast maski lub odmowy | B | polanon/gateway/payloads.py:194, polanon/gateway/payloads.py:595 | [odtworzone] | `bramka pola`, część „responses”
 A43 | `--pass-unsupported` przepuszcza jawnie zwykły tekst (`document` typu text, `search_result`, `mcp_call.output`, `custom` tool calls), choć opis mówi o obrazach i plikach | B | polanon/gateway/payloads.py:645, polanon/turn.py:423, polanon/gateway/__main__.py:243 | [odtworzone] | `bramka pola`, „tryb pass”
-A44 | Ciasteczka dostawcy z odpowiedzi jednego klienta są dosyłane z żądaniami wszystkich następnych | B | polanon/gateway/app.py:256 | [odtworzone] | `bramka naglowki`, „drugi klient”
+A44 | Ciasteczka dostawcy z odpowiedzi jednego klienta są dosyłane z żądaniami wszystkich następnych | B | polanon/gateway/app.py:256 | [odtworzone] | `bramka naglowki`, „drugi klient” | **naprawione w 314746e** (R14)
 A45 | Surowy U+2028, U+2029 lub U+0085 w strumieniu rozcina zdarzenie SSE: zepsuty JSON u klienta i nieodtworzony token | B | polanon/gateway/app.py:465 | [odtworzone] | `bramka strumien` | **naprawione w 8e7b715** (R11); potwierdzone w R12
-A46 | Po rozłączeniu klienta bramka czyta strumień dostawcy do końca, więc operator płaci za całą odpowiedź | B | polanon/gateway/app.py:465 | [odtworzone] | `bramka serwer`: 200 z 200 zdarzeń po rozłączeniu przy pierwszym
-A47 | Argumenty starego `function_call` w strumieniu wracają z tokenami, choć `functions` w żądaniu są maskowane | B | polanon/gateway/payloads.py:479 | [odtworzone] | `bramka strumien`
+A46 | Po rozłączeniu klienta bramka czyta strumień dostawcy do końca, więc operator płaci za całą odpowiedź | B | polanon/gateway/app.py:465 | [odtworzone] | `bramka serwer`: 200 z 200 zdarzeń po rozłączeniu przy pierwszym | **naprawione w 3d3c865** (R14); bez strumienia zob. A136
+A47 | Argumenty starego `function_call` w strumieniu wracają z tokenami, choć `functions` w żądaniu są maskowane | B | polanon/gateway/payloads.py:479 | [odtworzone] | `bramka strumien` | **naprawione w f96f9c7** (R14)
 A48 | Jedno żądanie 9 MB pustych tablic podnosi pamięć o ok. 470 MB, a limitu równoległych żądań nie ma | B | polanon/gateway/app.py:589, polanon/gateway/__main__.py:349 | [odtworzone] | `bramka pamiec`
-A49 | Hasło zapisane w adresie `--upstream` trafia do logu przy każdym żądaniu (logger `httpx` na INFO) | B | polanon/gateway/__main__.py:348 | [odtworzone] | `bramka serwer`, „log: wiersze”
+A49 | Hasło zapisane w adresie `--upstream` trafia do logu przy każdym żądaniu (logger `httpx` na INFO) | B | polanon/gateway/__main__.py:348 | [odtworzone] | `bramka serwer`, „log: wiersze” | **naprawione w 80177a3** (R14)
 A50 | Log dostępu uvicorn zapisuje parametry adresu (klucz, e-mail), a `%0A` w ścieżce pozwala sfałszować wiersz logu bramki | C | polanon/gateway/app.py:341, polanon/gateway/__main__.py:349 | [odtworzone] | `bramka serwer`, „log: wiersze”
 A51 | `NaN`, `1e999`, głębokie zagnieżdżenie, nagłówek z polskimi literami oraz zagnieżdżony JSON lub połówka emoji od dostawcy dają nieobsłużony wyjątek i 500 zwykłym tekstem | C | polanon/gateway/app.py:338, polanon/gateway/app.py:485, polanon/gateway/app.py:820 | [odtworzone] | `bramka bledy`, `bramka naglowki`
-A52 | Klucz klienta w `api-key` i `x-goog-api-key` oraz nagłówki połączenia (`Proxy-Connection`, `Trailer`, wymienione w `Connection`) idą do dostawcy mimo klucza bramki; `upgrade` wraca do klienta | C | polanon/gateway/app.py:66, polanon/gateway/app.py:72 | [odtworzone] | `bramka naglowki`
-A53 | `Host` nie jest sprawdzany, więc GET bez `Origin` spod obcej nazwy (DNS rebinding) przechodzi; razem z A41 groźne dla bramki bez klucza | C | polanon/gateway/app.py:290 | [odtworzone] | `bramka sciezki`: 200 dla `Host: zla-strona.example`
+A52 | Klucz klienta w `api-key` i `x-goog-api-key` oraz nagłówki połączenia (`Proxy-Connection`, `Trailer`, wymienione w `Connection`) idą do dostawcy mimo klucza bramki; `upgrade` wraca do klienta | C | polanon/gateway/app.py:66, polanon/gateway/app.py:72 | [odtworzone] | `bramka naglowki` | **naprawione w 473b1d1** (R14)
+A53 | `Host` nie jest sprawdzany, więc GET bez `Origin` spod obcej nazwy (DNS rebinding) przechodzi; razem z A41 groźne dla bramki bez klucza | C | polanon/gateway/app.py:290 | [odtworzone] | `bramka sciezki`: 200 dla `Host: zla-strona.example` | **naprawione w 1d07e3d** (R14)
 A54 | Brak limitu czasu na przysłanie żądania i limitu połączeń: 200 niedokończonych żądań wciąż otwarte po 8 s | C | polanon/gateway/app.py:574, polanon/gateway/__main__.py:349 | [odtworzone] | `bramka serwer`
 A55 | Zerwany strumień kończy się bez śladu błędu, a zwykły JSON zamiast SSE, `reasoning_details` i zdarzenie w dwóch wierszach `data:` wracają z tokenami | C | polanon/gateway/app.py:472, polanon/gateway/app.py:911, polanon/gateway/payloads.py:479 | [odtworzone] | `bramka strumien`
 A56 | Parametry adresu (`?api-version=`, `?limit=`) są po cichu gubione | C | polanon/gateway/app.py:423, polanon/gateway/app.py:485 | [odtworzone] | `bramka sciezki`
-A57 | Błąd dostawcy, który cytuje klucz operatora, wraca do klienta dosłownie | C | polanon/gateway/app.py:1021 | [odtworzone] | `bramka naglowki`, ostatnia próba
+A57 | Błąd dostawcy, który cytuje klucz operatora, wraca do klienta dosłownie | C | polanon/gateway/app.py:1021 | [odtworzone] | `bramka naglowki`, ostatnia próba | **naprawione w 67e498f** (R14)
 A58 | Obraz: `HEALTHCHECK` pyta port 8787 także po `--port`, baza, zależności i model nie są przypięte; Compose bez `read_only`, `cap_drop` i limitu pamięci | C | Dockerfile:18, Dockerfile:23, Dockerfile:29, deploy/open-webui/docker-compose.yml:12 | [z kodu] | przeczytać pliki; `--port 9000` nadpisuje 8787 z `ENTRYPOINT`
 
 ## R05 - strumień, odtwarzanie i tura
@@ -147,7 +148,7 @@ A97 | `Pseudonyms` i `POLANON_KEY` przyjmują klucz bez losowości (32 bajty zer
 A98 | Plik klucza przyjmuje hasło jednoznakowe lub PIN bez ostrzeżenia, także w CLI; 4 cyfry to ok. 20 minut prób (README ostrzega ogólnie) | C | polanon/keyfile.py:183 | [odtworzone], czas [policzone] | `prywatnosc klucz`
 A99 | `digits=6` jest dozwolone bez opisu ryzyka: przy 1000 wartości ok. 39% szans, że dwie dostaną jeden token | C | polanon/pseudonyms.py:43 | [policzone] | `prywatnosc pseudonimy`, „digits=6”
 A100 | Po `forget()` w pamięci detektora zostaje zwykły SHA-256 tekstu bez klucza; THREAT_MODEL sam pisze, że taki skrót PESEL-u łamie się natychmiast | C | polanon/guards/ner.py:1138, polanon/guards/arbiter.py:333 | [odtworzone], arbiter [z kodu] | `prywatnosc czas`, ostatni wiersz
-A101 | Hasło w adresie `--upstream` widać też w banerze na stderr i w `repr(GatewayConfig)` (log: A49) | C | polanon/gateway/__main__.py:337, polanon/gateway/app.py:141 | [odtworzone] | `prywatnosc polityka`, „hasło w --upstream”
+A101 | Hasło w adresie `--upstream` widać też w banerze na stderr i w `repr(GatewayConfig)` (log: A49) | C | polanon/gateway/__main__.py:337, polanon/gateway/app.py:141 | [odtworzone] | `prywatnosc polityka`, „hasło w --upstream” | **naprawione w 80177a3** (R14)
 A102 | Tekst podany CLI jako argument widać na liście procesów; README ostrzega o tym tylko przy haśle, a zaczyna od takiego przykładu | C | README.md:171, polanon/__main__.py:646 | [odtworzone] | `prywatnosc klucz`, „/proc/PID/cmdline”
 A103 | Gdy sędzia pada, domyślnie wychodzi wynik samych reguł, bez wpisu w logu; jedynym śladem jest pole `judge_failed` | C | polanon/pipeline.py:881 | [odtworzone] | `prywatnosc polityka`, „sędzia pada”
 A104 | `save_mapping` przez dowiązanie symboliczne zastępuje dowiązanie, a plik docelowy zostaje ze starym mapowaniem i hasłem | C | polanon/keyfile.py:274 | [odtworzone] | `prywatnosc klucz`, „zapis przez dowiązanie”
@@ -206,3 +207,9 @@ Całość: [RAPORT.md](RAPORT.md). Skrypty uruchomiono ponownie na końcowym kod
 A48 (dziś szczyt 727 MB, nie 510 MB, zob. A135) i A51 (`metadata` o 900 poziomach już przechodzi, reszta bez zmian).
 
 A135 | Koszt naprawy A40: wielkie tablice w polu, którego bramka nie zna, są teraz przechodzone; żądanie 9 MB pustych tablic trwa 6,7 s zamiast 1,1 s, małe żądanie innego klienta czeka 5,7 s zamiast 0,1 s, a szczyt pamięci to 727 MB zamiast 530 MB; czas rośnie liniowo, a 1,4 MB zwykłego tekstu już na `main` trwa ok. 6 s | C | polanon/gateway/payloads.py:760 | [odtworzone] | `bramka pamiec` na tej gałęzi i ze skryptem skopiowanym do drzewa `main` | otwarte
+
+## R14 - naprawy bramki
+
+Szczegóły: [14-naprawy-c.md](14-naprawy-c.md). Numer linii pochodzi z `67e498f`.
+
+A136 | Klient, który rozłączy się przy wywołaniu bez strumienia, nie przerywa go: bramka czeka na całą odpowiedź dostawcy, a operator za nią płaci (reszta po A46) | C | polanon/gateway/app.py:595 | [odtworzone] | wywołać `Gateway` przez ASGI z `receive`, które po treści zwraca `http.disconnect`, i atrapą, która śpi 0,3 s: atrapa kończy pracę | otwarte
