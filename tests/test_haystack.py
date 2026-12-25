@@ -760,3 +760,23 @@ def test_two_documents_that_come_out_alike_are_both_stored(mappings, documents, 
         assert [document.id for document in again] == [document.id for document in given]
     twice = masker.run(documents=[_alike(chosen)[1]] * 2)["documents"]  # one document, one id
     assert twice[0].id == twice[1].id
+
+
+@pytest.mark.parametrize("kind", ["decimal", "bytes", "numpy", "text without its zero"])
+def test_a150_a_pesel_of_another_type_in_meta_is_masked(mappings, kind):
+    import decimal
+
+    value = {
+        "decimal": decimal.Decimal("50810112354"),
+        "bytes": b"50810112354",
+        "text without its zero": "2270803624",
+    }.get(kind)
+    if value is None:
+        value = pytest.importorskip("numpy").int64(50810112354)
+    meta = {"pesel": value, "strona": decimal.Decimal("7"), "ulamek": decimal.Decimal("0.5")}
+    masker = PolanonDocumentMasker(store=mappings)
+    found = masker.run([Document(content="Notatka", meta=meta)])["documents"][0].meta
+    text = found["pesel"].decode() if kind == "bytes" else found["pesel"]
+    assert [text] == list(tokens_in(text))
+    assert text.startswith("<PESEL_")
+    assert (found["strona"], found["ulamek"]) == (meta["strona"], meta["ulamek"])

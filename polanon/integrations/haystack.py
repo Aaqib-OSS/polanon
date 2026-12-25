@@ -14,6 +14,8 @@ this module and the module of the mapping store:
 
 import dataclasses
 import datetime
+import decimal
+import numbers
 import re
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import PurePath
@@ -48,7 +50,7 @@ from polanon import (
     stored_mapping,
 )
 from polanon.guards.base import Guard
-from polanon.guards.recognizers_pl import is_valid_pesel
+from polanon.guards.recognizers_pl import is_valid_pesel, pesel_with_its_zeros
 from polanon.guards.secrets import key_words, says_about_a_value
 from polanon.index import _index
 from polanon.leaks import digits_of
@@ -626,6 +628,14 @@ class _Piece(NamedTuple):
         return masked[len(self.before) : len(masked) - len(self.after)]
 
 
+def _plain_number(value: Any) -> int | float:
+    """A number of another library as one of Python's own, or NaN for one that is no number."""
+    try:
+        return int(value) if value == int(value) else float(value)
+    except (ValueError, ArithmeticError):
+        return float("nan")
+
+
 def _pieces(value: Any, label: _Label | None) -> list[_Piece]:
     """Return what of a plain value is masked, or nothing for one that stays as it is.
 
@@ -634,8 +644,15 @@ def _pieces(value: Any, label: _Label | None) -> list[_Piece]:
     """
     if isinstance(value, PurePath):
         return [_Piece("", str(value))]
+    if isinstance(value, bytes):
+        try:
+            value = value.decode("utf-8")
+        except UnicodeDecodeError:
+            return []  # no text: nothing here can read it
     if isinstance(value, bool) or value is None:
         return []
+    if isinstance(value, numbers.Real | decimal.Decimal):  # numpy's numbers are such as well
+        value = _plain_number(value)
     if isinstance(value, int | float):
         digits = digits_of(value)
         if digits is None:
@@ -643,6 +660,7 @@ def _pieces(value: Any, label: _Label | None) -> list[_Piece]:
         if label is not None and len(digits) in label.digits:
             width = next((width for width in label.widths if len(digits) <= width), 0)
             return [_Piece(label.before, digits.zfill(width))]
+        digits = pesel_with_its_zeros(digits, labelled=False)
         return [_Piece("", digits)] if is_valid_pesel(digits) else []
     if isinstance(value, datetime.date):
         if label is None or not label.before.startswith("data urodzenia"):
@@ -652,6 +670,9 @@ def _pieces(value: Any, label: _Label | None) -> list[_Piece]:
         return [_Piece(label.before, value.isoformat())]
     if not isinstance(value, str):
         return []
+    if value.isdigit():
+        pesel = label is not None and label.before == "PESEL: "
+        value = pesel_with_its_zeros(value, labelled=pesel)
     if label is None or not label.texts:
         return [_Piece("", value)]
     lines = []
@@ -683,6 +704,8 @@ def _with_masked(
         text = next(left)
         if text is None:
             return value
+        if isinstance(value, bytes):
+            return text.encode("utf-8")
         return type(value)(text) if isinstance(value, PurePath) else text
 
     rebuilt: dict[str, Any] = _rebuilt(meta, put, identifier, top=True)
