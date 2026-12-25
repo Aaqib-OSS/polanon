@@ -572,7 +572,7 @@ def _noun_surname_forms(nominative: str, cases: frozenset[str] | None = None) ->
     return frozenset(forms)
 
 
-def _noun_surname_stems(nominative: str) -> set[str]:
+def _noun_surname_stems(nominative: str) -> frozenset[str]:
     """Return every stem a lowercase surname declined like a masculine noun may have."""
     stems = {
         nominative,
@@ -592,7 +592,7 @@ def _noun_surname_stems(nominative: str) -> set[str]:
     for ending, stem_ending in _FLEETING_ENDINGS:
         if nominative.endswith(ending):
             stems.add(nominative[: -len(ending)] + stem_ending)
-    return stems
+    return frozenset(stems)
 
 
 def _declines_as_a_noun(surname: str) -> bool:
@@ -743,7 +743,7 @@ def family_forms(surname: str, *, opening: bool = False) -> list[str]:
         stem = key[:-1]  # "kowalsk"
         forms = {stem + "ich", stem + "im", stem + "imi", stem[:-1] + "cy"}
     elif _declines_as_a_noun(surname) or _declines_like_duda(surname):
-        stems = {key[:-1]} if key.endswith("a") else _noun_surname_stems(key)
+        stems = frozenset({key[:-1]}) if key.endswith("a") else _noun_surname_stems(key)
         endings = _FAMILY_ENDINGS[:1] if opening else _FAMILY_ENDINGS
         forms = {stem + ending for stem in stems for ending in endings}
     if not opening and key[-1] in "ay" and adjectival is None and key[-2] not in _VOWELS:
@@ -1809,7 +1809,10 @@ def _surnames_of_a_column(cells: list[str]) -> list[bool]:
     others = sum(_says_otherwise(cell) for cell in cells)
     if others > known:
         return [False] * len(cells)
-    return [_one_name(cell) and not _says_otherwise(cell) for cell in cells]
+    return [
+        _one_name(cell) and (not _says_otherwise(cell) or (known > 0 and fold(cell) in _CALENDAR))
+        for cell in cells
+    ]
 
 
 def _one_name(cell: str) -> bool:
@@ -1848,8 +1851,8 @@ def _says_otherwise(cell: str) -> bool:
 #: "Księgowość", "Administracja", "Marketing", "Logistyka", "Informatyk", "Aktywny", "Gliwice",
 #: "Tarnów", "Gdańsk".
 _NO_SURNAME_ENDING = re.compile(
-    r"(?:acja|encja|ancja|kcja|osc|stwo|ctwo|[ae]nie|ing|tyka|nika|fika|logia|grafia|metria|ment"
-    r"|ownia|arnia|[aiy]lny|[aiy]lna|iczny|iczna|[iy]wny|[iy]wna|[oa]wan[yae]|[^aeiouy]ator|olog|ista"
+    r"(?:[aeiyu]cj[ae]|ncja|kcja|osc|stwo|ctwo|[ae]nie|ing|tyka|nika|fika|logia|grafia|metria|ment"
+    r"|ownia|[aeiou]lnia|[ae]rnia|[aiy]lny|[aiy]lna|iczny|iczna|[iy]wny|[iy]wna|[oa]wan[yae]|[^aeiouy]ion[yae]|[^aeiouy]ator|olog|ista"
     r"|ice|owo|ewo|[^aeiouy]ow|sk|sko|cko|burg)$"
 )
 #: Words, folded, that fill the cell beside a first name without an ending that tells.
@@ -1862,10 +1865,13 @@ _BESIDE_A_FIRST_NAME = frozenset(
                 _beside_names.DEPARTMENTS,
                 _beside_names.TRADES,
                 _beside_names.REMARKS,
+                _beside_names.CALENDAR,
             )
         )
     )
 )
+
+_CALENDAR = frozenset(_words(_beside_names.CALENDAR))
 
 #: First names in the genitive that are nouns in the nominative: "marka", "witka". After a word
 #: that takes a genitive the noun would be "marki", so there the word is the name. The nouns are

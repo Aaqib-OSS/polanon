@@ -49,6 +49,12 @@ def test_a155_a_surname_beside_a_first_name_is_masked_without_a_heading(text):
     assert "Radom" in found or "Radom" not in text
 
 
+@pytest.mark.parametrize("surname", ["Marzec", "Maj", "Sobota"])
+def test_a155_a_month_is_a_surname_in_a_column_of_them(surname):
+    assert surname not in masked(f"| Anna | Kowalska |\n| Szczepan | {surname} |")
+    assert surname in masked(f"| Szczepan | {surname} |")
+
+
 def test_a155_the_first_name_and_the_surname_stay_in_cells_of_their_own():
     assert masked("| Szczepan | Żółw |") == "| <OSOBA_1> | <OSOBA_2> |"
 
@@ -56,8 +62,9 @@ def test_a155_the_first_name_and_the_surname_stay_in_cells_of_their_own():
 @pytest.mark.parametrize(
     "beside",
     [
-        *("Radom", "Kraków", "Gliwice", "Wejherowo", "Polska", "Bielsko-Biała"),
+        *("Radom", "Kraków", "Gliwice", "Wejherowo", "Karpacz", "Polska", "Bielsko-Biała"),
         *("Marketing", "Księgowość", "Kadry", "Sprzedaż", "Administracja", "Logistyka", "HR"),
+        *("Spawalnia", "Ekspedycja", "Zwolniony"),
         *("Kierownik", "Magazynier", "Specjalista", "Tester"),
         *("Aktywny", "Nowy", "Tak", "Urlop", "Styczeń", "tak", "2024", "-"),
     ],

@@ -5,22 +5,35 @@ from a town, a department, a trade or a remark by this list and by the endings s
 Folded: lowercase, without Polish letters.
 """
 
-#: Polish towns, the larger ones and those whose names could be surnames.
+#: Polish towns: the seats of counties and the larger of the others.
 TOWNS = """
-bartoszyce bedzin belchatow biala bialystok bielsko bielsko-biala bochnia boleslawiec brzeg brzesko
-busko bydgoszcz bytom chelm chrzanow ciechanow cieszyn czeladz czestochowa debica dzierzoniow elblag
-elk garwolin gdynia gliwice gniezno gorlice gorzow gostyn grodzisk grojec grudziadz ilawa inowroclaw
-jaroslaw jaslo jastrzebie jaworzno jelcz kalisz kartuzy katowice kielce klodzko kluczbork knurow
-kolo kolobrzeg konin koszalin krakow krasnik krosno krotoszyn kutno kwidzyn legionowo legnica leszno
-lodz lomza lowicz lubin lublin lubon lukow malbork mielec minsk mlawa myslenice naklo nysa olawa
-olesnica olkusz olsztyn opoczno opole ostroda ostroleka ostrow oswiecim otwock pabianice piaseczno
-piekary pila piotrkow plock plonsk police poznan pruszcz pruszkow przemysl przeworsk pszczyna pulawy
-pultusk raciborz radom radomsko rawicz ropczyce rumia rybnik rzeszow sandomierz sanok siedlce
-sieradz skawina skierniewice slupsk sochaczew sopot sosnowiec starachowice stargard suwalki swidnica
-swidnik swidwin swiebodzin swiecie swinoujscie szczecin szczecinek szczytno tarnobrzeg tarnow tczew
-tomaszow torun trzebinia turek tychy ustka walbrzych walcz warszawa wejherowo wieliczka wielun
-wolomin wroclaw wrzesnia wyszkow zabki zabrze zakopane zamosc zary zawiercie zgierz zgorzelec zory
-zyrardow zywiec
+aleksandrow augustow barlinek bartoszyce bedzin belchatow biala bialogard bialystok bielsk bielsko
+bielsko-biala bilgoraj bochnia boleslawiec braniewo brodnica brzeg brzesko brzeziny brzozow busko
+bydgoszcz bytom bytow chelm chelmno chodziez chojnice choszczno chrzanow ciechanow cieszyn czarnkow
+czeladz czestochowa czluchow debica deblin dzialdowo dzierzoniow elblag elk garwolin gdynia gizycko
+gliwice glogow glubczyce gniezno goldap goleniow gorlice gorzow gostyn gostynin grajewo grodzisk
+grojec grudziadz gryfice gryfino hajnowka hrubieszow ilawa inowroclaw janow jarocin jaroslaw jaslo
+jastrzebie jawor jaworzno jelcz kalisz karpacz kartuzy katowice kepno ketrzyn kielce klobuck klodzko
+kluczbork knurow kolbuszowa kolno kolo kolobrzeg konin konskie koscian koscierzyna koszalin
+kozienice krakow krapkowice krasnik krasnystaw krosno krotoszyn krynica kudowa kutno kwidzyn lancut
+lask leba leborek leczna leczyca legionowo legnica lesko leszno lezajsk libiaz lidzbark limanowa
+lipno lipsko lodz lomza lowicz lubaczow lubartow lubin lublin lubliniec lubon lukow lwowek makow
+malbork miechow miedzychod miedzyrzec miedzyrzecz mielec milicz minsk mlawa mogilno monki mragowo
+myslenice myslowice myszkow naklo namyslow nidzica nisko nowogard nysa oborniki olawa olecko
+olesnica olesno olkusz olsztyn opatow opoczno opole ostroda ostroleka ostrow ostrzeszow oswiecim
+otmuchow otwock pabianice pajeczno parczew piaseczno piekary pila pinczow piotrkow pisz pleszew
+plock plonsk poddebice police polkowice poznan proszowice prudnik pruszcz pruszkow przasnysz
+przemysl przeworsk przysucha pszczyna puck pulawy pultusk pyrzyce raciborz radlin radom radomsko
+radziejow radzyn rawa rawicz ropczyce rumia rybnik ryki rypin rzeszow sandomierz sanok sepolno
+siedlce siemiatycze sieradz sierpc skarzysko skawina skierniewice slawno slubice slupca slupsk
+sochaczew sokolka sopot sosnowiec srem sroda starachowice stargard staszow strzelce strzelin
+strzyzow sulecin suwalki swarzedz swidnica swidnik swidwin swiebodzin swiecie swinoujscie szamotuly
+szczecin szczecinek szczyrk szczytno szklarska sztum szydlowiec tarnobrzeg tarnow tczew terespol
+tomaszow torun trzebinia trzebnica tuchola turek tychy ustka ustron ustrzyki wabrzezno wadowice
+wagrowiec walbrzych walcz warszawa wegorzewo wegrow wejherowo wieliczka wielun wieruszow wisla
+wloclawek wlodawa wloszczowa wolomin wolsztyn wroclaw wrzesnia wschowa wyszkow zabki zabrze zagan
+zakopane zambrow zamosc zary zawiercie zgierz zgorzelec zlotoryja zlotow znin zory zwolen zyrardow
+zywiec
 """
 
 #: Capitals and countries.
@@ -50,12 +63,16 @@ przedstawiciel recepcjonistka sekretarka senior specjalista spedytor sprzedawca 
 tokarz trener wlasciciel
 """
 
-#: Statuses, remarks, kinship and the calendar.
+#: Statuses, remarks and kinship.
 REMARKS = """
-aktywna aktywny anulowano brak chora choroba chory cito czerwiec czwartek delegacja gosc gotowe
-grudzien inne jutro klient kobieta kwiecien lipiec listopad luty maj mama marzec maz mezczyzna nie
-nieaktywny niedziela nieobecna nieobecny niski nowa nowy obecna obecny odmowa ojciec oplacone
-partner pazdziernik piatek pilne poniedzialek potwierdzone rano razem sierpien siostra sobota sroda
-stala staly styczen suma syn tak tata umowa urlop wieczorem wolne wrzesien wtorek wyslane wysoki
-zalegle zaliczone zatwierdzone zdalnie zlecenie zona
+aktywna aktywny anulowano brak chora choroba chory cito delegacja gosc gotowe inne jutro klient
+kobieta mama maz mezczyzna nie nieaktywny nieobecna nieobecny niski nowa nowy obecna obecny odmowa
+ojciec oplacone partner pilne potwierdzone rano razem siostra stala staly suma syn tak tata umowa
+urlop wieczorem wolne wyslane wysoki zalegle zaliczone zatwierdzone zdalnie zlecenie zona
+"""
+
+#: The calendar. Marzec, Maj and Sobota are surnames too, which a column of surnames settles.
+CALENDAR = """
+czerwiec czwartek grudzien kwiecien lipiec listopad luty maj marzec niedziela pazdziernik piatek
+poniedzialek sierpien sobota sroda styczen wrzesien wtorek
 """
