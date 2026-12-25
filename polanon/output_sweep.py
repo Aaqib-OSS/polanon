@@ -12,8 +12,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import lru_cache
 
-from polanon._canonical import _is_title, canonical
+from polanon._canonical import _is_title, base_form, canonical
 from polanon._detection import detect
+from polanon._diminutives import short_forms
 from polanon._inflection import CASE_NAMES, _first_names, inflected, surname_forms
 from polanon._matching import Haystack, fold, held_type, known_value_ranges, type_of
 from polanon._view import as_read, detection_view
@@ -97,12 +98,45 @@ def _forms(value: str) -> tuple[str, ...]:
 
 
 #: How a model bends a token: another bracket or none, HTML's or a URL's escapes, small letters, a
-#: space, a hyphen or an escaped "_" inside, a "/" of a tag. Read only for tokens of the mapping.
+#: space, a hyphen, an escaped "_", "nr" or nothing inside, a "/" of a tag, a label in another case,
+#: ``<OSOBĄ_1>``. Read only for tokens of the mapping.
 _BRACKETED = re.compile(
-    r"(?:<\s?/?\s?|&lt;|%3[Cc]|\[)(?P<core>[A-Za-z]{1,40}(?:(?:\\?_|[ -])[A-Za-z]{1,40}){0,6}"
-    r"(?:\\?_|[ -])\d{1,40})(?!\w)(?:\s?/?(?:>|&gt;|%3[Ee]|\]))?"
+    r"(?:<\s?/?\s?|&lt;|%3[Cc]|\[)(?P<label>[^\W\d_]{1,40}(?:(?:\\?_|[ -])[^\W\d_]{1,40}){0,6})"
+    r"\.?(?:\\?_|[ -])?#?(?P<n>\d{1,40})(?!\w)(?:\s?/?(?:>|&gt;|%3[Ee]|\]))?"
 )
-_BARE = re.compile(r"(?<![\w\\])(?P<core>[A-Z]{1,40}(?:\\?_[A-Z]{1,40}){0,6}\\?_\d{1,40})(?!\w)")
+_BARE = re.compile(
+    r"(?<![\w\\])(?P<label>[A-ZĄĆĘŁŃÓŚŹŻ]{1,40}(?:\\?_[A-ZĄĆĘŁŃÓŚŹŻ]{1,40}){0,6})"
+    r"\\?_(?P<n>\d{1,40})(?!\w)"
+)
+#: A word for "number" that a model puts between the label and the number: ``<Osoba nr 1>``.
+_SAYS_NUMBER = frozenset({"NR", "NUMER", "NO"})
+#: The most letters a case adds to a word of a label: "TELEFONEM", "TELEFONOWI", "OSOBAMI".
+_CASE_LETTERS = 3
+_VOWELS = "AEIOUY"
+
+
+def _label_words(label: str) -> list[str]:
+    return [word for word in re.split(r"[\\_ -]+", _plain(label).upper()) if word]
+
+
+def _is_label(written: list[str], label: list[str]) -> bool:
+    """Whether the words a model wrote are those of a label, each as it is or in another case."""
+    if len(written) == len(label) + 1 and written[-1] in _SAYS_NUMBER:
+        written = written[:-1]
+    return len(written) == len(label) and all(map(_is_case_of, written, label))
+
+
+def _is_case_of(written: str, word: str) -> bool:
+    """Whether a word is a label's in some case: "OSOBY" or, without its tail, "OSOBE" of "OSOBA".
+
+    Only the end may differ, and a word of three letters or fewer, "IP" or "NIP", has no cases.
+    """
+    if written == word:
+        return True
+    stem = word[:-1] if word[-1] in _VOWELS else word
+    return len(stem) > 3 and written.startswith(stem) and len(written) <= len(stem) + _CASE_LETTERS
+
+
 #: A number longer than this in a token nobody handed out may be an identifier, not a count.
 _COUNTED_DIGITS = 6
 
@@ -111,9 +145,9 @@ def unknown_tokens(text: str, mapping: Mapping[str, str]) -> list[str]:
     """Return the tokens in `text` that restoring with `mapping` leaves in it, sorted.
 
     Those the mapping does not hold, and those it does that are written in a way that is no token,
-    ``<osoba_1>``, ``&lt;OSOBA_1&gt;`` or ``OSOBA_1``, as written there. The list may be logged, so
-    a long number the mapping's own tokens have no match for is left out: a model that wrote
-    ``<PESEL_…>`` with eleven digits wrote a PESEL.
+    ``<osoba_1>``, ``&lt;OSOBA_1&gt;``, ``<OSOBĄ_1>``, ``<Osoba nr 1>`` or ``OSOBA_1``, as written
+    there. The list may be logged, so a long number the mapping's own tokens have no match for is
+    left out: a model that wrote ``<PESEL_…>`` with eleven digits wrote a PESEL.
     """
     lengths = {len(match["n"]) for token in mapping if (match := _TOKEN_RE.fullmatch(token))}
     unknown: set[str] = set()
@@ -128,10 +162,15 @@ def unknown_tokens(text: str, mapping: Mapping[str, str]) -> list[str]:
         return " " * len(match[0])
 
     rest = as_read(_TOKEN_RE.sub(blank, text))
+    labels: dict[str, list[list[str]]] = {}  # a number -> the words of the labels it stands with
+    for token, value in mapping.items():
+        if value != token and (match := _TOKEN_RE.fullmatch(token)) is not None:
+            labels.setdefault(match["n"], []).append(match["label"].split("_"))
     for pattern in (_BRACKETED, _BARE):
         for match in pattern.finditer(rest):
-            token = f"<{re.sub(r'[ -]', '_', match['core'].replace(chr(92), '')).upper()}>"
-            if mapping.get(token, token) != token:
+            known = labels.get(match["n"], ())
+            written = _label_words(match["label"]) if known else []
+            if any(_is_label(written, label) for label in known):
                 unknown.add(match[0])
         rest = pattern.sub(lambda match: " " * len(match[0]), rest)
     return sorted(unknown)
@@ -215,6 +254,11 @@ def _words_of(value: str) -> frozenset[str]:
             for (gender, _), lemma in nominative or readings:
                 decline = decline_masculine if gender == "m" else decline_feminine
                 forms += [lemma, *decline(lemma.lower())]
+    for word in _WORD.findall(base_form(value, "PERSON")):  # "Panie Janku" is Jan Kowalski
+        readings = _first_names(word)
+        nominative = {reading for reading in readings if reading[0][1] == "nom"}
+        for (gender, _), lemma in nominative or readings:
+            forms += short_forms(lemma, gender)
     return frozenset(_plain(word) for form in forms for word in _WORD.findall(form))
 
 
@@ -306,11 +350,11 @@ def sweep(
     every case, as a surname's token gives it: "Kowalskiego" for ``<OSOBA_1:nazwisko:dopełniacz>``.
 
     So is a value written otherwise than the mapping writes it: the first name alone, "Panie
-    Janie", an initial, "J. Kowalski", or the two in the other order, where every word is one
-    person's; a phone number without its +48, an account without its PL; a birth date as "12 marca
-    1985" or "1985-03-12". A value of the conversation is never news here, also where the model
-    wrote it without its token: :func:`~polanon.leaked_tokens` tells that, run on the answer
-    before it is restored.
+    Janie", or its short form, "Panie Janku", an initial, "J. Kowalski", or the two in the other
+    order, where every word is one person's; a phone number without its +48, an account without
+    its PL; a birth date as "12 marca 1985" or "1985-03-12". A value of the conversation is never
+    news here, also where the model wrote it without its token: :func:`~polanon.leaked_tokens`
+    tells that, run on the answer before it is restored.
 
     The answer is read the way :func:`~polanon.anonymize` reads a text: a PESEL with a zero-width
     space in it is still a PESEL, and a known name spelled in capitals or with a no-break space is
