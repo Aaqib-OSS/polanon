@@ -45,6 +45,7 @@ from polanon.docs._cells import (
     check_document,
     quiet,
 )
+from polanon.types import MaskingUnavailableError
 
 logger = logging.getLogger(__name__)
 
@@ -150,7 +151,7 @@ def parsing(path: Path) -> Iterator[None]:
     """
     try:
         yield
-    except (UnsupportedFileError, ModuleNotFoundError):
+    except (UnsupportedFileError, ModuleNotFoundError, MaskingUnavailableError):
         raise
     except ocr.ImageTooLargeError:
         raise UnsupportedFileError(IMAGE_TOO_LARGE) from None

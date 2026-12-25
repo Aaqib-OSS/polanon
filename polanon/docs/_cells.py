@@ -25,6 +25,7 @@ from typing import Any
 from xml.parsers import expat
 
 from polanon.guards.recognizers_pl import is_valid_nip, is_valid_pesel
+from polanon.types import MaskingUnavailableError
 
 #: Characters an Office file may come to once every cell has its text. Masking that many takes
 #: minutes, and no contract or register comes near it: it is some ten thousand pages.
@@ -198,6 +199,7 @@ class _Counts:
     covered: int = 0
     widest: int = 0
     formulas: bool = False
+    doctype: bool = False
 
 
 _RANGE = re.compile(r"\$?([A-Za-z]{1,3})\$?(\d+):\$?([A-Za-z]{1,3})\$?(\d+)")
@@ -247,15 +249,31 @@ def _count(path: Path, media: str) -> _Counts:
         if counts.covered > MAX_COVERED_CELLS or counts.cells > MAX_HELD_CELLS:
             raise TooMuchError
 
+    def doctype(*_: Any) -> None:
+        counts.doctype = True
+
     with zipfile.ZipFile(path) as archive:
         for member in archive.infolist():
             if member.filename.startswith(media):
                 continue
             parser = expat.ParserCreate()
             parser.StartElementHandler = start
+            parser.StartDoctypeDeclHandler = doctype
             with archive.open(member) as part, contextlib.suppress(expat.ExpatError, ValueError):
                 parser.ParseFile(part)
     return counts
+
+
+def _refuse_doctype(counts: _Counts) -> None:
+    """Refuse a file that declares a DTD, whose entities can hold text that no part shows.
+
+    Neither Word nor Excel writes one, and the standard forbids it.
+    """
+    if counts.doctype:
+        raise MaskingUnavailableError(
+            "a part of the file declares a document type (DTD), which no Office program writes and "
+            "which can hide text from the masking; nothing of it is written"
+        )
 
 
 def check_workbook(path: Path) -> bool:
@@ -263,8 +281,11 @@ def check_workbook(path: Path) -> bool:
 
     Raises:
         TooMuchError: for one with too many cells, or merged ranges or links over too many.
+        MaskingUnavailableError: for one that declares a DTD.
     """
-    return _count(path, "xl/media/").formulas
+    counts = _count(path, "xl/media/")
+    _refuse_doctype(counts)
+    return counts.formulas
 
 
 def check_document(path: Path, *, tables: bool = False) -> None:
@@ -272,11 +293,15 @@ def check_document(path: Path, *, tables: bool = False) -> None:
 
     Args:
         path: the file.
-        tables: whether the reader gives a merged cell once for every column it spans.
+        tables: whether the file is read as text, which gives a merged cell once for every column
+            it spans. Otherwise it is masked.
 
     Raises:
         TooMuchError: for one with too many elements, or a table cell that spans too many columns.
+        MaskingUnavailableError: for one to mask that declares a DTD.
     """
     counts = _count(path, "word/media/")
     if counts.elements > MAX_XML_ELEMENTS or (tables and counts.widest > MAX_SPANNED_COLUMNS):
         raise TooMuchError
+    if not tables:
+        _refuse_doctype(counts)
