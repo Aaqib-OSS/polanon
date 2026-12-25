@@ -56,9 +56,11 @@ from polanon.docs._cells import (
     unescaped,
 )
 from polanon.docs._formulas import (
+    Literal,
     Renamed,
     Result,
     areas_read,
+    joined_texts,
     number,
     reading_masked_cells,
     results_of,
@@ -67,7 +69,12 @@ from polanon.docs._formulas import (
 from polanon.docs._ooxml import drop_notes, sweep
 from polanon.docs._places import Places, as_title
 from polanon.docs._segments import MASKED_TOKEN_RE, Run, Segment, single
-from polanon.guards.recognizers_pl import names_birth_dates
+from polanon.guards.recognizers_pl import (
+    is_valid_iban,
+    is_valid_nip,
+    is_valid_pesel,
+    names_birth_dates,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -766,37 +773,105 @@ def _formula(
     A number that is masked becomes a string, as a masked cell does, so ``=B4=44051401359`` still
     compares two things that are equal. A date reads as a cell shows it, ``DATE(1985,3,12)`` and,
     with an `epoch` to count its days from, ``31118``: it is masked where its row or column says
-    that it is a birth date, or when a cell holds the same one.
+    that it is a birth date, or when a cell holds the same one. What the code puts together,
+    ``"508"&"101"&"12354"``, is read as the cell shows it: one text, whose token takes the place of
+    its first piece and leaves the others empty.
     """
-    matches = []
-    texts = []
+    joined = [part for run in joined_texts(formula) for part in _read_together(run)]
+    inside = {piece.start for part in joined for piece in part}
+    groups = [(part[0].start, part) for part in joined]
     for match in _IN_FORMULA.finditer(formula):
-        text = _in_formula(match, epoch)
+        text = None if match.start() in inside else _in_formula(match, epoch)
         if text is not None:
-            matches.append(match)
-            texts.append(text)
+            groups.append((match.start(), [Literal(match.start(), match.end(), text)]))
+    pieces = [piece for _, group in sorted(groups) for piece in group]
     masked: dict[int, str] = {}
 
     def rebuild() -> None:
         parts: list[str] = []
         cursor = 0
-        for index, match in enumerate(matches):
+        for index, piece in enumerate(pieces):
             if index in masked:
-                parts.append(formula[cursor : match.start()])
+                parts.append(formula[cursor : piece.start])
                 parts.append('"' + masked[index].replace('"', '""') + '"')
-                cursor = match.end()
+                cursor = piece.end
         parts.append(formula[cursor:])
         write("".join(parts))
 
-    for index, text in enumerate(texts):
-        if not text.strip():
-            continue
+    index = 0
+    for _, group in sorted(groups):
+        segment = Segment(end="\t")
+        for piece in group:
 
-        def put(new: str, index: int = index) -> None:
-            masked[index] = new
-            rebuild()
+            def put(new: str, index: int = index) -> None:
+                masked[index] = new
+                rebuild()
 
-        yield single(text, put, "\t")
+            # What TEXTJOIN writes between two texts stands nowhere, and stays.
+            segment.runs.append(Run(piece.text, put if piece.end > piece.start else None))
+            index += 1
+        if segment.text.strip():
+            yield segment
+
+
+#: A piece of a number as long as an identifier is one of its own: "601234567"&"50810112354".
+_WHOLE_NUMBER = 9
+#: The digits of a Polish account number.
+_LONGEST_IDENTIFIER = 26
+
+
+def _read_together(run: list[Literal]) -> Iterator[list[Literal]]:
+    """Cut what a formula puts together where joining would hide what a piece says alone.
+
+    "Jan Kowalski"&"50810112354" has no end of a word between the two, so neither rule would find
+    its own. Digits run on into digits, which is a number cut up, unless one side is a number
+    already and the pieces do not make an identifier.
+    """
+    part: list[Literal] = []
+    whole = 0  # where the pieces of an identifier end, once one began
+    for index, piece in enumerate(run):
+        if index >= whole:
+            whole = _identifier_from(run, index)
+            if part and not _runs_on(part[-1].text, piece.text):
+                yield from _of_two(part)
+                part = []
+        part.append(piece)
+    yield from _of_two(part)
+
+
+def _identifier_from(run: list[Literal], first: int) -> int:
+    """Where the pieces end that make a PESEL, a NIP or an account number, or `first` for none."""
+    digits = ""
+    for index in range(first, len(run)):
+        digits += re.sub(r"[\s-]", "", run[index].text)
+        if len(digits) > _LONGEST_IDENTIFIER or not digits.isdecimal():
+            break
+        if index > first and (
+            is_valid_pesel(digits) or is_valid_nip(digits) or is_valid_iban("PL" + digits)
+        ):
+            return index + 1
+    return first
+
+
+def _of_two(part: list[Literal]) -> Iterator[list[Literal]]:
+    """The part, without what stands nowhere at its ends, where two pieces or more are left."""
+    while part and part[-1].start == part[-1].end:
+        part = part[:-1]
+    while part and part[0].start == part[0].end:
+        part = part[1:]
+    if len(part) > 1:
+        yield part
+
+
+def _runs_on(before: str, after: str) -> bool:
+    """Whether two texts put together read as one, with every word of either still a word."""
+    if not before or not after or not (before[-1].isalnum() and after[0].isalnum()):
+        return True
+    left, right = re.search(r"\d*$", before), re.match(r"\d*", after)
+    head, tail = left[0] if left else "", right[0] if right else ""
+    if not head or not tail:
+        return False
+    return max(len(head), len(tail)) < _WHOLE_NUMBER
 
 
 def _in_formula(match: re.Match[str], epoch: datetime.datetime | None) -> str | None:

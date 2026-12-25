@@ -221,6 +221,90 @@ def number(raw: str) -> Any:
         return None
 
 
+# --- texts a formula puts together ---
+
+
+class Literal(NamedTuple):
+    """A text or a number in a formula's code: where it stands, and what it says."""
+
+    start: int
+    end: int
+    text: str
+
+
+_JOINERS = frozenset({"concatenate", "concat", "_xlfn.concat"})
+_JOINERS_WITH_A_DELIMITER = frozenset({"textjoin", "_xlfn.textjoin"})
+_CODE = re.compile(
+    r"""(?P<sheet>'(?:[^']|'')+'(?=!))|"(?P<text>(?:[^"]|"")*)"|(?P<open>(?:[^\W\d][\w.]*)?\()"""
+    r"""|(?P<number>(?<![\w.$!:\]])\d{1,30}(?!\s*[-+*/^%.\w(!:\[]))|(?P<close>\))|(?P<sign>[&,])"""
+    r"""|(?P<space>\s+)|(?P<other>[\w.$!:\[\]]+|.)""",
+    re.DOTALL,
+)
+
+
+def joined_texts(code: str) -> list[list[Literal]]:
+    """The texts and numbers a formula puts together, "508"&"101"&"12354", each run of them.
+
+    ``CONCATENATE``, ``CONCAT`` and ``TEXTJOIN`` put theirs together as ``&`` does. What
+    ``TEXTJOIN`` writes between two of them is a literal of no length, which stands nowhere. A cell
+    or a function between two literals ends the run, as its value is not in the code.
+    """
+    runs: list[list[Literal]] = []
+    run: list[Literal] = []
+    # Each open bracket: its function, how many arguments ended, and what TEXTJOIN writes between.
+    brackets: list[tuple[str, int, str | None]] = []
+    linked = False  # whether what comes next is joined to the run
+    previous = ""  # what stands before, spaces aside
+
+    def close() -> None:
+        nonlocal linked
+        if len(run) > 1:
+            runs.append(run.copy())
+        run.clear()
+        linked = False
+
+    for match in _CODE.finditer(code):
+        kind, said = str(match.lastgroup), match[0]
+        if kind == "space":
+            continue
+        name, ended, between = brackets[-1] if brackets else ("", 0, None)
+        if kind == "text" or (kind == "number" and previous in ("", "=", "&", ",", "(")):
+            if not linked:
+                close()
+            text = match["text"].replace('""', '"') if kind == "text" else said
+            run.append(Literal(match.start(), match.end(), text))
+            linked = False
+        elif said == "&":
+            linked = bool(run)
+        elif said == ",":
+            if name in _JOINERS:
+                linked = bool(run)
+            elif name in _JOINERS_WITH_A_DELIMITER and ended >= 2 and between is not None:
+                linked = bool(run)
+                if run and between:
+                    run.append(Literal(match.start(), match.start(), between))
+            else:
+                if name in _JOINERS_WITH_A_DELIMITER and ended == 0 and len(run) == 1:
+                    between = run[0].text
+                close()
+            if brackets:
+                brackets[-1] = (name, ended + 1, between)
+        elif kind == "open":
+            brackets.append((said[:-1].lower(), 0, None))
+            if said != "(" and brackets[-1][0] not in _JOINERS:
+                close()
+        elif kind == "close":
+            if brackets:
+                brackets.pop()
+            if name and name not in _JOINERS | _JOINERS_WITH_A_DELIMITER:
+                close()
+        else:
+            close()
+        previous = said[-1] if kind != "text" else '"'
+    close()
+    return runs
+
+
 # --- names in a formula's code ---
 
 
