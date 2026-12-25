@@ -1,4 +1,9 @@
-"""How much of an Office file is worth reading.
+"""What the cells of a workbook say, and how much of a file is worth reading.
+
+Excel keeps a number apart from the way it shows it. A PESEL that starts with a zero, as every one
+of somebody born in the years 2000-2009 does, is kept as a number of ten digits whose format puts
+the zero back, and a birth date as a count of days. Read as it is kept, neither is recognised as
+what it is, so a cell is read here as its reader sees it.
 
 A small file can ask for far more than it holds: one merged range of 17 billion cells, one long
 string that a thousand cells point to. What it asks for is counted before it is built.
@@ -7,14 +12,19 @@ string that a thousand cells point to. What it asks for is counted before it is 
 from __future__ import annotations
 
 import contextlib
+import datetime
 import re
 import threading
 import warnings
 import zipfile
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
+from typing import Any
 from xml.parsers import expat
+
+from polanon.guards.recognizers_pl import is_valid_nip, is_valid_pesel
 
 #: Characters an Office file may come to once every cell has its text. Masking that many takes
 #: minutes, and no contract or register comes near it: it is some ten thousand pages.
@@ -32,6 +42,116 @@ MAX_XML_ELEMENTS = 2_000_000
 
 class TooMuchError(Exception):
     """The file asks for more than is read: see :data:`~polanon.docs.extract.UNPACKS_TOO_LARGE`."""
+
+
+# --- a cell as Excel shows it ---
+
+
+#: What a number format shows as it is written: ``\\-``, ``"PESEL "``; and what it leaves out.
+_FORMAT_PART = re.compile(r'\\(.)|"([^"]*)"|\[[^\]]*\]|[_*].|(.)', re.DOTALL)
+
+
+@lru_cache(maxsize=256)
+def _pattern(number_format: str) -> tuple[str, ...] | None:
+    """Return the digits and separators of a format such as ``00-000``, or None for another kind.
+
+    Each part is ``"0"``, ``"#"`` or text to show between them. A format of amounts, with a decimal
+    point, thousands or a percent sign, says nothing about an identifier.
+    """
+    parts: list[str] = []
+    for escaped, quoted, plain in _FORMAT_PART.findall(number_format.split(";", 1)[0]):
+        if plain:
+            if plain not in "0#?-/ ()+":
+                return None
+            parts.append("#" if plain == "?" else plain)
+        elif escaped or quoted:
+            parts.append(f"'{escaped or quoted}")
+    if sum(part in ("0", "#") for part in parts) < 2:
+        return None
+    return tuple(parts)
+
+
+def _formatted(digits: str, number_format: str) -> str:
+    """Write a whole number the way its format does: 950 under ``00-000`` is "00-950"."""
+    parts = _pattern(number_format)
+    if parts is None:
+        return digits
+    first = next(index for index, part in enumerate(parts) if part in ("0", "#"))
+    left = digits
+    shown: list[str] = []
+    for index in range(len(parts) - 1, -1, -1):
+        part = parts[index]
+        if part not in ("0", "#"):
+            shown.append(part.removeprefix("'"))
+        elif index == first:
+            shown.append(left or ("0" if part == "0" else ""))
+        else:
+            shown.append(left[-1:] or ("0" if part == "0" else ""))
+            left = left[:-1]
+    return "".join(reversed(shown)).strip()
+
+
+def shown(value: Any, number_format: str | None, *, pesel: bool = False) -> str:
+    """Return a cell's value as text, as its reader sees it.
+
+    Args:
+        value: what the cell holds: text, a number, a date.
+        number_format: the cell's format, which gives a number its zeros and separators back.
+        pesel: whether the cell stands under or after the word "PESEL".
+    """
+    if isinstance(value, str):
+        return value
+    if isinstance(value, datetime.datetime):
+        # A date is kept with the time 00:00, which no one wrote.
+        return value.date().isoformat() if value.time() == datetime.time() else str(value)
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return str(value)
+    if isinstance(value, float):
+        if not value.is_integer() or abs(value) >= 1e30:  # no identifier is that long
+            return str(value)
+        value = int(value)
+    if value < 0:
+        return str(value)
+    digits = str(value)
+    formatted = _formatted(digits, number_format or "")
+    if formatted != digits:
+        return formatted
+    return _with_lost_zeros(digits, pesel)
+
+
+def _with_lost_zeros(digits: str, labelled: bool) -> str:
+    """Give a PESEL back the zeros a number loses, where nothing but its digits tells of them.
+
+    Ten digits are a PESEL without its zero when they pass its checksum and its date and are no NIP.
+    Eight or nine, and a number that could be a NIP as well, need the word "PESEL" beside them.
+    """
+    if not 8 <= len(digits) <= 10 or not is_valid_pesel(digits.zfill(11)):
+        return digits
+    if labelled or (len(digits) == 10 and not is_valid_nip(digits)):
+        return digits.zfill(11)
+    return digits
+
+
+#: The longest cell read as a label of the cells under and after it.
+_LONGEST_LABEL = 60
+
+
+@dataclass
+class Labels:
+    """Which cells of a sheet stand under or right after the word "PESEL", read in order."""
+
+    columns: set[int] = field(default_factory=set)
+    after: tuple[int, int] = (0, 0)
+
+    def text(self, row: int, column: int, value: Any, number_format: str | None) -> str:
+        """Return a cell as :func:`shown` does, with what the cells before it said."""
+        if isinstance(value, str):
+            if len(value) <= _LONGEST_LABEL and "pesel" in value.lower():
+                self.columns.add(column)
+                self.after = (row, column + 1)
+            return value
+        near = column in self.columns or self.after == (row, column)
+        return shown(value, number_format, pesel=near)
 
 
 def refuse_long_text(lengths: Iterable[int]) -> None:

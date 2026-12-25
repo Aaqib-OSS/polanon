@@ -1126,6 +1126,79 @@ def test_a_strict_workbook_is_refused_rather_than_copied_empty(tmp_path, anonymi
 # --- what a workbook keeps as a number or a date ---
 
 
+#: Born on 8 July 2002: Excel keeps it as 2070803628, without its zero.
+YOUNG_PESEL = "02270803624"
+
+
+def _both_texts(source, tmp_path, anonymizer):
+    """What the masked copy says, and the text of the file masked, as a model would get it."""
+    target = tmp_path / "kopia.xlsx"
+    mask_file(source, target, anonymizer)
+    return extract_text(target), anonymizer.anonymize_sync(extract_text(source)).anonymized
+
+
+@pytest.mark.parametrize(
+    ("heading", "number_format"),
+    [("PESEL", "General"), ("Numer", "00000000000"), ("Numer", "General"), ("nr PESEL", "0")],
+)
+def test_a_pesel_that_lost_its_zero_as_a_number_is_masked(
+    tmp_path, anonymizer, heading, number_format
+):
+    def build(workbook):
+        sheet = workbook.active
+        sheet.append(["Lp.", heading])
+        sheet.append([1, int(YOUNG_PESEL)])
+        sheet["B2"].number_format = number_format
+
+    source = _workbook(tmp_path, build)
+    for text in _both_texts(source, tmp_path, anonymizer):
+        assert text.splitlines()[2] == "1\t<PESEL_1>"
+    assert mask_file(source, tmp_path / "k.xlsx", anonymizer).mapping == {"<PESEL_1>": YOUNG_PESEL}
+
+
+def test_a_birth_date_in_a_date_cell_is_masked_under_its_heading_and_beside_its_label(
+    tmp_path, anonymizer
+):
+    """Row 3 has no cell in column B: its date stands under the heading all the same."""
+    import datetime
+
+    def build(workbook):
+        sheet = workbook.active
+        sheet.append(["Klient", "Uwagi", "Data urodzenia", "Data umowy"])
+        sheet.append(["A", "x", datetime.date(1985, 3, 12), datetime.date(2024, 5, 6)])
+        sheet["A3"], sheet["C3"], sheet["D3"] = "B", "12.03.1986", datetime.datetime(2024, 5, 7)
+        sheet["B6"], sheet["C6"] = "Data urodzenia:", datetime.datetime(1979, 11, 5)
+
+    source = _workbook(tmp_path, build)
+    for text in _both_texts(source, tmp_path, anonymizer):
+        for original in ("1985", "1986", "1979"):
+            assert original not in text
+        assert "2024-05-06" in text  # the day of a contract is nobody's birthday
+        assert "2024-05-07" in text
+
+
+def test_a_number_is_read_as_its_format_shows_it(tmp_path):
+    cells = [
+        (950, "00-000", "00-950"),
+        (601234567, "### ### ###", "601 234 567"),
+        (601234567, "###\\-###\\-###", "601-234-567"),
+        (7, '"FV "0000', "FV 0007"),
+        (1250, "#,##0.00", "1250"),
+        (44051401359.0, "General", "44051401359"),
+        (12.5, "0.0", "12.5"),
+        (-5, "00", "-5"),
+        (5260250274, "General", "5260250274"),
+    ]
+
+    def build(workbook):
+        for row, (value, number_format, _) in enumerate(cells, 1):
+            cell = workbook.active.cell(row, 1, value)
+            cell.number_format = number_format
+
+    shown = extract_text(_workbook(tmp_path, build)).splitlines()[1:]
+    assert shown == [text for _, _, text in cells]
+
+
 @pytest.mark.parametrize("read", ["extract_text", "mask_file"])
 def test_a_pesel_in_a_cell_formatted_as_a_date_is_in_no_warning(
     tmp_path, anonymizer, recwarn, read

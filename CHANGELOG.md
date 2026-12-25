@@ -114,6 +114,11 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - **A PESEL in a cell formatted as a date is not printed in a warning.** openpyxl quoted the number to
   stderr, and to the log of an application that captures warnings. Such a cell reads as `#VALUE!`,
   in the masked copy too, as before.
+- **A workbook's numbers and dates are read as Excel shows them.** A birth date in a date cell stayed
+  in the masked copy, and so did the PESEL of anyone born in 2000-2009 when it was kept as a number:
+  the number loses its zero, and ten digits are no PESEL. `extract_text` let the PESEL out as well.
+  A number now gets the zeros and separators of its format, `00000000000` or `00-000`, and a PESEL
+  its zero in any format. `extract_text` writes a date as `1985-03-12`, without ` 00:00:00`.
 
 ## [0.5.2] - 2026-12-20
 

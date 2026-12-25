@@ -4,7 +4,8 @@ The workbook is read and written by openpyxl. Its text is masked as one text, ro
 the cells of a row apart by tabs, as :func:`~polanon.docs.extract_text` reads it, so a value
 recognised in one cell is masked in every other, on every sheet; each cell then gets its own share
 back. A number is read as its digits, so a PESEL kept as a number is masked too, and the cell then
-holds the token as text. A cell with formatting inside it keeps it, run by run, as a DOCX does.
+holds the token as text; so is a date, and a number whose format or place tells what it is, see
+:mod:`polanon.docs._cells`. A cell with formatting inside it keeps it, run by run, as a DOCX does.
 
 A formula keeps its code; the text in its quotes is masked. Comments, headers, footers, the
 targets of links, the titles of charts and the document's properties are masked, and the authors
@@ -17,14 +18,23 @@ they are, since formulas refer to them, and so are pictures.
 
 from __future__ import annotations
 
+import datetime
 import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from polanon.docs._cells import check_workbook, quiet, refuse_long_text
+from polanon.docs._cells import (
+    MAX_TEXT_CHARS,
+    Labels,
+    TooMuchError,
+    check_workbook,
+    quiet,
+    refuse_long_text,
+)
 from polanon.docs._segments import MASKED_TOKEN_RE, Run, Segment, single
+from polanon.guards.recognizers_pl import names_birth_dates
 
 #: A string in a formula, its quotes doubled inside: ``"Jan ""Janek"" Kowalski"``.
 _FORMULA_STRING = re.compile(r'"((?:[^"]|"")*)"')
@@ -82,19 +92,44 @@ def _rows(sheet: Any, cells: dict[Any, Any], found: list[Segment], extras: list[
     """The cells of a sheet, row by row, and their comments and links into `extras`.
 
     Only the cells the sheet holds, never the empty ones its dimension claims: a file with cells in
-    A1 and XFD1048576 would otherwise be walked through 17 billion of them.
+    A1 and XFD1048576 would otherwise be walked through 17 billion of them. In a sheet with a column
+    of birth dates the missing cells of a row are tabs, so that its dates stand under their heading.
     """
     row_segments: list[Segment] = []
     current = None
-    for (row, _column), cell in sorted(cells.items()):
+    labels = Labels()
+    places = _aligned(cells)
+    position = tabs = 0
+    for (row, column), cell in sorted(cells.items()):
         if row != current:
             _end_row(found, row_segments)
-            row_segments, current = [], row
-        row_segments.extend(_cell(cell))
+            row_segments, current, position = [], row, 0
+        texts = list(_cell(cell, labels))
+        if places and texts:
+            gap = places[column] - position
+            tabs += gap
+            if tabs > MAX_TEXT_CHARS:
+                raise TooMuchError
+            if gap:
+                row_segments.append(Segment(end="\t" * gap))
+            for part in texts[:-1]:
+                part.end = " | "
+            position = places[column] + 1
+        row_segments.extend(texts)
         extras.extend(_cell_extras(cell))
     _end_row(found, row_segments)
     if found:
         found[-1].end = "\n\n"
+
+
+def _aligned(cells: dict[Any, Any]) -> dict[int, int]:
+    """Return the place of each column among those in use, for a sheet with a birth date column."""
+    if not any(
+        isinstance(cell.value, str | list) and names_birth_dates(str(cell.value))
+        for cell in cells.values()
+    ):
+        return {}
+    return {column: place for place, column in enumerate(sorted({column for _, column in cells}))}
 
 
 def _end_row(found: list[Segment], row: list[Segment]) -> None:
@@ -104,23 +139,25 @@ def _end_row(found: list[Segment], row: list[Segment]) -> None:
         found.extend(row)
 
 
-def _cell(cell: Any) -> Iterator[Segment]:
-    """The segments of a cell's value: its text, its number's digits or its formula's strings."""
+def _cell(cell: Any, labels: Labels) -> Iterator[Segment]:
+    """The segments of a cell: its text, its number or date as it is shown, or its formula's."""
     from openpyxl.cell.rich_text import CellRichText
 
     value = cell.value
     if isinstance(value, CellRichText):
+        labels.text(cell.row, cell.column, str(value), None)
         yield _rich_text(cell, value)
     elif isinstance(value, str) and cell.data_type == "f":
         yield from _formula(value, lambda text: _set(cell, text, "f"))
     elif isinstance(value, str):
         data_type = cell.data_type
+        labels.text(cell.row, cell.column, value, None)
         yield single(value, lambda text: _set(cell, text, data_type), "\t")
     elif isinstance(value, bool):
         return
-    elif isinstance(value, int | float):
-        digits = str(int(value)) if isinstance(value, float) and value.is_integer() else str(value)
-        yield single(digits, lambda text: _set(cell, text, "s"), "\t")
+    elif isinstance(value, int | float | datetime.date):
+        text = labels.text(cell.row, cell.column, value, cell.number_format)
+        yield single(text, lambda text: _set(cell, text, "s"), "\t")
     elif isinstance(getattr(value, "text", None), str):  # an array formula
         formula = value
         yield from _formula(formula.text, _attribute(formula, "text"))

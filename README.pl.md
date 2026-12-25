@@ -253,7 +253,7 @@ polanon --file umowa.docx --file aneks.pdf --file klienci.xlsx --out zamaskowane
 | Plik | Jego zamaskowana kopia |
 |---|---|
 | DOCX | Plik DOCX z formatowaniem. Wartość rozpięta na kilku fragmentach (runach) trafia do pierwszego z nich, z jego formatowaniem, a pozostałe tracą ten tekst. Maskowane są treść, tabele, pola tekstowe, nagłówki, stopki, przypisy, komentarze i właściwości, a także to, co Word przechowuje, choć tego nie pokazuje: tekst usunięty przy śledzeniu zmian, kody pól, adresy linków. Plik zapisany jako „Dokument Strict Open XML” jest odrzucany jako `unreadable`: zapisz go najpierw jako zwykły DOCX. |
-| XLSX, XLSM | Skoroszyt maskowany komórka po komórce jednym mapowaniem, także PESEL zapisany jako liczba. Formuła zachowuje kod, a tekst w jej cudzysłowach jest maskowany; maskowane są też komentarze, nagłówki, stopki i linki. „Arkusz Strict Open XML” jest odrzucany jako `unreadable`. |
+| XLSX, XLSM | Skoroszyt maskowany komórka po komórce jednym mapowaniem. Liczba i data są czytane tak, jak pokazuje je Excel, więc maskowany jest PESEL zapisany jako liczba, także bez zgubionego zera, i data urodzenia obok etykiety albo pod nagłówkiem. Formuła zachowuje kod, a tekst w jej cudzysłowach jest maskowany; maskowane są też komentarze, nagłówki, stopki i linki. „Arkusz Strict Open XML” jest odrzucany jako `unreadable`. |
 | TXT, MD, LOG, JSON, CSV, TSV | Ten sam plik w UTF-8, zamaskowany jak tekst; CSV komórka po komórce, z jego separatorem. |
 | PDF oraz obrazy przez OCR | Tekst, `.txt` albo `.docx`: układ strony nie jest odtwarzany. |
 

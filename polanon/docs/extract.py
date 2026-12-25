@@ -40,6 +40,7 @@ from typing import Any
 from polanon.docs import ocr
 from polanon.docs._cells import (
     MAX_TEXT_CHARS,
+    Labels,
     TooMuchError,
     check_document,
     quiet,
@@ -429,7 +430,7 @@ def _from_xlsx(path: Path, max_chars: int | None) -> str:
 
 
 def _workbook_text(workbook: Any, max_chars: int | None) -> str:
-    """The text of a workbook opened for reading."""
+    """The text of a workbook opened for reading, each cell as Excel shows it."""
 
     def parts() -> Iterator[str]:
         visited = 0
@@ -438,12 +439,18 @@ def _workbook_text(workbook: Any, max_chars: int | None) -> str:
             # The declared dimension pads every row to the widest column the sheet claims: a 5 KB
             # file with cells in A1 and XFD1048576 made 17 billion empty cells to walk through.
             sheet.reset_dimensions()
-            for row in sheet.iter_rows(values_only=True):
+            labels = Labels()
+            for number, row in enumerate(sheet.iter_rows(), 1):
                 visited += len(row)
                 if visited > MAX_XLSX_CELLS:
                     yield TRUNCATION_MARKER.strip()
                     return
-                values = ["" if cell is None else str(cell) for cell in row]
+                values = [
+                    ""
+                    if cell.value is None
+                    else labels.text(number, column, cell.value, cell.number_format)
+                    for column, cell in enumerate(row, 1)
+                ]
                 while values and not values[-1].strip():
                     values.pop()
                 if values:
