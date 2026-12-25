@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 
 #: What :meth:`MaskedTurn.mask_messages` does with a block no text mask reaches, such as an image,
 #: a document or a model's signed reasoning: refuse the whole list, leave the block out, or keep it
-#: as it is, unmasked, for a caller who accepts that the model sees it.
+#: with its files unmasked, for a caller who accepts that the model sees them.
 UnknownBlocks = Literal["raise", "drop", "keep"]
 
 _Text = Callable[[str], str]
@@ -161,8 +161,9 @@ class MaskedTurn:
             mapping: token -> original value from earlier turns of the same conversation. It is
                 read, never modified.
             unknown_blocks: what :meth:`mask_messages` does with a block it cannot mask:
-                ``"raise"`` refuses, ``"drop"`` leaves the block out, ``"keep"`` sends it as it
-                is, unmasked: an image, a document and whatever text they carry.
+                ``"raise"`` refuses, ``"drop"`` leaves the block out, ``"keep"`` sends it with
+                its files as they are, unmasked: an image, a PDF, their addresses and names. What
+                the block holds as text, such as a document given as text, is masked.
             plain_input: every text the turn masks is plain, as somebody wrote it or a record
                 holds it, and none is text a turn masked: an application that keeps a
                 conversation with its real values, the model's answers restored, and starts a turn
@@ -435,15 +436,18 @@ class MaskedTurn:
             out["tool_calls"] = [call for call in calls if call is not None]
         if isinstance(message.get("function_call"), Mapping):
             out["function_call"] = self._arguments_of(message["function_call"], text)
-        if isinstance(message.get("refusal"), str):
-            out["refusal"] = text(message["refusal"])
-        for field in _REASONING_FIELDS:
-            if isinstance(message.get(field), str):
-                out[field] = text(message[field])
-        if isinstance(message.get("reasoning_details"), list):
-            out["reasoning_details"] = [
-                _reasoning_detail(detail, text) for detail in message["reasoning_details"]
-            ]
+        elif message.get("function_call") is not None:
+            out["function_call"] = masked_strings(message["function_call"], text)
+        for field in ("refusal", *_REASONING_FIELDS):
+            if message.get(field) is not None:
+                out[field] = masked_strings(message[field], text, known=self._known_numbers)
+        details = message.get("reasoning_details")
+        if isinstance(details, list):
+            out["reasoning_details"] = [_reasoning_detail(detail, text) for detail in details]
+        elif details is not None:
+            out["reasoning_details"] = _reasoning_detail(details, text)
+        if message.get("audio") is not None:  # an earlier answer in audio, named by its id
+            out["audio"] = self.mask_around_files({"audio": message["audio"]})["audio"]
         return out
 
     def _content(self, content: Any, text: _Text) -> Any:
@@ -461,7 +465,8 @@ class MaskedTurn:
             raise TypeError(f"a content block is a dictionary, not {type(block).__name__}")
         kind = block.get("type")
         if kind == "text":
-            out = {key: item for key, item in block.items() if key != "citations"}
+            left_out = ("citations", "annotations")
+            out = {key: item for key, item in block.items() if key not in left_out}
             out["text"] = text(block.get("text", ""))
             return out
         if kind == "tool_use":
@@ -505,8 +510,29 @@ class MaskedTurn:
                 f"{what} cannot be masked; pass unknown_blocks='drop' to leave such blocks out"
             )
         if self._unknown_blocks == "keep" and isinstance(value, Mapping):
-            return dict(value)
+            return self.mask_around_files(value)
         return None
+
+    def mask_around_files(self, block: Mapping[str, Any]) -> dict[str, Any]:
+        """Mask the texts of a block of a kind the turn does not know, and leave its files.
+
+        A file is what no text mask reads: data in base64, the address of an image, an id and a
+        file's name. Everything else, a document given as text, the results of a search, what a
+        tool answered, is text as in any other block.
+        """
+        with _not_too_deep():
+            return {key: self._around_files(key, item, block) for key, item in block.items()}
+
+    def _around_files(self, key: Any, item: Any, block: Mapping[str, Any]) -> Any:
+        if isinstance(item, Mapping):
+            return self.mask_around_files(item)
+        if isinstance(item, list | tuple):
+            return [self._around_files(key, one, block) for one in item]
+        if isinstance(item, str) and _is_file(key, item, block):
+            return item
+        if isinstance(item, str) and json_container(item) is not None:
+            return _json_text(item, self.mask, self._known_numbers)
+        return self.mask_data({key: item})[key]
 
 
 #: Fields in which a provider such as OpenRouter or DeepSeek returns a model's reasoning as text,
@@ -514,6 +540,34 @@ class MaskedTurn:
 _REASONING_FIELDS = ("reasoning", "reasoning_content")
 #: Fields of an item of ``reasoning_details`` that say what it is or that the provider sealed.
 _SEALED_DETAIL_FIELDS = frozenset({"type", "id", "format", "index", "signature", "data"})
+
+
+#: Fields of a block that hold a file's address or its name, which go with the file.
+_FILE_FIELDS = frozenset({"url", "image_url", "file_url", "audio_url", "video_url", "filename"})
+#: Fields that hold a file itself, and fields sealed by the provider.
+_FILE_DATA = frozenset({"data", "file_data", "encrypted_content", "encrypted_index", "signature"})
+#: Fields that name something in the API, when they are written as a name is.
+_BLOCK_NAMES = frozenset(
+    {"type", "id", "name", "role", "status", "format", "detail", "media_type", "mime_type", "index"}
+    | {"call_id", "tool_use_id", "tool_call_id", "file_id", "container_id", "approval_request_id"}
+    | {"server_label", "server_name"}
+)
+_NAME_IN_CODE = re.compile(r"[\w.:/+-]+")
+#: A file in base64, alone or as a ``data:`` address; any other such address holds text.
+_BASE64 = re.compile(r"(?:data:[^,\s]*;base64,)?[A-Za-z0-9+/_\-\r\n]*={0,2}\s*")
+
+
+def _is_file(key: Any, item: str, block: Mapping[str, Any]) -> bool:
+    """Whether a text under `key` of a block is a file, or names one, rather than says anything."""
+    if key in _BLOCK_NAMES:
+        return _NAME_IN_CODE.fullmatch(item) is not None
+    if key in _FILE_FIELDS:
+        return item.lstrip()[:5].lower() != "data:" or _BASE64.fullmatch(item) is not None
+    kind = str(block.get("media_type") or block.get("mime_type") or "")
+    as_text = block.get("type") == "text" or kind.startswith("text/")
+    if key == "data" and as_text and block.get("type") != "base64":
+        return False
+    return key in _FILE_DATA and _BASE64.fullmatch(item) is not None
 
 
 def without_emptied(
@@ -551,7 +605,7 @@ def _not_too_deep() -> Iterator[None]:
 def _reasoning_detail(detail: Any, text: _Text) -> Any:
     """One item of ``reasoning_details``: its text masked, encrypted data and its kind as it is."""
     if not isinstance(detail, Mapping):
-        return detail
+        return masked_strings(detail, text)
     out = dict(detail)
     for field, value in detail.items():
         if field not in _SEALED_DETAIL_FIELDS:
