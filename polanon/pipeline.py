@@ -15,7 +15,7 @@ import asyncio
 import logging
 import re
 from bisect import bisect_right
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from polanon._canonical import canonical
@@ -32,6 +32,7 @@ from polanon._matching import (
     form_matches,
     held_type,
     known_value_matches,
+    payloads_placed,
     place_known_values,
     reading,
     skeleton,
@@ -375,15 +376,12 @@ def mask_known_values(text: str, mapping: dict[str, str]) -> str:
     return "".join(parts)
 
 
-def known_values_in(
-    text: str, mapping: dict[str, str], *, parts: bool = True
-) -> list[tuple[int, int, str]]:
+def known_values_in(text: str, mapping: dict[str, str]) -> list[tuple[int, int, str]]:
     """Return where `text` holds a value of `mapping`, as ``(start, end, token)`` in order.
 
-    A part of a value and a form of a surname come with the token of the value. With `parts` off,
-    only the whole values are looked for.
+    A part of a value and a form of a surname come with the token of the value.
     """
-    values, forms, opening = _values_with_parts(text, mapping, parts=parts)
+    values, forms, opening = _values_with_parts(text, mapping)
     haystack = Haystack.of(text, detection_view(text))
     hidden = {value.strip() for token, value in mapping.items() if value != token}
     occupied = [
@@ -402,8 +400,43 @@ def known_values_in(
     return sorted(matches)
 
 
+def tokens_of_whole_values_in(text: str, mapping: Mapping[str, str]) -> set[str]:
+    """Return the tokens whose whole values masking would find in `text`, each value on its own.
+
+    A value inside a longer one, or one that two tokens hold, is found for every token it is of,
+    where :func:`known_values_in` names the token that would be written.
+    """
+    tokens = [
+        match
+        for match in CASED_TOKEN_RE.finditer(text)
+        if mapping.get(base_token(match)) != base_token(match)
+    ]
+    written = {match[0] for match in tokens}
+
+    def around(hidden: str | None) -> Ranges:
+        return Ranges(part for match in tokens if match[0] != hidden for part in _sheltered(match))
+
+    sheltered = around(None)
+    return payloads_placed(
+        text,
+        Haystack.of(text, detection_view(text)),
+        _held(mapping),
+        # A password typed as "<ADMIN_2024>" is read as text where it is the value looked for.
+        lambda value: around(value.strip()) if value.strip() in written else sheltered,
+    )
+
+
+def _held(mapping: Mapping[str, str]) -> list[tuple[str, str]]:
+    """The values of a mapping with their tokens, without the placeholders the caller typed."""
+    return [
+        (value, token)
+        for token, value in mapping.items()
+        if value != token and held_type(token) is not None
+    ]
+
+
 def _values_with_parts(
-    text: str, mapping: dict[str, str], *, parts: bool
+    text: str, mapping: dict[str, str]
 ) -> tuple[list[tuple[str, str]], dict[str, str], dict[str, str]]:
     """Return what hides the values of a mapping in `text`: them, their parts and the forms.
 
@@ -413,15 +446,9 @@ def _values_with_parts(
     the value they are of. The forms, "Wróbla" of "Paweł Wróbel", come as
     :func:`~polanon._known_parts.form_keys` gives them, those that open a sentence last.
     """
-    held = [
-        (value, token)
-        for token, value in mapping.items()
-        if value != token and held_type(token) is not None
-    ]
+    held = _held(mapping)
     # A surname that became two people's keeps a token of its own too, which is the one to write.
     held.sort(key=lambda pair: surname_holder(pair[1]) is not None)
-    if not parts:
-        return held, {}, {}
     values = list(held)
     forms: dict[str, str] = {}
     opening: dict[str, str] = {}

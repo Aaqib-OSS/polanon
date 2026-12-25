@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Callable, Iterator
+from functools import lru_cache
 
 from polanon.guards import _markup, _tables
 from polanon.guards.base import Guard, not_found_yet
@@ -307,16 +308,26 @@ _NO_CREDENTIAL = re.compile(
 )
 
 
+#: Every cell of a table is read as a possible name of a field, so the letters nearly all of them
+#: are written with are changed at once, and only the others one by one.
+_POLISH_LETTERS = str.maketrans("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ", "acelnoszzACELNOSZZ")
+_CAMEL_CASE = re.compile(r"(?<=[a-z])(?=[A-Z])")
+_KEY_WORD = re.compile(r"[^\W\d_]+")
+
+
 def key_words(key: str) -> list[str]:
     """The words of a field's name, in lowercase and without the marks of Polish letters.
 
     ``"dbPassword"``, ``"DB_PASSWORD"`` and ``"db-password"`` are all "db", "password", and
     ``"HASŁO"`` is one word, "haslo".
     """
-    plain = unicodedata.normalize("NFKD", key.replace("ł", "l").replace("Ł", "L"))
-    plain = "".join(char for char in plain if not unicodedata.combining(char))
-    spaced = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", plain)
-    return [word for word in re.split(r"[\W\d_]+", spaced.lower()) if word]
+    plain = key.translate(_POLISH_LETTERS)
+    if not plain.isascii():
+        plain = unicodedata.normalize("NFKD", plain)
+        plain = "".join(char for char in plain if not unicodedata.combining(char))
+    if not plain.islower():
+        plain = _CAMEL_CASE.sub(" ", plain).lower()
+    return _KEY_WORD.findall(plain)
 
 
 def says_about_a_value(words: list[str]) -> bool:
@@ -427,7 +438,8 @@ def _keyed_credentials(text: str) -> Iterator[tuple[int, int]]:
 
 def _credentials_in_cells(text: str) -> Iterator[tuple[int, int]]:
     """The extent of every password in a table: "Hasło;Zima2026!", "| Hasło | Zima2026! |"."""
-    for name, start, end in _tables.in_cells(text, _heads_a_credential_table):
+    heads = lru_cache(maxsize=None)(_heads_a_credential_table)  # for this text alone
+    for name, start, end in _tables.in_cells(text, heads):
         value = text[start:end]
         kind = credential_kind(name)
         if _is_the_credential(kind, value) and (kind == "pin" or _looks_like_a_cell_secret(value)):

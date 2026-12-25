@@ -354,24 +354,27 @@ class ArbiterGuard(Guard):
         for offset, piece in ner._chunks(text, ner.CHUNK_CHARS):
             if not piece.strip():
                 continue
-            document = nlp(piece)
-            for entity in document.ents:
-                kind = ner.LABEL_MAP.get(entity.label_)
-                if kind:
-                    reading.md_raw.extend(
-                        line_spans(text, offset + entity.start_char, offset + entity.end_char, kind)
-                    )
-            for token in document:
-                if not token.is_space:
-                    reading.words.append(
-                        (offset + token.idx, offset + token.idx + len(token.text), Word.of(token))
-                    )
-            proposed = []
+            # FastPDN reads first, so the words in spaCy's memory are there no longer than needed.
             runs = [(0, len(piece))] if self._for_training else polish_runs(piece)
             reading.runs.extend((offset + a, offset + b) for a, b in runs)
-            for run_start, run_end in runs:
-                for entity in fastpdn.entities(piece[run_start:run_end]):
-                    start, end = _trim(piece, run_start + entity.start, run_start + entity.end)
+            entities = [
+                (*_trim(piece, run_start + entity.start, run_start + entity.end), entity)
+                for run_start, run_end in runs
+                for entity in fastpdn.entities(piece[run_start:run_end])
+            ]
+            with self._spacy.words_forgotten_after():
+                document = nlp(piece)
+                for entity in document.ents:
+                    kind = ner.LABEL_MAP.get(entity.label_)
+                    if kind:
+                        start, end = offset + entity.start_char, offset + entity.end_char
+                        reading.md_raw.extend(line_spans(text, start, end, kind))
+                for token in document:
+                    if not token.is_space:
+                        start = offset + token.idx
+                        reading.words.append((start, start + len(token.text), Word.of(token)))
+                proposed = []
+                for start, end, entity in entities:
                     if start >= end:
                         continue
                     reading.details.append(
@@ -382,12 +385,15 @@ class ArbiterGuard(Guard):
                         span = document.char_span(start, end, label=kind, alignment_mode="expand")
                         if span is not None:
                             proposed.append(span)
-            for span in filter_spans(proposed):
+                joined = [
+                    (span.start_char, span.end_char, span.label_) for span in filter_spans(proposed)
+                ]
+            for span_start, span_end, label in joined:
                 # Expanding to md's tokens brings back what was trimmed: "**Do" of "**Do x**".
-                start, end = _trim(piece, span.start_char, span.end_char)
+                start, end = _trim(piece, span_start, span_end)
                 if start >= end:
                     continue
-                for part in line_spans(text, offset + start, offset + end, span.label_):
+                for part in line_spans(text, offset + start, offset + end, label):
                     # A span FastPDN ran across a line break leaves "Gdyni." on its first line.
                     part_start, part_end = _trim(text, part.start, part.end)
                     if part_start < part_end and not ner._is_only_labels(text[part_start:part_end]):
@@ -445,7 +451,9 @@ class ArbiterGuard(Guard):
                 if kept_at is not None:
                     self._decided.move_to_end(key)
                     return _marked(text, spans, kept_at)
-        kept_at = self._decide(text, spans, others)
+        reading = self._reading(text, reuse=True)
+        with self._spacy.words_forgotten_after() as nlp:
+            kept_at = self._decide(text, spans, others, reading, nlp.vocab)
         if self.cache_texts > 0:
             with ner._CACHE_LOCK:
                 self._decided[key] = kept_at
@@ -454,11 +462,9 @@ class ArbiterGuard(Guard):
         return _marked(text, spans, kept_at)
 
     def _decide(
-        self, text: str, spans: list[Span], others: list[Span]
+        self, text: str, spans: list[Span], others: list[Span], reading: _Reading, vocab: Any
     ) -> tuple[tuple[int, bool], ...]:
         """The positions in `spans` of the spans to mask, and whether each is only added."""
-        reading = self._reading(text, reuse=True)
-        vocab = self._models()[0].vocab
         under_review = _Text(text, reading, others, vocab)
         asked = {(span.start, span.end, span.entity_type) for span in spans}
         kept = []

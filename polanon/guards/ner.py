@@ -7,6 +7,7 @@ so it silently returns nothing. Talking to spaCy ourselves keeps the mapping exp
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib.util
 import logging
@@ -15,7 +16,7 @@ import threading
 from bisect import bisect_left, bisect_right
 from collections import OrderedDict
 from collections.abc import Iterator
-from itertools import accumulate, pairwise
+from itertools import accumulate, islice, pairwise
 from pathlib import Path
 from typing import Any
 
@@ -51,7 +52,7 @@ NER_SCORE = 0.85
 
 #: Longest piece of text handed to spaCy at once. spaCy refuses anything over one million
 #: characters, and a long export is cut below this where no name continues: see :func:`_chunks`.
-CHUNK_CHARS = 100_000
+CHUNK_CHARS = 25_000
 
 #: The end of a sentence, and any whitespace: where a piece of a text with no line break is cut.
 _SENTENCE_END = re.compile(r"[.!?…][\"'”»)\]]*\s+")
@@ -1047,6 +1048,30 @@ def _model_reference(spacy_model: str) -> str | Path:
     return path
 
 
+#: Guards the memory zones of every guard, as :data:`_LOAD_LOCK` does the loading.
+_ZONES = threading.Condition()
+#: How many blocks may share a memory zone before the next one waits for it to end. Threads that
+#: always overlap would otherwise keep one open, with every word in it, for good.
+_BLOCKS_IN_A_ZONE = 64
+
+
+#: How many of the model's own words, the commonest first, its tokenizer reads when it is loaded.
+_COMMON_WORDS = 2_000
+
+
+def _read_common_words(nlp: Any) -> None:
+    """Have the tokenizer remember how the commonest words of the model are read.
+
+    In a memory zone it remembers nothing, and read "jest" and "oraz" from scratch in every text.
+    The words come from the model, the same for everyone, so they tell of no text.
+    """
+    if not hasattr(nlp, "memory_zone"):
+        return
+    strings = nlp.vocab.strings
+    keys = islice(nlp.vocab.vectors.keys(), _COMMON_WORDS)
+    nlp.tokenizer(" ".join(strings[key] for key in keys if key in strings))
+
+
 class NerGuard(Guard):
     """Detects people, places and organisations with a spaCy pipeline."""
 
@@ -1103,6 +1128,9 @@ class NerGuard(Guard):
         #: Which of a text's spans the ML filter kept, by their positions in the list it was
         #: given, under the text's digest and a digest of where the spans stand.
         self._reviewed: OrderedDict[tuple[str, bytes], tuple[int, ...]] = OrderedDict()
+        #: The memory zone the pipeline reads in, how many blocks are in it and how many were.
+        self._zone: Any | None = None
+        self._inside = self._entered = 0
 
     def _get_pipeline(self) -> Any:
         """Load and cache the spaCy pipeline, once even when several threads ask at the same time.
@@ -1131,8 +1159,44 @@ class NerGuard(Guard):
             raise RuntimeError(
                 f"spaCy model {model!r} is missing. Run: python -m spacy download {model}"
             ) from exc
+        _read_common_words(nlp)
         logger.info("spaCy NER ready (model=%s)", self.spacy_model)
         return nlp
+
+    @contextlib.contextmanager
+    def words_forgotten_after(self) -> Iterator[Any]:
+        """Give the pipeline for a block, at whose end it forgets the words it read inside.
+
+        spaCy keeps every word it reads in its vocabulary until the process ends, so each surname
+        stayed in memory as written, and a process that ran for long grew. A word looked up for
+        its vector is kept as well. Nothing spaCy made inside, a document or a token, may be used
+        after the block, and one block may not open another.
+
+        Threads share one memory zone, which ends when the last of them leaves it: letting in one
+        at a time made four threads take twice as long. spaCy before 3.8 has no memory zones and
+        keeps the words.
+        """
+        nlp = self._get_pipeline()
+        if not hasattr(nlp, "memory_zone"):
+            yield nlp
+            return
+        with _ZONES:
+            _ZONES.wait_for(lambda: self._entered < _BLOCKS_IN_A_ZONE)
+            if self._zone is None:
+                zone = nlp.memory_zone()
+                zone.__enter__()
+                self._zone = zone
+            self._inside += 1
+            self._entered += 1
+        try:
+            yield nlp
+        finally:
+            with _ZONES:
+                self._inside -= 1
+                if self._inside == 0:
+                    zone, self._zone, self._entered = self._zone, None, 0
+                    zone.__exit__(None, None, None)
+                    _ZONES.notify_all()
 
     def detect(self, text: str, enabled: set[str]) -> list[Span]:
         """Return spans for the enabled subset of PERSON, LOCATION and ORG."""
@@ -1177,17 +1241,18 @@ class NerGuard(Guard):
         spans: list[Span] = []
         words: list[tuple[int, int, Any]] = []
         for offset, piece in _chunks(text, CHUNK_CHARS):
-            document = nlp(piece)
-            ranges = []
-            for entity in document.ents:
-                entity_type = LABEL_MAP.get(entity.label_)
-                if entity_type not in wanted:
-                    continue
-                ranges.append((entity.start_char, entity.end_char))
-                start, end = offset + entity.start_char, offset + entity.end_char
-                spans.extend(self._line_spans(text, start, end, str(entity_type)))
-            if keeps_words and ranges:
-                words.extend(_words_of(document, offset, ranges))
+            with self.words_forgotten_after():
+                document = nlp(piece)
+                ranges = []
+                for entity in document.ents:
+                    entity_type = LABEL_MAP.get(entity.label_)
+                    if entity_type not in wanted:
+                        continue
+                    ranges.append((entity.start_char, entity.end_char))
+                    start, end = offset + entity.start_char, offset + entity.end_char
+                    spans.extend(self._line_spans(text, start, end, str(entity_type)))
+                if keeps_words and ranges:
+                    words.extend(_words_of(document, offset, ranges))
         if keeps_words:
             with _CACHE_LOCK:
                 self._words[digest] = tuple(words)
@@ -1226,7 +1291,8 @@ class NerGuard(Guard):
                 if kept_at is not None:
                     self._reviewed.move_to_end(key)
                     return [spans[at] for at in kept_at]
-        kept_at = self._kept_by_ml(text, spans, others, words)
+        with self.words_forgotten_after():
+            kept_at = self._kept_by_ml(text, spans, others, words)
         if key is not None:
             with _CACHE_LOCK:
                 self._reviewed[key] = kept_at

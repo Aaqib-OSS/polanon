@@ -13,7 +13,7 @@ from typing import Any
 
 from polanon._json import json_container
 from polanon._matching import SHORT_NUMBER, type_of
-from polanon.pipeline import known_values_in
+from polanon.pipeline import known_values_in, tokens_of_whole_values_in
 from polanon.types import MaskingUnavailableError
 
 #: Fields whose value names something in the API or in code rather than saying anything: an id, a
@@ -136,7 +136,7 @@ def _leaked(payload: Any, mapping: Mapping[str, str]) -> list[str]:
         found = known_values_in(text, {**standing, **values}) if text else []
         if found:
             leaked.update(token for _, _, token in found)
-            leaked.update(_tokens_that_mask(text, values, standing))
+            leaked.update(tokens_of_whole_values_in(text, {**standing, **values}))
     numbers = known_numbers(values)
     leaked.update(numbers[digits][0] for digits in _numbers(payload) if digits in numbers)
     return sorted(leaked)
@@ -178,14 +178,3 @@ def _numbers(value: Any) -> Iterable[str]:
         digits = digits_of(value)
         if digits is not None:
             yield digits
-
-
-def _tokens_that_mask(
-    text: str, values: Mapping[str, str], standing: Mapping[str, str]
-) -> list[str]:
-    """The tokens whose whole values the masking rules would still find in `text`."""
-    return [
-        token
-        for token, value in values.items()
-        if known_values_in(text, {**standing, token: value}, parts=False)
-    ]

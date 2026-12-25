@@ -202,11 +202,7 @@ def _separator(line: str, current: str) -> str:
 def _cells(line: str, start: int, separator: str) -> list[tuple[int, int]]:
     """Where each cell of a row stands in the text, its quotes and the spaces around it left out."""
     cells = []
-    position = 0
-    while position <= len(line):
-        match = _CELL[separator].match(line, position)
-        first, last = (position, position) if match is None else match.span()
-        position = last + 1
+    for first, last in _parted(line, separator):
         while first < last and line[first] in " \t":
             first += 1
         while first < last and line[last - 1] in " \t":
@@ -217,6 +213,21 @@ def _cells(line: str, start: int, separator: str) -> list[tuple[int, int]]:
     if separator == "|" and len(cells) > 2:  # "| a | b |" has no cell outside its bars
         cells = cells[line.lstrip().startswith("|") : len(cells) - line.rstrip().endswith("|")]
     return cells
+
+
+def _parted(line: str, separator: str) -> Iterator[tuple[int, int]]:
+    """Where a line is cut into cells. Only a cell in double quotes may hold the separator."""
+    position = 0
+    if separator == "\t" or '"' not in line:  # nearly every line, and no pattern is needed
+        for piece in line.split(separator):
+            yield position, position + len(piece)
+            position += len(piece) + 1
+        return
+    while position <= len(line):
+        match = _CELL[separator].match(line, position)
+        first, last = (position, position) if match is None else match.span()
+        yield first, last
+        position = last + 1
 
 
 def named_in(text: str, table: Table, names_a_field: Callable[[str], bool]) -> Iterator[Named]:

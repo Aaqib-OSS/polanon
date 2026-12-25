@@ -483,7 +483,9 @@ splitter that counts characters cut a value in two, `index_chunks` and `mask_chu
 passages together again before they mask them, and each piece gets the value's token: by the text
 two passages share, 16 characters or more, and, without that much, where at least two passages in a
 row have one length and the value is recognised across the cut. Two passages of different lengths cut
-through a value, with less in common, are masked apart, and a piece may stay.
+through a value, with less in common, are masked apart, and a piece may stay. Give the passages in
+their order. In another one, a PESEL, a NIP, a REGON, a KRS, a card or an account cut in two is still
+put together, among passages cut to one length; a name or a phone number is not.
 
 **A store of your own.** `MappingStore` has two methods: `get(tokens)` and `add(entries)`, which
 stores only the tokens it does not hold yet, atomically per token, as a unique key on the token
@@ -773,7 +775,8 @@ on as many cores, while the gateway's own process keeps serving, streaming and r
 machine with 16 threads four calls at once took as long as one. More workers than cores gain
 nothing.
 
-Each worker holds its own spaCy model: with `pl_core_news_md` about 330 MB for every worker,
+Each worker holds its own spaCy model: with `pl_core_news_md` about 330 MB for every worker, up to
+about 420 MB while it masks a text of 25 KB or more,
 while the gateway's own process then loads no model and stays near 55 MB. One process takes
 about 340 MB, `--workers 2` about 710 MB and `--workers 4` about 1.4 GB. In Docker the option goes after the image's name, and a
 memory limit such as `docker run --memory` has to leave room for every worker. The workers load

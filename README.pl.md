@@ -500,7 +500,9 @@ splitter liczący znaki przeciął wartość, `index_chunks` i `mask_chunks` sk�
 przed maskowaniem i każdy kawałek dostaje token całej wartości: po tekście wspólnym dla dwóch ustępów,
 od 16 znaków, a gdy jest krótszy, tam, gdzie co najmniej dwa ustępy z rzędu mają tę samą długość, a
 wartość jest rozpoznawana w poprzek cięcia. Dwa ustępy różnej długości, przecięte w środku wartości i z
-krótszą częścią wspólną, są maskowane osobno i kawałek może zostać.
+krótszą częścią wspólną, są maskowane osobno i kawałek może zostać. Podawaj ustępy po kolei. W innej
+kolejności przecięty PESEL, NIP, REGON, KRS, numer karty albo rachunku też zostanie złożony, o ile
+ustępy cięto na równą długość, a nazwisko i telefon już nie.
 
 **Własny magazyn.** `MappingStore` ma dwie metody: `get(tokens)` i `add(entries)`, która zapisuje
 tylko tokeny, których jeszcze nie ma, atomowo dla każdego tokenu, jak robi to unikalny klucz na
@@ -797,6 +799,7 @@ na komputerze z 16 wątkami cztery wywołania naraz trwały tyle co jedno. Więc
 rdzeni nic nie daje.
 
 Każdy worker trzyma własny model spaCy: z `pl_core_news_md` to około 330 MB na każdego workera,
+do około 420 MB, gdy maskuje tekst od 25 KB wzwyż,
 a własny proces bramki nie wczytuje wtedy modelu i zostaje przy około 55 MB. Jeden proces zajmuje
 około 340 MB, `--workers 2` około 710 MB, a `--workers 4` około 1,4 GB. W Dockerze opcja idzie po nazwie obrazu, a limit pamięci,
 na przykład `docker run --memory`, musi zostawić miejsce dla każdego workera. Workery wczytują

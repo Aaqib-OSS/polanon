@@ -74,6 +74,17 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Fixed
 
+- **spaCy no longer keeps the words of the texts it read.** Its vocabulary held every surname, as
+  written, until the process ended, and grew with every text. With spaCy 3.8 or later the words are
+  freed once a text is read.
+- **A long text takes about 240 MB less memory with the spaCy model.** It is read in pieces of 25,000
+  characters instead of 100,000, in the same time; a container limited to 512 MB no longer runs out.
+- **The last check before a call leaves searches the text once when it finds something,** not once
+  for every value: 50 KB against 200 people took seconds.
+- **Tables are read faster,** and the rules for foreign companies run only where a text holds a legal
+  form.
+- **A number cut in two is put together when the passages come out of order,** in `index_chunks` and
+  `mask_chunks`: a PESEL, a NIP, a REGON, a KRS, a card and an account, not a phone number or a name.
 - **A label in bold or a value in backticks no longer hides what it names:** `**Hasło:** Zima2026!`,
   `**PIN**: 4321`, ``Data urodzenia: `12.03.1985` ``. Every rule that reads a label looks right after its
   colon, so in Markdown the password, the PIN, the birth date and the surname went out in clear, with the

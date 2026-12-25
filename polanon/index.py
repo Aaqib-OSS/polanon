@@ -351,6 +351,20 @@ _AROUND_A_CUT = 80
 _BY_A_CUT = 3
 
 
+#: How many digits the two pieces of a number cut in two have together: a NIP, a KRS or a REGON, a
+#: PESEL, a card or an account. Not nine, as a phone number has: with no check digit, any two
+#: amounts would make one.
+_CUT_NUMBERS = frozenset({10, 11, 14, 16, 26, 28})
+#: How many pairs of passages are read, at most, to put together numbers cut apart, and how many
+#: are looked at for it: a longer document that comes out of order is read in the order given.
+_MOST_PAIRS = 3_000
+_MOST_LOOKED_AT = 1_000_000
+#: How many passages have to end inside a number to tell by them whether they came in order.
+_ENOUGH_CUTS = 4
+_ENDS_IN_DIGITS = re.compile(r"(?:\d[ -]?)+\Z")
+_BEGINS_WITH_DIGITS = re.compile(r"[ -]?\d(?:[ -]?\d)*")
+
+
 class _Document(NamedTuple):
     """The passages of a document as one text, and where each of them lies in it."""
 
@@ -359,6 +373,100 @@ class _Document(NamedTuple):
 
 
 def _laid_out(anonymizer: Anonymizer, texts: list[str], apart: Sequence[str] = ()) -> _Document:
+    """Put the passages of a document together the way they were cut, in whatever order they came.
+
+    See :func:`_joined`, which reads them in one order: the one given, but for passages that hold
+    the two pieces of one number, which :func:`_order_cut_in` puts next to each other.
+    """
+    order = _order_cut_in(anonymizer, texts)
+    if order is None:
+        return _joined(anonymizer, texts, apart)
+    document = _joined(anonymizer, [texts[index] for index in order], apart)
+    passages = list(document.passages)
+    for place, index in enumerate(order):
+        passages[index] = document.passages[place]
+    return _Document(document.text, passages)
+
+
+def _order_cut_in(anonymizer: Anonymizer, texts: list[str]) -> list[int] | None:
+    """Return the order that puts the pieces of numbers cut in two together, or None for as given.
+
+    Passages from a search, a set or several threads do not come as they were cut, and half a
+    PESEL has no neighbour to be read with. Only passages as long as the longest, two of them at
+    least, are taken for cut by length; a number is put together when its two pieces, joined, are
+    one the rules find. Passages that hold no such piece stay where they are.
+    """
+    length = max(map(len, texts), default=0)
+    if length < _SHORTEST_CUT or sum(len(text) == length for text in texts) < 2:
+        return None
+    ends = {
+        index: _digits(found[0])
+        for index, text in enumerate(texts)
+        if len(text) == length
+        and (found := _ENDS_IN_DIGITS.search(text, max(0, length - _AROUND_A_CUT)))
+    }
+    begins = {
+        index: _digits(found[0])
+        for index, text in enumerate(texts)
+        if (found := _BEGINS_WITH_DIGITS.match(text))
+    }
+    # In the order they were cut, a passage that ends inside a number is followed by the rest of
+    # it, whatever number it is. Amounts of a table put together by chance would be masked.
+    in_place = [index for index in ends if index + 1 in begins]
+    if len(ends) >= _ENOUGH_CUTS and 2 * len(in_place) >= len(ends):
+        return None
+    if in_place:
+        cuts = [(texts[index], texts[index + 1]) for index in in_place]
+        for at in _cuts_through_values(anonymizer, cuts, 0):
+            del ends[in_place[at]], begins[in_place[at] + 1]
+    if len(ends) * len(begins) > _MOST_LOOKED_AT:
+        return None
+    pairs = [
+        (end, begin)
+        for end, before in ends.items()
+        for begin, after in begins.items()
+        if end != begin and before + after in _CUT_NUMBERS
+    ]
+    # Of two passages that both fit, the one whose piece is no whole number by itself, "508101" and
+    # not "50810112354", and then the nearer one: a list turned round keeps its neighbours.
+    pairs.sort(
+        key=lambda pair: (
+            ends[pair[0]] in _CUT_NUMBERS or begins[pair[1]] in _CUT_NUMBERS,
+            abs(pair[0] - pair[1]),
+        )
+    )
+    del pairs[_MOST_PAIRS:]
+    follows: dict[int, int] = {}
+    led: set[int] = set()
+    found_in = (
+        _cuts_through_values(anonymizer, [(texts[end], texts[begin]) for end, begin in pairs], 0)
+        if pairs
+        else {}
+    )
+    for at in sorted(found_in):
+        end, begin = pairs[at]
+        if end not in follows and begin not in led:
+            follows[end] = begin
+            led.add(begin)
+    if not follows:
+        return None
+    order: list[int] = []
+    placed: set[int] = set()
+    # From each passage that follows no other, then from what is left, a ring of them.
+    for first in (*(index for index in range(len(texts)) if index not in led), *range(len(texts))):
+        following: int | None = first
+        while following is not None and following not in placed:
+            order.append(following)
+            placed.add(following)
+            following = follows.get(following)
+    return order
+
+
+def _digits(text: str) -> int:
+    return sum(map(str.isdigit, text))
+
+
+def _joined(anonymizer: Anonymizer, texts: list[str], apart: Sequence[str]) -> _Document:
     """Put the passages of a document together the way they were cut.
 
     A splitter that counts characters cuts a PESEL in two and gives the end of one passage again
@@ -383,7 +491,9 @@ def _laid_out(anonymizer: Anonymizer, texts: list[str], apart: Sequence[str] = (
     if shortest >= _REPEATED_OVERLAP:
         glued = dict.fromkeys(unsure, (shortest, ""))
     else:
-        glued = _cuts_through_values(anonymizer, texts, shortest, unsure) if unsure else {}
+        cuts = [(texts[index], texts[index + 1]) for index in unsure]
+        found = _cuts_through_values(anonymizer, cuts, shortest) if unsure else {}
+        glued = {unsure[at]: way for at, way in found.items()}
     pieces: list[str] = list(texts[:1])
     passages = [(0, len(text)) for text in texts[:1]]
     end = len(texts[0]) if texts else 0
@@ -439,21 +549,23 @@ def _overlap(before: str, after: str) -> int:
 
 
 def _cuts_through_values(
-    anonymizer: Anonymizer, texts: Sequence[str], overlap: int, unsure: Sequence[int]
+    anonymizer: Anonymizer, cuts: Sequence[tuple[str, str]], overlap: int
 ) -> dict[int, tuple[int, str]]:
     """Return, for each cut that runs through a value, what the passages share and are joined by.
+
+    A cut is given as the passage before it and the one after it, and returned by its position.
 
     The text around every cut is masked as it stands, in two passages, and joined. A way of joining
     counts when a value lies across the cut in it and it masks all that the two passages did beside
     the cut, so it never lets out what was masked without it.
     """
-    around = [(texts[index][-_AROUND_A_CUT:], texts[index + 1][:_AROUND_A_CUT]) for index in unsure]
+    around = [(before[-_AROUND_A_CUT:], after[:_AROUND_A_CUT]) for before, after in cuts]
     apart = _masked_around(anonymizer, around, (0, _PASSAGE_BREAK))
     found: dict[int, tuple[int, str]] = {}
     ways = [(overlap, "")] * bool(overlap) + [(0, ""), (0, " ")]
     for way in ways:
         joined = _masked_around(anonymizer, around, way)
-        for index, (_, before), (crossing, after) in zip(unsure, apart, joined, strict=True):
+        for index, ((_, before), (crossing, after)) in enumerate(zip(apart, joined, strict=True)):
             if crossing and before <= after:
                 found.setdefault(index, way)
     return found

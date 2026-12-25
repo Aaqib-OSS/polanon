@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from functools import lru_cache
 
 from polanon.guards import _markup, _tables
 from polanon.guards.secrets import key_words, says_about_a_value
@@ -42,6 +43,8 @@ _KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("PLATE", re.compile(r"nrrej|rejestrac|tablic|licen[cs]eplate|platen(?:o|umber)|^plate$")),
     ("LOCATION", re.compile(r"miejsceurodzenia|placeofbirth|birthplace")),
 )
+#: All of them at once: a cell of a table is a value far more often than the name of a field.
+_ANY_KIND = re.compile("|".join(pattern.pattern for _, pattern in _KINDS))
 #: Words any of which makes a name one of a town or of a street.
 _TOWN_WORDS = frozenset({"miasto", "miejscowosc", "city", "town"})
 _STREET_WORDS = frozenset({"ulica", "street"})
@@ -77,9 +80,8 @@ def kind_of(name: str) -> str | None:
     if says_about_a_value(words) and words[-2:] not in (["last", "name"], ["family", "name"]):
         return None
     joined = "".join(words)
-    for kind, pattern in _KINDS:
-        if pattern.search(joined):
-            return kind
+    if _ANY_KIND.search(joined) is not None:
+        return next(kind for kind, pattern in _KINDS if pattern.search(joined))
     if not _TOWN_WORDS.isdisjoint(words):
         return "LOCATION"
     if not _STREET_WORDS.isdisjoint(words) or not _ADDRESS_WORDS.isdisjoint(words):
@@ -112,13 +114,17 @@ def fields(text: str) -> Iterator[tuple[str, _tables.Named]]:
     """Yield the entity type and the place of every value of a text that stands under its name."""
     if _ANY_NAME.search(text) is None:
         return
+    # A table repeats its headings in every row, and a town or a department in many. What was asked
+    # is remembered for this text alone, so no cell of it stays in memory.
+    is_a_field = lru_cache(maxsize=None)(names_a_field)
+    held_under = lru_cache(maxsize=None)(kind_of)
     for named in (
         *_tables.keyed(text),
         *_tables.in_sql(text),
-        *_tables.in_cells(text, names_a_field),
-        *(one for one, _ in _markup.named(text, names_a_field)),
+        *_tables.in_cells(text, is_a_field),
+        *(one for one, _ in _markup.named(text, is_a_field)),
     ):
-        kind = kind_of(named.name)
+        kind = held_under(named.name)
         if kind is not None:
             yield kind, named
 

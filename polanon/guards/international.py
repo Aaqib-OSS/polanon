@@ -772,6 +772,20 @@ RULES: list[Rule] = [
 ]
 
 
+#: What a text must hold for the two rules of a company to find one: a legal form after a space.
+#: They try a name at every capital, which took a sixth of all the rules' time, and most texts name
+#: no foreign company.
+_FORM_AFTER_A_SPACE = {
+    form: re.compile(rf"[ \t](?:{form})(?!\w)") for form in (_LEGAL_FORMS, _CAPS_LEGAL_FORMS)
+}
+_NEEDED: dict[re.Pattern[str], re.Pattern[str]] = {
+    pattern: needed
+    for form, needed in _FORM_AFTER_A_SPACE.items()
+    for _, pattern, _, _ in RULES
+    if f"(?P<form>{form})" in pattern.pattern
+}
+
+
 class InternationalGuard(Guard):
     """Finds foreign tax, company and bank numbers, phones, addresses, companies and names."""
 
@@ -782,6 +796,9 @@ class InternationalGuard(Guard):
         spans: list[Span] = []
         for entity_type, pattern, check, score in RULES:
             if entity_type not in enabled:
+                continue
+            needed = _NEEDED.get(pattern)
+            if needed is not None and needed.search(text) is None:
                 continue
             spans.extend(
                 Span(match.start("value"), match.end("value"), entity_type, score, self.name)
