@@ -565,7 +565,10 @@ gdy wskazują jedno źródło w `source_id`, `parent_id` albo `__parent_id`. Tni
 kropkach albo akapitach: splitter liczący znaki przecina tokeny na pół, a połówka niczego nie trafia.
 
 **Nic w magazynie dokumentów nie nazywa wartości.** Zamaskowane dokumenty są nowe: tokeny w treści
-i w każdym tekście `meta`, także w kluczach zagnieżdżonych słowników i w elementach zbiorów. `id`
+i w każdym tekście `meta`, także w kluczach zagnieżdżonych słowników, w elementach zbiorów i w
+ścieżce. Wartość jest czytana pod nazwą swojego pola, więc `{"nazwisko": "Wichrowski"}` i
+`{"data_urodzenia": "1985-03-12"}` są maskowane, tak samo liczba albo data, o której pole mówi, że
+kogoś identyfikuje, `{"pesel": 44051401359}`; wraca ona jako tekst. Inne liczby i daty zostają. `id`
 dokumentu to zwykły SHA-256 jego tekstu, więc każdy napis w `meta` w tym kształcie, czyli to, co
 zapisują tam splittery, wskazuje na zamaskowany odpowiednik swojego dokumentu albo staje się
 odciskiem z kluczem. `id` policzone przez Haystacka jest liczone od nowa z zamaskowanego dokumentu, a

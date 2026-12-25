@@ -13,9 +13,11 @@ this module and the module of the mapping store:
 """
 
 import dataclasses
+import datetime
 import re
 from collections.abc import Callable, Iterator, Mapping
-from typing import Any
+from pathlib import PurePath
+from typing import Any, NamedTuple
 
 try:
     from haystack import Document, component, default_from_dict, default_to_dict
@@ -45,9 +47,14 @@ from polanon import (
     default_guards,
     stored_mapping,
 )
+from polanon.guards.base import Guard
+from polanon.guards.recognizers_pl import is_valid_pesel
+from polanon.guards.secrets import key_words, says_about_a_value
 from polanon.index import _index
-from polanon.policy import Mode, check_mode
-from polanon.turn import _with_known_values
+from polanon.leaks import digits_of
+from polanon.policy import TOKEN_PATTERN, Mode, check_mode
+from polanon.turn import _Label, _label_of, _only_holds, _with_known_values
+from polanon.types import Span
 
 #: The environment variable the key is read from unless a component is given another Secret.
 KEY_VARIABLE = "POLANON_KEY"
@@ -63,6 +70,8 @@ _KEYED = "polanon:"
 
 #: Fields of ``meta`` that name the document a passage was cut from, in Haystack's splitters.
 _SOURCE_FIELDS = ("source_id", "parent_id", "__parent_id")
+
+_TOKEN = re.compile(TOKEN_PATTERN)
 
 #: The longest token held back in a stream: twelve digits lengthened twice, behind a long label.
 _LONGEST_TOKEN = 64
@@ -146,7 +155,7 @@ class _Masker:
             mode=self.mode,
             ml_filter=self.ml_filter,
         )
-        self._anonymizer = Anonymizer(guards, pseudonyms=pseudonyms)
+        self._anonymizer = Anonymizer([*guards, _SurnameFields()], pseudonyms=pseudonyms)
 
     def _masking(self, known: list[str] | None) -> Anonymizer:
         self.warm_up()
@@ -227,23 +236,36 @@ class PolanonDocumentMasker(_Masker):
         pseudonyms = anonymizer.pseudonyms
         assert pseudonyms is not None  # every masker is built with them
         contents: list[str | None] = [None] * len(documents)
-        meta_texts: list[list[str]] = [[] for _ in documents]
+        meta_texts: list[list[str | None]] = [[] for _ in documents]
         chosen: list[str | None] = [None] * len(documents)
         for group in _by_source(documents):
             texts = [documents[index].content or "" for index in group]
-            pieces = [_masked_pieces(documents[index]) for index in group]
-            flat = [text for strings in pieces for text in strings]
-            # The fields are no passages cut from the content.
-            result = _index(anonymizer, texts, self.store, apart=flat)
+            fields = [_collected(documents[index].meta) for index in group]
+            for index, values in zip(group, fields, strict=True):
+                if _chosen_id(documents[index]):
+                    values.append([_Piece("", documents[index].id)])
+            flat = [piece for values in fields for pieces in values for piece in pieces]
+            # Each read after the label of its field, and never as a passage cut from the content.
+            labelled = [piece.before + piece.text + piece.after for piece in flat]
+            result = _index(anonymizer, texts, self.store, apart=labelled)
             rest = iter(result.texts[len(texts) :])
-            masked = result.texts[: len(texts)]
-            for index, content, strings in zip(group, masked, pieces, strict=True):
+
+            def masked(piece: _Piece, rest: Iterator[str] = rest) -> str:
+                text = piece.unwrapped(next(rest))
+                if text is None:
+                    return _index(anonymizer, [], self.store, apart=[piece.text]).texts[0]
+                return text
+
+            for index, content, values in zip(group, result.texts, fields, strict=False):
                 original = documents[index]
                 contents[index] = None if original.content is None else content
-                done = [next(rest) for _ in strings]
+                for pieces in values:
+                    written = "\n".join([masked(piece) for piece in pieces])
+                    # A number that was not masked stays a number.
+                    same = written == "\n".join(piece.text for piece in pieces)
+                    meta_texts[index].append(None if same else written)
                 if _chosen_id(original):
-                    chosen[index] = done.pop()
-                meta_texts[index] = done
+                    chosen[index] = meta_texts[index].pop() or original.id
         return {"documents": _with_keyed_ids(documents, contents, meta_texts, chosen, pseudonyms)}
 
 
@@ -411,7 +433,7 @@ class PolanonRestorer:
         texts = [text for reply in replies for text in _message_texts(reply)]
         for document in documents:
             texts.append(document.content or "")
-            texts.extend(_texts(document.meta, top=True))
+            texts.extend(_texts(document.meta))
         values = (mapping or {}) | stored_mapping(self.store, *texts)
 
         def restore(text: str) -> str:
@@ -423,12 +445,7 @@ class PolanonRestorer:
                 dataclasses.replace(
                     document,
                     content=None if document.content is None else restore(document.content),
-                    meta=_rebuilt(
-                        document.meta,
-                        iter([restore(text) for text in _texts(document.meta, top=True)]),
-                        _unchanged,
-                        top=True,
-                    ),
+                    meta=_restored(document.meta, restore),
                 )
                 for document in documents
             ],
@@ -485,48 +502,64 @@ def _is_identifier(value: str) -> bool:
     return _HASH.fullmatch(value.removeprefix(_KEYED)) is not None
 
 
-def _texts(value: Any, *, top: bool = False) -> Iterator[str]:
-    """Every string of a JSON-like value that is text to mask or restore, in order.
-
-    Identifiers of documents are left to :func:`_rebuilt`. The keys of a nested mapping are text,
-    and so are the members of a set; the keys of ``meta`` itself are the names of its fields.
-    """
-    if isinstance(value, str):
-        if not _is_identifier(value):
-            yield value
-    elif isinstance(value, Mapping):
-        for key, item in value.items():
-            if not top and isinstance(key, str) and not _is_identifier(key):
-                yield key
-            yield from _texts(item)
-    elif isinstance(value, list | tuple | set | frozenset):
-        for item in value:
-            yield from _texts(item)
+#: What to put in place of a text, a number or another plain value, read under a label or None.
+_Leaf = Callable[[Any, _Label | None], Any]
 
 
 def _rebuilt(
-    value: Any, texts: Iterator[str], identifier: Callable[[str], str], *, top: bool = False
+    value: Any,
+    leaf: _Leaf,
+    identifier: Callable[[str], str],
+    label: _Label | None = None,
+    *,
+    top: bool = False,
 ) -> Any:
-    """Return `value` with its texts, in the order :func:`_texts` gives them, taken from `texts`.
+    """Return a JSON-like value with each plain value in it replaced by what `leaf` gives.
 
-    Identifiers of documents go through `identifier` instead.
+    Identifiers of documents go through `identifier` instead. The keys of a nested mapping are
+    text, and so are the members of a set; the keys of ``meta`` itself are the names of its fields.
+    A value is read under the label its key gives it, as :class:`~polanon.MaskedTurn` reads it.
     """
-    if isinstance(value, str):
-        return identifier(value) if _is_identifier(value) else next(texts)
+    if isinstance(value, str) and _is_identifier(value):
+        return identifier(value)
     if isinstance(value, Mapping):
         rebuilt: dict[Any, Any] = {}
         for key, item in value.items():
+            under = _field_label(key) or (label if _only_holds(key) else None)
             if not top and isinstance(key, str):
-                key = identifier(key) if _is_identifier(key) else next(texts)
-            rebuilt[key] = _rebuilt(item, texts, identifier)
+                key = identifier(key) if _is_identifier(key) else leaf(key, None)
+            rebuilt[key] = _rebuilt(item, leaf, identifier, under)
         return rebuilt
-    if isinstance(value, list):
-        return [_rebuilt(item, texts, identifier) for item in value]
-    if isinstance(value, tuple):
-        return tuple(_rebuilt(item, texts, identifier) for item in value)
-    if isinstance(value, set | frozenset):
-        return type(value)(_rebuilt(item, texts, identifier) for item in value)
-    return value
+    if isinstance(value, list | tuple | set | frozenset):
+        items = [_rebuilt(item, leaf, identifier, label) for item in value]
+        if isinstance(value, list):
+            return items
+        return tuple(items) if isinstance(value, tuple) else type(value)(items)
+    return leaf(value, label)
+
+
+def _texts(value: Any) -> list[str]:
+    """Every text of a JSON-like value to restore: strings and paths, with no identifiers."""
+    found: list[str] = []
+
+    def collect(item: Any, _: _Label | None) -> Any:
+        if isinstance(item, str | PurePath):
+            found.append(str(item))
+        return item
+
+    _rebuilt(value, collect, _unchanged, top=True)
+    return found
+
+
+def _restored(value: Any, restore: Callable[[str], str]) -> Any:
+    """Return a JSON-like value with every text in it restored."""
+
+    def put(item: Any, _: _Label | None) -> Any:
+        if isinstance(item, PurePath):
+            return type(item)(restore(str(item)))
+        return restore(item) if isinstance(item, str) else item
+
+    return _rebuilt(value, put, _unchanged, top=True)
 
 
 def _unchanged(identifier: str) -> str:
@@ -538,18 +571,128 @@ def _chosen_id(document: Document) -> bool:
     return not _is_identifier(document.id)
 
 
-def _masked_pieces(document: Document) -> list[str]:
-    """The texts of a document's ``meta`` to mask, and last its ``id`` if the caller chose it."""
-    pieces = list(_texts(document.meta, top=True))
-    if _chosen_id(document):
-        pieces.append(document.id)
-    return pieces
+#: What the values of a field for a surname are read after. No text says it, so the guard below
+#: finds the values of such fields and nothing else.
+_SURNAME = _Label("nazwisko z pola: ")
+_FIRST_NAME = _Label("imię: ")
+_SURNAME_KEYS = re.compile(r"nazwisk|surname|lastname|familyname|fullname|nachname")
+_FIRST_NAME_KEYS = re.compile(r"^imi(?:e|ona)|firstname|givenname|vorname")
+
+
+def _field_label(key: Any) -> _Label | None:
+    """The label the value of a field is read after, or None for a field that says nothing."""
+    if not isinstance(key, str):
+        return None
+    words = key_words(key)
+    name = "".join(words)
+    # "last_name" is a name; "password_name", for which the word is on that list, is none.
+    if words[-1:] == ["name"] or not says_about_a_value(words):
+        if _SURNAME_KEYS.search(name):
+            return _SURNAME
+        if _FIRST_NAME_KEYS.search(name):
+            return _FIRST_NAME
+    return _label_of(key)
+
+
+class _SurnameFields(Guard):
+    """Reports what a field for a surname holds: "Wichrowski" alone is a name no rule reads."""
+
+    name = "surname_fields"
+
+    _value = re.compile(rf"(?m)^{re.escape(_SURNAME.before)}[ \t]*(\S.*?)[ \t]*$")
+
+    def detect(self, text: str, enabled: set[str]) -> list[Span]:
+        """Return the value of every such field that is text and holds no token yet."""
+        if "PERSON" not in enabled:
+            return []
+        return [
+            Span(match.start(1), match.end(1), "PERSON", 1.0, self.name)
+            for match in self._value.finditer(text)
+            if any(char.isalpha() for char in match[1]) and _TOKEN.search(match[1]) is None
+        ]
+
+
+class _Piece(NamedTuple):
+    """One line of a value as it is masked: after its label, and between the label's quotes."""
+
+    before: str
+    text: str
+    after: str = ""
+
+    def unwrapped(self, masked: str) -> str | None:
+        """Return the masked text without its label, or None if the masking touched the label."""
+        if not masked.startswith(self.before) or not masked.endswith(self.after):
+            return None
+        return masked[len(self.before) : len(masked) - len(self.after)]
+
+
+def _pieces(value: Any, label: _Label | None) -> list[_Piece]:
+    """Return what of a plain value is masked, or nothing for one that stays as it is.
+
+    A number and a date are masked where the field says that they identify somebody, and a number
+    also when it is a PESEL; what else they may say, a page or a year, nothing here can tell.
+    """
+    if isinstance(value, PurePath):
+        return [_Piece("", str(value))]
+    if isinstance(value, bool) or value is None:
+        return []
+    if isinstance(value, int | float):
+        digits = digits_of(value)
+        if digits is None:
+            return []
+        if label is not None and len(digits) in label.digits:
+            width = next((width for width in label.widths if len(digits) <= width), 0)
+            return [_Piece(label.before, digits.zfill(width))]
+        return [_Piece("", digits)] if is_valid_pesel(digits) else []
+    if isinstance(value, datetime.date):
+        if label is None or not label.before.startswith("data urodzenia"):
+            return []
+        if isinstance(value, datetime.datetime) and value.time() == datetime.time():
+            value = value.date()
+        return [_Piece(label.before, value.isoformat())]
+    if not isinstance(value, str):
+        return []
+    if label is None or not label.texts:
+        return [_Piece("", value)]
+    lines = []
+    for line in value.split("\n"):
+        quote = ("'" if '"' in line else '"') if label.quoted and not line.isdigit() else ""
+        lines.append(_Piece(label.before + quote, line, quote))
+    return lines
+
+
+def _collected(meta: Mapping[str, Any]) -> list[list[_Piece]]:
+    """Return the pieces of every plain value of a ``meta``, in the order they are put back."""
+    found: list[list[_Piece]] = []
+
+    def collect(value: Any, label: _Label | None) -> Any:
+        found.append(_pieces(value, label))
+        return value
+
+    _rebuilt(meta, collect, _unchanged, top=True)
+    return found
+
+
+def _with_masked(
+    meta: Mapping[str, Any], texts: list[str | None], identifier: Callable[[str], str]
+) -> dict[str, Any]:
+    """Return a ``meta`` with its plain values replaced by `texts`, None keeping the value."""
+    left = iter(texts)
+
+    def put(value: Any, _: _Label | None) -> Any:
+        text = next(left)
+        if text is None:
+            return value
+        return type(value)(text) if isinstance(value, PurePath) else text
+
+    rebuilt: dict[str, Any] = _rebuilt(meta, put, identifier, top=True)
+    return rebuilt
 
 
 def _with_keyed_ids(
     originals: list[Document],
     contents: list[str | None],
-    meta_texts: list[list[str]],
+    meta_texts: list[list[str | None]],
     chosen: list[str | None],
     pseudonyms: Pseudonyms,
 ) -> list[Document]:
@@ -575,9 +718,7 @@ def _with_keyed_ids(
     ids = [
         given
         if given is not None
-        else Document(
-            content=content, meta=_rebuilt(original.meta, iter(texts), before, top=True)
-        ).id
+        else Document(content=content, meta=_with_masked(original.meta, texts, before)).id
         for original, content, texts, given in zip(
             originals, contents, meta_texts, chosen, strict=True
         )
@@ -591,7 +732,7 @@ def _with_keyed_ids(
         Document(
             id=new,
             content=content,
-            meta=_rebuilt(original.meta, iter(texts), after, top=True),
+            meta=_with_masked(original.meta, texts, after),
             score=original.score,
         )
         for original, content, texts, new in zip(originals, contents, meta_texts, ids, strict=True)
@@ -604,7 +745,7 @@ def _message_texts(message: ChatMessage) -> list[str]:
         if isinstance(part, TextContent):
             texts.append(part.text)
         elif isinstance(part, ToolCall):
-            texts.extend(_texts(part.arguments, top=True))
+            texts.extend(_texts(part.arguments))
         elif isinstance(part, ReasoningContent):
             texts.append(part.reasoning_text)
     return texts
@@ -622,9 +763,7 @@ def _restored_message(message: ChatMessage, restore: Callable[[str], str]) -> Ch
         if isinstance(part, TextContent):
             return TextContent(restore(part.text))
         if isinstance(part, ToolCall):
-            restored = [restore(text) for text in _texts(part.arguments, top=True)]
-            arguments = _rebuilt(part.arguments, iter(restored), _unchanged, top=True)
-            return dataclasses.replace(part, arguments=arguments)
+            return dataclasses.replace(part, arguments=_restored(part.arguments, restore))
         if isinstance(part, ReasoningContent):
             return dataclasses.replace(part, reasoning_text=restore(part.reasoning_text))
         return part

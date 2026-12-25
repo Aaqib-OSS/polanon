@@ -546,7 +546,11 @@ name one source in `source_id`, `parent_id` or `__parent_id`. Split by word, sen
 passage: a splitter that counts characters cuts tokens in two, and a half matches nothing.
 
 **Nothing in the document store names a value.** The masked documents are new ones: tokens in the
-content and in every string of `meta`, nested keys and the members of sets included. A document's
+content and in every string of `meta`, nested keys and the members of sets included, and in a path.
+A value is read under the name of its field, so `{"nazwisko": "Wichrowski"}` and
+`{"data_urodzenia": "1985-03-12"}` are masked, and so is a number or a date whose field says that it
+identifies somebody, `{"pesel": 44051401359}`, and comes back as text. Other numbers and dates stay.
+A document's
 `id` is a plain SHA-256 of its text, so every string of `meta` shaped like one, which is what
 splitters write there, points to the masked twin of its document or becomes a keyed fingerprint.
 An `id` Haystack computed is computed again from the masked document; one you chose is masked like

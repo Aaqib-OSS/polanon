@@ -593,9 +593,13 @@ def _entries(
         if entity_type is None or value == token:
             continue
         value = nominatives.get(token, value)
-        entries[token] = StoredValue(
-            base_form(value, entity_type), pseudonyms.fingerprint(value, entity_type)
-        )
+        fingerprint = pseudonyms.fingerprint(value, entity_type)
+        shown = base_form(value, entity_type)
+        # The form shown is read back as a value of its token when masked text is indexed again:
+        # "Wichrowski" for a "wichrowski" written small is another value, and met as a collision.
+        if shown != value and pseudonyms.fingerprint(shown, entity_type) != fingerprint:
+            shown = value
+        entries[token] = StoredValue(shown, fingerprint)
     return entries
 
 

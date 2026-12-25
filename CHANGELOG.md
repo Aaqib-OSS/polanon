@@ -133,6 +133,13 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   `mask_chunks` now lay passages that overlap over each other, and join those of one length where a
   value is recognised across the cut. Each piece gets the token of the whole value. Passages cut
   without an overlap take about twice as long to mask.
+- **The Haystack masker reads a value of `meta` under the name of its field.** `{"nazwisko":
+  "Wichrowski"}` and `{"data_urodzenia": "1985-03-12"}` went to the document store in clear, and so
+  did a `Path`. They are masked, and so are a number and a date whose field says that they identify
+  somebody. **`{"pesel": 44051401359}` is now stored as a token, which is a string,** and restored as
+  one; other numbers and dates stay.
+- **Masked text that names a person in lowercase can be indexed again.** The store kept "Wichrowski"
+  for a "wichrowski" masked as a known value, took the two for a collision and refused the text.
 
 ## [0.5.2] - 2026-12-20
 

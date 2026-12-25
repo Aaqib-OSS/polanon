@@ -203,7 +203,7 @@ is what lets a masked question find the masked passages, and it changes the risk
 ## Haystack pipelines
 
 The components in `polanon.integrations.haystack` keep the document store and the embeddings to
-masked text: tokens in the content and in every string of `meta`, an `id` computed from the masked
+masked text: tokens in the content and in every string of `meta`, read under its field's name, an `id` computed from the masked
 text, and in place of every string of `meta` shaped like a SHA-256, which is what splitters write
 there and a plain hash of an original text, the `id` of its masked twin or a keyed fingerprint. A
 document with a `blob` or an embedding is refused. What the pipeline around them does is the
@@ -215,7 +215,11 @@ application's part:
 - **Failure snapshots.** A run that fails attaches a snapshot of the inputs to its
   `PipelineRuntimeError`, and writes it to disk with `HAYSTACK_PIPELINE_SNAPSHOT_SAVE_ENABLED`.
   Do not log the snapshot. The error's message names what failed, not the values.
-- **What is not masked.** Numbers and dates in `meta` stay as they are, and so do the positions a
+- **What is not masked.** A number or a date in `meta` is masked where its field says that it
+  identifies somebody, `pesel`, `telefon` or `data_urodzenia`, and a number that is a PESEL in any
+  field; others stay as they are, and so do objects that are no text, number, date or path. A lone
+  surname is masked under a field for one, `nazwisko` or `last_name`; under `author` only when the
+  rules, the store or the content know it. Unmasked, too, are the positions a
   splitter records, which tell where a passage stood and how long it was, not what it said. Put
   personal data in strings, as everywhere in this library.
 - **What comes out of `PolanonRestorer`.** Restored replies and documents are originals. Never

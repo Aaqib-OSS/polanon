@@ -7,6 +7,7 @@ network: the embedders and the generator are Haystack's own stand-ins.
 import asyncio
 import copy
 import dataclasses
+import datetime
 import importlib.util
 import json
 import sys
@@ -652,3 +653,80 @@ def test_every_part_of_a_reply_is_kept_in_its_order(mappings, documents):
         "ToolCall",
         "TextContent",
     ]
+
+
+# --- what a field of meta is called ---
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("nazwisko", "Wichrowski"),
+        ("client_last_name", "wichrowski"),
+        ("imie_i_nazwisko", "Wichrowski Żelisław"),
+        ("data_urodzenia", "1985-03-12"),
+        ("data_urodzenia", datetime.date(1985, 3, 12)),
+        ("birth_date", datetime.datetime(1985, 3, 12)),
+        ("klient", {"data_urodzenia": {"value": "1985-03-12"}, "nazwisko": ["Wichrowski"]}),
+        ("pesel", 50810112354),
+        ("pesel", 2270803624),
+        ("numer", 50810112354),
+        ("telefon", 601234567),
+        ("haslo", "zielony rower\n1985"),
+        ("sciezka", Path("/dane/Jan Kowalski 1985-03-12/50810112354.pdf")),
+    ],
+)
+def test_a_value_only_its_field_tells_of_is_masked_in_meta(mappings, field, value):
+    masker = PolanonDocumentMasker(store=mappings)
+    (masked,) = masker.run(documents=[Document(content="Umowa.", meta={field: value})])["documents"]
+    left = repr(masked.meta).casefold()
+    for original in ("wichrowski", "50810112354", "2270803624", "601234567", "zielony", "kowalski"):
+        assert original not in left
+    if not isinstance(value, Path):  # a date in a file's name is no birth date
+        assert "1985" not in left
+    assert list(masked.meta) == [field]
+    (again,) = masker.run(documents=[masked])["documents"]
+    assert again.to_dict() == masked.to_dict()
+    (restored,) = PolanonRestorer(store=mappings).run(documents=[masked])["documents"]
+    if isinstance(value, str | dict | Path):
+        assert restored.meta == {field: value}
+
+
+def test_what_a_field_says_nothing_of_stays_as_it_is(mappings):
+    meta = {
+        "page_number": 3,
+        "year": 1985,
+        "score": 0.5,
+        "indexed_at": datetime.datetime(2026, 1, 2, 3, 4),
+        "nazwisko_length": 7,
+        "password_changed_at": "2026-01-02",
+        "file": "umowa.txt",
+        "ok": True,
+        "none": None,
+    }
+    masker = PolanonDocumentMasker(store=mappings)
+    given = Document(content="Umowa.", meta={**meta, "nazwisko": "Wichrowski"})
+    (masked,) = masker.run(documents=[given])["documents"]
+    assert masked.meta.pop("nazwisko") != "Wichrowski"
+    assert masked.meta == meta
+
+
+def test_a_surname_in_a_field_is_masked_in_the_content_with_the_same_token(mappings):
+    masker = PolanonDocumentMasker(store=mappings)
+    document = Document(content="Dzwonił Wichrowski.", meta={"nazwisko": "Wichrowski"})
+    (masked,) = masker.run(documents=[document])["documents"]
+    assert masked.content == f"Dzwonił {masked.meta['nazwisko']}."
+    assert "Wichrowski" not in masked.content
+
+
+def test_a_field_is_not_read_as_the_rest_of_the_content(mappings):
+    documents = [
+        Document(content="Umowę z dnia pierwszego maja podpisała Anna Nowak", meta={"a": "umowa"}),
+        Document(
+            content="PESEL 50810112354", meta={"rok": "1985", "ur": {"data_ur": "1985-03-12"}}
+        ),
+    ]
+    masked = PolanonDocumentMasker(store=mappings).run(documents=documents)["documents"]
+    assert masked[0].meta == {"a": "umowa"}
+    assert masked[1].meta["rok"] == "1985"
+    assert masked[1].meta["ur"]["data_ur"].startswith("<DATA_URODZENIA_")
