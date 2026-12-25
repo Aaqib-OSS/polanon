@@ -6,11 +6,12 @@ to those that must not. All data is made up; the PESEL belongs to nobody, being 
 
 import csv
 import io
+import json
 import time
 
 import pytest
 
-from polanon import Anonymizer, default_guards
+from polanon import Anonymizer, MaskedTurn, default_guards
 from polanon.guards.names_pl import PersonNameGuard, surname_forms
 
 RULES = Anonymizer(default_guards(with_ner=False))
@@ -78,6 +79,20 @@ def test_a12_a_value_is_read_under_its_label_however_data_writes_it(kind, writte
 )
 def test_a12_a_name_of_a_field_without_a_value_hides_nothing(text):
     assert masked(text) == text
+
+
+def test_a12_a_turn_reads_each_value_of_a_record_under_its_key():
+    record = {
+        "lastName": "Żółw", "city": "Radom", "street": "Lipowa 5", "krs": "0000123456",
+        "nr_rej": "WX12345", "dowod": "ABC123456", "pesel": PESEL, "nip": "0000123450",
+    }  # fmt: skip
+    turn = MaskedTurn(RULES)
+    sent = turn.mask_data(record)
+    assert [key for key, value in record.items() if value in json.dumps(sent)] == []
+    assert turn.restore_data(sent) == record
+    tool = {"role": "tool", "tool_call_id": "1", "content": json.dumps(record)}
+    content = json.loads(MaskedTurn(RULES).mask_messages([tool])[0]["content"])
+    assert [key for key, value in record.items() if content[key] == value] == []
 
 
 def test_a12_a_column_of_a_csv_file_is_read_under_its_heading_until_the_next_one():

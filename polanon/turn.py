@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from polanon._matching import CASED_TOKEN_RE, held_type
+from polanon.guards._fields import kind_of, names_a_street
 from polanon.guards.denylist import DenylistGuard
 from polanon.guards.recognizers_pl import is_valid_pesel
 from polanon.guards.secrets import credential_kind, key_words, says_about_a_value
@@ -520,11 +521,11 @@ _VALUE_KEYS = frozenset(
 )
 #: Keys that hold a Polish tax number under a foreign name.
 _TAX_ID_KEYS = re.compile(r"(?:vat|tax)(?:id|no|nr|number|identifier)$")
-_NIP = _Label("NIP: ", texts=False, digits=range(10, 11))
+_NIP = _Label("NIP: ", digits=range(10, 11))
 #: Words of a key that say which identifier a number under it is. Without one, nine digits are an
 #: amount or an order as often as a phone, and one number in eleven has the checksum of a NIP.
 _NUMBER_LABELS = (
-    (re.compile(r"pesel\w*"), _Label("PESEL: ", texts=False, digits=range(8, 12), widths=(11,))),
+    (re.compile(r"pesel\w*"), _Label("PESEL: ", digits=range(8, 12), widths=(11,))),
     (re.compile(r"nip"), _NIP),
     (re.compile(r"regon"), _Label("REGON: ", texts=False, digits=range(7, 15), widths=(9, 14))),
     (
@@ -533,10 +534,22 @@ _NUMBER_LABELS = (
     ),
     (
         re.compile(r"kont[oa]|rachun\w*|nrb|iban|account"),
-        _Label("nr konta: ", texts=False, digits=range(24, 27), widths=(26,)),
+        _Label("nr konta: ", digits=range(24, 27), widths=(26,)),
     ),
-    (re.compile(r"kart[ay]|card"), _Label("nr karty: ", texts=False, digits=range(12, 20))),
+    (re.compile(r"kart[ay]|card"), _Label("nr karty: ", digits=range(12, 20))),
 )
+#: The label of a key that says what it holds in the same words a table or a text's JSON does. The
+#: guards read the value as they read ``"ulica": "Lipowa 5"`` in a text.
+_FIELD_LABELS = {
+    "KRS": _Label("KRS: ", digits=range(5, 11), widths=(10,)),
+    "PL_ID": _Label('"dowod": ', quoted=True),
+    "PL_PASSPORT": _Label('"paszport": ', quoted=True),
+    "PLATE": _Label('"nr_rej": ', quoted=True),
+    "LOCATION": _Label('"miasto": ', quoted=True),
+    "PERSON": _Label('"nazwisko": ', quoted=True),
+}
+_STREET = _Label('"ulica": ', quoted=True)
+_ADDRESS = _Label('"adres": ', quoted=True)
 
 
 def _label_of(key: Any) -> _Label | None:
@@ -552,6 +565,11 @@ def _label_of(key: Any) -> _Label | None:
         return _Label(f'"{kind}": ', quoted=True, digits=range(4, 21))
     if _TAX_ID_KEYS.search(name):
         return _NIP
+    field = kind_of(key)
+    if field == "ADDRESS":
+        return _STREET if names_a_street(key) else _ADDRESS
+    if field in _FIELD_LABELS:
+        return _FIELD_LABELS[field]
     if says_about_a_value(words):
         return None
     for pattern, label in _NUMBER_LABELS:
