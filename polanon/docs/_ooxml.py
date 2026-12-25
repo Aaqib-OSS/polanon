@@ -17,6 +17,7 @@ from typing import Any
 
 from polanon.docs._cells import with_lost_zeros
 from polanon.docs._segments import Run, Segment, single
+from polanon.guards._markup import NAMING_ATTRIBUTES
 from polanon.turn import _Label, _label_of, _only_holds
 
 #: The attributes that refer to a relationship of the part, such as ``r:id`` and ``r:embed``.
@@ -232,21 +233,38 @@ _PARAGRAPHS = {
         "{http://schemas.openxmlformats.org/officeDocument/2006/math}t"
     ),
 }
+#: The longest attribute read as the name of a value.
+_LONGEST_NAME = 60
 _CHART = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
 
 
 def _named(element: Any, name: str | None = None) -> _Label | None:
     """What the name of an attribute, or of an element, of somebody's own XML says of its value.
 
-    ``<nazwisko>Wichrowska</nazwisko>`` names its value as a field of JSON does. An element that
-    only holds one, ``<urodzona><data>``, leaves it to the element it is in.
+    ``<nazwisko>Wichrowska</nazwisko>`` names its value as a field of JSON does, and so does
+    ``<pole nazwa="nazwisko">``. An element or an attribute that only holds one,
+    ``<urodzona><data>``, ``<pole nazwa="nazwisko" wartosc="Wichrowska"/>``, leaves it to the
+    element it is in.
     """
-    key = _split(element.tag if name is None else name)[1]
-    label = _label_of(key)
+    if name is None:
+        label, key = _label_of_element(element), _split(element.tag)[1]
+    else:
+        key = _split(name)[1]
+        label = _label_of(key)
     if label is not None or not _only_holds(key):
         return label
     above = element if name is not None else element.getparent()
-    return None if above is None else _label_of(_split(above.tag)[1])
+    return None if above is None else _label_of_element(above)
+
+
+def _label_of_element(element: Any) -> _Label | None:
+    """What an element says of its value: an attribute that names it first, then its own name."""
+    for name, value in element.items():
+        if _split(name)[1].lower() in NAMING_ATTRIBUTES and len(value) <= _LONGEST_NAME:
+            label = _label_of(value)
+            if label is not None:
+                return label
+    return _label_of(_split(element.tag)[1])
 
 
 def _under(label: _Label | None, value: str, write: Callable[[str], None]) -> Segment:

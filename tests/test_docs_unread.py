@@ -704,6 +704,28 @@ def test_a151_the_name_of_an_element_says_what_its_text_is(tmp_path, anonymizer)
     assert "<nazwisko>&lt;OSOBA_1&gt;</nazwisko>" in copy
 
 
+@pytest.mark.parametrize(
+    "written",
+    [
+        '<pole nazwa="nazwisko">{}</pole>',
+        '<pole typ="tekst" nazwa="nazwisko">\n  {}\n</pole>',
+        '<pole nazwa="nazwisko"><wartosc>{}</wartosc></pole>',
+        '<pole nazwa="nazwisko" wartosc="{}"/>',
+        '<nazwisko name="n1">{}</nazwisko>',
+    ],
+)
+def test_a183_an_attribute_says_what_the_text_of_its_element_is(tmp_path, anonymizer, written):
+    pytest.importorskip("docx")
+    data = f'<o>{written.format("Wichrowska")}<pole nazwa="uwagi">Kadry</pole></o>'
+    source, target = tmp_path / "a.docx", tmp_path / "b.docx"
+    docx_of(source, _p("x"), {"customXml/item5.xml": ("", "application/xml", data.encode())})
+    mask_file(source, target, anonymizer)
+    with zipfile.ZipFile(target) as archive:
+        copy = archive.read("customXml/item5.xml").decode()
+    assert "Wichrowska" not in copy
+    assert '<pole nazwa="uwagi">Kadry</pole>' in copy
+
+
 def test_a72_a_picture_named_after_a_person_gets_another_name(tmp_path, anonymizer):
     docx = pytest.importorskip("docx")
     png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
