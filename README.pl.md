@@ -965,7 +965,9 @@ i urzędów, jak opisuje rozdział
 Etykietą jest też nazwa pola. Nazwisko, miejscowość, ulica, data urodzenia, numer KRS, numer
 rejestracyjny, dowód osobisty albo numer z błędną cyfrą kontrolną są maskowane pod swoją nazwą w
 JSON-ie (`"lastName": "Lis"`), w kodzie i adresie URL (`krs=0000123456`), w wierszu tabeli i pod
-nagłówkiem kolumny w pliku CSV.
+nagłówkiem kolumny w pliku CSV. Tak samo w XML-u i HTML-u (`<nazwisko>Lis</nazwisko>`,
+`<td>KRS</td><td>0000123456</td>`) oraz pod nazwą kolumny w SQL-u
+(`INSERT INTO k (nazwisko) VALUES ('Lis')`).
 
 Tekst skopiowany z PDF-ów, Worda albo macOS jest czytany tak, jak przeczytałby go człowiek: litery
 zapisane jako litera bazowa plus znak diakrytyczny, spacje niełamiące i półpauzy wewnątrz liczb oraz
