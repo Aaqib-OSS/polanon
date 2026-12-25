@@ -73,12 +73,12 @@ def mask_file(
 ) -> AnonymizationResult:
     """Write a masked copy of a file, in its own format, and return what masking it found.
 
-    A DOCX file keeps its formatting run by run: its body, tables, headers, footers, footnotes,
-    comments and properties are masked, and so is what Word keeps without showing it, such as
-    text deleted with changes tracked and the targets of links. A workbook is masked cell by cell
-    with one mapping. Text and CSV files are masked as text, a CSV cell by cell, and written as
-    UTF-8. A PDF, and a picture by OCR, is read as text and written as ``.txt`` or ``.docx``, as
-    `dst` names it. Pictures inside a document, and the names of its sheets, stay as they are.
+    A DOCX file keeps its formatting run by run, and every text in it is masked, also what Word
+    keeps without showing it. A workbook is masked cell by cell with one mapping, its formulas,
+    names and sheet titles among them; an .xlsm loses its macros. What cannot be read, such as an
+    embedded file, is left out, or has the file refused. Text and CSV files are masked as text, a
+    CSV cell by cell, and written as UTF-8. A PDF, and a picture by OCR, is read as text and written
+    as ``.txt`` or ``.docx``, as `dst` names it. Pictures inside a document stay as they are.
 
     The whole file is masked as one text, so a value recognised anywhere in it is masked in every
     place it appears, also before the place it was recognised.
@@ -103,7 +103,8 @@ def mask_file(
         ValueError: for a `dst` in another format, or the same file as `src`, and for an
             anonymizer with a stage-2 judge.
         ModuleNotFoundError: for a PDF, DOCX or XLSX file without ``pip install "polanon[docs]"``.
-        MaskingUnavailableError: when masking fails. Nothing is written then.
+        MaskingUnavailableError: when masking fails, and for an Office file with a part that is
+            neither read nor safe to leave out, or with a DTD. Nothing is written then.
         OSError: when `src` cannot be read or `dst` written.
     """
     source, target = Path(src), Path(dst)

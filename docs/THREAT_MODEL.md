@@ -59,10 +59,12 @@ tokens reach the provider, and puts the originals back into the answer, also whi
 
 ## What is not protected
 
-- **An identifier that fails its checksum.** A PESEL, NIP, IBAN or ID card number with a wrong
-  check digit is not masked, even right after its label: a mistyped number, or one an OCR pass
-  misread, goes out as written. The checksum is what keeps random digits from being masked, and
-  the price is this.
+- **An identifier that fails its checksum, with no label beside it.** A PESEL, NIP, IBAN or ID card
+  number with a wrong check digit, a mistyped one or one an OCR pass misread, is masked right after
+  its label, "PESEL: ", and goes out as written anywhere else. The checksum is what keeps random
+  digits from being masked, and the price is this. A REGON is the exception: with a wrong digit it
+  is not recognised after its label either. Nine digits are then masked as a phone number, and
+  fourteen go out.
 - **Names and places are found partly by rule, partly statistically.** A surname on its own in
   lowercase ("napisz do kowalskiego") or in a text where the full name never appears, a rare or
   foreign first name and every place but the town after a Polish postcode or in a form field
@@ -115,20 +117,11 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   tool arguments or metadata built from unmasked data are outside it. Before a call,
   `mask_known_values(payload, mapping) == payload` confirms that no value the mapping holds is left
   where the library would mask it.
-- **What a document keeps beside its text.** `polanon.docs.mask_file` masks the text of a DOCX or
-  XLSX file, with much of what Word and Excel do not show, but not every place a file can keep one.
-  A copy still holds, unmasked: in a DOCX the lists and default values of forms, SmartArt, charts,
-  equations, WordArt and watermarks, embedded HTML, the alternative text of tables and the settings,
-  mail merge among them; in a workbook filters, drop-down lists, conditional formatting, defined
-  names, scenarios, chart sheets, a number or a table's column name in a formula's code, as in
-  `=SUM(T[Jan Kowalski])`, and the cells kept of a linked workbook; in an .xlsm its macros and controls. Print such a file to PDF, or mask its text
-  alone, where those may name somebody. Pictures stay too: a photographed
-  ID card stays a photograph, and so does an embedded object. A formula's result is left out when it
-  was worked out from a masked cell, but the cells an array formula fills beside its own are kept as
-  values, and `=LEFT(A1:A9,3)` leaves pieces there. The names of sheets, which formulas
-  refer to, and the names of files stay as they are. A masked workbook leaves its pivot tables out,
-  since they keep a copy of their source rows. A scan is masked as well as OCR reads it: a PESEL
-  it misreads fails its checksum and goes out as read.
+- **What a masked Office file still keeps.** `polanon.docs.mask_file` goes by a list of what may
+  pass, and masks, leaves out or refuses the rest: see
+  [Masked copies of Office files](#masked-copies-of-office-files), which also names what stays. A
+  scan is masked as well as OCR reads it: a PESEL it misreads fails its checksum and goes out as
+  read, unless its label stands right before it.
 - **A PESEL that lost its zero outside a workbook.** Excel drops the first zero of a PESEL it reads as
   a number. `polanon.docs` puts it back in an XLSX or XLSM file only: the ten digits it leaves in a CSV
   or JSON file, or in pasted text, are no PESEL to any rule and go out as they are, under a heading
@@ -246,6 +239,57 @@ application's part:
   where you can.
 - **A saved pipeline** holds the name of the key's variable, never the key, and the mapping store
   only as its own `to_dict` describes it.
+
+## Masked copies of Office files
+
+A DOCX file and a workbook keep text in dozens of places nobody sees. A list of the ones to mask is
+never complete, so `mask_file` works the other way round: it lists the markup that may pass, and
+every other text and attribute is read by the guards, also in a place it has never heard of. A part
+of the file that it cannot read is left out of the copy, or has the whole file refused with
+`MaskingUnavailableError` where leaving it out would lose text the reader sees.
+
+| Part of a DOCX | In the copy |
+|---|---|
+| Body, headers, footers, notes, comments, glossary | masked, every text and attribute |
+| Charts, SmartArt, equations, settings, styles, theme, custom XML, properties and any other XML | masked, every text and attribute; a masked point of a chart's numbers is removed |
+| Authors, initials, logins of editors, the date a date picker keeps | cleared |
+| Targets of links | masked |
+| Pictures, embedded fonts | copied as they are |
+| SVG pictures | left out; Word shows the PNG kept beside each |
+| Embedded files and OLE objects, a chart's workbook, ActiveX controls, macros, printer settings | left out; the picture of an embedded object stays |
+| Thumbnail, digital signatures, path of the template, mail merge source and query, binary data of fields and properties | left out |
+| `altChunk`, a file Word shows as text; a part of an unknown kind the document uses | the file is refused |
+| A part nothing refers to that is not XML | left out |
+| A DTD in any part; two parts of one name | the file is refused, the latter as `unreadable` |
+
+| Part of a workbook | In the copy |
+|---|---|
+| Cells, comments, headers, footers, links | masked |
+| Formulas | texts in quotes and numbers of eight digits or more are masked; the rest of the code stays |
+| Titles of sheets, names of cells and tables, columns of tables | masked, and the formulas that use them follow |
+| Filters, drop-down lists, conditional formatting, scenarios, chart sheets, number formats, cell styles, theme, properties | masked, every text |
+| Authors, users of scenarios, code names, filters by date | cleared |
+| Links to other workbooks | the path and the cells kept from them are left out |
+| Pivot tables, a chart's copies of cells | left out |
+| Macros, form controls, ActiveX, the ribbon | left out, with a warning in the log; an .xlsm stays an .xlsm |
+| Pictures | copied as they are |
+| Anything else openpyxl does not write, such as shapes, text boxes and slicers | not in the copy |
+
+What stays in the clear, or may:
+
+- **Pictures**, with whatever is written in their files: a photographed ID card stays a photograph,
+  and the picture of an embedded table still shows it.
+- **What no guard recognises.** Every place is read, but by the same rules as any text: a login in
+  the title of a control or a surname alone in a drop-down list may go out, as it would in a letter.
+- **A value that looks like markup.** In an attribute of Word's own that is not known to hold text,
+  one word in lowercase, a number of up to ten digits, a colour and a moment pass unread, and so do
+  the names of fonts and the ids of styles. Word keeps no text there; a file made to hide some can.
+- **Names of parts inside the archive**, such as `word/media/image1.png`, and file names.
+- **Short numbers and dates in the code of a formula**, `=DATE(1985,3,12)`, and dates that a filter
+  or a rule keeps as Excel's count of days.
+- **The cells an array formula fills beside its own.** They are kept as values, and
+  `=LEFT(A1:A9,3)` leaves pieces of names there. The result of any other formula is left out when it
+  was worked out from a masked cell.
 
 ## The gateway
 

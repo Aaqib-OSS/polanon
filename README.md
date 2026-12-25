@@ -242,8 +242,8 @@ polanon --file umowa.docx --file aneks.pdf --file klienci.xlsx --out zamaskowane
 
 | File | Its masked copy |
 |---|---|
-| DOCX | A DOCX file with its formatting. A value that runs across several runs goes into the first run's formatting, and the others lose that text. The body, tables, text boxes, headers, footers, footnotes, comments and properties are masked, and so is what Word keeps without showing it: text deleted with changes tracked, field codes, link targets. A file saved as a "Strict Open XML Document" is refused as `unreadable`: save it as an ordinary DOCX first. |
-| XLSX, XLSM | A workbook masked cell by cell with one mapping. A number and a date are read as Excel shows them, so a PESEL kept as a number is masked, also one that lost its zero, and so is a birth date beside its label or under its heading. A formula keeps its code and the text in its quotes is masked. Its last result stays for programs that read the copy, unless it was worked out from a masked cell: `=LEFT(A1,3)` would give away a piece of the name, so it is left out until Excel opens the copy and works it out again. Comments, headers, footers and links are masked as well. A "Strict Open XML Spreadsheet" is refused as `unreadable`. |
+| DOCX | A DOCX file with its formatting. A value that runs across several runs goes into the first run's formatting, and the others lose that text. Every text in the file is masked, also what Word keeps without showing it: text deleted with changes tracked, field codes, link targets, the lists of a form, SmartArt, charts, watermarks, properties. Embedded files, controls, signatures, the thumbnail and the mail merge source are left out. A file with a part that Word shows and this library cannot read (`altChunk`), or with a DTD, is refused with `MaskingUnavailableError`; a "Strict Open XML Document" as `unreadable`: save it as an ordinary DOCX first. |
+| XLSX, XLSM | A workbook masked cell by cell with one mapping. A number and a date are read as Excel shows them, so a PESEL kept as a number is masked, also one that lost its zero, and so is a birth date beside its label or under its heading. A formula keeps its code; the text in its quotes and its numbers of eight digits or more are masked. Its last result stays for programs that read the copy, unless it was worked out from a masked cell: `=LEFT(A1,3)` would give away a piece of the name, so it is left out until Excel opens the copy and works it out again. Filters, drop-down lists, conditional formatting, scenarios, chart sheets, comments and links are masked as well, and so are the names of sheets, tables, columns and cells, which the formulas follow. **The copy of an .xlsm has no macros, controls or ribbon.** A "Strict Open XML Spreadsheet" is refused as `unreadable`. |
 | TXT, MD, LOG, JSON, CSV, TSV | The same file in UTF-8, masked as text; a CSV cell by cell, with its delimiter. JSON stays valid: a number that is masked becomes a string, `"<PESEL_1>"`. |
 | PDF, and pictures by OCR | Text, `.txt` or `.docx`: the layout is not rebuilt. |
 
@@ -251,10 +251,11 @@ Each file is masked as one text, so a value recognised anywhere in it is masked 
 also before the place it was recognised. Who wrote, changed or commented on a document is cleared
 rather than masked. A pivot table keeps a copy of all its source rows, so it is left out of the
 masked workbook and its cells stay as values; a chart drops its copies of the cells and reads the
-masked ones when the file is opened. Pictures inside a document, the names of sheets, which
-formulas refer to, and file names stay as they are. So do some places few files use, such as the
-lists of a form, SmartArt, the filters of a sheet and macros: the
-[threat model](https://github.com/boromat/polanon/blob/main/docs/THREAT_MODEL.md) lists them.
+masked ones when the file is opened. A link to another workbook loses its path and the cells kept
+from it. Pictures inside a document and file names stay as they are. Everything else is masked, left
+out or has the file refused, never copied unread: the
+[threat model](https://github.com/boromat/polanon/blob/main/docs/THREAT_MODEL.md#masked-copies-of-office-files)
+says which, part by part.
 
 A file gets the safeguards an upload to a server would: an Office file that declares it unpacks
 past 200 MB, or past 64 MB of XML read whole, is refused unread, and so is one that asks for far more

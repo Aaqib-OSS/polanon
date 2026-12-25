@@ -7,6 +7,23 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ## [Unreleased]
 
+### Changed
+
+- **A masked DOCX or workbook holds nothing that was not read.** `mask_file` listed the places to
+  mask and copied the rest, so a form's list, SmartArt, a chart, an equation, a watermark, a mail
+  merge query, a filter, a drop-down list, a scenario, a chart sheet and the cells of a linked
+  workbook went out in clear. It now lists the markup that may pass: every other text and attribute
+  is masked, and a part it cannot read is left out or has the file refused. The threat model has a
+  table of both. **This changes what some files come to:**
+  - a DOCX with an `altChunk`, or with a part of an unknown kind that the document uses, and a DOCX
+    or workbook with a DTD raise `MaskingUnavailableError`; one with two parts of one name,
+    `UnsupportedFileError`;
+  - the copy of a DOCX has no embedded files, ActiveX controls, signatures, thumbnail or mail merge;
+  - the copy of an .xlsm has no macros, form controls or ribbon, which a warning in the log says;
+  - sheets, tables, columns and named cells are renamed when their names are masked, and the formulas
+    that use them follow; a number of eight digits or more in a formula's code is masked as a string;
+  - a link to another workbook loses its path.
+
 ### Fixed
 
 - **A DOCX file saved as a "Strict Open XML Document" is refused, not copied unmasked.** Word
