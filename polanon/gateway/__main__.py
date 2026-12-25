@@ -171,6 +171,14 @@ def _parser() -> argparse.ArgumentParser:
         help="where FastPDN was exported, for --arbiter (default: ~/.cache/polanon/fastpdn)",
     )
     parser.add_argument(
+        "--forget-texts",
+        action="store_true",
+        help="read every text anew instead of remembering what the spaCy model found in it, so how "
+        "long an answer takes tells nobody whether the text was sent before: for clients who share "
+        "one key and one address, such as the users of one chat server. A long chat is masked "
+        "more slowly",
+    )
+    parser.add_argument(
         "--no-well-known-names",
         action="store_true",
         help="also mask names on the well-known list, such as Facebook, Excel or ZUS",

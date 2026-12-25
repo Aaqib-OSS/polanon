@@ -30,6 +30,7 @@ import ipaddress
 import json
 import logging
 import re
+import secrets
 import time
 from collections import Counter
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Iterator, Mapping
@@ -97,6 +98,10 @@ _CLIENT_KEYS = (
     "openai-api-key",
     "anthropic-api-key",
 )
+#: What tells one client from another, besides its address: the key it sends and the page it is.
+_WHO_CALLS = (*_CLIENT_KEYS, "origin")
+#: The guards that read with a language model, by name: ``/health`` says whether there is one.
+_LANGUAGE_MODELS = frozenset({"spacy_ner", "arbiter_ner"})
 #: A header that starts as the providers' do and holds a secret by its name: it is a client's key
 #: under a name no API reads, so it stays at the gateway.
 _SECRET_HEADER = re.compile(r".*-(?:key|token|secret|password|authorization)")
@@ -413,6 +418,7 @@ class Gateway:
             ValueError: for more than one worker without `build`.
         """
         self._anonymizer = anonymizer
+        self._reads_names = any(guard.name in _LANGUAGE_MODELS for guard in anonymizer.guards)
         self._config = config
         self._cors = frozenset(config.cors_origins)
         self._instructions = (
@@ -440,6 +446,7 @@ class Gateway:
         # meanwhile. With more, each process masks one call at a time. A request is read into
         # values only here too, so the values of one call for each worker are in memory at once.
         self._masking = asyncio.Semaphore(config.workers)
+        self._clients_key = secrets.token_bytes(32)
         self._calls = 0
         self._held = 0
         self._pool: MaskingPool | None = None
@@ -499,7 +506,7 @@ class Gateway:
             if method == "OPTIONS" and named and _header(scope, "access-control-request-method"):
                 status = await _preflight(scope, send)
             elif path == "/health" and method == "GET":
-                await _send_json(send, 200, {"status": "ok"})
+                await _send_json(send, 200, {"status": "ok", "language_model": self._reads_names})
             elif not self._keyed(path) and not _local_name(_header(scope, "host") or ""):
                 raise _RefusalError(
                     403,
@@ -567,7 +574,7 @@ class Gateway:
             raw = [await self._body(receive, hold)]
             gone = asyncio.create_task(_disconnected(receive))
             try:
-                call = await self._mask(endpoint.kind, raw, gone)
+                call = await self._mask(endpoint.kind, raw, gone, client=self._client_of(scope))
                 asked = {"content": call.content, "headers": headers, "params": parameters}
                 status = await self._until_gone(gone, send, endpoint, call, asked)
             finally:
@@ -792,7 +799,7 @@ class Gateway:
             )
         method, path = scope["method"], _route(scope["path"])
         if method == "POST" and path == _EXTENSION_MASK:
-            return await self._extension_mask(receive, send)
+            return await self._extension_mask(scope, receive, send)
         if method == "POST" and path == _EXTENSION_RESTORE:
             return await self._extension_restore(receive, send)
         raise _RefusalError(
@@ -802,7 +809,9 @@ class Gateway:
             "unsupported_endpoint",
         )
 
-    async def _extension_mask(self, receive: Receive, send: Send) -> tuple[int, dict[str, int]]:
+    async def _extension_mask(
+        self, scope: Scope, receive: Receive, send: Send
+    ) -> tuple[int, dict[str, int]]:
         """Mask one text with the thread's mapping; answer the text, the grown mapping and the note.
 
         The text is masked as the gateway masks every call, by a turn that starts from the
@@ -812,7 +821,9 @@ class Gateway:
         the first message of a thread, so the model copies tokens and writes a person's case.
         """
         with self._admitted() as hold:
-            call = await self._mask("text", [await self._body(receive, hold)])
+            call = await self._mask(
+                "text", [await self._body(receive, hold)], client=self._client_of(scope)
+            )
         text, mapping = json.loads(call.content)["text"], call.turn.mapping
         answer = {"text": text, "mapping": mapping, "instructions": self._instructions}
         await _send_json(send, 200, answer)
@@ -916,7 +927,12 @@ class Gateway:
         return {key: value for key, value in body.items() if key != "return_pii_map"}, wanted
 
     async def _mask(
-        self, kind: Kind, raw: list[bytes], gone: asyncio.Task[None] | None = None
+        self,
+        kind: Kind,
+        raw: list[bytes],
+        gone: asyncio.Task[None] | None = None,
+        *,
+        client: str,
     ) -> _MaskedCall:
         """Read and mask one request, check it, and turn a refusal into an error for the client.
 
@@ -926,7 +942,8 @@ class Gateway:
         the mapping of the thread it continues, which the call's mapping starts from.
 
         `raw` holds the request alone and is emptied, so its bytes are let go of once it is read.
-        A call whose client left while it waited is not masked.
+        A call whose client left while it waited is not masked. `client` is whose call it is, as
+        :meth:`_client_of` tells clients apart.
         """
         unsupported = self._config.unsupported
         mapping: dict[str, str] | None = None
@@ -950,6 +967,7 @@ class Gateway:
                         body,
                         instructions=self._instructions,
                         unsupported=unsupported,
+                        client=client,
                     )
                 else:
                     masked, called = await self._pool.mask(
@@ -958,6 +976,7 @@ class Gateway:
                         instructions=self._instructions,
                         unsupported=unsupported,
                         mapping=mapping,
+                        client=client,
                     )
                     turn = new_turn(self._anonymizer, unsupported, called)
             except GatewayRequestError as exc:
@@ -1025,6 +1044,17 @@ class Gateway:
             if name not in self._parameters:
                 passed.append((name, value))
         return httpx.QueryParams(passed)
+
+    def _client_of(self, scope: Scope) -> str:
+        """Tell one client from another by a digest of the key it sent, its address and its page.
+
+        Those who send one key from one address, such as the users of one chat server, are one
+        client: nothing in a call tells them apart that a client could not write there itself.
+        """
+        address = scope.get("client") or ("",)
+        sent = [_header(scope, name) for name in _WHO_CALLS]
+        said = json.dumps([address[0], *sent]).encode("ascii")
+        return hmac.new(self._clients_key, said, "sha256").hexdigest()
 
     def _keyed(self, path: str) -> bool:
         """Whether a call of `path` needs a key, which no web page has."""

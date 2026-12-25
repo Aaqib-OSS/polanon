@@ -119,7 +119,7 @@ def test_a_real_server_masks_on_the_way_out_and_restores_on_the_way_back(gateway
     assert "Kowalski" not in sent
     assert PESEL not in sent
     assert "<OSOBA_1>" in sent
-    assert httpx.get(gateway_url.removesuffix("/v1") + "/health").json() == {"status": "ok"}
+    assert httpx.get(gateway_url.removesuffix("/v1") + "/health").json()["status"] == "ok"
 
 
 def test_a_browser_calls_a_real_server_from_a_named_origin_and_reads_the_stream(upstream):

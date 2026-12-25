@@ -523,7 +523,8 @@ async def test_the_log_names_counts_and_never_a_value(caplog):
 async def test_the_health_check_needs_no_key():
     async with client(Provider(), gateway_key="local-secret") as gw:
         response = await gw.get("/health")
-    assert response.json() == {"status": "ok"}
+    # The rules alone read the calls here, and whoever watches the gateway can tell.
+    assert response.json() == {"status": "ok", "language_model": False}
 
 
 async def test_the_gateway_closes_its_client_when_the_server_stops():

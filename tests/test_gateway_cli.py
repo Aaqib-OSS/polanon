@@ -123,10 +123,20 @@ def test_content_that_cannot_be_masked_may_be_passed_and_the_banner_says_so(caps
         run([*UPSTREAM, "--pass-unsupported", "--drop-unsupported"])
 
 
-def test_without_the_model_the_banner_says_places_are_not_masked(monkeypatch, capsys):
+def test_a94_without_the_model_the_gateway_starts_only_with_the_rules_asked_for(
+    monkeypatch, capsys
+):
     monkeypatch.setattr("polanon.gateway._build.ner_available", lambda model: False)
-    run(["--upstream", "https://provider.test/v1"])
-    assert "places are not masked" in capsys.readouterr().err
+    status, served = run(["--upstream", "https://provider.test/v1"])
+    assert status == BAD_SETTING
+    assert served.calls == []
+    said = capsys.readouterr().err
+    assert "places and many names go out unmasked" in said
+    assert "spacy download pl_core_news_md" in said
+    assert "--rules-only" in said
+    status, served = run(["--upstream", "https://provider.test/v1", "--rules-only"])
+    assert status == 0
+    assert "rules alone" in capsys.readouterr().err
 
 
 def test_without_the_extra_the_command_says_what_to_install(monkeypatch, capsys):

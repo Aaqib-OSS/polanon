@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from polanon._quotes import unquoted
+from polanon._remembered import text_digest
 from polanon.guards._software_english import SOFTWARE_WORDS
 from polanon.guards.base import Guard
 from polanon.guards.names_pl import NAME_FORMS, fold, is_common_adjective
@@ -1065,7 +1066,10 @@ class NerGuard(Guard):
             cache_texts: how many texts to remember what the model found in and what the ML
                 filter kept of it, so a text sent again, as a chat's history is, is not read or
                 reviewed again; 0 reads and reviews every text every time. A text is remembered
-                by its SHA-256 digest, never as written.
+                by its HMAC-SHA256 under a key of this process, never as written. A text read
+                before is masked about twice as fast, so where people who must not learn what
+                others sent can time one guard, as in a service of your own, pass 0; the gateway
+                keeps its clients apart itself.
             mode: "normal" leaves out what the Polish model reads as a name in English prose,
                 in code, in identifiers and in a place written in lowercase, where nearly all of
                 it is ordinary words; a name opening an English sentence and "jadę do gdyni" go
@@ -1135,7 +1139,7 @@ class NerGuard(Guard):
         wanted = SUPPORTED & enabled
         if not wanted or not text.strip():
             return []
-        digest = hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+        digest = text_digest(text)
         key = (digest, frozenset(wanted))
         with _CACHE_LOCK:
             found = self._found.get(key)
@@ -1210,7 +1214,7 @@ class NerGuard(Guard):
         spans = _without_labels_of_values(text, spans, others)
         if not spans or not self._filters_by_ml():
             return spans
-        digest = hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+        digest = text_digest(text)
         with _CACHE_LOCK:
             words = self._words.get(digest)
         if words is None:

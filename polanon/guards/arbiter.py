@@ -29,7 +29,6 @@ the spaCy guard; on an agent's recorded calls, 0.4.5 took 1.4 times as long. See
 
 from __future__ import annotations
 
-import hashlib
 import math
 import re
 from bisect import bisect_left
@@ -39,6 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from polanon._canonical import _is_title
+from polanon._remembered import text_digest
 from polanon.guards import _arbiter_weights as fitted
 from polanon.guards import ner
 from polanon.guards._fastpdn import DEFAULT_DIRECTORY
@@ -277,8 +277,8 @@ class ArbiterGuard(Guard):
             fastpdn_dir: where `python -m polanon.fastpdn` exported FastPDN;
                 ~/.cache/polanon/fastpdn by default.
             cache_texts: how many texts to remember what the models found in and what the arbiter
-                kept of it, by the text's SHA-256 digest, never as written; 0 reads and decides
-                every text every time.
+                kept of it, by a keyed digest of the text, never as written; 0 reads and decides
+                every text every time. See :class:`~polanon.guards.ner.NerGuard`.
             threads: how many threads onnxruntime may use for one text; its default otherwise.
             fastpdn: an object with FastPDN's ``entities(text)``, in place of the exported model.
         """
@@ -330,7 +330,7 @@ class ArbiterGuard(Guard):
         A reading is kept for the review that follows detection even with no texts remembered,
         as the spaCy guard keeps the words of the last texts for its ML filter.
         """
-        digest = hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+        digest = text_digest(text)
         if reuse:
             with ner._CACHE_LOCK:
                 found = self._read.get(digest)
@@ -437,7 +437,7 @@ class ArbiterGuard(Guard):
         spans = ner._without_labels_of_values(text, spans, others)
         if not spans:
             return spans
-        digest = hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+        digest = text_digest(text)
         key = (digest, ner._places(spans, others))
         if self.cache_texts > 0:
             with ner._CACHE_LOCK:

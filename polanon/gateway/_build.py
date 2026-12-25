@@ -22,7 +22,9 @@ from polanon import (
     ner_available,
 )
 from polanon.allowlist import NAME_TYPES, PROTECTED_SOURCES
+from polanon.guards.arbiter import ArbiterGuard
 from polanon.guards.base import Guard
+from polanon.guards.ner import NerGuard
 from polanon.policy import Mode
 
 
@@ -31,12 +33,18 @@ def anonymizer(args: argparse.Namespace, env: Mapping[str, str]) -> tuple[Anonym
 
     Raises:
         ValueError: for a POLANON_KEY that is not 64 hexadecimal characters; the key itself is never
-            part of the message.
+            part of the message. Also when spaCy or its model is not installed and --rules-only
+            does not say to do without: a gateway that masks fewer names and no places is not left
+            to one line of its banner.
     """
-    with_ner = not args.rules_only and ner_available(args.spacy_model)
+    with_ner = not args.rules_only
+    if with_ner and not ner_available(args.spacy_model):
+        raise ValueError(
+            f"spaCy or its model {args.spacy_model} is not installed, and without it places and "
+            'many names go out unmasked: pip install "polanon[gateway,ner]", then python -m spacy '
+            f"download {args.spacy_model}; or start with --rules-only to mask with the rules alone"
+        )
     detection = f"rules and {args.spacy_model}" if with_ner else "rules alone"
-    if not args.rules_only and not with_ner:
-        detection += " (spaCy or the model is not installed: places are not masked)"
     mode: Mode = "paranoid" if args.paranoid else "normal"
     if args.paranoid:
         detection += (
@@ -65,6 +73,11 @@ def anonymizer(args: argparse.Namespace, env: Mapping[str, str]) -> tuple[Anonym
         )
     else:
         guards = default_guards(with_ner=with_ner, spacy_model=args.spacy_model, mode=mode)
+    if args.forget_texts:
+        for guard in guards:
+            if isinstance(guard, NerGuard | ArbiterGuard):
+                guard.cache_texts = 0
+        detection += ", every text read anew"
     anonymizer = Anonymizer(
         guards,
         # The default less what --skip names, never every type: DATE, off by default, stays off.
