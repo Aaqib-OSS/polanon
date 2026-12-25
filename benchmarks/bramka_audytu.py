@@ -8,7 +8,9 @@ Użycie:
     python benchmarks/bramka_audytu.py naglowki     # co z nagłówków idzie dalej i wraca, ciasteczka
     python benchmarks/bramka_audytu.py sciezki      # które adresy są obsłużone i dokąd trafiają
     python benchmarks/bramka_audytu.py pola         # które pola wychodzą bez maskowania
+    python benchmarks/bramka_audytu.py ksztalty     # adres w każdym polu danych i każdym kształcie
     python benchmarks/bramka_audytu.py bledy        # awarie dostawcy i niepoprawne żądania
+    python benchmarks/bramka_audytu.py klucze       # klucz operatora w błędach, rozłączony klient
     python benchmarks/bramka_audytu.py strumien     # SSE: cięcie, separatory wierszy, stare pola
     python benchmarks/bramka_audytu.py serwer       # uvicorn: 20 naraz, powolny klient, logi
     python benchmarks/bramka_audytu.py pamiec       # pamięć i czas na żądaniach bliskich limitu
@@ -18,6 +20,8 @@ Użycie:
 from __future__ import annotations
 
 import asyncio
+import dataclasses
+import itertools
 import json
 import os
 import socket
@@ -120,6 +124,8 @@ async def naglowki() -> None:
         "x-api-key": "atrapa-klucza-klienta",
         "api-key": "atrapa-klucza-azure",
         "x-goog-api-key": "atrapa-klucza-google",
+        "openai-api-key": "atrapa-klucza-klienta",
+        "anthropic-api-key": "atrapa-klucza-klienta",
         "cookie": "a=b",
         "proxy-authorization": "Basic atrapa",
         "connection": "close, x-prywatny",
@@ -181,6 +187,7 @@ async def sciezki() -> None:
         ("GET", "/v1/responses/resp_1"),
         ("PUT", CZAT),
         ("POST", CZAT + "?api-version=1"),
+        ("POST", CZAT + "?u=" + EMAIL),
         ("GET", "/v1/models?limit=5"),
         ("GET", "/v1/models/..%2Ffiles"),
         ("GET", "/v1/models/..%2Ffiles%2Ffile-1%2Fcontent"),
@@ -380,6 +387,148 @@ async def pola() -> None:
         )
 
 
+# --- kształty -------------------------------------------------------------------------------------
+
+DANE = "arguments citations content input output refusal summary text annotations results custom"
+POZYCJE = (
+    "message function_call custom_tool_call function_call_output custom_tool_call_output reasoning "
+    "mcp_call web_search_call"
+)
+
+
+def _ksztalty() -> dict[str, Any]:
+    czesc = {"type": "input_text", "text": EMAIL}
+    return {
+        "tekst": EMAIL,
+        "obiekt": {"a": EMAIL},
+        "lista": [EMAIL],
+        "lista obiektów": [{"a": EMAIL}],
+        "część": czesc,
+        "lista części": [czesc],
+        "JSON w tekście": json.dumps({"a": EMAIL}),
+        "w głębi": {"a": [{"b": {"c": EMAIL}}]},
+    }
+
+
+def _ciala() -> list[tuple[str, str, dict[str, Any]]]:
+    """Żądania z adresem w jednym polu: adres API, opis i treść."""
+    razem: list[tuple[str, str, dict[str, Any]]] = []
+    ksztalty, dane = _ksztalty().items(), DANE.split()
+    pola = "instructions prompt input text tools metadata user context_management documents"
+    for pole, (k, w) in itertools.product(pola.split(), ksztalty):
+        razem.append(("/v1/responses", f"{pole}: {k}", {"input": "ok", pole: w}))
+    for typ, pole, (k, w) in itertools.product([None, *POZYCJE.split()], dane, ksztalty):
+        pozycja = {"role": "user", pole: w, **({"type": typ} if typ else {})}
+        razem.append(("/v1/responses", f"{typ}.{pole}: {k}", {"input": [pozycja]}))
+    for pole, (k, w) in itertools.product(
+        ["system", "tools", "metadata", "stop_sequences"], ksztalty
+    ):
+        cialo = {"messages": [{"role": "user", "content": "ok"}], pole: w}
+        razem.append(("/v1/messages", f"{pole}: {k}", cialo))
+    typy = ["text", "tool_use", "tool_result", "document", "search_result", "image"]
+    w_bloku = [*dane, "source", "title", "context"]
+    w_wiadomosci = [*dane, *["reasoning_details", "reasoning_content", "reasoning", "audio"]]
+    w_wiadomosci += ["function_call", "tool_calls"]
+    for adres in ("/v1/messages", CZAT):
+        for typ, pole, (k, w) in itertools.product(typy, w_bloku, ksztalty):
+            blok = {"type": typ, **({"text": "x"} if typ == "text" else {}), pole: w}
+            cialo = {"messages": [{"role": "user", "content": [blok]}]}
+            razem.append((adres, f"blok {typ}.{pole}: {k}", cialo))
+        for pole, (k, w) in itertools.product(w_wiadomosci, ksztalty):
+            cialo = {"messages": [{"role": "assistant", "content": "ok", pole: w}]}
+            razem.append((adres, f"wiadomość.{pole}: {k}", cialo))
+        rodzaje = itertools.product(("function", "custom"), ("arguments", "input"), ksztalty)
+        for typ, pole, (k, w) in rodzaje:
+            wywolanie = {"type": typ, typ: {"name": "f", pole: w}}
+            cialo = {"messages": [{"role": "assistant", "tool_calls": [wywolanie]}]}
+            razem.append((adres, f"tool_calls {typ}.{pole}: {k}", cialo))
+    return razem
+
+
+async def ksztalty() -> None:
+    """Adres e-mail w każdym polu z danymi, w każdym kształcie JSON: co wychodzi jawnie."""
+    naglowek("adres w każdym polu z danymi i w każdym kształcie, w dwóch trybach")
+    for tryb in ("refuse", "pass"):
+        widziane: list[str] = []
+
+        def dostawca(request: httpx.Request, widziane: list[str] = widziane) -> httpx.Response:
+            widziane.append(request.content.decode())
+            return httpx.Response(200, json=gotowe())
+
+        jawne, wyslane, proby = [], 0, _ciala()
+        async with klient(bramka(dostawca, unsupported=tryb)) as c:
+            for adres, nazwa, cialo in proby:
+                widziane.clear()
+                await c.post(adres, json=cialo)
+                wyslane += len(widziane)
+                if EMAIL in "".join(widziane):
+                    jawne.append(f"{adres} {nazwa}")
+        print(f"  tryb {tryb}: prób {len(proby)}, wysłanych {wyslane}, jawnie {len(jawne)}")
+        for nazwa in jawne[:5]:
+            print(f"    {nazwa}")
+
+
+# --- klucze ---------------------------------------------------------------------------------------
+
+
+async def klucze() -> None:
+    """Klucz operatora w odpowiedziach z błędem i klient, który rozłącza się bez strumienia."""
+    naglowek("klucz operatora w błędzie dostawcy")
+    zly = {"message": f"Incorrect API key provided: {KLUCZ_DOSTAWCY}"}
+    sse = {"content-type": "text/event-stream"}
+
+    def odpowiada(tresc: str, kod: int = 200, **naglowki: str) -> Odpowiedz:
+        return lambda _: httpx.Response(kod, text=tresc, headers=naglowki or None)
+
+    odpowiedzi = {
+        "200 z polem error": (odpowiada(json.dumps({"error": zly})), False),
+        "200 z listą errors": (odpowiada(json.dumps({"errors": [zly]})), False),
+        "event: error bez pola error": (
+            odpowiada(f"event: error\ndata: {json.dumps(zly)}\n\n", **sse),
+            True,
+        ),
+        "event: error, zwykły tekst": (
+            odpowiada(f"event: error\ndata: zły klucz {KLUCZ_DOSTAWCY}\n\n", **sse),
+            True,
+        ),
+        "401 ze znakiem zapisanym jako \\u002d": (
+            odpowiada(json.dumps(zly).replace("-", "\\u002d"), 401),
+            False,
+        ),
+    }
+    for nazwa, (dostawca, strumieniem) in odpowiedzi.items():
+        app = bramka(dostawca, upstream_key=KLUCZ_DOSTAWCY)
+        async with klient(app) as c:
+            tekst = (await c.post(CZAT, json=czat(stream=strumieniem))).text
+        jest = KLUCZ_DOSTAWCY in tekst.replace("\\u002d", "-")
+        print(f"  {nazwa}: {'KLUCZ WRACA' if jest else 'bez klucza'}")
+
+    naglowek("klient rozłącza się po 0,1 s wywołania bez strumienia; dostawca liczy 1 s")
+    skonczone: list[bool] = []
+
+    async def powolny(_: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(1)
+        skonczone.append(True)
+        return httpx.Response(200, json=gotowe())
+
+    wiadomosci = [{"type": "http.request", "body": json.dumps(czat()).encode()}]
+
+    async def receive() -> dict[str, Any]:
+        if wiadomosci:
+            return wiadomosci.pop()
+        await asyncio.sleep(0.1)
+        return {"type": "http.disconnect"}
+
+    async def send(_: dict[str, Any]) -> None:
+        pass
+
+    scope = {"type": "http", "method": "POST", "path": CZAT, "headers": []}
+    start = time.perf_counter()
+    await bramka(powolny)(scope, receive, send)
+    czas = time.perf_counter() - start
+    print(f"  dostawca skończył pracę: {bool(skonczone)}, bramka zajęta {czas:.1f} s")
+
+
 # --- błędy ----------------------------------------------------------------------------------------
 
 
@@ -565,10 +714,28 @@ async def strumien() -> None:
     naglowek("dostawca zignorował stream i odpowiedział zwykłym JSON-em")
     out = await przez(json.dumps(gotowe("Dla <OSOBA_1>")), typ="application/json")
     print(f"  {out!r}")
-    naglowek("dostawca zrywa strumień w połowie")
+    naglowek("dostawca zrywa strumień w połowie: czy klient widzi, że odpowiedź nie jest cała")
     pol = zdarzenie({"content": "Dla <OSOBA_1>, kwota 1"}).encode()
     app = bramka(lambda _: httpx.Response(200, stream=Urwany(pol)))
-    print(" ", await wynik(app, "POST", CZAT, json=czat(OSOBA, stream=True)))
+    print(" ", (await wynik(app, "POST", CZAT, json=czat(OSOBA, stream=True))))
+    async with klient(app) as c:
+        zerwany = (await c.post(CZAT, json=czat(OSOBA, stream=True))).text
+    print("  zdarzenie z błędem:", '"error"' in zerwany)
+    naglowek("odpowiedź w JSON i wartość z cudzysłowem: całość i strumień")
+    firma, wzor_json = 'Zakład "Iskra" Sp. z o.o.', '{"f":"<FIRMA_1>"}'
+    zadanie = czat(f"Umowa z {firma}", response_format={"type": "json_object"})
+    app = bramka(lambda _: httpx.Response(200, json=gotowe(wzor_json)))
+    async with klient(app) as c:
+        calosc = (await c.post(CZAT, json=zadanie)).json()["choices"][0]["message"]["content"]
+    app = bramka(lambda _: httpx.Response(200, stream=Kawalki(_sse(wzor_json, 4).encode(), 50)))
+    async with klient(app) as c:
+        w_strumieniu = _z_sse((await c.post(CZAT, json={**zadanie, "stream": True})).text)[0]
+    for nazwa, tekst in (("całość", calosc), ("strumień", w_strumieniu)):
+        try:
+            stan = "dobry JSON" if json.loads(tekst) == {"f": firma} else "inna treść"
+        except ValueError:
+            stan = "ZEPSUTY JSON"
+        print(f"  {nazwa}: {stan}: {tekst}")
 
 
 # --- serwer ---------------------------------------------------------------------------------------
@@ -615,12 +782,16 @@ def uruchom(port: int) -> None:
     from polanon.gateway.__main__ import _uvicorn
 
     adres = os.environ.get("AUDYT_UPSTREAM", DOSTAWCA)
+    czas = os.environ.get("AUDYT_CZAS_ZADANIA")
+    znane = {pole.name for pole in dataclasses.fields(GatewayConfig)}
+    limity = {"request_timeout": float(czas)} if czas and "request_timeout" in znane else {}
     app = bramka(
         _atrapa,
         upstream=adres,
         upstream_key=KLUCZ_DOSTAWCY,
         gateway_key=os.environ.get("AUDYT_KLUCZ_BRAMKI"),
         workers=int(os.environ.get("AUDYT_WORKERS", "1")),
+        **limity,
     )
     _uvicorn(app, "127.0.0.1", port)
 
@@ -711,7 +882,10 @@ async def _rownolegle(s: Serwer, procesy: int) -> None:
 
 async def serwer() -> None:
     """Prawdziwy serwer HTTP: równoległość, powolny klient, surowe HTTP, logi."""
-    haslo = {"AUDYT_UPSTREAM": "https://operator:atrapa-hasla@dostawca.example/v1"}
+    haslo = {
+        "AUDYT_UPSTREAM": "https://operator:atrapa-hasla@dostawca.example/v1",
+        "AUDYT_CZAS_ZADANIA": "5",
+    }
     with Serwer(**haslo) as s:
         await _rownolegle(s, 1)
 
@@ -738,23 +912,29 @@ async def serwer() -> None:
             await asyncio.sleep(4)
             print(f"  dostawca oddał {_wyslane(s)} z 3000, RSS {mb:.0f} -> {s.pamiec():.0f} MB")
 
-        naglowek("200 połączeń, które nigdy nie kończą żądania")
-        gniazda = []
-        for _ in range(200):
-            g = socket.create_connection(("127.0.0.1", s.port))
-            g.sendall(f"POST {CZAT} HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n\r\n{{".encode())
-            gniazda.append(g)
-        await asyncio.sleep(8)
-        otwarte = 0
-        for g in gniazda:
-            g.setblocking(False)
-            try:
-                g.recv(1)
-            except BlockingIOError:
-                otwarte += 1
-        print(f"  po 8 s otwartych {otwarte} z 200; /health: {httpx.get(s.url + '/health')}")
-        for g in gniazda:
-            g.close()
+        naglowek("200 połączeń, które nigdy nie kończą żądania (limit czasu, jeśli jest: 5 s)")
+        glowa = f"POST {CZAT} HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n"
+        for nazwa, poczatek in (("bez reszty treści", glowa + "\r\n{"), ("bez końca głowy", glowa)):
+            gniazda = []
+            for _ in range(200):
+                g = socket.create_connection(("127.0.0.1", s.port))
+                g.sendall(poczatek.encode())
+                gniazda.append(g)
+            await asyncio.sleep(8)
+            otwarte = 0
+            for g in gniazda:
+                g.setblocking(False)
+                try:
+                    while g.recv(4096):
+                        pass
+                except BlockingIOError:
+                    otwarte += 1
+                except ConnectionError:
+                    pass
+            zdrowie = httpx.get(s.url + "/health").status_code
+            print(f"  {nazwa}: po 8 s otwartych {otwarte} z 200; /health: {zdrowie}")
+            for g in gniazda:
+                g.close()
 
         naglowek("surowe HTTP")
         dobre = json.dumps(czat()).encode()
@@ -775,6 +955,7 @@ async def serwer() -> None:
 
         httpx.post(s.url + CZAT, json=czat(f"Pisze {OSOBA}, {EMAIL}"))
         httpx.get(s.url + f"/v1/models?api_key=atrapa-w-adresie&u={EMAIL}")
+        httpx.get(s.url + "/v1/models?after=atrapa-w-adresie")
         httpx.get(s.url + "/v1/x%0A2026-01-01 00:00:00 polanon.gateway POST /sfalszowany -> 200")
         httpx.post(s.url + CZAT, content=b'{"messages":[{"role":"user","content":"\\ud83d"}]}')
         time.sleep(0.5)
@@ -799,10 +980,10 @@ async def serwer() -> None:
 async def pamiec() -> None:
     """Szczyt pamięci i zajęcie bramki przez jedno żądanie poniżej limitu 10 MB."""
     mb = 1024 * 1024
+    poczatek = b'{"messages":[{"role":"user","content":"ok"}],"x":['
     proby = {
-        "9 MB pustych tablic": (
-            b'{"messages":[{"role":"user","content":"ok"}],"x":[' + b"[]," * (3 * mb) + b"[]]}"
-        ),
+        "9 MB pustych tablic": poczatek + b"[]," * (3 * mb) + b"[]]}",
+        "100 tys. pustych tablic, tuż pod limitem": poczatek + b"[]," * 100_000 + b"[]]}",
         "1 MB zwykłego tekstu": json.dumps(
             czat("Umowa została podpisana w siedzibie spółki. " * 24_000)
         ).encode(),
@@ -838,7 +1019,9 @@ CZESCI = {
     "naglowki": naglowki,
     "sciezki": sciezki,
     "pola": pola,
+    "ksztalty": ksztalty,
     "bledy": bledy,
+    "klucze": klucze,
     "strumien": strumien,
     "serwer": serwer,
     "pamiec": pamiec,
