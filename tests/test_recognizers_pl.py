@@ -2464,3 +2464,20 @@ def test_an_amount_or_a_count_is_no_phone_and_a_phone_beside_it_still_is(text, p
     """Any nine digits were a phone, so a report lost its amounts to <TELEFON_1>."""
     spans = RegexGuard().detect(text, {"PHONE"})
     assert [text[s.start : s.end] for s in spans] == phones
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Imię\tTelefon\tWaluta\nJan\t601234567\tPLN\nEwa\t602234567\tEUR",
+        "telefon kontaktowy 601 234 567 zł",
+        "Tel. do Jana: 601 234 567 osób",
+        "Kontakt: Jan Nowak, 601 234 567 zł",
+        "Zadzwoń pod 601 234 567 euro",
+        "Jan,601234567,50 zł",
+    ],
+)
+def test_a_phone_in_the_column_before_a_currency_or_after_a_label_is_no_amount(text):
+    """The rule for amounts let these out in clear, which the code before it had not."""
+    found = {text[s.start : s.end] for s in RegexGuard().detect(text, {"PHONE"})}
+    assert found == set(re.findall(r"60[12] ?234 ?567", text))

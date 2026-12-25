@@ -1255,9 +1255,16 @@ def _locate_regon(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
 #: An amount or a count in the shape of a phone number: nine digits together or in threes.
 _AMOUNT_SHAPE = re.compile(r"[1-9]\d{2}( ?)\d{3}\1\d{3}")
 #: The currency or the counted thing right after it: "123 456 789 zł", "123 456 789 osób". A number
-#: after the currency makes it the start of the next field, "601234567 PLN 1500", not a unit.
+#: A phone label with a few words after it, "telefon kontaktowy", "Tel. do Jana:", or a verb that
+#: calls: a number there is a phone whatever stands after it.
+_PHONE_WORDS_BEFORE = re.compile(
+    r"(?i)(?<![^\W\d_])(?:tel|telefon\w*|kom|kom[óo]rk\w*|fax|phone|mobile|sms|whatsapp|kontakt\w*"
+    r"|(?:za|od)?dzwo[nń]\w*)(?![^\W\d_])[^\d\n]*$"
+)
+#: after the currency makes it the start of the next field, "601234567 PLN 1500", not a unit, and
+#: so does a tab before it: that is the next column of a table.
 _COUNTED_AFTER = re.compile(
-    r"[ \t]?(?:(?:(?i:zł|zl|złotych|euro|dolarów)|PLN|EUR|USD|GBP|CHF|osób|mieszkańców|sztuk)(?!\w)"
+    r"[ ]?(?:(?:(?i:zł|zl|złotych|euro|dolarów)|PLN|EUR|USD|GBP|CHF|osób|mieszkańców|sztuk)(?!\w)"
     r"|[€$£])(?![ \t]*\d)"
 )
 
@@ -1271,7 +1278,7 @@ def _locate_phone(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     if (
         _AMOUNT_SHAPE.fullmatch(match.group())
         and _COUNTED_AFTER.match(text, match.end())
-        and not _follows(_PHONE_LABEL, text, match)
+        and not _follows(_PHONE_WORDS_BEFORE, text, match)
     ):
         return []
     return [match.span()]
