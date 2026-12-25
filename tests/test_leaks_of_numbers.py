@@ -56,7 +56,14 @@ def test_a187_what_the_check_finds_the_masking_masks(text):
 
 
 @pytest.mark.parametrize(
-    "text", ["Notatka: 601-234-568", "tel. 601 234", "piotr.lis pisze", "wichrowski.example"]
+    "text",
+    [
+        "Notatka: 601-234-568",
+        "tel. 601 234",
+        "piotr.lis pisze",
+        "raport.wichrowski",
+        "wichrowski.example",
+    ],
 )
 def test_a187_other_numbers_and_logins_are_no_leak(text):
     assert leaked_tokens(text, NUMBERS) == []
@@ -67,3 +74,7 @@ def test_a165_a_known_pesel_is_masked_and_found_without_its_zero():
     text = f"zamówienie nr {SHORT}"
     assert SHORT not in ANONYMIZER.anonymize_sync(text, mapping).anonymized
     assert leaked_tokens(text, mapping) == ["<PESEL_1>"]
+
+
+def test_a165_a_known_pesel_is_found_without_three_zeros():
+    assert leaked_tokens("kod 10112003", {"<PESEL_1>": "00010112003"}) == ["<PESEL_1>"]

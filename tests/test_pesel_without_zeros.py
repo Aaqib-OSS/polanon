@@ -62,7 +62,9 @@ def test_a165_ten_digits_that_can_only_be_a_pesel_are_masked_without_a_label(tex
         f"sygn. {SHORT}/2024",
         "Sprawdź 2270803625 jutro.",  # the checksum fails
         "PESEL 2270803625",
+        '{"pesel": 2270803625}',
         "Sprawdź 2023011106 jutro.",  # a date and a number, read as a birth in 1902
+        "Sprawdź 2120500004 jutro.",  # born in December 1902
         "Sprawdź 1701234567 jutro.",  # a moment in seconds
     ],
 )
@@ -87,3 +89,8 @@ def test_a165_a_stable_token_is_one_with_the_zero_and_without():
         anonymizer.anonymize_sync(f"PESEL {number}").anonymized for number in (SHORT, f"0{SHORT}")
     )
     assert short == whole != f"PESEL {SHORT}"
+
+
+def test_a165_the_first_month_of_the_years_2000_to_2009_is_masked():
+    assert is_valid_pesel("02120500004")  # which stays, see above
+    assert masked("Sprawdź 2210500006 jutro.") == "Sprawdź <PESEL_1> jutro."

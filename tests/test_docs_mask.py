@@ -26,7 +26,7 @@ from polanon.docs import (
 )
 from polanon.docs import extract as extract_module
 from polanon.types import MaskingUnavailableError
-from tests.docs_files import archive_text, pdf_with_text, workbook_of
+from tests.docs_files import archive_text, docx_of, pdf_with_text, workbook_of
 
 PESEL = "50810112354"
 OTHER_PESEL = "55831212340"
@@ -44,6 +44,31 @@ def _restored(text: str, mapping: dict[str, str]) -> str:
 
 
 # --- plain text and CSV, which need no extra ---
+
+
+def test_a165_a_pesel_without_its_zero_is_masked_in_a_text_file(tmp_path, anonymizer):
+    source = tmp_path / "lista.txt"
+    source.write_text("Lp\tPESEL\n1\t2270803624\n\nDopisz: 2270803624, zamówienie nr 2210500004\n")
+    result = mask_file(source, tmp_path / "kopia.txt", anonymizer)
+    assert "2270803624" not in (tmp_path / "kopia.txt").read_text()
+    assert _restored(result.anonymized, result.mapping) == source.read_text()
+
+
+def test_a165_a_pesel_without_its_zero_is_masked_in_a_docx(tmp_path, anonymizer):
+    pytest.importorskip("docx")
+
+    def cell(text):
+        return f"<w:tc><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:tc>"
+
+    rows = "".join(
+        f"<w:tr>{cell(name)}{cell(number)}</w:tr>"
+        for name, number in (("Lp", "PESEL"), ("1", "2270803624"))
+    )
+    paragraph = "<w:p><w:r><w:t>PESEL: 2270803624</w:t></w:r></w:p>"
+    source = tmp_path / "lista.docx"
+    docx_of(source, f"{paragraph}<w:tbl>{rows}</w:tbl>{paragraph}")
+    mask_file(source, tmp_path / "kopia.docx", anonymizer)
+    assert "2270803624" not in archive_text(tmp_path / "kopia.docx")
 
 
 def test_a_text_file_is_masked_as_text_and_its_line_endings_kept(tmp_path, anonymizer):
