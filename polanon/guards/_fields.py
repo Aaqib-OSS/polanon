@@ -1,0 +1,171 @@
+"""What the name of a field says about its value: "nr_rej" holds a registration, "lastName" a name.
+
+One reading of the names for every place a value stands under one: JSON, code and tables, which
+:mod:`polanon.guards._tables` finds in a text, and the values a :class:`~polanon.MaskedTurn` walks
+one by one. A name only says what to look for: whether the value has the shape of it is for the
+rules of the type to tell, so ``"city": null`` and ``pesel=user.pesel`` hold nothing.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+
+from polanon.guards import _tables
+from polanon.guards.secrets import key_words, says_about_a_value
+
+
+def _words(block: str) -> list[str]:
+    """Split a whitespace-separated block, which keeps long word lists readable."""
+    return block.split()
+
+
+#: What the words of a name, written together without Polish letters, say it holds. The first that
+#: fits wins: "data i miejsce urodzenia" holds a date first.
+_KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "BIRTH_DATE",
+        re.compile(
+            r"dataurodz|dataur$|dataimiejsceur|birthda(?:te|y)|dateofbirth|^dob$|geburtsdatum"
+            r"|^urodzon[aey]$|^born$"
+        ),
+    ),
+    ("PERSON", re.compile(r"nazwisk|surname|lastname|familyname|nachname")),
+    ("PESEL", re.compile(r"pesel")),
+    ("KRS", re.compile(r"^(?:nr|numer)?krs|krs$")),
+    ("NIP", re.compile(r"^(?:nr|numer)?nip(?!on)|nip$")),
+    ("PL_ID", re.compile(r"dow(?:od|odu)(?:osob|tozsam|$)|idcard|identitycard|^dowos")),
+    ("PL_PASSPORT", re.compile(r"paszport|passport")),
+    ("IBAN", re.compile(r"iban|^nrb$|(?:nr|numer)(?:rachunku|konta)|^rachunek|^konto|account")),
+    ("CREDIT_CARD", re.compile(r"(?:nr|numer)karty|^karta|cardn(?:o|umber|r)|creditcard")),
+    ("PLATE", re.compile(r"nrrej|rejestrac|tablic|licen[cs]eplate|platen(?:o|umber)|^plate$")),
+    ("LOCATION", re.compile(r"miejsceurodzenia|placeofbirth|birthplace")),
+)
+#: Words any of which makes a name one of a town or of a street.
+_TOWN_WORDS = frozenset({"miasto", "miejscowosc", "city", "town"})
+_STREET_WORDS = frozenset({"ulica", "street"})
+#: The same for a whole address, whose value must have a house number.
+_ADDRESS_WORDS = frozenset({"adres", "address"})
+
+#: First words of other names a table or a form has. A cell that holds one names a field, too.
+_OTHER_NAMES = frozenset(
+    _words("""
+    age amount company country cena count currency data date department dzial email firma first
+    gender haslo id imie imiona kod kraj kwota login lp mail mobile name nr number numer opis pass
+    password phone plec position postcode price rola role sex stan stanowisko status suma tel
+    telefon title total typ type tytul uwagi waluta wartosc wiek wojewodztwo zawod zip
+    """)
+)
+#: Words that make a cell a sentence, "KRS to rejestr; 12345 wpisów", and no name of a field.
+_VERBS = frozenset({"to", "jest", "sa", "nie", "ma", "podaj", "wpisz", "is", "are"})
+_LONGEST_NAME = 60
+_MOST_WORDS = 6
+
+
+def kind_of(name: str) -> str | None:
+    """Return the entity type a field called `name` holds, or None when the name says none.
+
+    "last_name" holds a surname though it ends in "name"; "city_id" and "street_type" say something
+    about a town and a street and hold neither. "address" is an ``ADDRESS``, as "street" is.
+    """
+    if len(name) > _LONGEST_NAME:
+        return None
+    words = key_words(name)
+    if not words or len(words) > _MOST_WORDS or not _VERBS.isdisjoint(words):
+        return None
+    if says_about_a_value(words) and words[-2:] not in (["last", "name"], ["family", "name"]):
+        return None
+    joined = "".join(words)
+    for kind, pattern in _KINDS:
+        if pattern.search(joined):
+            return kind
+    if not _TOWN_WORDS.isdisjoint(words):
+        return "LOCATION"
+    if not _STREET_WORDS.isdisjoint(words) or not _ADDRESS_WORDS.isdisjoint(words):
+        return "ADDRESS"
+    return None
+
+
+def names_a_street(name: str) -> bool:
+    """Whether a field holds a street, whose value is one without a house number as well."""
+    return not _STREET_WORDS.isdisjoint(key_words(name))
+
+
+def names_a_field(cell: str) -> bool:
+    """Whether a cell of a table is the name of a field rather than a value."""
+    if not cell or len(cell) > _LONGEST_NAME or any(map(str.isdigit, cell)):
+        return False
+    words = key_words(cell)
+    return bool(words) and (words[0] in _OTHER_NAMES or kind_of(cell) is not None)
+
+
+#: A piece of every name :func:`kind_of` reads. Most texts hold none, and are read no further.
+_ANY_NAME = re.compile(
+    r"(?i)nazwisk|surname|last[\s_-]?name|family[\s_-]?name|nachname|pesel|krs|nip|dow[oó]d|dow\."
+    r"|id[\s_-]?card|identity|paszport|passport|iban|nrb|kont|rachun|account|kart|card|rej|tablic"
+    r"|plate|miasto|miejsc|city|town|ulic|street|adres|birth|urodz|data[\s_]*ur|dob|geburt|born"
+)
+
+
+def fields(text: str) -> Iterator[tuple[str, _tables.Named]]:
+    """Yield the entity type and the place of every value of a text that stands under its name."""
+    if _ANY_NAME.search(text) is None:
+        return
+    for named in (*_tables.keyed(text), *_tables.in_cells(text, names_a_field)):
+        kind = kind_of(named.name)
+        if kind is not None:
+            yield kind, named
+
+
+#: A surname as a field holds it, with a first name if any: "Żółw", "ŻÓŁW", "Nowak-Lis", "O'Hara",
+#: "Szczepan Żółw", "von Linde".
+_NAME = r"(?:[A-ZŁŚŻŹĆÓĄĘŃÀ-ÖØ-Þ][^\W\d_]*(?:['\u2019-][^\W\d_]+)*)"
+_FULL_NAME = rf"(?:(?:von|van|de|di|la|der)[ \t]+){{0,2}}{_NAME}(?:[ \t]+{_NAME}){{0,2}}"
+_WHOLE_NAME = re.compile(_FULL_NAME)
+#: What stands in such a field where nobody's name does.
+_NOT_A_SURNAME = frozenset(
+    _words("""
+    boolean brak char column dotyczy empty example false field integer missing mr mrs n nie nieznane
+    nieznany nil none null number object optional pan pani podaj pole prosze przyklad required
+    string str tak test text true undefined unknown uzupelnij varchar wpisz wymagane
+    """)
+)
+
+
+def is_a_surname(value: str) -> bool:
+    """Whether the value of a field for a surname is one, not a type, a remark or another name."""
+    return _WHOLE_NAME.fullmatch(value) is not None and is_a_name(value)
+
+
+def is_a_name(value: str) -> bool:
+    """Whether a capitalised value of a field may be a name, of a person, a town or a street."""
+    if len(value) < 2:
+        return False
+    words = key_words(value)
+    return bool(words) and words[0] not in _NOT_A_SURNAME and not names_a_field(value)
+
+
+#: "Nazwisko: Żółw", "nazwisko klienta to Żółw", "Imię i nazwisko: Szczepan Żółw", "Surname: Lis".
+_SURNAME_FIELD = re.compile(
+    r"(?<![\w.])(?i:nazwisko|surname|last[ \t]+name|family[ \t]+name)"
+    r"(?:[ \t]+(?:i[ \t]+imi(?:ę|e|ona)|[^\W\d_A-Z]{3,20})){0,2}"
+    rf"(?:[ \t]*:|[ \t]+to(?=[ \t]))[ \t]*(?P<value>{_FULL_NAME})"
+)
+_WORD = re.compile(r"\S+")
+
+
+def surnames(text: str) -> Iterator[tuple[int, int]]:
+    """Yield every surname that stands in a field for one, in data or in a form."""
+    for kind, named in fields(text):
+        if kind == "PERSON" and is_a_surname(text[named.start : named.end]):
+            yield named.start, named.end
+    for match in _SURNAME_FIELD.finditer(text):
+        start, end = match.span("value")
+        kept = end
+        for number, word in enumerate(_WORD.finditer(text, start, end)):
+            # "Nazwisko: Żółw Imię: Szczepan", "Nazwisko: Żółw PESEL 994..." end at the next label
+            if number and (names_a_field(word[0]) or text[word.end() : word.end() + 1] == ":"):
+                kept = start + len(text[start : word.start()].rstrip())
+                break
+        if is_a_surname(text[start:kept]):
+            yield start, kept

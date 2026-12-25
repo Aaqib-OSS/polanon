@@ -7,6 +7,7 @@ to those that must not. All data is made up; the PESEL belongs to nobody, being 
 import pytest
 
 from polanon import Anonymizer, default_guards
+from polanon.guards.names_pl import PersonNameGuard, surname_forms
 
 RULES = Anonymizer(default_guards(with_ner=False))
 
@@ -18,6 +19,87 @@ def masked(text: str) -> str:
     result = RULES.anonymize_sync(text)
     assert Anonymizer.restore(result.anonymized, result.mapping) == text
     return result.anonymized
+
+
+# ---------- A13: a surname in a field of its own ----------
+
+
+@pytest.mark.parametrize("surname", ["Żółw", "Kowalski", "Nowak", "Marzec", "Noga", "Nowak-Lis"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{{"imie": "Szczepan", "nazwisko": "{}"}}',
+        '{{"firstName":"Szczepan","lastName":"{}"}}',
+        "imie;nazwisko;kwota\nSzczepan;{};100",
+        "| Imię | Nazwisko |\n|---|---|\n| Szczepan | {} |",
+        "Imię: Szczepan\nNazwisko: {}",
+        'Klient(imie="Szczepan", nazwisko="{}")',
+        "Nazwisko: {} PESEL: brak",
+    ],
+)
+def test_a13_a_surname_in_its_own_field_is_masked(text, surname):
+    assert surname not in masked(text.format(surname))
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Nazwisko: pole wymagane", "Nazwisko: Brak", "Nazwisko: Proszę podać", "surname = None"],
+)
+def test_a13_a_remark_in_the_field_is_no_surname(text):
+    assert masked(text) == text
+
+
+# ---------- A17, A18: the cases of a surname, and capitals ----------
+
+
+@pytest.mark.parametrize(
+    ("surname", "forms"),
+    [
+        ("Dąb", {"Dęba", "Dębowi", "Dębem"}),
+        ("Gołąb", {"Gołębia", "Gołębiowi", "Gołębiem", "Gołębiu"}),
+        ("Marzec", {"Marca", "Marcowi", "Marcem", "Marcu"}),
+        ("Kwiecień", {"Kwietnia", "Kwietniowi", "Kwietniem", "Kwietniu"}),
+        ("Biały", {"Białego", "Białemu"}),
+        ("Linde", {"Lindego", "Lindemu", "Lindem"}),
+        ("Gwóźdź", {"Gwoździa", "Gwoździowi"}),
+    ],
+)
+def test_a17_a_surname_is_masked_in_the_cases_its_stem_changes_in(surname, forms):
+    assert forms <= set(surname_forms(surname))
+    for form in forms:
+        assert form not in masked(f"Podpisał Szczepan {surname}. Potem {form} nie zastano.")
+
+
+@pytest.mark.parametrize(
+    ("text", "person"),
+    [
+        ("UMOWA DLA SZCZEPANA ŻÓŁWIA Z RADOMIA", "SZCZEPANA ŻÓŁWIA"),
+        ("ROZMAWIANO Z SZCZEPANEM GOŁĘBIEM O UMOWIE", "SZCZEPANEM GOŁĘBIEM"),
+        ("KOPIĘ WYSŁANO SZCZEPANOWI SROCE POCZTĄ", "SZCZEPANOWI SROCE"),
+        ("POPROSZONO SZCZEPANA BIAŁEGO O PODPIS", "SZCZEPANA BIAŁEGO"),
+        ("WCZORAJ SZCZEPAN ŻÓŁW ODEBRAŁ KLUCZE", "SZCZEPAN ŻÓŁW"),
+    ],
+)
+def test_a18_a_surname_in_capitals_is_masked_in_every_case(text, person):
+    spans = PersonNameGuard().detect(text, {"PERSON"})
+    assert [text[span.start : span.end] for span in spans] == [person]
+
+
+@pytest.mark.parametrize(
+    ("text", "person"),
+    [
+        ("ANNA PROSI O FAKTURĘ", "ANNA"),
+        ("DLA JANA FAKTURA NR 5", "JANA"),
+        ("WYŚLIJ JANOWI UMOWĘ I ANEKS", "JANOWI"),
+        ("OD JANA PRZYSZŁA PACZKA", "JANA"),
+        ("PAWEŁ TERAZ PRACUJE ZDALNIE", "PAWEŁ"),
+        ("SPRAWDŹ Z ANNĄ STAN KASY", "ANNĄ"),
+        ("wyślij Kasi PDF z umową", "Kasi"),
+    ],
+)
+def test_a18_a_word_after_a_first_name_in_capitals_stays(text, person):
+    spans = PersonNameGuard().detect(text, {"PERSON"})
+    assert [text[span.start : span.end] for span in spans] == [person]
 
 
 # ---------- A21: keys and passwords ----------

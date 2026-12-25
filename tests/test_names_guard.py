@@ -376,7 +376,7 @@ def test_a_surname_in_the_next_cell_is_masked_as_a_value_of_its_own(text, expect
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("Imię: Jan\nNazwisko: Kowalski", ["Jan"]),
+        ("Imię: Jan\nNazwisko: Kowalski", ["Jan", "Kowalski"]),
         ("Jan;Anna;Piotr", ["Jan", "Anna", "Piotr"]),
         ("Jan;Kraków;Polska", ["Jan"]),
         ("Uczestnicy: Jan\nDział: sprzedaż", ["Jan"]),
