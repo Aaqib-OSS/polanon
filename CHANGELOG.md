@@ -24,8 +24,41 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
     that use them follow; a number of eight digits or more in a formula's code is masked as a string;
   - a link to another workbook loses its path.
 
+- **The gateway limits what a client may take.** A request that does not come within 60 s gets a 408
+  (`--request-timeout`), one with more than about 200,000 values in its JSON a 413, and a call past
+  the 100 served at once (`--max-calls`), or past ten times `--max-body-mb` held at once, a 503.
+  9 MB of empty arrays took 730 MB of memory and kept the other clients waiting for 5 s. A connection
+  that sends no request in that time is closed. `GatewayConfig` has `max_calls` and
+  `request_timeout`.
+- **The gateway passes on the parameters of an address, or refuses them.** `?api-version=` and
+  `?limit=` were dropped without a word. The ones the APIs read go on, and a call with any other gets a 400.
+  Parameters in `--upstream` go with every call.
+- **`--pass-unsupported` and `unknown_blocks="keep"` mask the text beside a file.** A document given
+  as text, the results of a search, the output of an MCP call and the input of a custom tool went
+  out in clear with the images the option is for. Files, their addresses and names pass as before.
+- **A stream the provider breaks off ends with an error event,** not as a whole answer would.
+- **`--upstream` has to be an http or https address** when the gateway starts. A password with `/` or
+  `#` in it as they are stopped it with an error that quoted a part of the password.
+- **uvicorn's access log is off:** it held every call's parameters. The gateway logs each call itself.
+
 ### Fixed
 
+- **A field of a call is masked in any shape and place.** An object in `arguments`, `output` or
+  `content` of a Responses API item, a text in `reasoning.content`, `instructions` as a list, `prompt` as
+  a text, and a field with a known name in a block that does not have it, such as `output` beside a
+  `text`, went to the provider in clear.
+- **A client that leaves stops a call without a stream too,** and one that left while it waited is
+  not masked.
+- **The operator's key does not come back in an error with status 200,** in an `event: error`, in a
+  list `errors` or written with JSON's escapes. A client's key in `OpenAI-Api-Key` or
+  `Anthropic-Api-Key` stays at a gateway that has a key of its own.
+- **The gateway answers in JSON where it failed with an unhandled error:** for a header in Polish and
+  a provider's JSON nested too deeply. A path with `%0A` cannot write a line of its own in the log.
+- **`reasoning_details`, the input of custom tools, an event in several `data:` lines and plain JSON
+  sent for a stream are restored,** and a value with a quotation mark keeps a JSON answer valid.
+- **The Docker image's health check asks the port given with `--port`.** The image fixes the version of
+  the spaCy model, and the Open WebUI stack runs the gateway read-only, without capabilities and
+  with a memory limit.
 - **A surname's case masked once is masked in the whole text.** "Wróbla" in "aneks dla Wróbla" was
   masked and went out in "Temat: Oferta Wróbla" two lines below, though the mapping held it, and so
   did "Wróbla" right after a masked name. `anonymize`, `turn.mask` and `mask_chunks` place what a

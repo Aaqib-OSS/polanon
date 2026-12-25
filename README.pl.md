@@ -695,7 +695,9 @@ Co robi z jednym wywołaniem:
   `documents` z RAG, `input_examples` narzędzia, `stop` albo pole obok tekstu wiadomości. Bez zmian
   przechodzą tylko ustawienia modelu i jego narzędzi: `temperature`, `provider`, `tool_choice`,
   adres i nagłówki serwera MCP oraz wzorzec, do którego ma pasować odpowiedź (`guided_regex`,
-  `guided_grammar`, `pattern` w schemacie), więc nie wpisuj tam danych osobowych.
+  `guided_grammar`, `pattern` w schemacie): token we wzorcu zmieniłby to, co do niego pasuje.
+  Ostatnia kontrola nadal odrzuca wywołanie, które ma w nim wartość z rozmowy, ale nowej wartości
+  nic tam nie szuka, więc nie wpisuj tam danych osobowych.
 - Nagłówków nie maskuje, więc dalej idą tylko te, które czyta API dostawcy: klucz, `Accept`,
   `User-Agent`, `Idempotency-Key`, `X-Client-Request-Id`, `HTTP-Referer`, `X-Title`, `X-App` oraz
   zaczynające się od `OpenAI-`, `Anthropic-`, `X-OpenRouter-` albo `X-Stainless-`. Każdy inny, na
@@ -703,8 +705,10 @@ Co robi z jednym wywołaniem:
   `--pass-header NAZWA`, podane tyle razy, ile trzeba, przekazuje jeszcze jeden, na przykład
   `Helicone-Auth`; ciasteczka nigdy nie idą dalej, a ciasteczka dostawcy nie wracają.
 - Obrazu, pliku ani dźwięku nie da się zamaskować, więc takie wywołanie jest odrzucane;
-  `--drop-unsupported` pomija taką treść i wysyła resztę, a `--pass-unsupported` wysyła ją do
-  dostawcy taką, jaka jest, bez maskowania, razem z nazwą pliku, gdy chcesz, żeby model ją widział.
+  `--drop-unsupported` pomija taką treść i wysyła resztę, a `--pass-unsupported` wysyła plik do
+  dostawcy taki, jaki jest, bez maskowania, razem z jego adresem i nazwą, gdy chcesz, żeby model go
+  widział. Tekst w tym samym bloku, na przykład dokument podany jako tekst albo wyniki
+  wyszukiwania, jest maskowany.
 - Zanim cokolwiek wyjdzie, przeszukuje całe zapytanie jeszcze raz pod kątem każdej oryginalnej
   wartości i odmawia wysyłki, jeśli któraś wciąż tam jest. Nie przeszukuje nazw z kodu, których
   maskowanie nie rusza, takich jak nazwy pól, identyfikatory i nazwy narzędzi.
@@ -740,8 +744,19 @@ Co robi z jednym wywołaniem:
   potrzebuje, a każda odpowiedź podaje ten origin. Wywołanie z każdej innej strony internetowej
   jest odrzucane kodem 403, zanim bramka je przeczyta, a nagłówki CORS dostawcy nigdy nie
   przechodzą. `*` i `null` są odrzucane: z nich może wołać każda strona.
-- Klient, który rozłączy się w trakcie strumienia, przerywa go: bramka zamyka połączenie
-  z dostawcą, zamiast czytać resztę odpowiedzi i za nią płacić.
+- Klient, który rozłączy się, zanim dostanie całą odpowiedź, przerywa ją, w strumieniu i bez
+  niego: bramka zamyka połączenie z dostawcą, zamiast czytać resztę odpowiedzi i za nią płacić.
+- Strumień zerwany przez dostawcę kończy się zdarzeniem błędu w postaci, jakiej używa dane API,
+  więc połowa odpowiedzi nie uchodzi za całość. Odpowiedź w JSON-ie zostaje poprawnym JSON-em, gdy
+  wraca do niej wartość z cudzysłowem.
+- Z parametrów adresu dalej idą `api-version`, `beta`, `limit`, `order`, `after`, `before`,
+  `after_id` i `before_id`, z wersją, liczbą albo identyfikatorem jako wartością; wywołanie
+  z każdym innym jest odrzucane kodem 400. Parametry z `--upstream`, na przykład
+  `?api-version=1`, idą z każdym wywołaniem.
+- Żądanie ma 60 s na dotarcie (`--request-timeout`), najwyżej 10 MB (`--max-body-mb`) i jedną
+  wartość JSON-a na każde 50 bajtów tego limitu, czyli około 200 000; większe dostaje 413. Bramka
+  obsługuje naraz 100 wywołań (`--max-calls`), których żądania zajmują razem najwyżej dziesięć
+  razy tyle, co największe; kolejne dostaje 503, a SDK OpenAI i Anthropic ponawiają taki błąd.
 - Niczego nie zapisuje na dysku. Narzędzie wysyła całą rozmowę przy każdym wywołaniu, a każde
   wywołanie jest maskowane i przywracane osobno. Z `POLANON_KEY` ustawionym na 64 znaki
   szesnastkowe dana osoba ma jeden token w każdym wywołaniu i w każdym przypadku gramatycznym.
@@ -774,7 +789,8 @@ Klucze zostają u tego, kto uruchamia bramkę, i są brane wyłącznie ze zmienn
 Domyślnie bramka przekazuje dalej klucz narzędzia, także wysłany jako `api-key` albo
 `x-goog-api-key`; `POLANON_UPSTREAM_KEY` wysyła zamiast niego inny, jako token bearer albo, do
 Anthropic, jako `x-api-key`. Błąd dostawcy, który cytuje ten klucz, wraca z `***` w jego miejscu,
-a hasło z adresu `--upstream` nigdy nie trafia do logu. Bramka słucha na `127.0.0.1`.
+niezależnie od kodu odpowiedzi, a hasło ani parametr z adresu `--upstream` nigdy nie trafia do logu;
+hasło, w którym jest `/`, `#`, `?` albo `@`, zapisuje się tam z `%2F`, `%23`, `%3F` albo `%40`. Bramka słucha na `127.0.0.1`.
 Żeby była dostępna z innego komputera, ustaw `--host` i `POLANON_GATEWAY_KEY`, który każdy
 klient musi wtedy wysyłać, jako token bearer albo jako `x-api-key`: bez tego klucza bramka odmawia
 startu. Bez klucza odpowiada tylko na wywołania pod adresem IP, `localhost`, nazwą bez kropki,

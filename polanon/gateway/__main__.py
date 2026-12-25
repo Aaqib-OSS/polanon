@@ -110,6 +110,8 @@ def main(
             unsupported=_unsupported(args),
             max_body=args.max_body_mb * 1024 * 1024,
             timeout=args.timeout,
+            max_calls=args.max_calls,
+            request_timeout=args.request_timeout,
             pii_map=args.pii_map,
             workers=args.workers,
             cors_origins=tuple(args.cors_origin),
@@ -253,10 +255,29 @@ def _parser() -> argparse.ArgumentParser:
         "--pass-unsupported",
         action="store_true",
         help="send content that cannot be masked, such as images and files, to the provider as it "
-        "is, unmasked, rather than refuse the call",
+        "is, unmasked, rather than refuse the call; text beside them is masked",
     )
     parser.add_argument(
-        "--max-body-mb", type=int, default=10, help="largest request, in MB (default: 10)"
+        "--max-body-mb",
+        type=int,
+        default=10,
+        help="largest request, in MB (default: 10); all the requests at once may take ten times "
+        "as much",
+    )
+    parser.add_argument(
+        "--max-calls",
+        type=int,
+        default=100,
+        metavar="N",
+        help="how many calls are served at once, those waiting to be masked and those streaming "
+        "included; one more is refused with a 503, which clients send again (default: 100)",
+    )
+    parser.add_argument(
+        "--request-timeout",
+        type=float,
+        default=60.0,
+        metavar="SECONDS",
+        help="seconds a client has to send its request (default: 60)",
     )
     parser.add_argument(
         "--timeout", type=float, default=600.0, help="seconds to wait for the provider"
@@ -340,9 +361,9 @@ def _banner(args: argparse.Namespace, config: Any, detection: str) -> str:
         keys = "the provider gets the operator's key"
     else:
         keys = "the client's key is passed on"
-    from polanon.gateway.app import without_login
+    from polanon.gateway.app import provider_address
 
-    provider, _ = without_login(args.upstream)
+    provider = provider_address(args.upstream)[0]
     unmasked = "; images and files go to the provider unmasked" if args.pass_unsupported else ""
     mapping = "; clients may ask for each call's mapping" if config.pii_map else ""
     extension = "; extensions send their token" if config.extension_token else ""
@@ -355,11 +376,13 @@ def _banner(args: argparse.Namespace, config: Any, detection: str) -> str:
 def _uvicorn(app: Any, host: str, port: int) -> None:  # pragma: no cover - starts a real server
     try:
         import uvicorn
+
+        from polanon.gateway._server import server_config
     except ImportError:
         print(_INSTALL_HINT, file=sys.stderr)
         raise SystemExit(BAD_SETTING) from None
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    uvicorn.run(app, host=host, port=port, server_header=False, proxy_headers=False)
+    uvicorn.Server(server_config(app, host, port)).run()
 
 
 if __name__ == "__main__":  # pragma: no cover

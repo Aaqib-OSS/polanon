@@ -675,8 +675,9 @@ What it does with a call:
   `documents` of a RAG call, a tool's `input_examples`, `stop` or a field beside the text of a
   message. Only the settings of the model and of its tools pass as they came: `temperature`,
   `provider`, `tool_choice`, the address and the headers of an MCP server, and the pattern an
-  answer must match (`guided_regex`, `guided_grammar`, a schema's `pattern`), so keep personal data
-  out of those.
+  answer must match (`guided_regex`, `guided_grammar`, a schema's `pattern`): a token in a pattern
+  would change what it matches. The last check still refuses a call with a value of the
+  conversation in one, but nothing looks for a new value there, so keep personal data out.
 - Headers are not masked, so only those a provider's API reads go on: the key, `Accept`,
   `User-Agent`, `Idempotency-Key`, `X-Client-Request-Id`, `HTTP-Referer`, `X-Title`, `X-App` and
   those that start with `OpenAI-`, `Anthropic-`, `X-OpenRouter-` or `X-Stainless-`. Every other
@@ -684,8 +685,9 @@ What it does with a call:
   `--pass-header NAME`, given as many times as needed, passes one more on, such as
   `Helicone-Auth`; cookies never go on, and neither do the provider's come back.
 - An image, a file or audio cannot be masked, so the call is refused; `--drop-unsupported` leaves
-  such content out and sends the rest, and `--pass-unsupported` sends it to the provider as it is,
-  unmasked, with a file's name, for an operator who wants the model to see it.
+  such content out and sends the rest, and `--pass-unsupported` sends the file to the provider as
+  it is, unmasked, with its address and name, for an operator who wants the model to see it. Text
+  in the same block, such as a document given as text or the results of a search, is masked.
 - Before anything leaves, the payload is searched once more for every original value, and the call
   is refused if one is still there. Names from code the masking leaves as they are, such as field
   names, ids and tools' names, are not searched.
@@ -720,8 +722,19 @@ What it does with a call:
   answered without the gateway key, which the call itself still needs, and every answer names the
   origin. A call from any other web page is refused with a 403 before it is read, and the
   provider's own CORS headers never pass. `*` and `null` are refused: any page can call from them.
-- A client that leaves while its answer streams stops it: the gateway closes the provider's
-  connection rather than read, and pay for, the rest.
+- A client that leaves before its answer is whole stops it, streamed or not: the gateway closes
+  the provider's connection rather than read, and pay for, the rest.
+- A stream the provider breaks off ends with an error event in the shape the API uses, so half an
+  answer is not taken for the whole. An answer in JSON stays valid JSON when a value with a
+  quotation mark is put back into it.
+- Of the parameters of an address `api-version`, `beta`, `limit`, `order`, `after`, `before`,
+  `after_id` and `before_id` go on, with a version, a number or an id as the value; a call with
+  any other is refused with a 400. Those in `--upstream`, such as `?api-version=1`, go with every
+  call.
+- A request has 60 s to arrive (`--request-timeout`), 10 MB at most (`--max-body-mb`) and one
+  value of its JSON for every 50 bytes of that, about 200,000; a larger one gets a 413. The gateway
+  serves 100 calls at once (`--max-calls`), whose requests take ten times the largest one at
+  most; one more gets a 503, which OpenAI's and Anthropic's SDKs send again.
 - It keeps nothing on disk. A tool sends the whole conversation with every call, and each call is
   masked and restored on its own. With `POLANON_KEY` set to 64 hexadecimal characters, a person
   keeps one token in every call and in every grammatical case.
@@ -752,8 +765,9 @@ gateway finishes the calls it is masking before it stops them.
 Keys stay with whoever runs the gateway, and come from the environment only. By default the
 tool's own key is passed on, also one sent as `api-key` or `x-goog-api-key`;
 `POLANON_UPSTREAM_KEY` sends another one instead, as a bearer token or, to Anthropic, as
-`x-api-key`. A provider's error that quotes that key comes back with `***` in its place, and a
-password in `--upstream` is never logged. The gateway listens on `127.0.0.1`. To reach it from
+`x-api-key`. A provider's error that quotes that key comes back with `***` in its place, whatever
+its status, and a password or a parameter in `--upstream` is never logged; a password with `/`,
+`#`, `?` or `@` in it is written there with `%2F`, `%23`, `%3F` or `%40`. The gateway listens on `127.0.0.1`. To reach it from
 another machine, set `--host` and `POLANON_GATEWAY_KEY`, which every client must then send,
 as a bearer token or as `x-api-key`: without the key it refuses to start. Without the key it
 answers only calls to an IP address, `localhost`, a name without a dot, such as `gateway`, or one in

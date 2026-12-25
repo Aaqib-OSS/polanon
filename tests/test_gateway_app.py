@@ -594,7 +594,7 @@ async def test_a_provider_that_breaks_off_a_stream_still_gives_back_the_held_tex
     contents = [
         json.loads(line[6:])["choices"][0]["delta"]["content"]
         for line in response.text.splitlines()
-        if line.startswith('data: {"')
+        if line.startswith('data: {"id"')
     ]
     assert "".join(contents) == "Tak, <OSOBA"
 

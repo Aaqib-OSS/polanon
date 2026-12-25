@@ -309,7 +309,7 @@ calls, the keys or the logs. What it protects:
   tools' names and the parameters a tool requires, written without a space. A value someone put
   into one of those, a login as a JSON key, goes out unchecked. Endpoints other than chat completions, the Responses API, embeddings and the list of
   models are refused rather than passed on, and so are images, files and audio, unless
-  `--drop-unsupported` leaves them out or `--pass-unsupported` sends them unmasked. A Responses API call that keeps the conversation at the
+  `--drop-unsupported` leaves them out or `--pass-unsupported` sends them unmasked, the text beside them masked. A Responses API call that keeps the conversation at the
   provider, with `previous_response_id` or `conversation`, is refused: the gateway holds no mapping
   between calls to restore it with. Encrypted reasoning and compaction pass unread; the provider
   sealed them from masked text, so they hold tokens, not values.
@@ -324,14 +324,22 @@ calls, the keys or the logs. What it protects:
   and the browser's `Origin` and `Referer` do not go on to the provider.
 - **What the headers say.** They are not masked. Only those a provider's API reads go on, and those
   the operator names with `--pass-header`; a proxy's `X-Forwarded-For`, a chat's `X-User-Email`
-  and cookies stay at the gateway, and the client's key goes on only where neither
+  and cookies stay at the gateway. The parameters of an address are not masked either: a few that
+  the APIs read go on, with no more than a version, a number or an id in them, and a call with any
+  other is refused. The client's key goes on only where neither
   `POLANON_GATEWAY_KEY` nor `POLANON_UPSTREAM_KEY` is set.
 - **What it keeps.** Nothing on disk: each call is masked and restored with a mapping that lives as
-  long as the call. The log holds the path, the status, the time and counts of masked types. With
+  long as the call. The log holds the path without its parameters, the status, the time and counts
+  of masked types; a path the gateway does not serve is logged as the client wrote it. With
   `--workers` a call goes to one of the gateway's own processes and comes back masked, with its
   mapping, through a pipe on the same machine; the process forgets the values once the call is
   masked, and builds its own `Pseudonyms` from `POLANON_KEY` in the environment it inherits, so
   the key is never pickled or sent to it.
+
+- **What one client can take from the others.** A request has a limit of time, of size and of the
+  values in its JSON, and so have the calls at once and the connections. Within the limits one
+  client can still keep the others waiting: masking 1 MB of text takes several seconds, one call at
+  a time without `--workers`.
 
 What it does not protect, and is the operator's part:
 
