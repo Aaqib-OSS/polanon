@@ -10,7 +10,7 @@ import time
 import httpx
 import pytest
 
-from polanon import Anonymizer, default_guards, leaked_tokens
+from polanon import Anonymizer, MaskedTurn, default_guards, leaked_tokens
 from polanon._view import detection_view
 
 ANONYMIZER = Anonymizer(default_guards(with_ner=False))
@@ -299,3 +299,27 @@ def test_a211_the_key_is_found_however_it_is_written(written):
     gateway = Gateway(ANONYMIZER, config, transport=transport)
     body = json.dumps({"detail": f"zły {written}!"}, ensure_ascii=False).encode()
     assert json.loads(gateway._without_key(body)) == {"detail": "zły ***!"}
+
+
+# --- A212: JSON in the text blocks a tool returns ---
+
+
+@pytest.mark.parametrize("before", ["", "\ufeff"])
+@pytest.mark.parametrize("role", ["tool", "tool_result"])
+def test_a212_json_in_a_text_block_of_a_tool_stays_json(role, before):
+    """As a text, the token of a number went in without its quotes."""
+    blocks = [{"type": "text", "text": before + '{"nip": 5260000005, "kto": "Jan Kowalski"}'}]
+    if role == "tool":
+        message = {"role": "tool", "content": blocks}
+    else:
+        result = {"type": "tool_result", "tool_use_id": "1", "content": blocks}
+        message = {"role": "user", "content": [result]}
+    content = MaskedTurn(ANONYMIZER).mask_messages([message])[0]["content"]
+    held = content if role == "tool" else content[0]["content"]
+    assert json.loads(held[0]["text"]) == {"nip": "<NIP_1>", "kto": "<OSOBA_1>"}
+
+
+def test_a212_a_text_the_user_wrote_is_read_as_text():
+    message = {"role": "user", "content": [{"type": "text", "text": '{"nip": 5260000005}'}]}
+    out = MaskedTurn(ANONYMIZER).mask_messages([message])[0]["content"]
+    assert out[0]["text"] == '{"nip": <NIP_1>}'

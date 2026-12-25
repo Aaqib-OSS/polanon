@@ -479,10 +479,14 @@ class MaskedTurn:
         return self._unmaskable(block, f"a {kind!r} block")
 
     def _tool_content(self, content: Any, text: _Text) -> Any:
-        """What a tool returned: a text, often JSON, or a list of blocks."""
+        """What a tool returned: a text, often JSON, or a list of blocks, as MCP returns it."""
+
+        def read(held: str) -> str:
+            return _json_text(held, text, self._known_numbers)
+
         if isinstance(content, str):
-            return _json_text(content, text, self._known_numbers)
-        return self._content(content, text)
+            return read(content)
+        return self._content(content, read)
 
     def _tool_call(self, call: Any, text: _Text) -> dict[str, Any] | None:
         """One OpenAI tool call, with its arguments masked."""
