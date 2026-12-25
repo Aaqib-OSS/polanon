@@ -330,11 +330,14 @@ def _banner(args: argparse.Namespace, config: Any, detection: str) -> str:
         keys = "the provider gets the operator's key"
     else:
         keys = "the client's key is passed on"
+    from polanon.gateway.app import without_login
+
+    provider, _ = without_login(args.upstream)
     unmasked = "; images and files go to the provider unmasked" if args.pass_unsupported else ""
     mapping = "; clients may ask for each call's mapping" if config.pii_map else ""
     extension = "; extensions send their token" if config.extension_token else ""
     return (
-        f"polanon gateway on http://{args.host}:{args.port}/v1 -> {args.upstream}; "
+        f"polanon gateway on http://{args.host}:{args.port}/v1 -> {provider}; "
         f"{masking}; {keys}{unmasked}{mapping}{extension}{cors}"
     )
 

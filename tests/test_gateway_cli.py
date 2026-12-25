@@ -79,6 +79,14 @@ def test_the_operator_s_key_for_the_provider_is_named_in_the_banner(capsys):
     assert "the provider gets the operator's key" in capsys.readouterr().err
 
 
+def test_a_password_in_the_upstream_is_not_in_the_banner(capsys):
+    run(["--upstream", "https://operator:atrapa-hasla@provider.test/v1", "--rules-only"])
+    banner = capsys.readouterr().err
+    assert "-> https://provider.test/v1;" in banner
+    assert "operator:" not in banner
+    assert "atrapa-hasla" not in banner
+
+
 def test_a_key_for_stable_tokens_turns_them_on():
     status, served = run(UPSTREAM, {"POLANON_KEY": KEY})
     assert status == 0

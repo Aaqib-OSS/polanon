@@ -76,6 +76,9 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - **The gateway keeps no cookie of the provider.** One set in the answer to one client went out with
   the calls of every other, so the provider took them for one session. It does not go back to the
   client either, whose cookies never went on.
+- **A password in `--upstream` is never logged.** Given `https://user:password@host/v1`, the gateway
+  wrote it to its log with every call, and to the line it prints when it starts. It is still sent to
+  the provider, as basic authentication, and is in no address the gateway shows.
 
 ## [0.5.2] - 2026-12-20
 

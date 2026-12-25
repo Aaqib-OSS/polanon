@@ -1313,3 +1313,21 @@ async def test_a_cookie_the_provider_sets_for_one_client_never_goes_out_with_ano
     for answer in answers:
         assert "set-cookie" not in answer.headers
         assert answer.headers["x-request-id"] == "req-1"
+
+
+async def test_a_password_in_the_upstream_reaches_the_provider_and_never_the_log(caplog):
+    """httpx logs the address of each call, and the gateway's command turns its log on."""
+    caplog.set_level(logging.INFO)
+    provider = Provider()
+    config = GatewayConfig(upstream="https://operator:atrapa%2Dhasla@provider.test/v1")
+    gateway = Gateway(ANONYMIZER, config, transport=httpx.MockTransport(provider))
+    transport = httpx.ASGITransport(app=gateway)
+    async with httpx.AsyncClient(transport=transport, base_url="http://gw") as gw:
+        await gw.post("/v1/chat/completions", json=chat("Hej."))
+        await gw.get("/v1/models")
+    assert "https://provider.test/v1/models" in caplog.text
+    for shown in (caplog.text, repr(config)):
+        assert "atrapa" not in shown
+    login = httpx.BasicAuth("operator", "atrapa-hasla")._auth_header
+    for request, _ in provider.requests:
+        assert request.headers["authorization"] == login

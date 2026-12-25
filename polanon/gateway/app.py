@@ -109,7 +109,8 @@ class GatewayConfig:
     """Where the gateway sends calls, and who may use it.
 
     Attributes:
-        upstream: the provider's API root, such as ``https://api.openai.com/v1``. None makes the
+        upstream: the provider's API root, such as ``https://api.openai.com/v1``. A user and a
+            password in it are sent as basic authentication and never logged. None makes the
             gateway a masking service for a browser extension on this machine: it serves the
             extension API and ``/health``, sends nothing anywhere, and answers every endpoint of a
             provider with an error.
@@ -145,7 +146,7 @@ class GatewayConfig:
             when there is not.
     """
 
-    upstream: str | None = None
+    upstream: str | None = field(default=None, repr=False)
     upstream_key: str | None = field(default=None, repr=False)
     gateway_key: str | None = field(default=None, repr=False)
     instructions: str | None = "pl"
@@ -206,6 +207,18 @@ def cors_origin(value: str) -> str:
     return origin
 
 
+def without_login(upstream: str) -> tuple[str, tuple[str, str] | None]:
+    """The provider's address without the user and password it may hold, and those two.
+
+    httpx logs the address of every call it makes, so a password left in it is in the log as many
+    times as there are calls.
+    """
+    url = httpx.URL(upstream)
+    if not url.userinfo:
+        return upstream, None
+    return str(url.copy_with(userinfo=b"")), (url.username, url.password)
+
+
 class _RefusalError(Exception):
     """A call the gateway answers itself, with an error in the shape the OpenAI API uses."""
 
@@ -262,8 +275,10 @@ class Gateway:
         if config.upstream is not None:
             # One client serves every call, so it keeps no cookie: the provider's, set in the answer
             # to one client, went out with the calls of all the others.
+            address, login = without_login(config.upstream)
             self._client = httpx.AsyncClient(
-                base_url=config.upstream,
+                base_url=address,
+                auth=login,
                 timeout=config.timeout,
                 transport=transport,
                 cookies=CookieJar(DefaultCookiePolicy(allowed_domains=())),
