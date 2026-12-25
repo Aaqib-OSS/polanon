@@ -7,6 +7,14 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A DOCX file saved as a "Strict Open XML Document" is refused, not copied unmasked.** Word
+  names the elements of such a file in another namespace, so `mask_file` found no text in it and
+  wrote a copy with everything in clear, an empty mapping and no error. It now raises
+  `UnsupportedFileError` with `unreadable`, as `extract_text` did, also for a file with one such
+  part or with no body.
+
 ## [0.5.2] - 2026-12-20
 
 A patch release with fixes to what 0.5.1 masks, found in the text of a CV: an address took the

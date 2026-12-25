@@ -1010,3 +1010,68 @@ def test_the_readme_example_runs_as_written(tmp_path, monkeypatch, name):
 
 def archive_text_or_text(path):
     return archive_text(path) if zipfile.is_zipfile(path) else path.read_text(encoding="utf-8")
+
+
+# --- a DOCX file whose text the masking cannot see ---
+
+_TRANSITIONAL = b"http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+_STRICT = b"http://purl.oclc.org/ooxml/wordprocessingml/main"
+
+
+def _docx_rewritten(path, rewrite):
+    """A DOCX with a paragraph and a header, every member of it passed through `rewrite`."""
+    docx = pytest.importorskip("docx")
+    document = docx.Document()
+    document.add_paragraph(f"Umowa. PESEL {PESEL}")
+    document.sections[0].header.paragraphs[0].text = f"Nagłówek, PESEL {OTHER_PESEL}"
+    plain = path.with_name("zwykly.docx")
+    document.save(str(plain))
+    with zipfile.ZipFile(plain) as source, zipfile.ZipFile(path, "w") as target:
+        for name in source.namelist():
+            target.writestr(name, rewrite(name, source.read(name)))
+    return path
+
+
+@pytest.mark.parametrize(
+    "rewrite",
+    [
+        pytest.param(lambda name, data: data.replace(_TRANSITIONAL, _STRICT), id="strict"),
+        pytest.param(
+            lambda name, data: (
+                data.replace(_TRANSITIONAL, _STRICT) if name.startswith("word/header") else data
+            ),
+            id="strict header only",
+        ),
+        pytest.param(
+            lambda name, data: (
+                data.replace(b"document.main+xml", b"document.other+xml")
+                if name == "[Content_Types].xml"
+                else data
+            ),
+            id="no body",
+        ),
+    ],
+)
+def test_a_docx_whose_text_cannot_be_read_is_refused_and_no_copy_is_written(
+    tmp_path, anonymizer, rewrite
+):
+    """Word's "Strict Open XML Document" names its elements in a namespace of its own: read as an
+    ordinary DOCX it held no text at all, and the copy went out whole, with an empty mapping."""
+    source = _docx_rewritten(tmp_path / "umowa.docx", rewrite)
+    target = tmp_path / "umowa-zamaskowana.docx"
+
+    with pytest.raises(UnsupportedFileError, match=UNREADABLE):
+        mask_file(source, target, anonymizer)
+
+    assert not target.exists()
+
+
+def test_the_same_docx_left_as_it_was_is_masked(tmp_path, anonymizer):
+    source = _docx_rewritten(tmp_path / "umowa.docx", lambda name, data: data)
+    target = tmp_path / "umowa-zamaskowana.docx"
+
+    result = mask_file(source, target, anonymizer)
+
+    assert set(result.mapping.values()) == {PESEL, OTHER_PESEL}
+    assert PESEL not in archive_text(target)
+    assert OTHER_PESEL not in archive_text(target)

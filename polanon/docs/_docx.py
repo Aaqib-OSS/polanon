@@ -26,6 +26,8 @@ from urllib.parse import quote
 from polanon.docs._segments import MASKED_TOKEN_RE, Run, Segment, single
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+#: The same elements in a file saved as a "Strict Open XML Document" (ISO 29500 Strict).
+_STRICT = "{http://purl.oclc.org/ooxml/wordprocessingml/main}"
 _W15 = "{http://schemas.microsoft.com/office/word/2012/wordml}"
 _XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 _CONTENT_TYPES = "{http://schemas.openxmlformats.org/package/2006/content-types}"
@@ -83,6 +85,7 @@ class Package:
         Raises:
             zipfile.BadZipFile, lxml.etree.XMLSyntaxError and the like: for a damaged file. The
                 caller turns them into :data:`~polanon.docs.extract.UNREADABLE`.
+            ValueError: for a file whose text this module would not see; turned into the same.
         """
         from lxml import etree
 
@@ -99,6 +102,27 @@ class Package:
                 if _holds_text(name, kind):
                     self.trees[name] = etree.fromstring(archive.read(name), self._parser)
         self.types = types
+        self._refuse_unread_stories()
+
+    def _refuse_unread_stories(self) -> None:
+        """Refuse a file whose text :func:`_story` would not see, rather than copy it unmasked.
+
+        A "Strict Open XML Document" keeps the content types of an ordinary DOCX and names every
+        element in another namespace, so each of its parts read as a story without any text.
+
+        Raises:
+            ValueError: for a story written in another namespace, and for a file with no body.
+        """
+        bodies = 0
+        for name, root in self.trees.items():
+            kind = self.types.get(name.lower(), "")
+            if kind.endswith(_STORIES):
+                bodies += kind.endswith(".main+xml")
+                strict = next(root.iter(_STRICT + "*"), None)
+                if strict is not None or not str(root.tag).startswith(_W):
+                    raise ValueError("a part of the document is not in the namespace this reads")
+        if not bodies:
+            raise ValueError("the file names no part as the document's body")
 
     def _content_types(self, archive: zipfile.ZipFile) -> dict[str, str]:
         """Return the content type of every part, by its name in lowercase."""

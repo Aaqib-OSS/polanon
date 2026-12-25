@@ -242,7 +242,7 @@ polanon --file umowa.docx --file aneks.pdf --file klienci.xlsx --out zamaskowane
 
 | File | Its masked copy |
 |---|---|
-| DOCX | A DOCX file with its formatting. A value that runs across several runs goes into the first run's formatting, and the others lose that text. The body, tables, text boxes, headers, footers, footnotes, comments and properties are masked, and so is what Word keeps without showing it: text deleted with changes tracked, field codes, link targets. |
+| DOCX | A DOCX file with its formatting. A value that runs across several runs goes into the first run's formatting, and the others lose that text. The body, tables, text boxes, headers, footers, footnotes, comments and properties are masked, and so is what Word keeps without showing it: text deleted with changes tracked, field codes, link targets. A file saved as a "Strict Open XML Document" is refused as `unreadable`: save it as an ordinary DOCX first. |
 | XLSX, XLSM | A workbook masked cell by cell with one mapping, a PESEL kept as a number too. A formula keeps its code and the text in its quotes is masked; comments, headers, footers and links are masked as well. |
 | TXT, MD, LOG, JSON, CSV, TSV | The same file in UTF-8, masked as text; a CSV cell by cell, with its delimiter. |
 | PDF, and pictures by OCR | Text, `.txt` or `.docx`: the layout is not rebuilt. |
