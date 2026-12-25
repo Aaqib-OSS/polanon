@@ -1133,3 +1133,134 @@ def test_a_role_that_ends_an_answer_stays_in_the_stop_sequences(field, marks):
     given = [marks] if isinstance(marks, str) else marks
     masked = mask(one, chat(user("ok"), **{field: [*given, HELD]}))
     assert masked[field] == [*given, "Kontakt: <EMAIL_1>"]
+
+
+# --- fields the gateway does not know, inside those it does ------------------------------------
+
+PROSE_SCHEMA = {"type": "object", "properties": {"a": {"type": "string", "description": HELD}}}
+CALL = {"id": "1", "type": "function", "function": {"name": "f", "arguments": "{}"}}
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"response_format": {"type": "json_object", "schema": PROSE_SCHEMA}},
+        {"response_format": {"type": "json_schema", "about": HELD, "json_schema": {"name": "x"}}},
+        {"response_format": {"type": "structural_tag", "structures": [{"begin": HELD}]}},
+        {"response_format": {"type": "grammar", "grammar": HELD}},
+        {
+            "messages": [
+                {"role": "user", "content": [{"type": "text", "text": "ok", "title": HELD}]}
+            ]
+        },
+        {"messages": [user("ok"), {"role": "assistant", "tool_calls": [{**CALL, "note": HELD}]}]},
+        {
+            "messages": [
+                user("ok"),
+                {
+                    "role": "assistant",
+                    "tool_calls": [{**CALL, "function": {**CALL["function"], "note": HELD}}],
+                },
+            ]
+        },
+    ],
+)
+def test_an_unknown_field_inside_a_known_one_of_a_chat_request_is_masked(fields):
+    """Only the outermost level was looked through: one level down a new field went out."""
+    body = {**chat(user("ok")), **fields}
+    original = copy.deepcopy(body)
+    assert "jan.testowy" not in json.dumps(mask_chat_request(turn(), body))
+    assert body == original
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"text": {"verbosity": "low", "note": HELD}},
+        {"prompt": {"id": "p", "variables": {"a": "ok"}, "note": HELD}},
+        {"input": [{"type": "message", "role": "user", "content": "ok", "note": HELD}]},
+        {"input": [{"role": "user", "content": "ok", "note": HELD}]},
+        {"input": [{"role": "user", "content": [{"type": "input_text", "text": "a", "b": HELD}]}]},
+        {
+            "input": [
+                {"type": "function_call", "call_id": "1", "name": "f", "arguments": "{}", "n": HELD}
+            ]
+        },
+        {"input": [{"type": "function_call_output", "call_id": "1", "output": "ok", "n": HELD}]},
+        {"context_management": [{"type": "compaction", "instructions": HELD}]},
+    ],
+)
+def test_an_unknown_field_inside_a_known_one_of_a_responses_request_is_masked(fields):
+    masked = mask_responses_request(turn(), {"model": "m", "input": "ok", **fields})
+    assert "jan.testowy" not in json.dumps(masked)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"output_config": {"effort": "high", "note": HELD}},
+        {"context_management": {"edits": [{"type": "compact_1", "instructions": HELD}]}},
+        {"system": [{"type": "text", "text": "ok", "note": HELD}]},
+        {"messages": [{**user("ok"), "note": HELD}]},
+        {"messages": [{**user("ok"), "name": HELD}]},
+        {
+            "messages": [
+                user("ok"),
+                {
+                    "role": "assistant",
+                    "content": [
+                        {"type": "tool_use", "id": "1", "name": "f", "input": {}, "n": HELD}
+                    ],
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "1",
+                            "content": [{"type": "text", "text": "ok", "n": HELD}],
+                        }
+                    ],
+                },
+            ]
+        },
+    ],
+)
+def test_an_unknown_field_inside_a_known_one_of_a_messages_request_is_masked(fields):
+    masked = mask_messages_request(turn(), {"model": "m", "messages": [user("ok")], **fields})
+    assert "jan.testowy" not in json.dumps(masked)
+
+
+def test_a_field_beside_a_text_is_masked_by_what_a_later_message_names():
+    block = {"type": "text", "text": "ok", "title": "Teczka: Wichrowski"}
+    body = chat({"role": "user", "content": [block]}, user("Umowa: Jan Wichrowski"))
+    assert "Wichrowski" not in json.dumps(mask_chat_request(turn(), body))
+
+
+def test_ids_names_and_the_provider_s_signatures_inside_messages_pass_as_they_came():
+    call = {
+        "id": "call_600700800",
+        "type": "function",
+        "function": {"name": "szukaj", "arguments": "{}"},
+        "extra_content": {"google": {"thought_signature": "Ab+601234567/x"}},
+    }
+    messages = [
+        user("ok"),
+        {"type": "message", "role": "assistant", "content": "ok", "tool_calls": [call]},
+        {"role": "tool", "tool_call_id": "call_600700800", "content": "ok"},
+    ]
+    assert mask_chat_request(turn(), chat(*messages))["messages"] == messages
+    settings = {
+        "output_config": {"effort": "high", "format": {"type": "json_schema", "schema": SCHEMA}},
+        "context_management": {
+            "edits": [
+                {
+                    "type": "clear_tool_uses_20250919",
+                    "trigger": {"type": "input_tokens", "value": 30000},
+                    "exclude_tools": ["Jan Kowalski"],
+                }
+            ]
+        },
+    }
+    masked = mask_messages_request(turn(), {"messages": [user("ok")], **settings})
+    assert {key: masked[key] for key in settings} == settings
