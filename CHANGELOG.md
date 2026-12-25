@@ -73,6 +73,14 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Fixed
 
+- **A value named by XML, HTML or SQL is masked:** `<nazwisko>Lis</nazwisko>`,
+  `<pole nazwa="nazwisko">Lis</pole>`, `<td>KRS</td><td>0000123456</td>`, `<b>Nazwisko:</b> Lis`,
+  `INSERT INTO k (nazwisko) VALUES ('Lis')` and `nazwisko LIKE 'Lis%'`. So is one under an attribute
+  that names it in the `customXml` of a DOCX.
+- **A password a longer sentence gives is masked:** "Hasło tymczasowe do konta brzmi: ...", "Hasło
+  (tymczasowe): ...", "Password for the account is: ...".
+- **A tag beside a password is no longer taken for it.** In `<b>Hasło:</b> Zima2026!` the `</b>` was
+  masked and the password went out in clear.
 - **A surname in the cell beside a first name is masked in a table without headings:** "Żółw" in
   "| Szczepan | Żółw |" and "Szczepan;Żółw;600". A heading, a list of towns, departments and trades,
   and the other cells of the column tell it from a town or a department. **One that is not on the list
