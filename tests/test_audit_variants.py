@@ -40,3 +40,72 @@ def test_a169_a_surname_that_ends_a_line_is_masked_far_into_a_text():
 @pytest.mark.parametrize("place", ["Sowie Góry", "Sowie  Góry"])
 def test_a169_a_place_on_one_line_stays(place):
     assert "Sowie" in masked(f"Klient: Adam Sowa. Jedziemy w {place} jutro.")
+
+
+# --- A170: a value on the line under its label ---
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("Nazwisko:\nŻółw\nImię:\nSzczepan", "Żółw"),
+        ("Nazwisko: \r\n  Żółw\r\n", "Żółw"),
+        ("Adres zamieszkania:\nLipowa 5\n26-600 Radom", "Lipowa 5"),
+        ("Adres zamieszkania to Lipowa 5.", "Lipowa 5"),
+        ("adres zameldowania \u2013 Lipowa 5", "Lipowa 5"),
+    ],
+)
+def test_a170_a_value_under_its_label_is_masked(text, value):
+    assert value not in masked(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Nazwisko:\nImię:\nTelefon:",
+        "Nazwisko:\nOświadczam, że dane są prawdziwe.",
+        "Nazwisko:\n\nZałącznik",
+        "Adres:\nWindows",
+    ],
+)
+def test_a170_an_empty_form_stays(text):
+    assert masked(text) == text
+
+
+# --- A171: labels of identifiers and dates of birth ---
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("dowód osobisty seria i nr: ABC 123456", "123456"),
+        ("nr dow. osob. ABC 123456", "123456"),
+        ("dowód osobisty ABC 123 456", "123 456"),
+        ("PESEL (klienta): 44051401350", "44051401350"),
+        ("PESEL -> 44051401350", "44051401350"),
+        ("data ur: 12.03.1985", "12.03.1985"),
+        ("po dacie urodzenia 12.03.1985", "12.03.1985"),
+        ("Dzień urodzenia: 12.03.1985", "12.03.1985"),
+        ("data urodzenia: 12. 03. 1985", "1985"),
+        ("data urodzenia: 1985-3-12", "1985"),
+        ("ur. 12-go marca 1985", "marca 1985"),
+        ("hasłem jest Zima2026!", "Zima2026"),
+        ("BLIK: 123456", "123456"),
+    ],
+)
+def test_a171_a_value_after_a_label_written_another_way_is_masked(text, value):
+    assert value not in masked(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Zapłacono BLIK: 123456 zł",
+        "Zapłacono BLIK: 123 456 PLN",
+        "Razem XYZ 123 456",
+        "Termin: 2025-3-12",
+        "Hasłem jest podstawa bezpieczeństwa",
+    ],
+)
+def test_a171_what_only_looks_like_one_stays(text):
+    assert masked(text) == text

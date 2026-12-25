@@ -387,7 +387,9 @@ _TOWN_FIRST = (
 )
 ADDRESS_AFTER_LABEL_PATTERN = re.compile(
     r"(?<![\w.])(?:(?i:adres(?:u|em)?)" + _ADDRESS_KIND + r"|(?i:zam\.|zamieszka[łl]\w{1,3}"
-    r"|zameldowan\w{1,3}|mieszka(?:m|my|j[ąa]|[łl]\w{0,3})?))(?!\w)[ \t]*(?::[ \t]*)?"
+    r"|zameldowan\w{1,3}|mieszka(?:m|my|j[ąa]|[łl]\w{0,3})?))(?!\w)[ \t]*"
+    # a form on paper has the address on the line under its label
+    + r"(?::[ \t]*(?:\r?\n[ \t]*)?|[-\u2013\u2014][ \t]+|to[ \t]+)?"
     + _TOWN_FIRST
     + rf"(?:(?i:przy|na)[ \t]+)?(?P<value>{_STREET_WITHOUT_PREFIX}){_COUNTED_THING}"
 )
@@ -537,8 +539,10 @@ _DATE_VALUE = (
 #: is a date only after its label: "10.12.24" is a version or a section as often.
 _BIRTH_DATE_VALUE = (
     rf"{_DATE_VALUE}|\d{{1,2}}\s+(?i:{_MONTHS})\s+\d{{4}}"
+    r"|\d{1,2}\.\s?\d{1,2}\.\s?(?:19|20)\d\d"
+    rf"|\d{{1,2}}-?go\s+(?i:{_MONTHS})\s+\d{{4}}"
     r"|\d{1,2}[. ]\s?(?:XI{0,2}|IX|IV|VI{0,3}|I{1,3})[. ]\s?\d{4}"
-    r"|(?:19|20)\d\d[./]\d{1,2}[./]\d{1,2}"
+    r"|(?:19|20)\d\d[./-]\d{1,2}[./-]\d{1,2}"
     r"|(?:0?[1-9]|[12]\d|3[01])(?P<between>[.\-/])(?:0?[1-9]|1[0-2])(?P=between)\d{2}"
 )
 #: Words that introduce a birth date: "ur.", "urodzona", "data urodzenia:", "DOB", "geb.", and
@@ -552,8 +556,9 @@ _BIRTH_LABEL = (
 _BIRTH_WORDS = (
     rf"(?:{_BIRTH_LABEL}(?!\w)|(?i:\burodzon(?:ego|emu|ym|ych|ymi|ej|ą|i)\b"
     r"|\b(?:si[ęe][ \t]+)?urodzi[łl](?:am|em|a|y|o)?\b(?:[ \t]+si[ęe]\b)?"
-    r"|\b(?:dat[aęąy][ \t]+i[ \t]+miejsc[ea]m?|miejsc[ea][ \t]+i[ \t]+dat[aęąy]|dat[ęąy])"
-    r"[ \t]+urodzenia|\bdata[ \t]+ur\.))"
+    r"|\b(?:dat[aęąy][ \t]+i[ \t]+miejsc[ea]m?|miejsc[ea][ \t]+i[ \t]+dat[aęąy]"
+    r"|dat[ęąy]|dacie|dzie[ńn])"
+    r"[ \t]+urodzenia|\bdata[ \t]+ur(?:\.|(?=[ \t]*[:=]))))"
 )
 #: Whose date it is and how to write it, before the colon.
 _BIRTH_WHOSE = (
@@ -597,12 +602,15 @@ _DOCUMENT_SERIES = frozenset(
 
 #: What may stand between a label and its value: a word for a number, "to", or whose it is and a
 #: colon, "PESEL klienta:". See _WHOSE.
-_LABEL_END = r"(?:[ \t]+to|(?:[ \t]+[a-ząćęłńóśźż]{3,20}){1,2}(?=[ \t]*:))?\.?\s*(?:[:(-]\s*)?$"
+_LABEL_END = (
+    r"(?:[ \t]+to|(?:[ \t]+[a-ząćęłńóśźż]{3,20}){1,2}(?=[ \t]*:))?\.?"
+    r"(?:[ \t]*\([^()\n]{1,30}\)(?=[ \t]*:))?\s*(?:(?:[-=]>|[:(-])\s*)?$"
+)
 #: Words that end right before an ID card number: "dowód osobisty nr", "seria i numer:", "dowodem
 #: osobistym o numerze", "dow. os.".
 _ID_CARD_LABEL = re.compile(
-    r"(?i)(?:dow[oó]d\w*|dow\.(?:\s*os\.)?|seri[aięy]\w*|identity\s+card|id\s+card)"
-    r"(?:[\s:,]+(?:osobist\w*|seri[aięy]|(?:i|o)\s+numer\w*|nr|no|number|numer\w*|to)\.?){0,4}"
+    r"(?i)(?:dow[oó]d\w*|dow\.(?:\s*os(?:ob)?\.)?|seri[aięy]\w*|identity\s+card|id\s+card)"
+    r"(?:[\s:,]+(?:osobist\w*|seri[aięy]|(?:i|o)\s+(?:numer\w*|nr)|nr|no|number|numer\w*|to)\.?){0,4}"
     rf"{_LABEL_END}"
 )
 #: Words that end right before a passport number: "nr paszportu:", "passport no.".
@@ -962,7 +970,7 @@ PATTERNS: list[Rule] = [
     (
         "PL_ID",
         re.compile(
-            rf"(?<![^\W_])(?:[A-Z]{{3}}(?: ?|-|{_SERIES_NR})\d{{6}}(?![A-Z\d])"
+            rf"(?<![^\W_])(?:[A-Z]{{3}}(?: ?|-|{_SERIES_NR})\d{{3}} ?\d{{3}}(?![A-Z\d])"
             r"|[a-z]{3}\d{6}(?![^\W_]))"
         ),
         None,
@@ -1324,8 +1332,8 @@ def _locate_pl_id(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     value = match.group()
     if _follows(_ID_CARD_LABEL, text, match):
         return [match.span()]  # its label names it, typo or not, as with a PESEL
-    if not value[3:].strip(" ").isdigit():
-        return []  # "ABC-123456" is a product's code as often
+    if re.fullmatch(r"[A-Za-z]{3} ?\d{6}", value) is None:
+        return []  # "ABC-123456" is a product's code as often, and "ABC 123 456" an amount
     if not is_valid_pl_id(value) or value[:3].upper() in _NOT_AN_ID_SERIES:
         return []
     return [match.span()]

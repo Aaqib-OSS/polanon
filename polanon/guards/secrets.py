@@ -121,16 +121,17 @@ _NAMED_ASSIGNMENT = re.compile(
 #: says what it is, "hasło brzmi Zima2026!", and after "pass:", which is also "Pass: 12 tests". The
 #: value must look like a password: "hasło do poczty to podstawa" is advice.
 _SAID = re.compile(
-    r"(?i)(?<![A-Za-z0-9])(?:(?:has[łl]o|password|kod\s+dost[ęe]pu)"
+    r"(?i)(?<![A-Za-z0-9])(?:(?:has[łl](?:o|em)|password|kod\s+dost[ęe]pu)"
     r"(?:[ \t]+(?:do|dla|od|na)(?:[ \t]+[^\W\d_][\w-]{0,19}){1,3}?)?"
     r"[ \t]+(?:to|brzmi|jest|is)[ \t]*:?"
     r"|pass[ \t]*[:=])[ \t]*" + _VALUE.format(stop=",;", shortest=6)
 )
 #: The six digits of a BLIK payment, "kod BLIK: 123456". "BLIK 123456 zł" is an amount.
 _BLIK = re.compile(
-    r"(?i)(?<!\w)kod(?:u|em)?[ \t]{1,9}(?:p[łl]atno[śs]ci[ \t]{1,9})?BLIK(?:-?(?:a|u|iem))?"
-    r"(?:[ \t]{1,9}to)?"
-    r"[ \t]{0,9}[:=-]?[ \t]{0,9}(?P<value>\d{3}[ -]?\d{3})(?!\d)"
+    r"(?i)(?<!\w)(?:kod(?:u|em)?[ \t]{1,9}(?:p[łl]atno[śs]ci[ \t]{1,9})?BLIK(?:-?(?:a|u|iem))?"
+    r"(?:[ \t]{1,9}to)?[ \t]{0,9}[:=-]?"
+    r"|BLIK[ \t]{0,9}:(?![ \t]{0,9}\d{3}[ -]?\d{3}[ \t]{0,9}(?:[.,]\d|z[łl]|PLN)))"
+    r"[ \t]{0,9}(?P<value>\d{3}[ -]?\d{3})(?!\d)"
 )
 
 #: A PIN is four to eight digits, shorter than any other labelled secret, so it gets its own rule:

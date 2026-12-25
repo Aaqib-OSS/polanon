@@ -149,9 +149,10 @@ def is_a_name(value: str) -> bool:
 _SURNAME_FIELD = re.compile(
     r"(?<![\w.])(?i:nazwisko|surname|last[ \t]+name|family[ \t]+name)"
     r"(?:[ \t]+(?:i[ \t]+imi(?:ę|e|ona)|[^\W\d_A-Z]{3,20})){0,2}"
-    rf"(?:[ \t]*:|[ \t]+to(?=[ \t]))[ \t]*(?P<value>{_FULL_NAME})"
+    rf"(?:[ \t]*:|[ \t]+to(?=[ \t]))[ \t]*(?P<under>\r?\n[ \t]*)?(?P<value>{_FULL_NAME})"
 )
 _WORD = re.compile(r"\S+")
+_REST_OF_LINE = re.compile(r"[ \t]*(?=[\r\n]|\Z)")
 
 
 def surnames(text: str) -> Iterator[tuple[int, int]]:
@@ -167,5 +168,7 @@ def surnames(text: str) -> Iterator[tuple[int, int]]:
             if number and (names_a_field(word[0]) or text[word.end() : word.end() + 1] == ":"):
                 kept = start + len(text[start : word.start()].rstrip())
                 break
+        if match["under"] and _REST_OF_LINE.match(text, kept) is None:
+            continue  # the next line is a sentence or another label, not the value of this one
         if is_a_surname(text[start:kept]):
             yield start, kept
