@@ -661,6 +661,12 @@ Co robi z jednym wywołaniem:
   przechodzą tylko ustawienia modelu i jego narzędzi: `temperature`, `provider`, `tool_choice`,
   adres i nagłówki serwera MCP oraz wzorzec, do którego ma pasować odpowiedź (`guided_regex`,
   `guided_grammar`, `pattern` w schemacie), więc nie wpisuj tam danych osobowych.
+- Nagłówków nie maskuje, więc dalej idą tylko te, które czyta API dostawcy: klucz, `Accept`,
+  `User-Agent`, `Idempotency-Key`, `X-Client-Request-Id`, `HTTP-Referer`, `X-Title`, `X-App` oraz
+  zaczynające się od `OpenAI-`, `Anthropic-`, `X-OpenRouter-` albo `X-Stainless-`. Każdy inny, na
+  przykład `X-Forwarded-For` od proxy albo `X-User-Email` od czatu, zostaje w bramce.
+  `--pass-header NAZWA`, podane tyle razy, ile trzeba, przekazuje jeszcze jeden, na przykład
+  `Helicone-Auth`; ciasteczka nigdy nie idą dalej, a ciasteczka dostawcy nie wracają.
 - Obrazu, pliku ani dźwięku nie da się zamaskować, więc takie wywołanie jest odrzucane;
   `--drop-unsupported` pomija taką treść i wysyła resztę, a `--pass-unsupported` wysyła ją do
   dostawcy taką, jaka jest, bez maskowania, razem z nazwą pliku, gdy chcesz, żeby model ją widział.
@@ -728,7 +734,8 @@ który systemd wysyła każdemu procesowi usługi, docierają też do workerów:
 a bramka kończy maskowane wywołania, zanim je zatrzyma.
 
 Klucze zostają u tego, kto uruchamia bramkę, i są brane wyłącznie ze zmiennych środowiskowych.
-Domyślnie bramka przekazuje dalej klucz narzędzia; `POLANON_UPSTREAM_KEY` wysyła zamiast niego
+Domyślnie bramka przekazuje dalej klucz narzędzia, także wysłany jako `api-key` albo
+`x-goog-api-key`; `POLANON_UPSTREAM_KEY` wysyła zamiast niego
 inny, jako token bearer albo, do Anthropic, jako `x-api-key`. Bramka słucha na `127.0.0.1`.
 Żeby była dostępna z innego komputera, ustaw `--host` i `POLANON_GATEWAY_KEY`, który każdy
 klient musi wtedy wysyłać, jako token bearer albo jako `x-api-key`: bez tego klucza bramka odmawia

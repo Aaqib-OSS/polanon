@@ -254,6 +254,10 @@ calls, the keys or the logs. What it protects:
   the gateway holds for its provider, not even with a call a browser sends without a preflight.
   The provider's own CORS headers are dropped, so a provider's `*` lets no page read an answer,
   and the browser's `Origin` and `Referer` do not go on to the provider.
+- **What the headers say.** They are not masked. Only those a provider's API reads go on, and those
+  the operator names with `--pass-header`; a proxy's `X-Forwarded-For`, a chat's `X-User-Email`
+  and cookies stay at the gateway, and the client's key goes on only where neither
+  `POLANON_GATEWAY_KEY` nor `POLANON_UPSTREAM_KEY` is set.
 - **What it keeps.** Nothing on disk: each call is masked and restored with a mapping that lives as
   long as the call. The log holds the path, the status, the time and counts of masked types. With
   `--workers` a call goes to one of the gateway's own processes and comes back masked, with its

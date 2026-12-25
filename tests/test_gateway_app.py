@@ -1331,3 +1331,99 @@ async def test_a_password_in_the_upstream_reaches_the_provider_and_never_the_log
     login = httpx.BasicAuth("operator", "atrapa-hasla")._auth_header
     for request, _ in provider.requests:
         assert request.headers["authorization"] == login
+
+
+#: What a proxy, a chat or an HTTP library adds to a call, and no provider's API reads.
+NOT_THE_PROVIDER_S = {
+    "x-forwarded-for": "192.0.2.7",
+    "x-real-ip": "192.0.2.7",
+    "forwarded": "for=192.0.2.7",
+    "x-user-email": "jan.testowy@example.com",
+    "accept-language": "pl",
+    "connection": "close, x-title",
+    "x-title": "named in Connection",
+    "proxy-connection": "keep-alive",
+    "trailer": "x-t",
+    "expect": "100-continue",
+    "content-encoding": "identity",
+}
+#: What the clients of the providers' APIs send, and the providers read.
+THE_PROVIDER_S = {
+    "openai-organization": "org-test",
+    "anthropic-beta": "tools-test",
+    "x-stainless-lang": "python",
+    "http-referer": "https://app.example",
+    "user-agent": "tool/1.0",
+}
+
+
+@pytest.mark.parametrize("path", ["/v1/chat/completions", "/v1/models"])
+async def test_only_the_headers_a_provider_reads_go_on(path):
+    """A header is not masked, so one that names the user went to the provider in clear."""
+    provider = Provider()
+    headers = {**NOT_THE_PROVIDER_S, **THE_PROVIDER_S}
+    async with client(provider) as gw:
+        if path.endswith("models"):
+            await gw.get(path, headers=headers)
+        else:
+            await gw.post(path, json=chat("Hej."), headers=headers)
+    got = provider.requests[0][0].headers
+    assert {name: got.get(name) for name in THE_PROVIDER_S} == THE_PROVIDER_S
+    assert got["connection"] == "keep-alive"  # the gateway's own connection
+    assert [name for name in NOT_THE_PROVIDER_S if name != "connection" and name in got] == []
+
+
+async def test_a_header_the_operator_names_goes_on_and_no_other():
+    provider = Provider()
+    sent = {"helicone-auth": "Bearer h", "x-user-email": "jan.testowy@example.com"}
+    async with client(provider, pass_headers=("Helicone-Auth",)) as gw:
+        await gw.post("/v1/chat/completions", json=chat("Hej."), headers=sent)
+    got = provider.requests[0][0].headers
+    assert got["helicone-auth"] == "Bearer h"
+    assert "x-user-email" not in got
+
+
+@pytest.mark.parametrize("name", ["Authorization", "api-key", "Cookie", "Connection", "a b", ""])
+def test_a_header_that_ends_at_the_gateway_cannot_be_passed_on(name):
+    with pytest.raises(ValueError, match=r"cannot be passed on|not the name of a header"):
+        GatewayConfig(pass_headers=(name,))
+    with pytest.raises(ValueError, match="tuple"):
+        GatewayConfig(pass_headers="Helicone-Auth")
+
+
+@pytest.mark.parametrize("name", ["api-key", "x-goog-api-key"])
+async def test_a_client_s_key_goes_on_only_when_the_gateway_has_no_key(name):
+    """Azure's and Google's clients send their key in a header of its own."""
+    for keys, expected in [
+        ({}, "sk-client"),
+        ({"gateway_key": "local-secret"}, None),
+        ({"upstream_key": "sk-operator"}, None),
+    ]:
+        provider = Provider()
+        headers = {name: "sk-client"}
+        if "gateway_key" in keys:
+            headers["authorization"] = "Bearer local-secret"
+        async with client(provider, **keys) as gw:
+            await gw.post("/v1/chat/completions", json=chat("Hej."), headers=headers)
+        assert provider.requests[0][0].headers.get(name) == expected
+
+
+@pytest.mark.parametrize("status", [200, 429])
+async def test_the_headers_of_the_provider_s_connection_do_not_come_back(status):
+    own = {
+        "connection": "upgrade, x-hop",
+        "x-hop": "1",
+        "upgrade": "h2c",
+        "proxy-authenticate": "Basic",
+        "trailer": "x-t",
+    }
+
+    def provider(request):
+        answer = {"id": "r1", "choices": []}
+        return httpx.Response(status, json=answer, headers={**own, "retry-after": "3"})
+
+    async with client(provider) as gw:
+        response = await gw.post("/v1/chat/completions", json=chat("Hej."))
+    assert response.status_code == status
+    assert [name for name in own if name in response.headers] == []
+    assert response.headers["retry-after"] == "3"

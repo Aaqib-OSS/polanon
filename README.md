@@ -642,6 +642,12 @@ What it does with a call:
   `provider`, `tool_choice`, the address and the headers of an MCP server, and the pattern an
   answer must match (`guided_regex`, `guided_grammar`, a schema's `pattern`), so keep personal data
   out of those.
+- Headers are not masked, so only those a provider's API reads go on: the key, `Accept`,
+  `User-Agent`, `Idempotency-Key`, `X-Client-Request-Id`, `HTTP-Referer`, `X-Title`, `X-App` and
+  those that start with `OpenAI-`, `Anthropic-`, `X-OpenRouter-` or `X-Stainless-`. Every other
+  one, such as a proxy's `X-Forwarded-For` or a chat's `X-User-Email`, stays at the gateway.
+  `--pass-header NAME`, given as many times as needed, passes one more on, such as
+  `Helicone-Auth`; cookies never go on, and neither do the provider's come back.
 - An image, a file or audio cannot be masked, so the call is refused; `--drop-unsupported` leaves
   such content out and sends the rest, and `--pass-unsupported` sends it to the provider as it is,
   unmasked, with a file's name, for an operator who wants the model to see it.
@@ -707,7 +713,8 @@ systemd sends every process of a service reach the workers too: they ignore them
 gateway finishes the calls it is masking before it stops them.
 
 Keys stay with whoever runs the gateway, and come from the environment only. By default the
-tool's own key is passed on; `POLANON_UPSTREAM_KEY` sends another one instead, as a bearer
+tool's own key is passed on, also one sent as `api-key` or `x-goog-api-key`;
+`POLANON_UPSTREAM_KEY` sends another one instead, as a bearer
 token or, to Anthropic, as `x-api-key`. The gateway listens on `127.0.0.1`. To reach it from
 another machine, set `--host` and `POLANON_GATEWAY_KEY`, which every client must then send,
 as a bearer token or as `x-api-key`: without the key it refuses to start. The log names the path, the

@@ -79,6 +79,13 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - **A password in `--upstream` is never logged.** Given `https://user:password@host/v1`, the gateway
   wrote it to its log with every call, and to the line it prints when it starts. It is still sent to
   the provider, as basic authentication, and is in no address the gateway shows.
+- **The gateway passes on only the headers a provider's API reads.** Any header it did not know went
+  to the provider in clear, `X-Forwarded-For` and `X-Real-IP` of a proxy and `X-User-Email` of a
+  chat among them, and so did a client's key in `api-key` or `x-goog-api-key` beside
+  `POLANON_GATEWAY_KEY`, and headers of the client's own connection. The README lists those that go
+  on. **A tool whose provider needs another one now needs `--pass-header NAME`**
+  (`GatewayConfig.pass_headers`), such as `--pass-header Helicone-Auth`. Headers of the provider's
+  connection, such as `Upgrade`, no longer come back.
 
 ## [0.5.2] - 2026-12-20
 

@@ -60,21 +60,32 @@ Scope = dict[str, Any]
 Receive = Callable[[], Awaitable[dict[str, Any]]]
 Send = Callable[[dict[str, Any]], Awaitable[None]]
 
-#: Headers of the client's request that are never passed on: the connection's own, the body's,
-#: cookies, the client's credentials, which the gateway handles itself, and the page a browser
-#: calls from: the call to the provider is the gateway's own, and the browser's origin is the
-#: gateway's to answer, not the provider's.
-_NOT_FORWARDED = frozenset(
-    {"host", "content-length", "connection", "keep-alive", "transfer-encoding", "te", "upgrade"}
-    | {"accept-encoding", "authorization", "proxy-authorization", "cookie", "x-api-key"}
-    | {"origin", "referer"}
+#: Headers of the client's request that go on to the provider: those its API reads. A header is
+#: not masked, and any other may name the user, as X-Forwarded-For and a chat's X-User-Email do.
+_FORWARDED = frozenset(
+    {"accept", "user-agent", "idempotency-key", "x-client-request-id"}
+    | {"http-referer", "x-title", "x-app"}
 )
-#: Headers of the provider's response that describe a body the gateway rewrites, and its cookies: a
-#: client's cookies never go on, so one it got back would be of no use.
-_NOT_RETURNED = frozenset(
-    {"content-length", "content-encoding", "transfer-encoding", "connection", "keep-alive"}
-    | {"set-cookie"}
+_FORWARDED_PREFIXES = ("openai-", "anthropic-", "x-openrouter-", "x-stainless-")
+#: Where the clients of the providers' APIs send their key.
+_CLIENT_KEYS = ("authorization", "x-api-key", "api-key", "x-goog-api-key")
+#: Headers of one connection, the client's or the provider's, which end at the gateway.
+_CONNECTION = frozenset(
+    {"connection", "keep-alive", "proxy-connection", "te", "trailer", "transfer-encoding"}
+    | {"upgrade", "proxy-authenticate", "proxy-authorization"}
 )
+#: Headers the operator cannot pass on either: the connection's, the body's, which the gateway
+#: writes anew, cookies, the client's keys, which the gateway handles itself, and the page a
+#: browser calls from, which is the gateway's to answer, not the provider's.
+_NEVER_FORWARDED = _CONNECTION.union(
+    {"host", "content-length", "content-type", "content-encoding", "accept-encoding", "expect"},
+    {"cookie", "origin", "referer"},
+    _CLIENT_KEYS,
+)
+#: Headers of the provider's response that never go back: the connection's, those that describe a
+#: body the gateway rewrites, and its cookies: a client's cookies never go on, so one it got back
+#: would be of no use.
+_NOT_RETURNED = _CONNECTION | {"content-length", "content-encoding", "set-cookie"}
 #: The list of models, or one model by its id, which may hold slashes: ``meta-llama/Llama-3.1-8B``.
 #: The path is part of an address at the provider, asked with the operator's key, so a segment
 #: ``..``, an escape or a ``?`` in it, which would lead to another address, makes it no model's.
@@ -144,6 +155,10 @@ class GatewayConfig:
             the machine, which send no origin: the token does. None leaves the extension API to
             the gateway key when there is one, and open to every program that reaches the gateway
             when there is not.
+        pass_headers: headers of the client's request to pass on to the provider, unmasked,
+            besides those the providers' APIs read, such as ``Helicone-Auth``. Any other header
+            stays at the gateway. The client's keys, cookies and the connection's own headers are
+            refused.
     """
 
     upstream: str | None = field(default=None, repr=False)
@@ -157,11 +172,13 @@ class GatewayConfig:
     workers: int = 1
     cors_origins: tuple[str, ...] = ()
     extension_token: str | None = field(default=None, repr=False)
+    pass_headers: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         """Refuse workers fewer than one, an origin no browser sends, a token no client can send.
 
-        The origins are kept as a browser sends them: in lower case, without a slash at the end.
+        So is a header that may not be passed on. The origins are kept as a browser sends them: in
+        lower case, without a slash at the end; the headers in lower case.
         """
         if isinstance(self.workers, bool) or not isinstance(self.workers, int) or self.workers < 1:
             raise ValueError(f"workers is 1 or more, not {self.workers!r}")
@@ -169,6 +186,10 @@ class GatewayConfig:
         if isinstance(origins, str):
             raise ValueError("cors_origins is a tuple of origins, such as ('app://obsidian.md',)")
         object.__setattr__(self, "cors_origins", tuple(map(cors_origin, self.cors_origins)))
+        headers: object = self.pass_headers
+        if isinstance(headers, str):
+            raise ValueError("pass_headers is a tuple of names, such as ('Helicone-Auth',)")
+        object.__setattr__(self, "pass_headers", tuple(map(_passed_header, self.pass_headers)))
         token = self.extension_token
         if token is not None and not (isinstance(token, str) and _BEARER_TOKEN.fullmatch(token)):
             # The token itself stays out of the message, as every key does.
@@ -205,6 +226,19 @@ def cors_origin(value: str) -> str:
             "has one, such as app://obsidian.md or http://localhost:3000"
         )
     return origin
+
+
+def _passed_header(name: str) -> str:
+    """The name of a header the operator passes on, in lower case, if it may be passed on."""
+    header = name.strip().lower()
+    if not re.fullmatch(_HEADER_NAME, header):
+        raise ValueError(f"{name!r} is not the name of a header, such as Helicone-Auth")
+    if header in _NEVER_FORWARDED:
+        raise ValueError(
+            f"{name!r} cannot be passed on: the client's keys, cookies and the headers of its own "
+            "connection end at the gateway"
+        )
+    return header
 
 
 def without_login(upstream: str) -> tuple[str, tuple[str, str] | None]:
@@ -726,20 +760,25 @@ class Gateway:
         """The client's headers to pass on, with the key the provider should get.
 
         Anthropic's API takes its key as ``x-api-key``, the OpenAI API as a bearer token. With a
-        gateway key the client's own key is the gateway's, and never goes on.
+        gateway key the client's own key is the gateway's, and never goes on. A header the client
+        named in ``Connection`` is meant for the gateway alone.
         """
-        headers = {
-            name.decode("latin-1"): value.decode("latin-1")
-            for name, value in scope.get("headers", [])
-            if name.decode("latin-1").lower() not in _NOT_FORWARDED
-        }
+        ended = {
+            name.strip().lower() for name in (_header(scope, "connection") or "").split(",")
+        } | _NEVER_FORWARDED
+        headers = {}
+        for raw_name, value in scope.get("headers", []):
+            name = raw_name.decode("latin-1").lower()
+            known = name in _FORWARDED or name.startswith(_FORWARDED_PREFIXES)
+            if (known or name in self._config.pass_headers) and name not in ended:
+                headers[name] = value.decode("latin-1")
         if self._config.upstream_key:
             if anthropic:
                 headers["x-api-key"] = self._config.upstream_key
             else:
                 headers["authorization"] = f"Bearer {self._config.upstream_key}"
         elif self._config.gateway_key is None:
-            for name in ("authorization", "x-api-key"):
+            for name in _CLIENT_KEYS:
                 client_key = _header(scope, name)
                 if client_key:
                     headers[name] = client_key
@@ -838,14 +877,18 @@ async def _preflight(scope: Scope, send: Send) -> int:
     return 204
 
 
-def _passed_back(name: str) -> bool:
-    """Whether a header of the provider's answer goes back to the client.
+def _passed_back(headers: httpx.Headers) -> list[tuple[bytes, bytes]]:
+    """The headers of the provider's answer that go back to the client.
 
     The provider's CORS headers never do: which web pages may read the gateway's answers is the
     operator's to say, with ``--cors-origin``, and a provider's ``*`` would let any page read them.
     """
-    name = name.lower()
-    return name not in _NOT_RETURNED and not name.startswith("access-control-")
+    ended = {name.strip().lower() for name in headers.get("connection", "").split(",")}
+    return [
+        (name.encode("latin-1"), value.encode("latin-1"))
+        for name, value in headers.items()
+        if name not in _NOT_RETURNED | ended and not name.startswith("access-control-")
+    ]
 
 
 def _json_of(response: httpx.Response) -> Any:
@@ -1073,11 +1116,7 @@ async def _send_json(
     body = json.dumps(payload, ensure_ascii=False).encode()
     headers = [(b"content-type", b"application/json")]
     if upstream is not None:
-        headers += [
-            (name.encode("latin-1"), value.encode("latin-1"))
-            for name, value in upstream.items()
-            if _passed_back(name) and name.lower() != "content-type"
-        ]
+        headers += [item for item in _passed_back(upstream) if item[0] != b"content-type"]
     headers.append((b"content-length", str(len(body)).encode()))
     await send({"type": "http.response.start", "status": status, "headers": headers})
     await send({"type": "http.response.body", "body": body})
@@ -1086,11 +1125,7 @@ async def _send_json(
 async def _send_raw(send: Send, response: httpx.Response) -> None:
     """Pass the provider's answer on as it came: an error, a list of models or embeddings."""
     body = response.content
-    headers = [
-        (name.encode("latin-1"), value.encode("latin-1"))
-        for name, value in response.headers.items()
-        if _passed_back(name)
-    ]
+    headers = _passed_back(response.headers)
     headers.append((b"content-length", str(len(body)).encode()))
     await send({"type": "http.response.start", "status": response.status_code, "headers": headers})
     await send({"type": "http.response.body", "body": body})

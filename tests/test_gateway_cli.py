@@ -482,3 +482,11 @@ def test_the_arbiter_reaches_the_guards_and_the_banner(tmp_path, monkeypatch, ca
     assert status == 0
     assert isinstance(served.app._anonymizer.guards[-1], ArbiterGuard)
     assert "pl_core_news_md and FastPDN, the arbiter deciding" in capsys.readouterr().err
+
+
+def test_the_headers_to_pass_on_reach_the_gateway(capsys):
+    _, served = run([*UPSTREAM, "--pass-header", "Helicone-Auth", "--pass-header", "X-Trace"])
+    assert served.app._config.pass_headers == ("helicone-auth", "x-trace")
+    status, _ = run([*UPSTREAM, "--pass-header", "Cookie"])
+    assert status == BAD_SETTING
+    assert "'Cookie' cannot be passed on" in capsys.readouterr().err

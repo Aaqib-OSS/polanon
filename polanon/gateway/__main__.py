@@ -114,6 +114,7 @@ def main(
             workers=args.workers,
             cors_origins=tuple(args.cors_origin),
             extension_token=extension_token,
+            pass_headers=tuple(args.pass_header),
         )
         app = Gateway(anonymizer, config, build=functools.partial(worker_anonymizer, args))
     except ValueError as exc:
@@ -218,6 +219,15 @@ def _parser() -> argparse.ArgumentParser:
         "Obsidian's plugins or chrome-extension://<id> for an extension: its preflight is "
         "answered and the answers name it; may be given many times, never as *. A call from any "
         "other web page is refused",
+    )
+    parser.add_argument(
+        "--pass-header",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="a header of the tool's calls to pass on to the provider, unmasked, besides those the "
+        "providers' APIs read, such as Helicone-Auth; may be given many times. Every other header "
+        "stays at the gateway",
     )
     parser.add_argument(
         "--token",
