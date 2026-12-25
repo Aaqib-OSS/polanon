@@ -334,6 +334,20 @@ def refuse_if_it_unpacks_too_far(path: Path, *, streamed: Callable[[str], bool])
         raise UnsupportedFileError(UNPACKS_TOO_LARGE)
 
 
+def refuse_strict_workbook(path: Path) -> None:
+    """Refuse a workbook saved as a "Strict Open XML Spreadsheet", which openpyxl reads as empty.
+
+    Raises:
+        ValueError: for one; :func:`parsing` turns it into :data:`UNREADABLE`.
+    """
+    with zipfile.ZipFile(path) as archive:
+        for name in archive.namelist():
+            if name.startswith("xl/") and name.endswith(".xml") and "/media/" not in name:
+                with archive.open(name) as part:
+                    if b"http://purl.oclc.org/ooxml/spreadsheetml/main" in part.read(4096):
+                        raise ValueError("the workbook is not in the namespace openpyxl reads")
+
+
 def _from_docx(path: Path, max_chars: int | None) -> str:
     from docx import Document
 
@@ -359,6 +373,7 @@ def _from_xlsx(path: Path, max_chars: int | None) -> str:
     refuse_if_it_unpacks_too_far(
         path, streamed=lambda name: name.startswith(("xl/worksheets/", "xl/media/"))
     )
+    refuse_strict_workbook(path)
     workbook = load_workbook(str(path), read_only=True, data_only=True)
 
     def parts() -> Iterator[str]:

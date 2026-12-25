@@ -1100,3 +1100,24 @@ def test_a_docx_with_content_types_in_capitals_is_masked(tmp_path, anonymizer):
     text = archive_text(target)
     assert PESEL not in text
     assert OTHER_PESEL not in text
+
+
+def test_a_strict_workbook_is_refused_rather_than_copied_empty(tmp_path, anonymizer):
+    """openpyxl finds no cell in one: the copy was an empty workbook, with no error."""
+    openpyxl = pytest.importorskip("openpyxl")
+    book = openpyxl.Workbook()
+    book.active["A1"] = f"PESEL {PESEL}"
+    plain, source, target = (tmp_path / name for name in ("a.xlsx", "strict.xlsx", "kopia.xlsx"))
+    book.save(plain)
+    with zipfile.ZipFile(plain) as old, zipfile.ZipFile(source, "w") as new:
+        for name in old.namelist():
+            data = old.read(name).replace(
+                b"http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+                b"http://purl.oclc.org/ooxml/spreadsheetml/main",
+            )
+            new.writestr(name, data)
+    with pytest.raises(UnsupportedFileError, match=UNREADABLE):
+        mask_file(source, target, anonymizer)
+    assert not target.exists()
+    with pytest.raises(UnsupportedFileError, match=UNREADABLE):
+        extract_text(source)

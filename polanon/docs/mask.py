@@ -33,6 +33,7 @@ from polanon.docs.extract import (
     naming,
     parsing,
     refuse_if_it_unpacks_too_far,
+    refuse_strict_workbook,
     require_extra,
 )
 from polanon.turn import settled
@@ -258,6 +259,7 @@ def _mask_workbook(
     with parsing(source):
         # Unlike reading for text, masking holds every worksheet in memory at once.
         refuse_if_it_unpacks_too_far(source, streamed=lambda name: name.startswith("xl/media/"))
+        refuse_strict_workbook(source)
         workbook = _xlsx.load(source)
         segments = _xlsx.segments(workbook)
     result = mask_segments(anonymizer, segments, mapping)
