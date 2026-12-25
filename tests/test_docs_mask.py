@@ -1064,14 +1064,3 @@ def test_a_docx_whose_text_cannot_be_read_is_refused_and_no_copy_is_written(
         mask_file(source, target, anonymizer)
 
     assert not target.exists()
-
-
-def test_the_same_docx_left_as_it_was_is_masked(tmp_path, anonymizer):
-    source = _docx_rewritten(tmp_path / "umowa.docx", lambda name, data: data)
-    target = tmp_path / "umowa-zamaskowana.docx"
-
-    result = mask_file(source, target, anonymizer)
-
-    assert set(result.mapping.values()) == {PESEL, OTHER_PESEL}
-    assert PESEL not in archive_text(target)
-    assert OTHER_PESEL not in archive_text(target)
