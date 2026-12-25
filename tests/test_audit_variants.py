@@ -5,6 +5,9 @@ Each test fails on the code before it, with invented data only. The numbers are 
 """
 
 import json
+import socket
+import threading
+import time
 
 import httpx
 import pytest
@@ -210,6 +213,38 @@ async def _headers_sent(headers):
     async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         assert (await client.get("/v1/models", headers=headers)).status_code == 200
     return seen
+
+
+# --- A176: a connection in use is not one left open ---
+
+
+def test_a176_a_connection_that_keeps_calling_is_not_closed():
+    uvicorn = pytest.importorskip("uvicorn")
+    from polanon.gateway._server import server_config
+
+    app = Gateway(ANONYMIZER, GatewayConfig(request_timeout=0.4))
+    server = uvicorn.Server(server_config(app, "127.0.0.1", 0, log_level="error"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        while not server.started:
+            time.sleep(0.01)
+        port = server.servers[0].sockets[0].getsockname()[1]
+        call = b"GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as connection:
+            for _ in range(16):  # twice the time a client has to begin a request
+                connection.sendall(call)
+                answered = b""
+                while b'"language_model"' not in answered:  # the head and the body come apart
+                    received = connection.recv(4096)
+                    assert received
+                    answered += received
+                time.sleep(0.05)
+            connection.sendall(call[:20])  # begun and never finished: closed as before
+            assert connection.recv(4096) == b""
+    finally:
+        server.should_exit = True
+        thread.join(5)
 
 
 # --- A177: more surnames that change their stem ---

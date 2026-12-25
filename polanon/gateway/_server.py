@@ -43,11 +43,23 @@ class LimitedProtocol(H11Protocol):
         super().data_received(data)
         if self._idle():
             self._wait()
+        else:
+            self._came()
+
+    def on_response_complete(self) -> None:
+        """Give the next request on the connection its own time to come.
+
+        Counted from the opening of the connection, the time ran out between two calls of a client
+        that kept using it, and the next call was sent into a connection being closed.
+        """
+        super().on_response_complete()
+        if self._idle() and not self.transport.is_closing():
+            self._came()
+            self._wait()
 
     def connection_lost(self, exc: Exception | None) -> None:
         """Forget the connection."""
-        if self._late is not None:
-            self._late.cancel()
+        self._came()
         super().connection_lost(exc)
 
     def _idle(self) -> bool:
@@ -57,6 +69,11 @@ class LimitedProtocol(H11Protocol):
     def _wait(self) -> None:
         if self._late is None:
             self._late = asyncio.get_running_loop().call_later(self.seconds, self._too_late)
+
+    def _came(self) -> None:
+        if self._late is not None:
+            self._late.cancel()
+            self._late = None
 
     def _too_late(self) -> None:
         self._late = None
