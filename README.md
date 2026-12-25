@@ -252,7 +252,9 @@ also before the place it was recognised. Who wrote, changed or commented on a do
 rather than masked. A pivot table keeps a copy of all its source rows, so it is left out of the
 masked workbook and its cells stay as values; a chart drops its copies of the cells and reads the
 masked ones when the file is opened. Pictures inside a document, the names of sheets, which
-formulas refer to, and file names stay as they are.
+formulas refer to, and file names stay as they are. So do some places few files use, such as the
+lists of a form, SmartArt, the filters of a sheet and macros: the
+[threat model](https://github.com/boromat/polanon/blob/main/docs/THREAT_MODEL.md) lists them.
 
 A file gets the safeguards an upload to a server would: an Office file that declares it unpacks
 past 200 MB, or past 64 MB of XML read whole, is refused unread, and so is one that asks for far more

@@ -262,7 +262,9 @@ maskowana wszędzie, także przed miejscem, w którym ją rozpoznano. Kto napisa
 skomentował dokument, jest usuwane, a nie maskowane. Tabela przestawna przechowuje kopię wszystkich
 wierszy źródłowych, więc w zamaskowanym skoroszycie jej nie ma, a jej komórki zostają jako
 wartości; wykres porzuca swoje kopie komórek i przy otwarciu pliku czyta zamaskowane. Obrazy
-w dokumencie, nazwy arkuszy, do których odwołują się formuły, i nazwy plików zostają bez zmian.
+w dokumencie, nazwy arkuszy, do których odwołują się formuły, i nazwy plików zostają bez zmian. Tak
+samo kilka rzadszych miejsc, na przykład listy formularza, SmartArt, filtry arkusza i makra: wymienia
+je [model zagrożeń](https://github.com/boromat/polanon/blob/main/docs/THREAT_MODEL.md).
 
 Plik dostaje te same zabezpieczenia co plik przesłany na serwer: plik Office, który deklaruje, że
 rozpakuje się do ponad 200 MB albo ponad 64 MB XML czytanego w całości, jest odrzucany bez

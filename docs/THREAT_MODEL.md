@@ -115,9 +115,17 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   tool arguments or metadata built from unmasked data are outside it. Before a call,
   `mask_known_values(payload, mapping) == payload` confirms that no value the mapping holds is left
   where the library would mask it.
-- **What a document keeps beside its text.** `polanon.docs.mask_file` masks every text a DOCX or
-  XLSX file keeps, also what Word and Excel do not show, but not the pictures in it: a photographed
-  ID card stays a photograph, and so does an embedded object. The names of sheets, which formulas
+- **What a document keeps beside its text.** `polanon.docs.mask_file` masks the text of a DOCX or
+  XLSX file, with much of what Word and Excel do not show, but not every place a file can keep one.
+  A copy still holds, unmasked: in a DOCX the lists and default values of forms, SmartArt, charts,
+  equations, WordArt and watermarks, embedded HTML, the alternative text of tables and the settings,
+  mail merge among them; in a workbook filters, drop-down lists, conditional formatting, defined
+  names, scenarios, chart sheets, a number in a formula's code and the cells kept of a linked
+  workbook; in an .xlsm its macros and controls. Print such a file to PDF, or mask its text
+  alone, where those may name somebody. Pictures stay too: a photographed
+  ID card stays a photograph, and so does an embedded object. A formula's result is left out when it
+  was worked out from a masked cell, but the cells an array formula fills beside its own are kept as
+  values, and `=LEFT(A1:A9,3)` leaves pieces there. The names of sheets, which formulas
   refer to, and the names of files stay as they are. A masked workbook leaves its pivot tables out,
   since they keep a copy of their source rows. A scan is masked as well as OCR reads it: a PESEL
   it misreads fails its checksum and goes out as read.
