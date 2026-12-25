@@ -267,3 +267,70 @@ def test_calls_at_once_are_masked_side_by_side_in_the_workers(upstream):
     sent = b" ".join(_Provider.received).decode()
     assert "Kowalski" not in sent
     assert "600 100" not in sent
+
+
+@pytest.fixture
+def limited():
+    """The gateway as `polanon-gateway` serves it, with half a second to send a request."""
+    from polanon.gateway._server import server_config
+
+    config = GatewayConfig(request_timeout=0.5, max_calls=2)
+    server = uvicorn.Server(server_config(Gateway(BUILD(), config), "127.0.0.1", 0))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.02)
+    yield server.servers[0].sockets[0].getsockname()[1]
+    server.should_exit = True
+    thread.join(timeout=30)
+
+
+def closed(connection):
+    connection.settimeout(5)
+    try:
+        while connection.recv(4096):
+            pass
+    except ConnectionError:
+        pass
+    except TimeoutError:
+        return False
+    return True
+
+
+@pytest.mark.parametrize(
+    "begun",
+    [
+        b"",
+        b"POST /polanon/mask HTTP/1.1\r\nHost: x\r\n",
+        b"POST /polanon/mask HTTP/1.1\r\nHost: x\r\nContent-Length: 9\r\n\r\n{",
+        b"GET /health HTTP/1.1\r\nHost: x\r\n\r\nGET /health HTTP/1.1\r\n",
+    ],
+    ids=["nothing", "half a head", "half a body", "half a second request"],
+)
+def test_a54_a_real_server_closes_a_connection_left_open(limited, begun):
+    with socket.create_connection(("127.0.0.1", limited)) as connection:
+        connection.sendall(begun)
+        assert closed(connection)
+    assert httpx.get(f"http://127.0.0.1:{limited}/health").status_code == 200
+
+
+def test_a54_a_real_server_holds_a_limited_number_of_connections(limited):
+    held = [socket.create_connection(("127.0.0.1", limited)) for _ in range(8)]
+    try:
+        with socket.create_connection(("127.0.0.1", limited)) as one_more:
+            started = time.perf_counter()
+            assert closed(one_more)
+            assert time.perf_counter() - started < 0.4
+    finally:
+        for connection in held:
+            connection.close()
+
+
+def test_a58_the_health_check_says_whether_the_gateway_answers(limited, tmp_path, monkeypatch):
+    from polanon.gateway import _health
+
+    command = tmp_path / "cmdline"
+    monkeypatch.setattr(_health, "_COMMAND", command)
+    for port, status in ((limited, 0), (1, 1)):
+        command.write_text(f"polanon-gateway\0--port\0{port}\0")
+        assert _health.main() == status

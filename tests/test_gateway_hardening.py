@@ -3,8 +3,6 @@
 import asyncio
 import json
 import logging
-import socket
-import threading
 import time
 
 import pytest
@@ -286,64 +284,6 @@ async def test_a54_a_request_that_does_not_come_is_answered_and_its_connection_c
     start, _ = await asgi(gateway(answer(), request_timeout=0.05), receive)
     assert start["status"] == 408
     assert (b"connection", b"close") in start["headers"]
-
-
-@pytest.fixture
-def served():
-    """The gateway as `polanon-gateway` serves it, with half a second to send a request."""
-    uvicorn = pytest.importorskip("uvicorn")
-    from polanon.gateway._server import server_config
-
-    config = GatewayConfig(request_timeout=0.5, max_calls=2)
-    server = uvicorn.Server(server_config(Gateway(ANONYMIZER, config), "127.0.0.1", 0))
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    while not server.started:
-        time.sleep(0.02)
-    yield server.servers[0].sockets[0].getsockname()[1]
-    server.should_exit = True
-    thread.join(timeout=30)
-
-
-def closed(connection):
-    connection.settimeout(5)
-    try:
-        while connection.recv(4096):
-            pass
-    except ConnectionError:
-        pass
-    except TimeoutError:
-        return False
-    return True
-
-
-@pytest.mark.parametrize(
-    "begun",
-    [
-        b"",
-        b"POST /polanon/mask HTTP/1.1\r\nHost: x\r\n",
-        b"POST /polanon/mask HTTP/1.1\r\nHost: x\r\nContent-Length: 9\r\n\r\n{",
-        b"GET /health HTTP/1.1\r\nHost: x\r\n\r\nGET /health HTTP/1.1\r\n",
-    ],
-    ids=["nothing", "half a head", "half a body", "half a second request"],
-)
-def test_a54_a_real_server_closes_a_connection_left_open(served, begun):
-    with socket.create_connection(("127.0.0.1", served)) as connection:
-        connection.sendall(begun)
-        assert closed(connection)
-    assert httpx.get(f"http://127.0.0.1:{served}/health").status_code == 200
-
-
-def test_a54_a_real_server_holds_a_limited_number_of_connections(served):
-    held = [socket.create_connection(("127.0.0.1", served)) for _ in range(8)]
-    try:
-        with socket.create_connection(("127.0.0.1", served)) as one_more:
-            started = time.perf_counter()
-            assert closed(one_more)
-            assert time.perf_counter() - started < 0.4
-    finally:
-        for connection in held:
-            connection.close()
 
 
 # --- A50, A56, A148, A149: addresses, headers and the log -----------------------------------------
@@ -653,13 +593,3 @@ def test_a58_the_health_check_asks_the_port_the_gateway_was_started_with(argumen
 
     start = ["/usr/local/bin/python", "/usr/local/bin/polanon-gateway", "--host", "0.0.0.0"]  # noqa: S104
     assert _health.address([*start, "--port", "8787", *arguments]) == address
-
-
-def test_a58_the_health_check_says_whether_the_gateway_answers(served, tmp_path, monkeypatch):
-    from polanon.gateway import _health
-
-    command = tmp_path / "cmdline"
-    monkeypatch.setattr(_health, "_COMMAND", command)
-    for port, status in ((served, 0), (1, 1)):
-        command.write_text(f"polanon-gateway\0--port\0{port}\0")
-        assert _health.main() == status

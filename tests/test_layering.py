@@ -35,6 +35,8 @@ ALLOWED_EXTERNAL = {
     ("judge/remote.py", "httpx"),
     ("integrations/haystack.py", "haystack"),
     ("gateway/app.py", "httpx"),
+    # Imported when `polanon-gateway` starts its server, and nowhere else.
+    ("gateway/_server.py", "uvicorn"),
 }
 
 
