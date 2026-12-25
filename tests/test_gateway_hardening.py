@@ -651,3 +651,17 @@ async def test_a189_a_placeholder_for_a_key_stays_in_an_answer():
     answer = {"choices": [{"index": 0, "message": {"content": f"Wpisz {PLACEHOLDER}."}}]}
     response, _ = await call(httpx.Response(200, json=answer), chat(), upstream_key=PLACEHOLDER)
     assert PLACEHOLDER in response.text
+
+
+async def test_a189_sixteen_characters_with_a_digit_are_a_key():
+    key = "sk-abcdefghijk-1"
+    assert len(key) == 16
+    response, _ = await call(httpx.Response(200, json={"detail": key}), chat(), upstream_key=key)
+    assert response.json() == {"detail": "***"}
+
+
+async def test_a189_an_error_in_plain_text_loses_a_key_without_digits_too():
+    response, _ = await call(
+        httpx.Response(502, text=f"bad {PLACEHOLDER}"), chat(), upstream_key=PLACEHOLDER
+    )
+    assert response.text == "bad ***"

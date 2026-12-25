@@ -2573,6 +2573,8 @@ def test_a158_a_town_in_a_field_without_its_colon_is_masked(text, towns):
         "Miasto Radom, reprezentowane przez Prezydenta Miasta",
         "Partnerzy: Gmina Karlino, Miasto Radom, Powiat Lipski",
         "Miasto Kobiet",
+        "Zobacz wystawę, Miasto Radom",
+        "Miasto Radom, wczoraj wieczorem",
         "Miasto Kobiet\nFilm trwa dwie godziny.",
         "City Hall\nPhone 601 234 567",
     ],

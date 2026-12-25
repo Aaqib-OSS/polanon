@@ -41,6 +41,8 @@ def test_a190_a_value_a_formula_puts_together_is_masked(tmp_path, anonymizer, fo
         ('="Jan Kowalski"&"50810112354"', '="<OSOBA_1>"&"<PESEL_1>"'),
         ('="601234567"&"50810112354"', '="<TELEFON_1>"&"<PESEL_1>"'),
         ('=IF(B1="tak","50810112354","508")', '=IF(B1="tak","<PESEL_1>","508")'),
+        ('="Jan Kowalski"&"508"', '="<OSOBA_1>"&"508"'),
+        ('="601234567"&"12"', '="<TELEFON_1>"&"12"'),
         # What is not put together: arguments of another function, a cell between, a product.
         ('=IF(B1,"508101","12354")', None),
         ('="508"&B1&"10112354"', None),
@@ -63,3 +65,25 @@ def _formula_masked(tmp_path, anonymizer, formula):
     book.save(str(source))
     mask_file(source, target, anonymizer)
     return load_workbook(str(target)).active["A1"].value
+
+
+@pytest.mark.parametrize(
+    ("code", "runs"),
+    [
+        ('="a"&"b"', [["a", "b"]]),
+        ('="a"', []),
+        ('="a"&B1&"b"&"c"', [["b", "c"]]),
+        ('="50"&CONCATENATE("81","01")', [["50", "81", "01"]]),
+        ('=CONCATENATE("50","81")&"01"', [["50", "81", "01"]]),
+        # The value of another function is not in the code.
+        ('="50"&LEFT("81",2)', []),
+        ('=LEFT("81",2)&"50"', []),
+        ('=_xlfn.TEXTJOIN("-",1,B1,"60","12")', [["60", "-", "12"]]),
+        ('=_xlfn.TEXTJOIN("-",1,B1,B2)', []),
+        ('=\'a "b"\'!A1&"c"&"d ""e"""', [["c", 'd "e"']]),
+    ],
+)
+def test_a190_what_a_formula_puts_together_is_told_from_its_code(code, runs):
+    from polanon.docs._formulas import joined_texts
+
+    assert [[piece.text for piece in run] for run in joined_texts(code)] == runs
