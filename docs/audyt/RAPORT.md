@@ -1,0 +1,291 @@
+# Raport końcowy audytu polanon 0.5.2
+
+Stan na 25 grudnia 2026: `main` = `v0.5.2` (`014bdbc`), gałąź `audyt/0.5.2`. Wszystkie dane w próbach są zmyślone.
+
+## 1. Streszczenie
+
+Audyt dał 135 znalezisk: 20 wagi A, 57 wagi B i 58 wagi C. Na gałęzi zamknięto 10 A i 11 B, dwie pozycje B naprawiono w części,
+a połowę jednej (A88) odrzucono. Jedną z tych dziesięciu A (A132) wprowadziła wcześniejsza naprawa z tej gałęzi. Zostaje 10 A, 44 B i 58 C. Najgroźniejsze błędy są już naprawione: bramka wysyłała jawnie pola,
+których nie znała (np. `documents` z RAG), hasła w JSON-ie wychodziły jawnie, DOCX w odmianie Strict był kopiowany bez maskowania,
+a 352 znaki potrafiły zatrzymać cały proces na 5 sekund. Nadal otwarte są trzy grupy wycieków: dane, których znaczenie podaje tylko
+nazwa pola (JSON, CSV, `meta` w Haystacku), typowe polskie zapisy daty urodzenia, dowodu i adresu oraz miejsca w plikach DOCX i XLSX,
+których biblioteka nie czyta. Gałąź przechodzi całą poprzeczkę jakości, a wyniki benchmarków wykrywania są takie same jak na `main`.
+
+## 2. Jak czytać tabele
+
+- **Waga.** A: psuje bezpieczeństwo albo dane. B: odczuwalne w określonych warunkach. C: drobne ryzyko, opis, dług.
+- **Gdzie.** Ścieżki bez katalogu na początku są względem `polanon/`, a numery linii pochodzą z tej gałęzi. Numery z `v0.5.2` są
+  w [ZNALEZISKA.md](ZNALEZISKA.md), razem z etykietą dowodu i pełnym opisem próby.
+- **Jak sprawdzić.** `proby`, `niezmienniki`, `bramka`, `strumien`, `dokumenty`, `prywatnosc`, `wydajnosc` i `weryfikacja` to skrypty
+  `.venv312/bin/python benchmarks/<nazwa>_audytu.py <część>`. W `proby` część podaje się po `--czesc`. „Dziś” to wynik na tej gałęzi;
+  po naprawie liczba ma spaść do zera, o ile nie napisano inaczej. Nazwa `test_...` to test w `tests/`.
+- **Ryzyko.** Szansa, że sama naprawa coś zepsuje: zmieni wykrywanie, odrzuci działające pliki albo wywołania.
+- **Czas.** S: do 5 minut, M: 10-20 minut, L: 30-60 minut pracy agenta takiego jak ten, który prowadził audyt, z testem i pomiarem.
+  Podstawa: rundy R10-R12 zamknęły 22 pozycje w ok. 100 minut (z godzin commitów). L to ekstrapolacja, bo tak dużych napraw nie było.
+  Czasu człowieka na przegląd i decyzje tu nie ma.
+
+W tej rundzie (R13) skrypty uruchomiono ponownie na końcowym kodzie i otwarte błędy nadal występują. Wyjątki wymienia część 7.
+
+## 3. Waga A
+
+### Naprawione w tej gałęzi (10)
+
+| ID | Co | Gdzie | Skutek dla użytkownika | Jak sprawdzić | Naprawione w |
+|---|---|---|---|---|---|
+| A71 | DOCX zapisany jako „Strict Open XML” kopiowany bez czytania | `docs/_docx.py:135` | cała umowa jawna w „zamaskowanej” kopii | `dokumenty docx`: odmowa `unreadable` | `4d17335` |
+| A40 | bramka wysyłała nieznane pola (`documents`, `input_examples`) | `gateway/payloads.py:760` | dokumenty z RAG jawne u dostawcy | `bramka pola`: 0 jawnych poza A42 | `2d9151c`, `a802b03` |
+| A128 | to samo głębiej: `response_format`, pola w bloku i wywołaniu | `gateway/payloads.py:760` | jak A40 | `weryfikacja A40` | `33da437` |
+| A09 | hasło i klucz API pod kluczem w cudzysłowie (JSON) | `guards/secrets.py:240`; `turn.py:542` | sekret z pliku lub narzędzia u dostawcy | `proby proby`: A09 5 z 5 ok | `464cf4e` |
+| A129 | to samo w innym zapisie: `HASŁO`, `db_pass`, lista, `{"value": ...}` | `guards/secrets.py:240` | jak A09 | `weryfikacja A09` | `f7250d1`, `458415c` |
+| A61 | PESEL, NIP i telefon zapisane jako liczba w wyniku narzędzia | `turn.py:479`; `leaks.py:118` | numer jawny, choć ma już token | `strumien tura`, „Liczby” | `e834d68` |
+| A59 | data urodzenia jako obiekt `date` z bazy | `turn.py:542` | data jawna na drodze z README | `strumien tura`, „Data urodzenia” | `dc940eb` |
+| A131 | data i NIP pod dłuższym kluczem lub poziom niżej | `turn.py:542` | jak A59 | `weryfikacja A59`, `A61` | `712e252` |
+| A119 | 352 znaki po etykiecie GPS zatrzymywały proces na 5 s | `guards/recognizers_pl.py:729` | jedna złośliwa wiadomość blokuje bramkę | `test_the_label_of_coordinates_is_read_in_linear_time` | `95dad9f` |
+| A132 | telefon w kolumnie przed walutą; błąd **wprowadzony w R11**, na `main` go nie ma | `guards/recognizers_pl.py:1273` | telefon jawny w tabeli | `weryfikacja A22` | `f8863cb` |
+
+### Otwarte (10)
+
+| ID | Co | Gdzie | Skutek dla użytkownika | Jak sprawdzić | W gałęzi | Ryzyko | Czas |
+|---|---|---|---|---|---|---|---|
+| A75 | data urodzenia w komórce typu data i PESEL z zerem na początku w XLSX | `docs/_xlsx.py:95`; `docs/extract.py:391` | zwykły arkusz z osobami z lat 2000-2009 wychodzi jawnie | `dokumenty xlsx`, „jako liczbę lub datę”: same tokeny | nie | średnie | M |
+| A12 | etykieta w JSON, CSV, tabeli i „PESEL klienta:” nie działa | `turn.py:542`; `guards/recognizers_pl.py:509`; `:335` | jawne KRS, rejestracja, ulica i numery z błędną cyfrą | `proby macierze`: dziś 72 z 120 nieukryte | nie | średnie | L |
+| A13 | nazwisko we własnym polu JSON, CSV lub formularza | `turn.py:542`; `guards/names_pl.py:444`; `:1433` | imię ukryte, nazwisko jawne (JSON 18-23 z 24) | `proby macierze`, „Nazwisko obok imienia” | nie | średnie | L |
+| A82 | Haystack maskuje `meta` bez nazwy pola | `integrations/haystack.py:486`; `:539` | data urodzenia i nazwisko jawne w bazie dokumentów | `dokumenty rag`, „Haystack: meta” | nie | średnie | M |
+| A10 | data urodzenia po „urodzonego”, „Data i miejsce urodzenia”, `12.03.85` | `guards/recognizers_pl.py:463`; `:472` | data jawna w zwykłej umowie | `proby proby`: A10, dziś 14 jawnych | nie | małe | M |
+| A11 | dowód „serii ABC nr 123456”, numery z myślnikiem | `guards/recognizers_pl.py:509`; `:854` | dowód i paszport jawne w umowie | `proby proby`: A11, dziś 6 jawnych | nie | małe | M |
+| A16 | „Adres zamieszkania: Lipowa 5”, „na Lipowej 5” | `guards/recognizers_pl.py:289`; `:323` | adres jawny lub z jawnym numerem domu | `proby proby`: A16, dziś 4 jawne i 4 w części | nie | średnie | M |
+| A29 | forma nazwiska zamaskowana raz, jawna dalej w tym samym tekście | `pipeline.py:674`; `:689` | „Temat: Oferta Wróbla” jawne (ze spaCy rzadko: 5 z 396) | `niezmienniki formy`: dziś 47 z 396 na regułach | nie | średnie | M |
+| A72 | DOCX: 18 z 47 miejsc nieczytanych (listy formularzy, SmartArt, wykres, znak wodny) | `docs/_docx.py:210`; `:253` | dane jawne w kopii, wbrew THREAT_MODEL | `dokumenty docx`: 0 „JAWNE” | nie | duże | L |
+| A73 | XLSX: 19 z 38 miejsc nieczytanych (autofiltr, listy rozwijane, obce skoroszyty) | `docs/_xlsx.py:42`; `:273` | jak A72; 2 z 19 README zapowiada | `dokumenty xlsx` | nie | duże | L |
+
+Uwaga do A119: to A, bo agent czyta cudze strony i pliki. Kto uważa, że zwykłe użycie wyklucza złośliwą treść, może czytać to jako B.
+
+## 4. Waga B
+
+### Naprawione w tej gałęzi (11)
+
+| ID | Co | Gdzie | Skutek dla użytkownika | Jak sprawdzić | Naprawione w |
+|---|---|---|---|---|---|
+| A126 | nagłówek DOCX z innym typem treści | `docs/_docx.py:127` | nagłówek jawny w kopii | `weryfikacja A71` | `9b06c8e` |
+| A127 | XLSX „Strict” dawał pustą kopię | `docs/extract.py:337` | ciche zgubienie danych | `weryfikacja A71` | `c6f3620` |
+| A130 | telefon ukryty jako „(+48) 601...” wracał jako liczba | `leaks.py:40` | telefon jawny | `weryfikacja A61` | `fb65a21` |
+| A133 | hasło domyślne w `os.getenv("X", "...")` | `guards/secrets.py:121` | hasło z kodu jawne | `weryfikacja A23` | `c986c10` |
+| A23 | `password: None` brane za sekret | `guards/secrets.py:303` | podmieniane zwykłe słowa w rozmowie | `proby proby`: A23 6 ok | `0d9480f` |
+| A31 | `enabled_entities("person,pesel")` wyłączało maskowanie | `policy.py:111` | wszystko jawne, bez błędu | `niezmienniki proby`, A31 | `11f4403` |
+| A88 | detektory z generatora ginęły; połowa o `guards=[]` odrzucona (część 6) | `__init__.py:382` | wszystko jawne, bez błędu | `prywatnosc polityka` | `d7950c9` |
+| A45 | U+2028 rozcinał zdarzenie strumienia | `gateway/app.py:907` | zepsuty JSON u klienta | `bramka strumien` | `8e7b715` |
+| A02 | ostatnia kontrola na pętli zdarzeń | `gateway/app.py:668` | stały cudze strumienie; dziś ok. 3 razy krócej, nie zero | `test_the_last_check_runs_off_the_event_loop` | `965a967` |
+| A120 | etykieta i długi ciąg spacji: czas kwadratowy | `guards/recognizers_pl.py:323`; `guards/international.py:762` | 4 KB spacji to 4 s | `wydajnosc ciagi` | `5c6cf57` |
+| A121 | każdy tekst płacił za całe mapowanie | `_canonical.py:77` | długa rozmowa ok. 4 razy wolniejsza | `wydajnosc rozmowa` | `5f70abb` |
+
+### Otwarte i naprawione częściowo (46)
+
+| ID | Co | Gdzie | Skutek dla użytkownika | Jak sprawdzić | W gałęzi | Ryzyko | Czas |
+|---|---|---|---|---|---|---|---|
+| A22 | 9 cyfr to telefon: numer zamówienia, ułamek; kwota już nie | `guards/recognizers_pl.py:1273` | zbędny token; koszt naprawy: „601234567 zł” bez etykiety jest jawne, na `main` nie | `proby proby`: A22, dziś 3 nadmiarowe | częściowo, `c922744` | średnie | M |
+| A39 | czas kwadratowy na `Aa-Aa-...`; ukośniki naprawione | `guards/recognizers_pl.py:307` | 16 KB to 2,9 s | `niezmienniki wzrost` | częściowo, `5c6cf57` | małe | S |
+| A41 | `GET /v1/models/../files` omija listę adresów | `gateway/app.py:328`; `:423` | dowolny GET u dostawcy z kluczem operatora | `bramka sciezki`: 404 | nie | małe | S |
+| A44 | ciasteczka dostawcy wspólne dla klientów | `gateway/app.py:256` | sesje klientów się mieszają | `bramka naglowki`, „drugi klient” | nie | małe | S |
+| A49 | hasło z `--upstream` w logu przy każdym żądaniu | `gateway/__main__.py:348` | sekret operatora w logach | `bramka serwer`: 0 trafień | nie | małe | S |
+| A01 | nieznane nagłówki klienta idą do dostawcy | `gateway/app.py:66`; `:698` | dostawca poznaje IP i e-mail użytkownika | `bramka naglowki` | nie | średnie | S |
+| A42 | Responses API: znane pole w innym kształcie | `gateway/payloads.py:278`; `:688` | obiekt w `arguments` lub `output` jawny | `bramka pola`, „responses” | nie | małe | M |
+| A43 | `--pass-unsupported` przepuszcza zwykły tekst | `gateway/payloads.py:738` | `document` typu text jawny, choć opis mówi o obrazach | `bramka pola`, „tryb pass” | nie | średnie | M |
+| A46 | po rozłączeniu klienta strumień czytany do końca | `gateway/app.py:465` | operator płaci za całą odpowiedź | `bramka serwer` | nie | średnie | M |
+| A47 | stare `function_call` w strumieniu bez odtworzenia | `gateway/payloads.py:572` | narzędzie dostaje `<OSOBA_1>` | `bramka strumien` | nie | małe | S |
+| A48 | 9 MB pustych tablic to ok. 490-690 MB pamięci | `gateway/app.py:589` | kilka żądań wyczerpie pamięć | `bramka pamiec` | nie | średnie | M |
+| A94 | bramka bez modelu startuje na regułach | `gateway/_build.py:36` | słabsze maskowanie, widoczne tylko w banerze | `prywatnosc polityka` | nie | średnie | S |
+| A92 | pamięć detektora wspólna dla klientów | `guards/ner.py:1138` | czas zdradza, czy ktoś wysłał ten tekst (56 z 60 trafień) | `prywatnosc czas` | nie | średnie | M |
+| A62 | `leaked_tokens` nie widzi samego nazwiska | `pipeline.py:326` | ostatnia kontrola przepuszcza je, wbrew THREAT_MODEL | `strumien przecieki`: dziś 4 z 4 przechodzą | nie | średnie | M |
+| A65 | README maskuje wyniki narzędzi po kolei | `README.md:344` | nazwisko z pierwszego wyniku jawne | `strumien tura`, „Dwa wyniki” | nie | małe | S |
+| A14 | numer dzielony kropką, `/`, pauzą lub złamaniem wiersza | `guards/recognizers_pl.py:822`; `_view.py:21` | PESEL z PDF jawny | `proby macierze`: dziś 52 z 91 nieukryte | nie | średnie | L |
+| A15 | numer lub adres sklejony z `_` albo literą | `guards/recognizers_pl.py:854`; `:874`; `:915` | jawny w nazwach plików | `proby macierze`, „Otoczenie” | nie | średnie | M |
+| A17 | nazwisko z ą:ę lub równe słowu, w innym przypadku | `guards/names_pl.py:518`; `:540` | „Dęba” po „Dąb” jawne | `proby macierze`, „Odmiana”: dziś 8 z 144 | nie | średnie | M |
+| A18 | nazwisko WERSALIKAMI w przypadku zależnym | `guards/names_pl.py:1194`; `:1200` | nagłówek umowy z jawnym nazwiskiem | jak A17: dziś 81 z 144 | nie | średnie | M |
+| A21 | brak wzorców `npm_`, `hf_`, `ASIA`, „hasło brzmi” | `guards/secrets.py:21`; `:62` | sekret jawny | `proby proby`: A21, dziś 9 z 9 | nie | małe | M |
+| A81 | wartość rozcięta układem PDF | `docs/extract.py:299` | „Kowal-/ski” jawne w części | `dokumenty pdf`, „układ strony” | nie | średnie | L |
+| A74 | XLSM przenosi makra i formanty bez czytania | `docs/_xlsx.py:39` | dane w VBA jawne | `dokumenty xlsx`, „XLSM” | nie | średnie | M |
+| A76 | `extract_text` z DOCX pomija nagłówki, przypisy, pola | `docs/extract.py:357` | model dostaje niepełną umowę | `dokumenty docx`, kolumna 1 | nie | średnie | L |
+| A77 | strona-skan, formularze i adnotacje PDF pomijane | `docs/extract.py:300`; `docs/ocr.py:76` | jak A76, bez ostrzeżenia | `dokumenty pdf`, `ocr` | nie | średnie | L |
+| A78 | scalenie całego arkusza albo ogromny `gridSpan` | `docs/_xlsx.py:35`; `docs/extract.py:363` | plik 5 KB zajmuje całą pamięć | `dokumenty bomby`: odmowa | nie | małe | M |
+| A79 | napis wspólny powielany w komórkach | `docs/extract.py:58`; `docs/_segments.py:91` | 10 KB daje 100 mln znaków | `dokumenty bomby` | nie | małe | M |
+| A80 | kopia XLSX gubi wyniki formuł, JSON z liczbą jest niepoprawny | `docs/_xlsx.py:64`; `docs/mask.py:270` | kopii nie wczyta program | `dokumenty struktura` | nie | średnie | M |
+| A83 | ustępy cięte co N znaków | `index.py:185` | końcówki PESEL-i w indeksie | `dokumenty rag`, „Podział” | nie | małe | S |
+| A87 | PESEL w komórce typu data w ostrzeżeniu openpyxl | `docs/extract.py:377`; `docs/_xlsx.py:39` | numer na stderr lub w logu | `prywatnosc komunikaty` | nie | małe | S |
+| A89 | wyjątek niesie przyczynę z wartością | `index.py:268`; `turn.py:219`; `docs/_segments.py:122` | `logger.exception` zapisze dane | jw., kolumna „łańcuch” | nie | średnie | S |
+| A90 | `repr` wyników zawiera oryginały | `types.py:61`; `index.py:52`; `:117`; `report.py:45` | `logger.info(result)` zapisze dane | jw., lista „repr” | nie | małe | S |
+| A91 | nazwa pliku w logu INFO | `docs/extract.py:147`; `:303` | nazwisko z nazwy pliku w logu | jw., „w nazwie pliku” | nie | małe | S |
+| A93 | przykład z README zapisuje raport z prawami 644 | `README.md:996`; `report.py:12` | oryginały czytelne dla innych kont | `prywatnosc raport` | nie | małe | S |
+| A30 | czas kwadratowy względem liczby osób | `_known_parts.py:212`; `pipeline.py:213`; `:246` | 2000 osób w 74 KB: 7-10 s | `niezmienniki wzrost` | nie | średnie | M |
+| A122 | README zaniża pamięć ze spaCy | `README.md:694`; `guards/ner.py:53` | kontener 512 MB padnie na tekście 100 KB (636 MB) | `wydajnosc kawalek` | nie | średnie | S |
+| A32 | `mappings[i]` nie odtwarza ustępu dokładnie | `index.py:386`; `README.md:438` | „Jana Kowalskiego” wraca w mianowniku | `niezmienniki proby`, A32 | nie | średnie | M |
+| A33 | równoległe wywołania jednej rozmowy | `__init__.py:327` | wraca cudze nazwisko | `niezmienniki proby`, A33 | nie | małe | S |
+| A35 | urwane emoji, `1e999`, głęboki JSON z narzędzia | `turn.py:641` | awaria albo niepoprawny JSON | `niezmienniki proby`, A35 | nie | małe | M |
+| A60 | token przekręcony przez model ginie po cichu | `stream_restore.py:150`; `output_sweep.py:148` | użytkownik widzi token, `sweep` milczy | `strumien tokeny`: 20 zapisów | nie | średnie | M |
+| A64 | `sweep` zgłasza dane samej rozmowy | `output_sweep.py:151` | „Panie Janie” jako fałszywy alarm | `strumien kontrola`: dziś 11 z 15 | nie | średnie | M |
+| A66 | odtworzenie w tekście JSON psuje JSON | `turn.py:301`; `:319`; `:334` | narzędzie nie wczyta argumentów | `strumien tura`, „z cudzysłowem” | nie | małe | M |
+| A105 | brak testu wspólnego mapowania plików DOCX | `docs/_segments.py:94` | błąd podmieniłby osoby niezauważony | mutacja z ZNALEZISKA: test ma paść | nie | małe | S |
+| A106 | brak testu wyniku-listy w Responses API | `gateway/payloads.py:707` | wynik narzędzia mógłby zniknąć | mutacja, jw. | nie | małe | S |
+| A108 | 16% zepsutych warunków bez reakcji testów (`docs` 31%) | `docs/mask.py:228` | pokrycie 98% zawyża obraz | `mutanty_audytu.py`; liczby z R08 | nie | małe | L |
+| A109 | CI nie instaluje extra `arbiter` | `.github/workflows/ci.yml`; `guards/_fastpdn.py:201` | psuje się bez wiedzy CI | zadanie CI z `[dev,arbiter]` | nie | małe | M |
+| A110 | publikacja w PyPI nie czeka na testy | `.github/workflows/release.yml:47` | zepsutej wersji nie da się podmienić | `needs:` obejmuje testy | nie | małe | S |
+
+## 5. Waga C (58)
+
+Żadnej z tych pozycji nie naprawiono.
+
+| ID | Co | Gdzie | Skutek dla użytkownika | Jak sprawdzić | W gałęzi | Ryzyko | Czas |
+|---|---|---|---|---|---|---|---|
+| A03 | sprzeczny opis wątków i spaCy | `__init__.py:328`; `README.md:686` | niepewność przy wdrożeniu | przeczytać oba miejsca | nie | małe | S |
+| A04 | `forget()` pomija bufor `_forms` | `output_sweep.py:79` | nazwiska zostają w pamięci | `_forms.cache_info()` = 0 | nie | małe | S |
+| A05 | globalny logger `pypdf` na ERROR | `docs/extract.py:294` | cichną logi aplikacji | poziom przed i po | nie | małe | S |
+| A06 | `--mapping` zapisywany w miejscu | `__main__.py:737` | pełny dysk niszczy mapowanie | `ulimit -f 0` | nie | małe | S |
+| A07 | `lxml` niezadeklarowane | `docs/_docx.py:95` | ryzyko przy zmianie python-docx | metadane pakietu | nie | małe | S |
+| A08 | README bez 6 opcji bramki i 19 typów | `README.md:574`; `:824` | opcji trzeba szukać w `-h` | porównać z `-h` | nie | małe | S |
+| A19 | IBAN z cyrylicką literą | `_matching.py:232`; `_view.py:58` | jawny przy pierwszym użyciu | `proby proby`: A19 | nie | średnie | M |
+| A20 | encje HTML, `%40`, `\xNN` | `_view.py:41` | e-mail i nazwisko jawne | `proby proby`: A20 | nie | średnie | M |
+| A24 | NIP i telefon w środku haszy | `guards/recognizers_pl.py:829`; `:903` | zepsuty hash w kodzie | `proby proby`: A24 | nie | średnie | M |
+| A25 | „10-200 sztuk” jako kod, „1.2.3.4” jako IP | `guards/recognizers_pl.py:914`; `:915`; `:987`; `:289` | zbędne tokeny | `proby proby`: A25 | nie | średnie | M |
+| A26 | SKU jako paszport, EAN jako karta | `guards/recognizers_pl.py:855`; `:886` | zbędne tokeny | `proby proby`: A26 | nie | średnie | S |
+| A27 | „Pan Młody”, ZUS, kraje maskowane | `guards/names_pl.py:1231`; `guards/company_pl.py:180` | zbędne tokeny | `proby proby`: A27 | nie | średnie | M |
+| A28 | THREAT_MODEL inaczej niż kod o błędnej cyfrze | `docs/THREAT_MODEL.md:62` | mylny opis ochrony | „PESEL: ” z błędną cyfrą | nie | małe | S |
+| A34 | strumień wzięty przed maskowaniem | `stream_restore.py:168` | długi token zostaje | `niezmienniki proby`, A34 | nie | małe | S |
+| A36 | zły typ argumentu daje `AttributeError` | `pipeline.py:381`; `:639`; `turn.py:189` | niejasny błąd | `niezmienniki proby`, A36 | nie | małe | S |
+| A37 | wynik zależy od pamięci podręcznej | `guards/ner.py:1215` | czasem więcej tokenów | `niezmienniki pamiec` | nie | małe | S |
+| A38 | dwa tokeny tej samej osoby po twardej spacji | `pipeline.py:271` | mylące dla modelu, bez wycieku | `niezmienniki losowe 11` | nie | średnie | M |
+| A50 | parametry adresu i `%0A` w logu | `gateway/app.py:341`; `gateway/__main__.py:349` | klucz w logu, fałszywy wiersz | `bramka serwer` | nie | małe | S |
+| A51 | `NaN`, połówka emoji, polski nagłówek dają gołe 500 | `gateway/app.py:338`; `:485`; `:824` | SDK nie odczyta błędu | `bramka bledy` | nie | małe | S |
+| A52 | `api-key` klienta i nagłówki połączenia idą dalej | `gateway/app.py:66`; `:72` | klucz klienta u dostawcy | `bramka naglowki` | nie | małe | S |
+| A53 | `Host` niesprawdzany | `gateway/app.py:290` | z A41 groźne bez klucza bramki | `bramka sciezki` | nie | średnie | S |
+| A54 | brak limitu czasu i połączeń | `gateway/app.py:574` | 200 wiszących żądań | `bramka serwer` | nie | średnie | M |
+| A55 | zerwany strumień bez błędu, nietypowe zdarzenia | `gateway/app.py:472`; `:943` | ucięta odpowiedź wygląda na pełną | `bramka strumien` | nie | średnie | M |
+| A56 | parametry adresu gubione | `gateway/app.py:423`; `:485` | `?api-version=` nie działa | `bramka sciezki` | nie | małe | S |
+| A57 | błąd dostawcy z kluczem operatora wraca do klienta | `gateway/app.py:1059` | wyciek klucza, gdy dostawca go cytuje | `bramka naglowki` | nie | małe | S |
+| A58 | obraz: stały port `HEALTHCHECK`, brak przypięć | `Dockerfile:18`; `:23`; `:29` | „unhealthy” po `--port` | przeczytać plik | nie | małe | S |
+| A63 | `leaked_tokens` pomija powtórzony klucz, `bytes`, zbiory | `leaks.py:118`; `:156` | luka ostatniej kontroli | `strumien przecieki` | nie | małe | S |
+| A67 | odpowiedź ucięta w tokenie i wznowiona | `turn.py:329` | rozcięty token | `strumien tura`, „wznowienie” | nie | małe | S |
+| A68 | `drop` zostawia `content: []`, `default` nie działa w głąb | `turn.py:400` | możliwa odmowa dostawcy, `TypeError` | `strumien tura` | nie | małe | S |
+| A69 | token z długim dopiskiem nie wraca w strumieniu | `stream_restore.py:186` | różnica między trybami | `strumien podzialy`: 0 różnic | nie | małe | S |
+| A70 | `unknown_tokens` może nieść wartość | `output_sweep.py:150`; `:152` | numer w logu aplikacji | `strumien kontrola` | nie | małe | S |
+| A84 | PDF z połówką emoji kończy się surowym wyjątkiem | `docs/mask.py:317` | niejasny błąd | `dokumenty wrogie` | nie | małe | S |
+| A85 | dwa dokumenty Haystacka z jednym `id` | `integrations/haystack.py:573` | jeden nadpisuje drugi | `dokumenty rag` | nie | średnie | S |
+| A86 | numer w encji DTD w DOCX | `docs/_docx.py:98`; `:200` | jawny w kopii; Word tak nie zapisuje | `dokumenty wrogie` | nie | małe | S |
+| A95 | raport zawsze z oryginałami | `report.py:82`; `:101` | ewidencja niesie dane | parametr w sygnaturze | nie | małe | S |
+| A96 | połówka emoji: wyjątek z wartością w `repr` | `keyfile.py:172`; `pseudonyms.py:190` | wartość w logu | `prywatnosc komunikaty` | nie | małe | S |
+| A97 | klucz bez losowości przyjmowany | `pseudonyms.py:89` | słabe tokeny | `prywatnosc pseudonimy` | nie | małe | S |
+| A98 | hasło jednoznakowe przyjmowane | `keyfile.py:183` | PIN do złamania w ok. 20 min | `prywatnosc klucz` | nie | małe | S |
+| A99 | `digits=6` bez opisu ryzyka | `pseudonyms.py:43` | 39% szans kolizji przy 1000 wartości | `prywatnosc pseudonimy` | nie | małe | S |
+| A100 | skrót SHA-256 tekstu po `forget()` | `guards/ner.py:1138`; `guards/arbiter.py:333` | krótki tekst do odgadnięcia | `prywatnosc czas` | nie | małe | S |
+| A101 | hasło z `--upstream` w banerze i `repr` | `gateway/__main__.py:337`; `gateway/app.py:141` | sekret na stderr | `prywatnosc polityka` | nie | małe | S |
+| A102 | tekst z argumentu CLI na liście procesów | `__main__.py:646`; `README.md:171` | widoczny dla innych kont | `prywatnosc klucz` | nie | małe | S |
+| A103 | awaria sędziego bez wpisu w logu | `pipeline.py:881` | nikt nie wie o słabszym trybie | `prywatnosc polityka` | nie | małe | S |
+| A104 | `save_mapping` zastępuje dowiązanie | `keyfile.py:274` | stary plik z mapowaniem zostaje | `prywatnosc klucz` | nie | małe | S |
+| A107 | brak testu, kto zamyka klienta sędziego | `judge/ollama.py:67`; `judge/remote.py:75` | regres niezauważony | mutacja warunku | nie | małe | S |
+| A111 | koło budowane z prawem publikacji | `.github/workflows/release.yml:56`; `:65` | przejęte `build` mogłoby publikować | osobne zadania | nie | małe | S |
+| A112 | CI bez przebiegu cyklicznego | `.github/workflows/ci.yml:3` | psujące zależności wychodzą późno | `schedule` w `on:` | nie | małe | S |
+| A113 | `docs`, bramka, Haystack w CI tylko na 3.12, Linux | `.github/workflows/ci.yml:56`; `:85`; `:108` | regres na 3.11, 3.13, Windows | macierz CI | nie | małe | M |
+| A114 | sdist bez `README.pl.md` | `MANIFEST.in:1` | testy z sdist padają | `pytest` z sdist | nie | małe | S |
+| A115 | test warstw nie widzi części importów | `tests/test_layering.py:41`; `:92` | łapie to dopiero zadanie `package` | import w podprocesie | nie | małe | S |
+| A116 | README: „pięć punktów” zamiast sześciu | `README.md:104`; `README.pl.md:108` | zaniżony wynik | (3765-3456)/5255 | nie | małe | S |
+| A117 | dwie zmiany bez wpisu w CHANGELOG | `CHANGELOG.md` | nieopisane 400 i odmowa startu | `git show 9884d15 48cf1dc` | nie | małe | S |
+| A118 | CONTRIBUTING nie mówi o pominiętych testach | `CONTRIBUTING.md:9` | fałszywe „zielone” lokalnie | porównać extras | nie | małe | S |
+| A123 | kontrola po trafieniu szuka osobno dla tokenu | `leaks.py:167` | odmowa wysyłki trwa ok. 2,9 s | `wydajnosc rozmowa` | nie | małe | M |
+| A124 | reguły bez trafień to 87% czasu wzorców | `guards/international.py:786` | 6-15% czasu do zyskania | `wydajnosc prototypy` | nie | średnie | M |
+| A125 | żaden benchmark nie mierzy czasu | `tests/test_recognizers_pl.py:157` | A119 przeszło niezauważone | benchmark czasu | nie | małe | M |
+| A134 | wzorzec odpowiedzi (`guided_regex`, `pattern`) jawny | `gateway/payloads.py:57` | celowe, README ostrzega | `weryfikacja A40` | celowo | średnie | - |
+| A135 | **nowe w R13:** koszt naprawy A40 przy tablicach w nieznanym polu | `gateway/payloads.py:760` | 9 MB: 6,7 s zamiast 1,1 s, tyle czekają inni | `bramka pamiec` | nie | średnie | M |
+
+## 6. Odrzucone i sprostowane
+
+**Odrzucone:**
+
+- **A88, połowa o `guards=[]`**: odrzucone, bo pusta lista detektorów nie znaczy „nic nie maskuj”. Maskuje wartości z podanego
+  mapowania i tak używają jej trzy testy. Docstring teraz to mówi.
+
+**Twierdzenia z wcześniejszych rund, które okazały się nieprawdą:**
+
+- **R03: „pozostałe 37 wzorców rośnie liniowo”**: nie, R09 znalazła wśród wzorców etykiet czas kwadratowy (A120) i wykładniczy (A119).
+- **R10: „A71, A40, A09, A61 i A59 naprawione”**: tylko dla sprawdzonych zapisów. R12 obeszła wszystkie pięć i domknęła je jako
+  A126, A128, A129, A130 i A131.
+- **R11: „testy A22 pilnują, żeby niczego nie ubyło”**: nie, naprawa sama wprowadziła wyciek (A132).
+- **R04, A51: „900 poziomów zagnieżdżenia daje 500”**: na tej gałęzi takie `metadata` przechodzi. Reszta A51 nadal występuje.
+- **R12: „czas bez pogorszenia”**: prawda dla zwykłych tekstów, nie dla wielkich tablic w nieznanym polu (A135).
+
+## 7. Czego nie sprawdziłem
+
+**W całym audycie:**
+
+- Prawdziwych dokumentów użytkowników i plików zapisanych przez Worda lub Excela. Wszystkie próbki powstały w kodzie, więc nie wiem,
+  jak często te zapisy trafiają się w praktyce; wagi opierają się na ocenie.
+- Prawdziwych modeli i dostawców (OpenAI, Anthropic, vLLM): kształt pól znam z dokumentacji, odpowiedzi udawała atrapa.
+- Bramki pod prawdziwym obciążeniem. Najdłuższa próba to 1000 żądań na jednej maszynie, z samymi regułami.
+- OCR z prawdziwym tesseractem, bo nie ma go na tej maszynie. Jeden test jest z tego powodu pominięty.
+- Arbitra z modelem FastPDN i prawdziwych sędziów. Mogą domykać część luk w nazwiskach.
+- Windowsa i macOS: wydajności, praw plików i blokad. Na Pythonie 3.11 i 3.13 sprawdzono tylko kod z `main`, nie naprawy.
+- Zbiorów zewnętrznych (`run_external.py`: OpenPII, KPWr, TERYT), bo wymagają pobrania danych. **Wpływ napraw na nie jest nieznany.**
+- Obrazu Dockera, `docker compose`, prawdziwych przebiegów GitHub Actions i podatności zależności.
+- Kryptografii samych bibliotek. Sprawdzono tylko sposób ich użycia.
+
+**W R13, czyli pozycje przepisane z wcześniejszych rund bez ponownego pomiaru:**
+
+- A108: pełny przebieg mutacji. Powtórzono pięć zepsutych warunków (A105, A106, dwa w A107, A108) na odpowiednich plikach testów i
+  nadal żaden test nie reaguje.
+- A124 (udział reguł w czasie), A113 i A114 (instalacja z koła i sdist; `MANIFEST.in` nadal pomija plik), A117 (historia CHANGELOG).
+- Pozycji z samego czytania kodu lub konfiguracji (A03, A58, A95, A109-A112, A118, A125) nie da się odtworzyć uruchomieniem.
+
+## 8. Co jest już dobre i czego nie ruszać
+
+- **Odtwarzanie w strumieniu.** 13 839 podziałów 17 odpowiedzi: różnice tylko w dwóch, z nienaturalnie długim dopiskiem (A69). Bufor nie
+  rośnie, a 10 000 dopasowań w jednym tekście wraca co do znaku. Nie przepisywać.
+- **Przydział tokenów.** Token nigdy nie zmienia wartości, numeracja jest powtarzalna między procesami, a wspólny `Anonymizer` w 8 wątkach
+  nie pomieszał żadnej z 200 rozmów.
+- **Izolacja klientów w bramce.** 1000 żądań po 20 naraz bez jednej cudzej odpowiedzi; pamięć nie rośnie; obce strony, obrazy i nieznane
+  adresy POST są odrzucane.
+- **Plik klucza i pseudonimy.** Argon2id i AES-256-GCM użyte poprawnie, sól i nonce nowe przy każdym zapisie, prawa 600, klucza nie da się
+  przypadkiem wypisać ani skopiować. Rozróżnianie złego hasła od uszkodzonego pliku jest celowe i nieszkodliwe.
+- **Ochrona przed wrogimi plikami.** Bomby ZIP, encje XML i odczyt cudzych plików przez XML są zatrzymywane. Wyjątkiem są A78, A79 i A86.
+- **Rdzeń bez zależności** i import w 0,2 s. Wzorce kompilują się raz, przy imporcie; przeniesienie tego na pierwszy tekst nic nie da.
+- **Reguły jako osobne, nazwane wzorce.** Łączenie ich w jeden przyspieszyłoby niewiele, a błąd w takim wzorcu to wyciek.
+- **Model spaCy `pl_core_news_md`.** Zajmuje 61% czasu, ale filtr ML jest uczony na jego wektorach; zamiana to zmiana jakości.
+- **Celowe kompromisy.** Goły numer 9 cyfr jest telefonem, a wzorzec odpowiedzi (A134) przechodzi bez maskowania. Nie „naprawiać” bez
+  decyzji właściciela.
+
+## 9. Pierwsze 5 rzeczy do zrobienia
+
+1. **Wydać to, co jest na gałęzi**, a przedtem uzależnić publikację w PyPI od testów (A110). Naprawy zamykają
+   najgroźniejsze wycieki i awarię z części 3.
+2. **Domknąć bramkę: A41, A44, A49.** Trzy małe zmiany. Pierwsza daje dziś klientowi odczyt dowolnego adresu u dostawcy z kluczem
+   operatora, trzecia pisze hasło do logu przy każdym żądaniu.
+3. **Arkusze i RAG: A75, A82.** Daty urodzenia i PESEL-e roczników 2000-2009 wychodzą jawnie ze zwykłego arkusza, a nazwisko i data
+   z `meta` trafiają do bazy dokumentów.
+4. **Etykiety: A12 i A13, potem A10, A11, A16.** Miejsce na klucz jako etykietę już jest (`_label_of` w `turn.py`). Każdą zmianę mierzyć
+   `run.py --ner`, `run_agent.py --ner` i zbiorami zewnętrznymi.
+5. **DOCX i XLSX: A72, A73, A78.** Zamiast listy miejsc czytanych lista dozwolonych; reszta maskowana, usuwana albo odmowa. Do tego czasu
+   poprawić `docs/THREAT_MODEL.md:118`, bo obiecuje maskowanie każdego tekstu.
+
+## 10. Proponowana kolejność wydań
+
+Zgodnie z `CONTRIBUTING.md` poprawki idą pod trzecim numerem, także gdy zmieniają to, co jest maskowane.
+
+| Wydanie | Zawartość | Uwagi |
+|---|---|---|
+| `0.5.3` | sama ta gałąź, po A110 | opis zmian jest już w `CHANGELOG.md`, w `[Unreleased]`; numeru wersji nie podniesiono |
+| `0.5.4` | bramka i logi: A41, A44, A49, A01, A53, A87, A89-A91, A93; dane: A75, A82; opis: A65, A33, A122 | głównie małe zmiany |
+| `0.5.5` | wykrywanie: A12, A13, A10, A11, A16, A29, A14, A21 | dopiero po pomiarze na zbiorach zewnętrznych |
+| `0.6.0` | A72, A73, A74, A78, A94 | zaczną odrzucać pliki lub ustawienia, które dziś przechodzą, stąd drugi numer |
+
+**Co powiedzieć użytkownikom przy `0.5.3`:** liczba-identyfikator w wyniku narzędzia staje się tekstem (`"<PESEL_1>"`), pliki Strict są
+odrzucane, `enabled_entities` zgłasza `ValueError` dla listy bez żadnego typu, a telefon bez etykiety tuż przed „zł” jest czytany jako kwota.
+
+## 11. Stan gałęzi
+
+| Sprawdzenie | `main` | Gałąź |
+|---|---|---|
+| `ruff check .`, `ruff format --check .`, `mypy polanon` | czysto | czysto |
+| `pytest` | 3903 przeszły, 1 pominięty | 4156 przeszło, 1 pominięty |
+| Pokrycie (próg 90%) | 98% | 98% |
+| `run.py --ner` / `run.py` | 188 / 177 ze 190, nadmiarowych 6 / 0 | tyle samo |
+| `run_agent.py --ner` / `run_agent.py` | 2 / 28 jawnych z 284 | tyle samo |
+
+Szczegóły rund: [mapa](01-mapa.md), [wykrywanie](02-wykrywanie.md), [rdzeń](03-rdzen.md), [bramka](04-bramka.md),
+[strumień](05-strumien.md), [dokumenty](06-dokumenty.md), [prywatność](07-prywatnosc.md), [jakość](08-jakosc.md),
+[wydajność](09-wydajnosc.md), [naprawy A](10-naprawy-a.md), [naprawy B](11-naprawy-b.md), [weryfikacja](12-weryfikacja.md).

@@ -199,3 +199,10 @@ A131 | Data urodzenia pod dłuższym kluczem (`data_urodzenia_klienta`, `patient
 A132 | Regres po A22: telefon w kolumnie przed walutą (`601234567<TAB>PLN`) lub po „telefon kontaktowy” i „Tel. do Jana:” wychodzi jawnie jako kwota | A | polanon/guards/recognizers_pl.py:1257 | [odtworzone], na `main` nie występuje | `weryfikacja A22` | **naprawione w f8863cb** (R12)
 A133 | Hasło domyślne przy odczycie środowiska wychodzi jawnie: `os.getenv("DB_PASSWORD", "...")`, `process.env.X \|\| "..."`; także na `main` | B | polanon/guards/secrets.py:120 | [odtworzone] | `weryfikacja A23` | **naprawione w c986c10** (R12)
 A134 | `guided_regex`, `guided_grammar` i `pattern` w schemacie idą do dostawcy jawnie; wartość znaną z rozmowy zatrzymuje ostatnia kontrola, nowej nie widzi nic | C | polanon/gateway/payloads.py:57 | [odtworzone], `pattern` [z kodu] | `weryfikacja A40` | otwarte; celowe, opisane w README
+
+## R13 - raport końcowy
+
+Całość: [RAPORT.md](RAPORT.md). Skrypty uruchomiono ponownie na końcowym kodzie. Wynik odmienny od zapisanego wyżej:
+A48 (dziś szczyt 727 MB, nie 510 MB, zob. A135) i A51 (`metadata` o 900 poziomach już przechodzi, reszta bez zmian).
+
+A135 | Koszt naprawy A40: wielkie tablice w polu, którego bramka nie zna, są teraz przechodzone; żądanie 9 MB pustych tablic trwa 6,7 s zamiast 1,1 s, małe żądanie innego klienta czeka 5,7 s zamiast 0,1 s, a szczyt pamięci to 727 MB zamiast 530 MB; czas rośnie liniowo, a 1,4 MB zwykłego tekstu już na `main` trwa ok. 6 s | C | polanon/gateway/payloads.py:760 | [odtworzone] | `bramka pamiec` na tej gałęzi i ze skryptem skopiowanym do drzewa `main` | otwarte
