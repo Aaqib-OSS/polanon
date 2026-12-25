@@ -7,6 +7,7 @@ Tokens are Polish-labelled on purpose: people read them in previews of what a mo
 from __future__ import annotations
 
 import re
+from contextlib import suppress
 from typing import Literal
 
 #: Canonical entity type -> token label used in ``<LABEL_n>``.
@@ -108,12 +109,27 @@ def entity_type_for_token(token: str) -> str:
 
 
 def enabled_entities(policy_csv: str) -> set[str]:
-    """Parse a comma-separated list of entity types, as a settings field stores it.
+    """Parse a list of entity types split by commas or semicolons, as a settings field stores it.
 
-    Names that are not entity types are dropped, so the result can go straight to
+    A type is read as :func:`entity_type_named` reads it: in any letter case, or by the label of
+    its tokens. Names that are not entity types are dropped, so the result can go straight to
     ``Anonymizer(enabled=...)``.
+
+    Raises:
+        ValueError: when the list names something but no entity type: the empty set it would give
+            switches masking off without a word. An empty list gives the empty set.
     """
-    return {e.strip() for e in policy_csv.split(",") if e.strip() in ENTITY_TYPES}
+    names = [name.strip() for name in re.split("[,;]", policy_csv) if name.strip()]
+    found: set[str] = set()
+    for name in names:
+        with suppress(ValueError):
+            found.add(entity_type_named(name))
+    if names and not found:
+        raise ValueError(
+            f"no entity type in {policy_csv!r}, so nothing would be masked; the types, with their "
+            f"tokens' labels, are {_TYPE_NAMES}"
+        )
+    return found
 
 
 #: Every entity type with the label of its tokens where the two differ, as a message lists them.

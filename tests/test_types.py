@@ -156,6 +156,25 @@ def test_a_stored_list_of_types_keeps_only_real_ones():
     assert enabled_entities("PESEL, EMAIL,,PERSONS ,IBAN") == {"PESEL", "EMAIL", "IBAN"}
 
 
+@pytest.mark.parametrize(
+    "stored", ["person,pesel", "PERSON;PESEL", "Person ; PESEL;", "osoba, Pesel", "PERSON;pesel,"]
+)
+def test_a_stored_list_of_types_is_read_in_any_case_and_with_semicolons(stored):
+    """It gave an empty set, and an anonymizer that masked nothing without a word."""
+    from polanon.policy import enabled_entities
+
+    assert enabled_entities(stored) == {"PERSON", "PESEL"}
+
+
+@pytest.mark.parametrize("stored", ["PERSONS", "PERSON PESEL", "PERSON|PESEL"])
+def test_a_stored_list_that_names_no_type_is_refused_and_an_empty_one_is_not(stored):
+    from polanon.policy import enabled_entities
+
+    assert enabled_entities("") == enabled_entities(" , ") == set()
+    with pytest.raises(ValueError, match="nothing would be masked"):
+        enabled_entities(stored)
+
+
 def test_a_type_is_named_as_itself_or_as_its_tokens_label_in_any_case():
     from polanon.policy import entity_type_named
 
