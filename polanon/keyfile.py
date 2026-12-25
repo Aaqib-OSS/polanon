@@ -28,7 +28,8 @@ setting RFC 9106 recommends: the first 32 are the AES-256 key, the last 16 the c
 not needed to open the file. It is compared only when the file does not open, to say whether the
 password was wrong or the file was damaged, so a file whose check is damaged still opens with the
 right password. Each password an attacker tries against a stolen file costs that same Argon2id
-run; a long passphrase is what keeps it shut, and a short one does not.
+run, about a tenth of a second: four digits fall in some twenty minutes. A long passphrase is what
+keeps it shut, and :func:`save_mapping` warns about a password that does not.
 
 A later format with other settings will get another version number, and format 1 stays readable.
 """
@@ -43,6 +44,7 @@ import os
 import secrets
 import tempfile
 import unicodedata
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -62,6 +64,11 @@ _TAG_BYTES = 16
 _HEADER_BYTES = len(MAGIC) + 1 + _SALT_BYTES + _NONCE_BYTES
 #: The shortest file that can hold a mapping: the header, the check and the tag.
 _SHORTEST = _HEADER_BYTES + _CHECK_BYTES + _TAG_BYTES
+
+#: A password shorter than this gets a warning, and so does a longer one of digits alone.
+SHORT_PASSWORD = 12
+_SHORT_NUMBER = 16
+_FEW_CHARACTERS = 5
 
 _INSTALL = 'pip install "polanon[keyfile]"'
 
@@ -106,7 +113,12 @@ def save_mapping(
 
     The file is written whole or not at all: a new file takes the place of an existing one only
     once everything is on disk, so a failed save leaves the old key file as it was. It is readable
-    by its owner only where the operating system allows.
+    by its owner only where the operating system allows. Where `path` is a symbolic link, the file
+    it points to is replaced and the link stays.
+
+    A password that is quick to guess, one shorter than 12 characters, a number shorter than 16
+    digits or a few characters repeated, gets a ``UserWarning``, and the file is written: whoever
+    has the file can try passwords against it for as long as they like.
 
     Args:
         mapping: token -> original value, such as ``result.mapping`` or ``turn.mapping``.
@@ -123,7 +135,29 @@ def save_mapping(
     plaintext = _serialised(mapping)
     secret = _password_bytes(password)
     _require_cryptography()
-    _write_whole(Path(path), _sealed(plaintext, secret))
+    weakness = password_weakness(password)
+    if weakness is not None:
+        warnings.warn(weakness, UserWarning, stacklevel=2)
+    _write_whole(Path(os.path.realpath(path)), _sealed(plaintext, secret))
+
+
+def password_weakness(password: str | bytes) -> str | None:
+    """Say why a password is quick to guess, without quoting it, or None when nothing shows it.
+
+    It catches the plainest cases only: "haslo1234567" passes, and falls to a list of passwords.
+    """
+    if len(password) < SHORT_PASSWORD:
+        why = f"is shorter than {SHORT_PASSWORD} characters"
+    elif len(password) < _SHORT_NUMBER and password.isdigit():
+        why = "is a short number"
+    elif len(set(password)) < _FEW_CHARACTERS:
+        why = "repeats a few characters"
+    else:
+        return None
+    return (
+        f"the key file's password {why}: whoever gets the file can guess it offline; "
+        "use a passphrase of several words"
+    )
 
 
 def load_mapping(path: str | os.PathLike[str], password: str | bytes) -> dict[str, str]:
@@ -162,20 +196,27 @@ def _require_cryptography() -> None:
 
 
 def _serialised(mapping: Mapping[str, str]) -> bytes:
-    """The mapping as compact UTF-8 JSON, the Polish letters as they are."""
+    """The mapping as compact UTF-8 JSON, the Polish letters as they are.
+
+    Half a character, a surrogate without its pair, has no bytes in UTF-8: it is written as its
+    escape in JSON, which reads back as it was.
+    """
     if not isinstance(mapping, Mapping):
         raise TypeError(f"save_mapping takes a mapping of tokens, not {type(mapping).__name__}")
     for token, value in mapping.items():
         if not isinstance(token, str) or not isinstance(value, str):
             # The pair itself stays out of the message: it may be an original value.
             raise TypeError("a mapping holds text tokens and text values only")
-    return json.dumps(dict(mapping), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    written = json.dumps(dict(mapping), ensure_ascii=False, separators=(",", ":"))
+    return written.encode("utf-8", "backslashreplace")
 
 
 def _password_bytes(password: str | bytes) -> bytes:
     """The password as bytes: text in NFC, encoded as UTF-8."""
     if isinstance(password, str):
-        secret = unicodedata.normalize("NFC", password).encode("utf-8")
+        # A byte of the environment that is no UTF-8 comes as a surrogate; the error it raised
+        # held the password.
+        secret = unicodedata.normalize("NFC", password).encode("utf-8", "surrogatepass")
     elif isinstance(password, bytes):
         secret = password
     else:
