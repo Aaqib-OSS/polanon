@@ -62,7 +62,7 @@ def is_available() -> bool:
 
 
 def ocr_image(path: Path) -> str:
-    """Return the text recognised in an image file.
+    """Return the text recognised in an image file, on every page of a TIFF.
 
     Raises:
         RuntimeError: when OCR is not installed.
@@ -74,8 +74,16 @@ def ocr_image(path: Path) -> str:
     from PIL import Image
 
     with Image.open(path) as image:
-        _refuse_if_too_large(image)
-        return str(pytesseract.image_to_string(image, lang=LANGUAGES))
+        pages = []
+        # A fax or a scanner keeps its pages in one TIFF; other files with several pictures hold
+        # one in several sizes, or an animation.
+        count = getattr(image, "n_frames", 1) if getattr(image, "format", "") == "TIFF" else 1
+        for number in range(count):
+            if number:
+                image.seek(number)
+            _refuse_if_too_large(image)
+            pages.append(str(pytesseract.image_to_string(image, lang=LANGUAGES)))
+        return "\n".join(pages)
 
 
 def ocr_pdf(path: Path) -> Iterator[str]:
@@ -91,15 +99,28 @@ def ocr_pdf(path: Path) -> Iterator[str]:
     """
     _require_available()
 
-    import pytesseract
     from pypdf import PdfReader
 
     for page in PdfReader(str(path)).pages:
-        texts = []
-        for picture in page.images:
-            _refuse_if_too_large(picture.image)
-            texts.append(str(pytesseract.image_to_string(picture.image, lang=LANGUAGES)))
-        yield "\n".join(texts)
+        yield ocr_page(page)
+
+
+def ocr_page(page: Any) -> str:
+    """Return the text recognised in the pictures of one page of a PDF, as pypdf gives it.
+
+    Raises:
+        RuntimeError: when OCR is not installed.
+        ImageTooLargeError: for a picture with more than :data:`MAX_OCR_PIXELS` pixels.
+    """
+    _require_available()
+
+    import pytesseract
+
+    texts = []
+    for picture in page.images:
+        _refuse_if_too_large(picture.image)
+        texts.append(str(pytesseract.image_to_string(picture.image, lang=LANGUAGES)))
+    return "\n".join(texts)
 
 
 def _refuse_if_too_large(image: Any) -> None:

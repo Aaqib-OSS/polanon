@@ -602,7 +602,10 @@ def czesc_pdf(katalog: Path) -> None:
     src = katalog / "miejsca.pdf"
     tabela("PDF", src, zbuduj_pdf(src), katalog / "miejsca-kopia.txt")
     print("(druga strona pliku to sam obraz bez warstwy tekstowej)")
-    print(extract_text(src).count("--- strona"), "strona z 2 w tekście, bez błędu i ostrzeżenia")
+    tekst = extract_text(src)
+    print(
+        tekst.count("--- strona"), "z 2 stron w tekście;", tekst.count("nie odczytano"), "oznaczona"
+    )
 
     print("\n## PDF: układ strony")
 
@@ -1022,7 +1025,8 @@ def czesc_ocr(katalog: Path) -> None:
         pdf_z_tresci(pusty, "0 0 10 10 re f")
         kopia = katalog / "pusty.txt"
         wynik = proba(lambda: mask_file(pusty, kopia, maskujacy()).mapping)
-        print("  PDF z samą grafiką wektorową ->", wynik, "| kopia:", repr(kopia.read_text()))
+        zapisane = repr(kopia.read_text()) if kopia.exists() else "brak"
+        print("  PDF z samą grafiką wektorową ->", wynik, "| kopia:", zapisane)
         eps = katalog / "udaje.png"
         eps.write_text(
             "%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n%%EndComments\nshowpage\n%%EOF\n",

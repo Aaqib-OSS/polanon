@@ -32,18 +32,20 @@ import itertools
 import json
 import logging
 import zipfile
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
-from polanon.docs import ocr
+from polanon.docs import _docx_text, _json, _pdf, ocr
 from polanon.docs._cells import (
     MAX_TEXT_CHARS,
+    NEARBY,
     Labels,
     TooMuchError,
     check_document,
     quiet,
+    with_joined_boxes,
 )
 from polanon.types import MaskingUnavailableError
 
@@ -55,6 +57,9 @@ PDF_MARKER = b"%PDF-"
 #: How many characters :func:`extract_text` keeps unless told otherwise.
 MAX_CHARS = 200_000
 TRUNCATION_MARKER = "\n\n[... dokument skrócony / document truncated ...]"
+#: What a page of a PDF that is a picture reads as when OCR is not installed and other pages have
+#: text.
+UNREAD_PAGE_MARKER = "[... strona jest obrazem, nie odczytano / page is a picture, not read ...]"
 
 #: Why an :class:`UnsupportedFileError` was raised. Its message is one of these and nothing else,
 #: so a program can tell the cases apart and say so in its user's language.
@@ -118,7 +123,13 @@ def extract_text(path: str | Path, *, max_chars: int | None = MAX_CHARS) -> str:
 
     Returns:
         The document as text: the pages of a PDF headed with their numbers, the sheets of a
-        workbook with their names, the cells of a row and of a CSV line apart by tabs.
+        workbook with their names, the cells of a row and of a CSV line apart by tabs. A DOCX comes
+        in its own order, with its headers, footers and notes at the end; text that was deleted
+        while changes were tracked, comments and properties are not in it. A PDF comes with the
+        fields of its form and the notes on its pages.
+
+    What a file shows and this does not read, such as a chart in a DOCX, or a page that is a picture
+    where OCR is not installed, is said in a warning in the log, and such a page in the text too.
 
     Raises:
         UnsupportedFileError: for a suffix no reader takes (:data:`UNSUPPORTED`), a file its
@@ -337,13 +348,39 @@ def _from_pdf(path: Path, max_chars: int | None) -> str:
         if PDF_MARKER not in handle.read(1024):
             raise UnsupportedFileError(UNREADABLE)
     reader = PdfReader(str(path))
-    pages = (page.extract_text() or "" for page in reader.pages)
-    text = _join_capped(_numbered(pages), max_chars, "\n\n")
-    if text.strip():
-        return text
-    logger.info("PDF %s has no text layer, trying OCR", path.name)
-    _require_ocr()
-    return _join_capped(_numbered(ocr.ocr_pdf(path)), max_chars, "\n\n")
+    unread: list[int] = []
+    pictures = texts = False
+
+    def pages() -> Iterator[str]:
+        nonlocal pictures, texts
+        for number, page in enumerate(reader.pages, 1):
+            found = [_pdf.page_text(page)]
+            scan = _pdf.is_a_scan(page, found[0])
+            pictures = pictures or scan
+            if scan and ocr.is_available():
+                found.append(_pdf.tidied(ocr.ocr_page(page)))
+            found = [text for text in (*found, *_pdf.notes_of(page)) if text.strip()]
+            texts = texts or bool(found)
+            if scan and not ocr.is_available():
+                unread.append(number)
+                found.append(UNREAD_PAGE_MARKER)
+            yield "\n".join(found)
+
+    whole = _join_capped(_numbered(pages()), max_chars, "\n\n")
+    if _pdf.has_xfa(reader):
+        logger.warning("%s holds a form of the XFA kind, which is not read", path.name)
+    if not texts:
+        if not pictures and ocr.is_available():
+            # Letters drawn as lines, or nothing: an empty text would pass for the whole file.
+            raise UnsupportedFileError(UNREADABLE)
+        _require_ocr()
+        logger.warning("OCR found no text in %s", path.name)
+        return ""
+    if unread:
+        logger.warning(
+            "%s: %d of its pages are pictures, not read without OCR", path.name, len(unread)
+        )
+    return whole
 
 
 def _numbered(pages: Iterable[str]) -> Iterator[str]:
@@ -362,17 +399,30 @@ def refuse_if_it_unpacks_too_far(path: Path, *, streamed: Callable[[str], bool])
 
     Args:
         path: the file.
-        streamed: whether the parser reads a member piece by piece rather than whole.
+        streamed: whether the parser reads a member piece by piece rather than whole. A part among
+            the pictures that is XML is read whole whatever this says.
 
     Raises:
         UnsupportedFileError: with :data:`UNPACKS_TOO_LARGE`.
     """
     with zipfile.ZipFile(path) as archive:
         members = archive.infolist()
-    total = sum(member.file_size for member in members)
-    parsed_whole = sum(member.file_size for member in members if not streamed(member.filename))
+        total = sum(member.file_size for member in members)
+        parsed_whole = sum(
+            member.file_size
+            for member in members
+            if not streamed(member.filename)
+            or ("/media/" in member.filename and _may_be_xml(archive, member))
+        )
     if total > MAX_UNPACKED_BYTES or parsed_whole > MAX_PARSED_XML_BYTES:
         raise UnsupportedFileError(UNPACKS_TOO_LARGE)
+
+
+def _may_be_xml(archive: zipfile.ZipFile, member: zipfile.ZipInfo) -> bool:
+    """Whether a part starts as XML does, in any encoding with the letters of ASCII in it."""
+    with archive.open(member) as part:
+        start = part.read(64)
+    return start.lstrip(b"\x00\xef\xbb\xbf\xff\xfe \t\r\n").startswith(b"<")
 
 
 def refuse_strict_workbook(path: Path) -> None:
@@ -383,7 +433,7 @@ def refuse_strict_workbook(path: Path) -> None:
     """
     with zipfile.ZipFile(path) as archive:
         for name in archive.namelist():
-            if name.startswith("xl/") and name.endswith(".xml") and "/media/" not in name:
+            if name.startswith("xl/") and name.endswith(".xml"):
                 with archive.open(name) as part:
                     if b"http://purl.oclc.org/ooxml/spreadsheetml/main" in part.read(4096):
                         raise ValueError("the workbook is not in the namespace openpyxl reads")
@@ -395,28 +445,10 @@ def _from_docx(path: Path, max_chars: int | None) -> str:
     refuse_if_it_unpacks_too_far(path, streamed=lambda name: name.startswith("word/media/"))
     check_document(path, tables=True)
     document = Document(str(path))
-
-    def parts() -> Iterator[str]:
-        visited = 0
-        for paragraph in document.paragraphs:
-            if paragraph.text.strip():
-                yield paragraph.text
-        for table in document.tables:
-            for row in table.rows:
-                # A merged cell comes once for every column it spans, and its text is read once.
-                texts: dict[int, str] = {}
-                cells = []
-                for cell in row.cells:
-                    if id(cell._tc) not in texts:
-                        texts[id(cell._tc)] = cell.text.strip()
-                    cells.append(texts[id(cell._tc)])
-                visited += len(cells)
-                if visited > MAX_XLSX_CELLS:
-                    raise TooMuchError
-                if any(cells):
-                    yield _row_text(cells, max_chars)
-
-    return _join_capped(_within_reason(parts()), max_chars)
+    for kind in _docx_text.unread(document):
+        logger.warning("%s holds %s, which are not read", path.name, kind)
+    lines = _docx_text.lines_of(document, MAX_XLSX_CELLS)
+    return _join_capped(_within_reason(_row_text(line, max_chars) for line in lines), max_chars)
 
 
 def _from_xlsx(path: Path, max_chars: int | None) -> str:
@@ -440,7 +472,8 @@ def _workbook_text(workbook: Any, max_chars: int | None) -> str:
             # The declared dimension pads every row to the widest column the sheet claims: a 5 KB
             # file with cells in A1 and XFD1048576 made 17 billion empty cells to walk through.
             sheet.reset_dimensions()
-            labels = Labels()
+            labels = Labels(escapes=True)
+            above: deque[str] = deque(maxlen=NEARBY)
             for number, row in enumerate(sheet.iter_rows(), 1):
                 visited += len(row)
                 if visited > MAX_XLSX_CELLS:
@@ -452,6 +485,8 @@ def _workbook_text(workbook: Any, max_chars: int | None) -> str:
                     else labels.text(number, column, cell.value, cell.number_format)
                     for column, cell in enumerate(row, 1)
                 ]
+                values = with_joined_boxes(values, above)
+                above.extend([value for value in values if value.strip()][:NEARBY])
                 while values and not values[-1].strip():
                     values.pop()
                 if values:
@@ -514,11 +549,24 @@ def csv_rows(raw: str, dialect: type[csv.Dialect]) -> Iterator[list[str]]:
 
 def _from_csv(path: Path, max_chars: int | None) -> str:
     raw = decode(path.read_bytes())
-    return _join_capped(("\t".join(row) for row in csv_rows(raw, dialect_for(raw))), max_chars)
+    labels = Labels()
+    above: deque[str] = deque(maxlen=NEARBY)
+
+    def lines() -> Iterator[str]:
+        for number, row in enumerate(csv_rows(raw, dialect_for(raw)), 1):
+            # A spreadsheet that saved the file took the first zero of a PESEL.
+            values = [labels.text(number, at, value, None) for at, value in enumerate(row, 1)]
+            values = with_joined_boxes(values, above)
+            above.extend([value for value in values if value.strip()][:NEARBY])
+            yield "\t".join(values)
+
+    return _join_capped(lines(), max_chars)
 
 
 def _from_json(path: Path, max_chars: int | None) -> str:
     raw = decode(path.read_bytes())
+    if _json.is_json(raw):
+        raw = _json.with_zeros(raw)
     try:
         return json.dumps(json.loads(raw), ensure_ascii=False, indent=2)
     except json.JSONDecodeError:
@@ -527,7 +575,7 @@ def _from_json(path: Path, max_chars: int | None) -> str:
 
 def _from_image(path: Path, max_chars: int | None) -> str:
     _require_ocr()
-    return ocr.ocr_image(path)
+    return _pdf.tidied(ocr.ocr_image(path))
 
 
 def _require_ocr() -> None:
