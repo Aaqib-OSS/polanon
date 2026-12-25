@@ -74,6 +74,23 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Fixed
 
+- **A label in bold or a value in backticks no longer hides what it names:** `**Hasło:** Zima2026!`,
+  `**PIN**: 4321`, ``Data urodzenia: `12.03.1985` ``. Every rule that reads a label looks right after its
+  colon, so in Markdown the password, the PIN, the birth date and the surname went out in clear, with the
+  spaCy model too. The marks stay in the text and are no part of the masked value.
+- **"Marek Żółw" and "Mikołaj Kozioł" are masked by the rules alone,** with a surname no ending tells.
+  The brand, "nowych marek", stays.
+- **More ways to write several birth dates are masked:** "urodzeni w dniach 12 i 14 maja 1985", "urodzeni:
+  Anna – 12.03.1985, Jan – 14.05.1987", "a także", "/", "&", a list with letters, and "12.03.1985 na
+  świat przyszła Anna".
+- **More of SQL, markup and sentences about a password are read:** `INSERT` without `INTO`, `VALUE`,
+  comments between the rows, `= lower('...')`, `&lt;pole nazwa="nazwisko"&gt;`, "Hasło do konta – ...", and
+  a password on the line after "brzmi:".
+- **JSON in the text blocks of a tool's result stays JSON,** the shape MCP returns. A masked number in it
+  had no quotes.
+- `leaked_tokens` finds a known phone written with dots, `unknown_tokens` reports `<OSOBA:1>` and
+  `<OSOBA nr: 1>`, and the gateway takes the operator's key out where JSON inside JSON or a page of HTML
+  writes it.
 - **The operator's key does not come back in an answer that calls itself no error,** `{"detail": "bad key
   ..."}` with status 200, in a header of it, or written as an address has it, with `%2F`. A key shorter
   than 16 characters or without a digit is looked for in errors only.
