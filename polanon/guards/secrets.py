@@ -7,7 +7,8 @@ personal data but must never reach a third-party provider either.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+import unicodedata
+from collections.abc import Callable, Iterator
 
 from polanon.guards.base import Guard
 from polanon.types import Span
@@ -161,18 +162,29 @@ def _looks_like_a_named_secret(value: str) -> bool:
 #: a number may stand without quotes, so ``null``, ``true`` and a variable's name are no value.
 #: Which keys name a credential is for :func:`credential_kind` to say.
 _KEYED = re.compile(
-    r"[\"'](?P<key>[^\W\d][\w .-]{1,60})[\"']\s{0,20}(?::|=>?)\s{0,20}"
-    r"(?:\"(?P<dq>[^\"\n]+)\"|'(?P<sq>[^'\n]+)'|[\"'](?P<cut>[^\s\"']+)"
+    r"[\"'`„“”](?P<key>[@$#]?[^\W\d][\w .:/-]{1,60})[\"'`“”]\s{0,200}(?::|=>?)\s{0,200}"
+    r"(?:\{\s{0,200}[\"'](?:value|warto[śs][ćc]|current|new|old)[\"']\s{0,200}:\s{0,200})?"
+    r"(?:\"(?P<dq>[^\"\n]+(?:\"(?![\s,;:)\]}]|$)[^\"\n]+){0,5})\""
+    r"|'(?P<sq>[^'\n]+(?:'(?![\s,;:)\]}]|$)[^'\n]+){0,5})'"
+    r"|[„“”](?P<tq>[^„“”\n]+)[“”]|`(?P<bq>[^`\n]+)`"
+    r"|[\"'](?P<cut>[^\s\"']+)|\[(?P<items>[^\[\]{}]{1,1000})"
     r"|(?P<bare>\d{4,20})(?![\w.]))"
 )
+#: One value of a list under such a key.
+_ITEM = re.compile(r"\"(?P<dq>[^\"\n]+)\"|'(?P<sq>[^'\n]+)'")
 
 #: Words of a key that name a password.
 _PASSWORD_WORDS = frozenset(
-    {"password", "passwords", "passwd", "passphrase", "passcode", "pwd", "haslo", "hasla"}
-)
+    {
+        "password", "passwords", "passwd", "passphrase", "passcode", "pwd",
+        "haslo", "hasla", "haslem",
+    }
+)  # fmt: skip
+#: The same at the end of a key whose words run together, "userpassword".
+_PASSWORD_ENDING = re.compile(r"(?:passwords?|passwd|passphrase|haslo)$")
 #: The end of a key, its words written together, that names an API key or a secret.
 _KEY_NAMES = re.compile(
-    r"(?:api|access|secret|private|encryption|signing|master|auth|account|license|ssh)keys?$"
+    r"(?:api|access|secret|private|encryption|signing|master|auth|account|license|ssh)keys?v?$"
     r"|secrets?$|klucz(?:api|dostepu)$|token$"
 )
 #: Words before "token" in a key that make it a place in a list or a mark in a model's vocabulary.
@@ -182,7 +194,8 @@ _OTHER_TOKENS = frozenset(
 #: Last words of a key that make it say something about a value rather than hold it:
 #: "password_changed_at", "token_type", "phone_verified_at".
 _ABOUT_A_VALUE = frozenset({
-    "algorithm", "at", "changed", "count", "date", "disabled", "enabled", "error", "expired",
+    "algorithm", "at", "change", "changed", "count", "date", "disabled", "enabled", "error",
+    "expired",
     "expires", "expiry", "field", "file", "help", "hint", "id", "label", "length", "link", "max",
     "message", "min", "name", "path", "placeholder", "policy", "required", "rules", "state",
     "status", "strength", "time", "type", "updated", "uri", "url",
@@ -197,12 +210,15 @@ _NO_CREDENTIAL = re.compile(
 
 
 def key_words(key: str) -> list[str]:
-    """The words of a field's name, in lowercase and without Polish letters' marks on "ł".
+    """The words of a field's name, in lowercase and without the marks of Polish letters.
 
-    ``"dbPassword"``, ``"DB_PASSWORD"`` and ``"db-password"`` are all "db", "password".
+    ``"dbPassword"``, ``"DB_PASSWORD"`` and ``"db-password"`` are all "db", "password", and
+    ``"HASŁO"`` is one word, "haslo".
     """
-    spaced = re.sub(r"(?<=[^\W\d_A-Z])(?=[A-Z])", " ", key)
-    return [word for word in re.split(r"[\W\d_]+", spaced.lower().replace("ł", "l")) if word]
+    plain = unicodedata.normalize("NFKD", key.replace("ł", "l").replace("Ł", "L"))
+    plain = "".join(char for char in plain if not unicodedata.combining(char))
+    spaced = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", plain)
+    return [word for word in re.split(r"[\W\d_]+", spaced.lower()) if word]
 
 
 def says_about_a_value(words: list[str]) -> bool:
@@ -213,16 +229,25 @@ def says_about_a_value(words: list[str]) -> bool:
 def credential_kind(key: str) -> str | None:
     """What a field named `key` holds: a ``"password"``, a ``"pin"``, an ``"api_key"`` or None.
 
-    Each kind is itself a key of its kind, so a value alone can be read as one under it.
+    A key with a word after "password" that does not say what it holds, ``"password_admin"``, is
+    ``"password_other"``: a date under it is taken for a date. Each kind is itself a key of its
+    kind, so a value alone can be read as one under it.
     """
     words = key_words(key)
+    if len(words) > 1 and words[-1] in ("value", "wartosc"):
+        words = words[:-1]
     if says_about_a_value(words):
         return None
     name = "".join(words)
-    if not _PASSWORD_WORDS.isdisjoint(words) or "koddostepu" in name:
+    if name.endswith("koddostepu") or _PASSWORD_ENDING.search(name) or words[-1:] == ["pwd"]:
         return "password"
+    if not _PASSWORD_WORDS.isdisjoint(words) or "koddostepu" in name:
+        own = words[-1] in _PASSWORD_WORDS and (len(words) == 1 or words[-1] != "hasla")
+        return "password" if own else "password_other"  # "data_zmiany_hasla" is a date
     if "pin" in words:
         return "pin"
+    if words[-1:] == ["pass"]:
+        return "api_key"  # "db_pass", but also "first_pass": "done", so only a random value
     if _KEY_NAMES.search(name) and _OTHER_TOKENS.isdisjoint(words):
         return "api_key"
     return None
@@ -234,11 +259,13 @@ def _is_the_credential(kind: str | None, value: str) -> bool:
     Under "password" any value may be one, an ordinary word too; a key or a token is random, so
     it has a digit, a symbol or a capital inside and no space.
     """
-    if kind is None or _NO_CREDENTIAL.fullmatch(value) or _DATE_OR_TIME.fullmatch(value):
+    if kind is None or _NO_CREDENTIAL.fullmatch(value):
+        return False
+    if kind != "password" and _DATE_OR_TIME.fullmatch(value):
         return False
     if kind == "pin":
         return value.isdigit() and 4 <= len(value) <= 12
-    if kind == "password":
+    if kind in ("password", "password_other"):
         return len(value) >= 4
     return len(value) >= 8 and not re.search(r"\s", value) and _looks_like_a_token(value)
 
@@ -271,10 +298,25 @@ _VALUE_RULES: tuple[tuple[re.Pattern[str], float, Callable[[str], bool] | None],
 
 def _value_span(match: re.Match[str]) -> tuple[int, int]:
     """Return the extent of whichever value group took part in the match."""
-    for name in ("value", "dq", "sq", "cut", "bare"):
+    for name in ("value", "dq", "sq", "tq", "bq", "cut", "bare"):
         if name in match.re.groupindex and match.group(name) is not None:
             return match.span(name)
     return match.span()
+
+
+def _keyed_credentials(text: str) -> Iterator[tuple[int, int]]:
+    """The extent of every credential under a quoted key, those of a list one by one."""
+    for match in _KEYED.finditer(text):
+        kind = credential_kind(match["key"])
+        if kind is None or (match["bare"] is not None and kind == "api_key"):
+            continue  # a number under "token" counts tokens or is one of a vocabulary
+        found = [match]
+        if match["items"] is not None:
+            found = list(_ITEM.finditer(text, *match.span("items")))
+        for one in found:
+            start, end = _value_span(one)
+            if _is_the_credential(kind, text[start:end]):
+                yield start, end
 
 
 class SecretsGuard(Guard):
@@ -300,11 +342,7 @@ class SecretsGuard(Guard):
                 start, end = _value_span(m)
                 if plausible is None or plausible(text[start:end]):
                     spans.append(Span(start, end, "SECRET", score, self.name))
-        for m in _KEYED.finditer(text):
-            start, end = _value_span(m)
-            kind = credential_kind(m["key"])
-            if m["bare"] is not None and kind == "api_key":
-                continue  # a number under "token" counts tokens or is one of a vocabulary
-            if _is_the_credential(kind, text[start:end]):
-                spans.append(Span(start, end, "SECRET", 0.9, self.name))
+        spans.extend(
+            Span(start, end, "SECRET", 0.9, self.name) for start, end in _keyed_credentials(text)
+        )
         return spans

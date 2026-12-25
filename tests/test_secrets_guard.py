@@ -317,3 +317,55 @@ def test_a_type_after_a_password_label_does_not_mask_the_word_in_the_rest_of_the
     first = anonymizer.anonymize_sync("def login(password: None)")
     later = "return None if x is None else x"
     assert anonymizer.anonymize_sync(later, first.mapping).anonymized == later
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"HASŁO": "Zima2026!"}',  # "Ł" was read as a lowercase letter: "hasł", "o"
+        '{"kod dostępu": "Zima2026!"}',
+        '{"hasłem": "Zima2026!"}',
+        '{"userpassword": "Zima2026!"}',
+        '{"pass": "Zima2026!"}',
+        '{"db_pass": "Zima2026!"}',
+        '{"password_value": "Zima2026!"}',
+        '{"apiKeyV2": "Zima2026!"}',
+        '{"db:password": "Zima2026!"}',
+        '{"@password": "Zima2026!"}',
+        '{"password":' + " " * 60 + '"Zima2026!"}',
+        '{"password": {"value": "Zima2026!"}}',
+        '{"passwords": ["Zima2026!"]}',
+        "{„password”: „Zima2026!”}",
+        "{`password`: `Zima2026!`}",
+    ],
+)
+def test_a_credential_under_a_quoted_key_is_masked_however_the_key_is_written(text):
+    assert masked(text) == ["Zima2026!"]
+
+
+def test_a_date_or_a_quote_in_a_password_does_not_leave_it_in_clear():
+    assert masked('{"password": "12.03.1985"}') == ["12.03.1985"]
+    assert masked('{"password": "Zi"ma2026", "a": "b"}') == ['Zi"ma2026']
+    assert masked('{"passwords": ["Zima2026!", "Lato2026!"]}') == ["Zima2026!", "Lato2026!"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"data_zmiany_hasla": "2026-01-05", "password_change": "2026-01-05"}',
+        '{"liczba_haseł": 1200, "first_pass": "done", "compass": "North-West"}',
+        '{"password": {"min_length": 8, "policy": "strong-2026"}}',
+    ],
+)
+def test_what_only_mentions_a_password_stays(text):
+    assert masked(text) == []
+
+
+@pytest.mark.parametrize(
+    "start", ['"password": {', '"password": [', '"password"', "'password' => "]
+)
+def test_a_quoted_key_before_a_long_run_is_read_in_linear_time(start):
+    for unit in (" ", '"', '"a', "'a' ", start):
+        started = time.perf_counter()
+        masked(start + unit * (40_000 // len(unit)))
+        assert time.perf_counter() - started < 1.0
