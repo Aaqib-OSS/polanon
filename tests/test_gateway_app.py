@@ -1427,3 +1427,38 @@ async def test_the_headers_of_the_provider_s_connection_do_not_come_back(status)
     assert response.status_code == status
     assert [name for name in own if name in response.headers] == []
     assert response.headers["retry-after"] == "3"
+
+
+async def test_without_a_key_the_gateway_does_not_answer_under_a_public_name():
+    """A page whose domain was pointed at 127.0.0.1 (DNS rebinding) sends no Origin with a GET."""
+    provider = Provider()
+    async with client(provider) as gw:
+        for path in ("/v1/models", "/polanon/x"):
+            for host in (
+                "evil.example",
+                "evil.example:8787",
+                "evil.example.",
+                "127.0.0.1.evil.example",
+            ):
+                refused = await gw.get(path, headers={"host": host})
+                assert refused.status_code == 403
+                assert refused.json()["error"]["code"] == "host_not_allowed"
+        assert provider.requests == []
+        assert (await gw.get("/health", headers={"host": "evil.example"})).status_code == 200
+        own = ["127.0.0.1:8787", "[::1]:8787", "localhost:8787", "gateway:8787", "192.0.2.7"]
+        for host in [*own, "host.docker.internal:8787", "polanon.localhost"]:
+            assert (await gw.get("/v1/models", headers={"host": host})).status_code == 200
+
+
+async def test_with_a_key_the_gateway_answers_under_any_name():
+    """The key keeps a page out, and a gateway behind a proxy is called by the proxy's name."""
+    named = {"host": "gateway.example.com"}
+    async with client(Provider(), gateway_key="local-secret") as gw:
+        key = {"authorization": "Bearer local-secret"}
+        assert (await gw.get("/v1/models", headers={**named, **key})).status_code == 200
+    async with client(Provider(), extension_token="t0ken") as gw:
+        key = {"authorization": "Bearer t0ken"}
+        masked = await gw.post("/polanon/mask", json={"text": "Hej."}, headers={**named, **key})
+        assert masked.status_code == 200
+        # The extension's token opens nothing else, so the provider's endpoints have no key.
+        assert (await gw.get("/v1/models", headers={**named, **key})).status_code == 403

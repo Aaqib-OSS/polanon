@@ -202,6 +202,7 @@ the user's message stays where it was typed.
 | 400 | `invalid_request` | `text` is missing or not a string, the mapping is not one of tokens and non-empty values, or the request has a field the API does not take |
 | 401 | `invalid_token` | the token is missing or wrong |
 | 403 | `origin_not_allowed` | the call names an origin the server does not serve |
+| 403 | `host_not_allowed` | `polanon-gateway` without a token or a key was called by a domain's name, not by an IP address or as `localhost` |
 | 404 | `unsupported_endpoint` | another path or method |
 | 413 | `too_large` | the body is larger than the server takes |
 | 429 | `rate_limited` | a server's own limit, with `Retry-After`; `polanon-gateway` has none |

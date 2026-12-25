@@ -739,7 +739,9 @@ Domyślnie bramka przekazuje dalej klucz narzędzia, także wysłany jako `api-k
 inny, jako token bearer albo, do Anthropic, jako `x-api-key`. Bramka słucha na `127.0.0.1`.
 Żeby była dostępna z innego komputera, ustaw `--host` i `POLANON_GATEWAY_KEY`, który każdy
 klient musi wtedy wysyłać, jako token bearer albo jako `x-api-key`: bez tego klucza bramka odmawia
-startu. Log podaje ścieżkę, status, czas i liczbę zamaskowanych wartości każdego typu, nigdy samą
+startu. Bez klucza odpowiada też tylko na wywołania pod adresem IP, `localhost`, nazwą bez kropki,
+na przykład `gateway`, albo nazwą w `.localhost` lub `.internal`, bo strona internetowa mogłaby
+skierować na bramkę własną domenę; proxy, które zostawia domenę w `Host`, wymaga klucza. Log podaje ścieżkę, status, czas i liczbę zamaskowanych wartości każdego typu, nigdy samą
 wartość.
 
 Nie ma żadnej usługi w chmurze: bramka działa tam, gdzie ją zainstalowano, a kto ją uruchamia,

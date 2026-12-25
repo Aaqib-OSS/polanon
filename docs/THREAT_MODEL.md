@@ -252,6 +252,8 @@ calls, the keys or the logs. What it protects:
   open in the operator's browser reaches `127.0.0.1` too, so a call that names a page's origin is
   refused before it is read, unless `--cors-origin` names that origin: a page cannot spend the key
   the gateway holds for its provider, not even with a call a browser sends without a preflight.
+  A page that points its own domain at `127.0.0.1` (DNS rebinding) sends no origin with a GET, but
+  its `Host` names the domain: a call that needs no key is refused under any name that could be one.
   The provider's own CORS headers are dropped, so a provider's `*` lets no page read an answer,
   and the browser's `Origin` and `Referer` do not go on to the provider.
 - **What the headers say.** They are not masked. Only those a provider's API reads go on, and those

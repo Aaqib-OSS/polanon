@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import ipaddress
 import json
 import logging
 import re
@@ -365,6 +366,14 @@ class Gateway:
                 status = await _preflight(scope, send)
             elif path == "/health" and method == "GET":
                 await _send_json(send, 200, {"status": "ok"})
+            elif not self._keyed(path) and not _local_name(_header(scope, "host") or ""):
+                raise _RefusalError(
+                    403,
+                    "the gateway has no key, so it does not answer under a name anyone could "
+                    "register: call it by its IP address or as localhost, or have its operator "
+                    "set POLANON_GATEWAY_KEY",
+                    "host_not_allowed",
+                )
             elif path == _EXTENSION or path.startswith(f"{_EXTENSION}/"):
                 status, counts = await self._extension(scope, receive, send)
             elif not self._authorised(scope):
@@ -745,6 +754,13 @@ class Gateway:
                 "leak_prevented",
             )
 
+    def _keyed(self, path: str) -> bool:
+        """Whether a call of `path` needs a key, which no web page has."""
+        if self._config.gateway_key is not None:
+            return True
+        extension = path == _EXTENSION or path.startswith(f"{_EXTENSION}/")
+        return extension and self._config.extension_token is not None
+
     def _authorised(self, scope: Scope) -> bool:
         """Whether the client sent the gateway key, as a bearer token or as an x-api-key."""
         key = self._config.gateway_key
@@ -837,6 +853,27 @@ def _header(scope: Scope, name: str) -> str | None:
         if key.decode("latin-1").lower() == name:
             return str(value.decode("latin-1"))
     return None
+
+
+def _local_name(host: str) -> bool:
+    """Whether a call's ``Host`` is one that no web page can have been loaded from by a trick.
+
+    A page can point its own domain at 127.0.0.1 once it is open (DNS rebinding): the browser then
+    takes the gateway for the page's own server and sends no ``Origin`` with a GET. Its ``Host``
+    still names the domain. An IP address, a name without a dot, such as ``localhost`` or a Compose
+    service, and one in ``.localhost`` or ``.internal``, such as ``host.docker.internal``, belong
+    to nobody's domain. Every browser sends a ``Host``, so a call without one is no page's.
+    """
+    host = host.strip().lower()
+    name = host[1:].partition("]")[0] if host.startswith("[") else host.partition(":")[0]
+    name = name.removesuffix(".")
+    if "." not in name or name.endswith((".localhost", ".internal")):
+        return True
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return True
 
 
 def _naming_origin(send: Send, origin: str) -> Send:

@@ -717,7 +717,10 @@ tool's own key is passed on, also one sent as `api-key` or `x-goog-api-key`;
 `POLANON_UPSTREAM_KEY` sends another one instead, as a bearer
 token or, to Anthropic, as `x-api-key`. The gateway listens on `127.0.0.1`. To reach it from
 another machine, set `--host` and `POLANON_GATEWAY_KEY`, which every client must then send,
-as a bearer token or as `x-api-key`: without the key it refuses to start. The log names the path, the
+as a bearer token or as `x-api-key`: without the key it refuses to start. Without the key it also
+answers only calls to an IP address, `localhost`, a name without a dot, such as `gateway`, or one in
+`.localhost` or `.internal`, since a web page could point a domain of its own at the gateway; a
+proxy in front of it that keeps the domain in `Host` needs the key. The log names the path, the
 status, the time and how many values of each type were masked, never a value.
 
 There is no hosted service: the gateway runs where it is installed, and whoever runs it answers

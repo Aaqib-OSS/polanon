@@ -86,6 +86,13 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   on. **A tool whose provider needs another one now needs `--pass-header NAME`**
   (`GatewayConfig.pass_headers`), such as `--pass-header Helicone-Auth`. Headers of the provider's
   connection, such as `Upgrade`, no longer come back.
+- **A gateway without a key does not answer under a domain's name.** A web page that points its own
+  domain at `127.0.0.1` (DNS rebinding) sends no `Origin` with a GET, so it could read the list of
+  models with the operator's key. Without `POLANON_GATEWAY_KEY` a call is now refused with
+  `403 host_not_allowed` unless its `Host` is an IP address, `localhost`, a name without a dot or
+  one in `.localhost` or `.internal`. **A reverse proxy that passes its own domain on in `Host`
+  needs the key**, or `Host` rewritten. `/health` answers under any name, and the extension API
+  with its token does too.
 
 ## [0.5.2] - 2026-12-20
 
