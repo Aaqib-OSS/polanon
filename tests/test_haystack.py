@@ -780,3 +780,42 @@ def test_a150_a_pesel_of_another_type_in_meta_is_masked(mappings, kind):
     assert [text] == list(tokens_in(text))
     assert text.startswith("<PESEL_")
     assert (found["strona"], found["ulamek"]) == (meta["strona"], meta["ulamek"])
+
+
+def _meta_after(mappings, meta):
+    masker = PolanonDocumentMasker(store=mappings)
+    return masker.run([Document(content="Notatka", meta=meta)])["documents"][0].meta
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        lambda np: np.array(["Klient: Żółw", "PESEL 44051401359"]),
+        lambda np: np.array([44051401359]),
+        lambda np: bytearray(b"PESEL 44051401359"),
+        lambda np: memoryview(b"PESEL 44051401359"),
+        lambda np: "Hasło: Żółć2026! PESEL 44051401359".encode("cp1250"),
+        lambda np: {44051401359: "x"},
+        lambda np: [np.array([["PESEL 44051401359"]])],
+    ],
+)
+def test_a174_values_a_loader_of_tables_leaves_in_meta_are_masked(mappings, value):
+    np = pytest.importorskip("numpy")
+    held = _meta_after(mappings, {"dane": value(np)})["dane"]
+    if isinstance(held, bytearray | memoryview):
+        held = bytes(held)
+    assert "44051401359" not in repr(held)
+
+
+@pytest.mark.parametrize("unit", ["D", "s", "ns"])
+def test_a174_a_birth_date_of_numpy_is_masked(mappings, unit):
+    np = pytest.importorskip("numpy")
+    meta = _meta_after(mappings, {"data_urodzenia": np.datetime64("1985-03-12", unit)})
+    assert "1985" not in str(meta["data_urodzenia"])
+
+
+def test_a174_what_is_no_text_stays(mappings):
+    picture = b"\x89PNG\r\n\x1a\n\x00\x01\x02"
+    meta = _meta_after(mappings, {"obraz": picture, "strony": {1: "b"}})
+    assert meta["obraz"] == picture
+    assert meta["strony"] == {1: "b"}

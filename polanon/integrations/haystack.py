@@ -524,12 +524,15 @@ def _rebuilt(
     """
     if isinstance(value, str) and _is_identifier(value):
         return identifier(value)
+    value = _plain(value)
     if isinstance(value, Mapping):
         rebuilt: dict[Any, Any] = {}
         for key, item in value.items():
             under = _field_label(key) or (label if _only_holds(key) else None)
             if not top and isinstance(key, str):
                 key = identifier(key) if _is_identifier(key) else leaf(key, None)
+            elif not top and not isinstance(key, tuple | frozenset):
+                key = leaf(key, None)
             rebuilt[key] = _rebuilt(item, leaf, identifier, under)
         return rebuilt
     if isinstance(value, list | tuple | set | frozenset):
@@ -636,6 +639,35 @@ def _plain_number(value: Any) -> int | float:
         return float("nan")
 
 
+def _plain(value: Any) -> Any:
+    """Return an array of numpy's as a list, and its date as Python's; any other value as it is.
+
+    A loader of tables leaves both in ``meta``, where nothing read them.
+    """
+    if hasattr(value, "tolist") and type(value).__module__.partition(".")[0] == "numpy":
+        read = value.tolist()
+        if isinstance(read, list | datetime.date):
+            return read
+        if type(value).__name__ == "datetime64":  # nanoseconds, which Python's dates do not hold
+            return value.astype("datetime64[us]").tolist()
+    return value
+
+
+def _decoded(value: bytes | bytearray | memoryview) -> str | None:
+    """Return the text of bytes, in UTF-8 or in the Polish code page of Windows, or None."""
+    held = bytes(value)
+    try:
+        return held.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    try:
+        text = held.decode("cp1250")
+    except UnicodeDecodeError:
+        return None
+    # An image or an archive decodes here now and then, and has control characters no text has.
+    return None if any(char < " " and char not in "\t\n\r" for char in text) else text
+
+
 def _pieces(value: Any, label: _Label | None) -> list[_Piece]:
     """Return what of a plain value is masked, or nothing for one that stays as it is.
 
@@ -644,11 +676,8 @@ def _pieces(value: Any, label: _Label | None) -> list[_Piece]:
     """
     if isinstance(value, PurePath):
         return [_Piece("", str(value))]
-    if isinstance(value, bytes):
-        try:
-            value = value.decode("utf-8")
-        except UnicodeDecodeError:
-            return []  # no text: nothing here can read it
+    if isinstance(value, bytes | bytearray | memoryview):
+        value = _decoded(value)  # None for no text: nothing here can read it
     if isinstance(value, bool) or value is None:
         return []
     if isinstance(value, numbers.Real | decimal.Decimal):  # numpy's numbers are such as well
@@ -704,8 +733,8 @@ def _with_masked(
         text = next(left)
         if text is None:
             return value
-        if isinstance(value, bytes):
-            return text.encode("utf-8")
+        if isinstance(value, bytes | bytearray | memoryview):
+            return type(value)(text.encode("utf-8"))
         return type(value)(text) if isinstance(value, PurePath) else text
 
     rebuilt: dict[str, Any] = _rebuilt(meta, put, identifier, top=True)
