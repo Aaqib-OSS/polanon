@@ -9,6 +9,17 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Changed
 
+- **The gateway does not start without the spaCy model unless `--rules-only` says so.** It masked with
+  the rules alone, places and many names in clear, and said so in one line on the terminal.
+  **Installed as `polanon[gateway]` alone, it now needs `--rules-only` or the model.** `/health` has
+  `language_model`, true or false.
+- **`MaskingUnavailableError` no longer has the error behind it as its cause.** A guard or a database
+  driver often quotes the value it failed on, and `logger.exception` printed it. The message names
+  the error's type and line; `__context__` still holds the error.
+- **`repr` leaves the originals out** of `AnonymizationResult`, `MaskedChunks`, `StoredValue`,
+  `JudgeFinding` and a replacement report, so `logger.info(result)` writes no value.
+- **The log calls a document by its kind,** "a .pdf file", since files are named after people.
+  `UnsupportedFileError.filename` has the name.
 - **`extract_text` reads all that Word shows, in its order.** Headers, footers, notes, text boxes,
   content controls, tables in tables and text inserted with changes tracked were left out without a
   word, and tables came after all the paragraphs. **The text of a DOCX is longer for it, and in
@@ -51,8 +62,25 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   `#` in it as they are stopped it with an error that quoted a part of the password.
 - **uvicorn's access log is off:** it held every call's parameters. The gateway logs each call itself.
 
+### Added
+
+- `ReplacementReport.save(path)` writes the report readable by its owner only. The README's example
+  left it readable by everyone. `originals=False` in `save`, `to_csv` and `to_json`, and
+  `--report-without-originals`, leave the originals out.
+- `polanon-gateway --forget-texts` reads every text anew, for clients who share a key and an address.
+- Warnings for a key file's password that is quick to guess, for a key of `Pseudonyms` that is
+  plainly not random, and in the log when a judge fails and stage 1 goes on alone.
+
 ### Fixed
 
+- **The time an answer of the gateway takes no longer tells one client what another sent.** What the
+  spaCy model found in a text was remembered for all: 5.5 ms for a text somebody had sent, 11.5 ms
+  for a new one. It is remembered for each client apart, and under a digest with a key, where a plain
+  SHA-256 of a PESEL could be undone.
+- **Half an emoji in a value no longer stops a key file, a mapping, a report or a stable token.** The
+  `UnicodeEncodeError` it raised held the whole value or the whole mapping.
+- **`save_mapping` through a symbolic link replaces the file it points to.** It replaced the link, and
+  the file kept the old mapping under the old password.
 - **A PESEL that lost its zero is masked in CSV and JSON files,** as in a workbook, and in the `meta`
   of a Haystack document, where one kept as `Decimal`, bytes or a number of numpy is masked too. Ten
   digits that would be born after 2099, such as a moment in seconds, are no PESEL.

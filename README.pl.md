@@ -130,7 +130,7 @@ odpowiedź liczą się tak samo jak numery.
 | Sędziowie etapu 2 ([własny sędzia polanon](#druga-opinia-sędzia) w llama.cpp albo inny model) | `pip install "polanon[judge]"` |
 | Mapowanie w [pliku klucza](#przechowywanie-mapowania-plik-klucza-i-raport) zaszyfrowanym hasłem | `pip install "polanon[keyfile]"` |
 | Komponenty do potoków [Haystacka 3](#z-haystackiem) | `pip install "polanon[haystack]"` |
-| [Bramka](#bramka-dla-każdego-narzędzia-zgodnego-z-api-openai) dla narzędzi korzystających z API OpenAI | `pip install "polanon[gateway]"` |
+| [Bramka](#bramka-dla-każdego-narzędzia-zgodnego-z-api-openai) dla narzędzi korzystających z API OpenAI | `pip install "polanon[gateway,ner]"` |
 | Tekst z plików PDF, DOCX i XLSX oraz ich [zamaskowane kopie](#dokumenty-pdf-docx-xlsx-i-skany) | `pip install "polanon[docs]"` |
 | Do tego skany i zdjęcia, odczytywane przez OCR | `pip install "polanon[docs,ocr]"` oraz tesseract z polskimi danymi |
 | Bramka jako obraz Dockera, z modelem spaCy w środku | `docker pull ghcr.io/boromat/polanon-gateway:0.5` |
@@ -184,6 +184,10 @@ polanon --file umowa.docx --out umowa-zamaskowana.docx --mapping mapping.json  #
 polanon --ner --institutions masked --file pismo.txt  # sądy i urzędy także zamaskowane
 polanon --skip GPS --skip KW --file pismo.txt  # współrzędne GPS i księgi wieczyste zostają jawne
 ```
+
+Tekst podany jako argument służy do wypróbowania polecenia: inni użytkownicy komputera widzą
+argumenty na liście procesów, a powłoka zapisuje je w swojej historii. Prawdziwe dane podawaj przez
+`--file` albo potokiem.
 
 `--restore` wstawia oryginały z powrotem do zamaskowanego tekstu, na przykład odpowiedzi modelu,
 z mapowaniem zapisanym przez `--mapping`, także osobę w innym przypadku; token, którego mapowanie
@@ -518,7 +522,8 @@ ma oba albo gdy tekst lub rozmowa wymienia inną osobę, której przypadkiem mo�
 „Jan Kozioł”, słowo zachowuje token, który daje jego własny zapis. Przy magazynie, który jest na to
 za wolny, przekaż `lookup=False`.
 
-**Klucz.** Co najmniej 32 losowe bajty, jeden klucz na firmę i osobny `scope=` dla indeksu, którego
+**Klucz.** Co najmniej 32 losowe bajty (klucz, który wyraźnie nie jest losowy, na przykład powtórzone
+słowo, daje ostrzeżenie), jeden klucz na firmę i osobny `scope=` dla indeksu, którego
 nie wolno powiązać z innym. Trzymaj go w menedżerze sekretów, poza indeksem, kodem i logami;
 `Pseudonyms` nigdy go nie pokazuje, nie serializuje ani nie kopiuje. Nowy klucz, zakres albo liczba
 cyfr zmienia każdy token, więc indeks trzeba zbudować od nowa: zapisz `pseudonyms.settings` razem z
@@ -529,7 +534,10 @@ zamienia odgadniętą wartość z powrotem w token.
 
 **Kolizje.** Przy dwunastu cyfrach dwie wartości jednego typu dzielą token z szansą około 1 do
 20 000 przy 10 000 wartości i 1 do 200 przy 100 000. Gdziekolwiek takie dwie wartości się spotkają,
-w magazynie albo w jednym tekście, ta, która przyszła druga, dostaje cztery cyfry więcej.
+w magazynie albo w jednym tekście, ta, która przyszła druga, dostaje cztery cyfry więcej. Zostaw
+`digits=` na 12: przy 6 dwie z 1000 wartości dzielą token z szansą 39%, a przy 8 dwie z 10 000.
+W dokumentach maskowanych osobno, bez wspólnego magazynu, nikt tego nie zauważy i dwie osoby
+czyta się jak jedną.
 
 **Ograniczenia.** Imię albo nazwisko, którego reguły nie umieją odmienić, na przykład rzadkie imię
 albo „Jana Krawca” od „Jan Krawiec”, i nazwa firmy w innym przypadku, „Firmą Kot” obok „Firma
@@ -730,7 +738,13 @@ Co robi z jednym wywołaniem:
 - `--arbiter` czyta polskie linie także FastPDN, tak jak `default_guards(arbiter=True)`
   ([arbiter](#więcej-nazw-arbiter)); `--fastpdn-dir` mówi, dokąd go wyeksportowano. Gdy jest
   zamówiony, a nie zainstalowany, bramka nie startuje i podaje polecenia, które go instalują,
-  zamiast maskować mniej, niż miała.
+  zamiast maskować mniej, niż miała. Tak samo jest z modelem spaCy: bez niego bramka startuje tylko
+  z `--rules-only`, które zostawia jawne miejsca i wiele nazwisk. `/health` odpowiada wtedy
+  `"language_model": false`.
+- To, co model spaCy znalazł w tekście, bramka pamięta dla klienta, który go wysłał, rozpoznanego po
+  kluczu, adresie i stronie, więc czas odpowiedzi nie zdradza jednemu klientowi, co wysłał inny.
+  Klienci ze wspólnym kluczem i adresem, na przykład użytkownicy jednego serwera czatu, są dla bramki
+  jednym klientem: `--forget-texts` czyta dla nich każdy tekst od nowa, co spowalnia długą rozmowę.
 - `--allow NAZWA`, podane tyle razy, ile trzeba, i `--allow-file ŚCIEŻKA`, plik z jedną nazwą
   w linii, zostawiają czytelne nazwy, które model musi widzieć takimi, jakie są, na przykład
   imię asystenta i firmę, w imieniu której mówi; tak podana osoba też zostaje czytelna.
@@ -785,7 +799,7 @@ około 340 MB, `--workers 2` około 710 MB, a `--workers 4` około 1,4 GB. W Doc
 na przykład `docker run --memory`, musi zostawić miejsce dla każdego workera. Workery wczytują
 model, zanim bramka zacznie przyjmować wywołania, i kończą pracę razem z nią. Wywołanie trafia
 do workera i wraca zamaskowane, razem z mapowaniem, przez potok na tym samym komputerze, a worker
-zapomina wartości, gdy tylko je zamaskuje. Każdy worker czyta `POLANON_KEY` ze środowiska, które
+zapomina mapowanie, gdy tylko zamaskuje wywołanie. Każdy worker czyta `POLANON_KEY` ze środowiska, które
 dziedziczy, więc stabilne tokeny są takie same, niezależnie od tego, który worker zamaskował
 wywołanie. Worker, który przestanie działać, na przykład zabity z braku pamięci, psuje tylko
 wywołanie, które właśnie maskował, a to ono mogło zająć tę pamięć: jest odrzucane z kodem 503
@@ -1089,8 +1103,10 @@ i leżą w nagłówku pliku, który szyfrowanie uwierzytelnia razem z mapowaniem
 zapisaniu, zgłasza `CorruptKeyFileError`, a plik zapisany przez nowszą wersję polanon
 `UnsupportedKeyFileError`. Wszystkie trzy są `KeyFileError`, czyli `ValueError`, i żaden komunikat
 nie zawiera wartości ani hasła. Kto zdobędzie plik, może próbować haseł, płacąc za każde jednym
-przebiegiem Argon2id, więc długie hasło chroni plik, a krótkie nie. Zapis zastępuje istniejący plik
-dopiero wtedy, gdy nowy jest w całości na dysku.
+przebiegiem Argon2id, więc długie hasło chroni plik, a krótkie nie: cztery cyfry padają w około
+dwadzieścia minut. Hasło krótsze niż 12 znaków, liczba krótsza niż 16 cyfr i kilka powtarzanych
+znaków dają ostrzeżenie, także w wierszu poleceń. Zapis zastępuje istniejący plik dopiero wtedy, gdy
+nowy jest w całości na dysku, a przez dowiązanie symboliczne zastępuje plik, na który ono wskazuje.
 
 `replacement_report` wypisuje, co maskowanie zastąpiło tokenami, do dokumentacji, której wymaga
 ochrona danych osobowych: każdy token, jego typ, oryginał i to, ile razy występuje w zamaskowanym
@@ -1101,23 +1117,25 @@ przy tym kluczu mapowania, z którego przywracanie bierze dla niego wartość, w
 się z tym, co przywracanie zastępuje. Nie wymaga żadnego extra:
 
 ```python
-from pathlib import Path
-
 from polanon.report import replacement_report
 
 report = replacement_report(result)  # albo replacement_report(mapping, masked_text)
-Path("zamiany.csv").write_text(report.to_csv(), encoding="utf-8-sig")  # otwiera się w Excelu
+report.save("zamiany.csv")  # otwiera się w Excelu; czyta go tylko właściciel
+report.save("ewidencja.csv", originals=False)  # tokeny, typy i liczby, bez oryginałów
 report.to_json()  # [{"token": "<OSOBA_1>", "entity_type": "PERSON", "original": ..., "occurrences": 1}]
 ```
 
-**Raport zawiera oryginały.** Przechowuj go, przesyłaj i usuwaj tak samo jak mapowanie. W CSV
+**Raport zawiera oryginały.** Przechowuj go, przesyłaj i usuwaj tak samo jak mapowanie albo pomiń je
+przez `originals=False`, gdy ewidencja potrzebuje tylko tego, co i ile razy zastąpiono. `save`
+zapisuje JSON dla nazwy kończącej się na `.json`, a CSV dla każdej innej. W CSV
 wartość, którą arkusz kalkulacyjny odczytałby jako formułę, na przykład numer telefonu zaczynający
 się od „+”, jest poprzedzona apostrofem, więc arkusz ją pokazuje i niczego nie uruchamia; JSON
 zawiera każdą wartość dokładnie. Znacznik wpisany przez ciebie, który w mapowaniu odpowiada samemu
 sobie, niczego nie zastąpił i nie ma wiersza.
 
 Z wiersza poleceń `--save-key` zapisuje mapowanie w pliku klucza, zamiast je wypisywać, a `--report`
-zapisuje raport: jako JSON dla nazwy kończącej się na `.json`, a jako CSV dla każdej innej.
+zapisuje raport: jako JSON dla nazwy kończącej się na `.json`, a jako CSV dla każdej innej,
+z `--report-without-originals` bez oryginałów.
 `--key` odczytuje plik klucza: `--restore` przywraca z jego mapowaniem, a maskowanie zaczyna od
 niego, więc kolejny dokument tej samej sprawy dostaje tokeny z pierwszego. Maskowanie z `--key`
 wymaga `--save-key`, który zapisuje powiększone mapowanie, także do tego samego pliku, albo
@@ -1290,7 +1308,7 @@ jawnym tekstem, przy 1,9 fałszywego alarmu na 100 tekstów. Na sześciu rdzenia
 ok. 1,3 s na tekst i mniej niż 2 GB pamięci. Jak go wytrenowano i zmierzono, opisują
 [notatki z benchmarków](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#a-judge-of-what-is-left).
 Z `judge_fallback="send_stage1"` wywołanie idzie dalej, gdy sędzia nie działa, a
-`result.judge_failed` informuje, że tekst wyszedł po samym etapie 1.
+`result.judge_failed` informuje, że tekst wyszedł po samym etapie 1, tak samo jak ostrzeżenie w logu.
 
 Sędziowie są asynchroniczni, więc `anonymize_sync` odmawia pracy z anonimizatorem, który ma
 sędziego. `RemoteJudge` przyjmuje dowolny endpoint zgodny z OpenAI, a `OllamaJudge` model w

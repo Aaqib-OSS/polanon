@@ -124,7 +124,7 @@ and the restored answer matter as much as the numbers.
 | The stage-2 judges ([polanon's own](#a-second-opinion-the-judge) in llama.cpp, or another model) | `pip install "polanon[judge]"` |
 | The mapping in a [key file](#keeping-the-mapping-a-key-file-and-a-report) encrypted under a password | `pip install "polanon[keyfile]"` |
 | Components for [Haystack 3](#with-haystack) pipelines | `pip install "polanon[haystack]"` |
-| A [gateway](#a-gateway-for-any-openai-compatible-tool) for tools that use the OpenAI API | `pip install "polanon[gateway]"` |
+| A [gateway](#a-gateway-for-any-openai-compatible-tool) for tools that use the OpenAI API | `pip install "polanon[gateway,ner]"` |
 | Text out of PDF, DOCX and XLSX files, and [masked copies](#documents-pdf-docx-xlsx-and-scans) of them | `pip install "polanon[docs]"` |
 | Scans and photos too, read by OCR | `pip install "polanon[docs,ocr]"` and tesseract with its Polish data |
 | The gateway as a Docker image, with the spaCy model inside | `docker pull ghcr.io/boromat/polanon-gateway:0.5` |
@@ -177,6 +177,10 @@ polanon --file umowa.docx --out umowa-zamaskowana.docx --mapping mapping.json  #
 polanon --ner --institutions masked --file pismo.txt  # courts and offices masked as well
 polanon --skip GPS --skip KW --file pismo.txt  # GPS coordinates and land registers left readable
 ```
+
+Text given as an argument is for trying the command out: other users of the machine see arguments
+in the list of processes, and the shell keeps them in its history. Give real data with `--file` or
+through a pipe.
 
 `--restore` puts the originals back into masked text, such as the model's answer, with the mapping
 `--mapping` wrote, a person named in another case included; a token the mapping does not hold
@@ -500,7 +504,8 @@ rule can. Where it holds both, or where the text or the conversation names anoth
 word is a case of, such as "Jan Kozioł", the word keeps the token its own spelling gives. Pass
 `lookup=False` for a store too slow for that.
 
-**The key.** At least 32 random bytes, one key per company and a `scope=` per index that must not be
+**The key.** At least 32 random bytes (one that plainly is not random, such as a word repeated, gets
+a warning), one key per company and a `scope=` per index that must not be
 linked to another. Keep it in a secret manager, out of the index, the code and the logs;
 `Pseudonyms` never shows, pickles or copies it. A new key, scope or number of digits changes every
 token, so the index has to be built again: store `pseudonyms.settings` with the index and compare
@@ -510,7 +515,9 @@ store's entries alone does not unlink them, since the key turns a guess back int
 
 **Collisions.** Twelve digits make two values of one type share a token with a chance of about 1 in
 20,000 at 10,000 values, and 1 in 200 at 100,000. Wherever two such values meet, in the store or in
-one text, the one that came second gets four digits more.
+one text, the one that came second gets four digits more. Leave `digits=` at 12: with 6, two of
+1,000 values share a token with a chance of 39%, and with 8 two of 10,000 do. In documents masked
+apart, with no store between them, nothing notices, and two people read as one.
 
 **Limits.** A name the rules cannot decline, such as a rare first name or "Jana Krawca" from "Jan
 Krawiec", and a company name in another case, "Firmą Kot" beside "Firma Kot", keep a token per
@@ -709,7 +716,13 @@ What it does with a call:
 - `--arbiter` reads the Polish lines with FastPDN too, as `default_guards(arbiter=True)` does
   ([the arbiter](#more-names-the-arbiter)); `--fastpdn-dir` says where it was exported. Asked for
   and not installed, it stops the gateway with the commands that install it, rather than masking
-  less than it was started to.
+  less than it was started to. So does the spaCy model: without it the gateway starts only with
+  `--rules-only`, which leaves places and many names in the clear. `/health` answers
+  `"language_model": false` then.
+- What the spaCy model found in a text is remembered for the client that sent it, told by its key,
+  its address and its page, so the time an answer takes does not tell one client what another one
+  sent. Clients who share a key and an address, such as the users of one chat server, are one client
+  to the gateway: `--forget-texts` reads every text anew for them, which makes a long chat slower.
 - `--allow NAME`, given as many times as needed, and `--allow-file PATH`, a file with one name
   per line, leave readable the names the model has to see as they are, such as the assistant's
   own and the company it speaks for; a person named so stays readable too. Everything else in
@@ -763,7 +776,7 @@ about 340 MB, `--workers 2` about 710 MB and `--workers 4` about 1.4 GB. In Dock
 memory limit such as `docker run --memory` has to leave room for every worker. The workers load
 the model before the gateway accepts calls, and stop with it. A call goes to a worker and comes
 back masked, with its mapping, through a pipe on the same machine, and the worker forgets the
-values once the call is masked. Each worker reads `POLANON_KEY` from the environment it inherits,
+mapping once the call is masked. Each worker reads `POLANON_KEY` from the environment it inherits,
 so stable tokens are the same whichever worker masked a call. A worker that stops, killed for
 lack of memory say, fails only the call it was masking, which may be what took the memory: it is
 refused with a 503 and nothing is sent, the error OpenAI's and Anthropic's SDKs send again. A new
@@ -1055,8 +1068,11 @@ A wrong password raises `WrongPasswordError`; a file that is not a key file, is 
 changed after it was saved raises `CorruptKeyFileError`, and one a newer polanon wrote
 `UnsupportedKeyFileError`. All three are `KeyFileError`, a `ValueError`, and no message holds a
 value or the password. Whoever gets the file can try passwords against it at the cost of one
-Argon2id run each, so a long passphrase keeps it shut and a short one does not. A save replaces an
-existing file only once the new one is whole on disk.
+Argon2id run each, so a long passphrase keeps it shut and a short one does not: four digits fall in
+about twenty minutes. A password shorter than 12 characters, a number shorter than 16 digits and a
+few characters repeated get a warning, on the command line too. A save replaces an existing file
+only once the new one is whole on disk, and through a symbolic link it replaces the file the link
+points to.
 
 `replacement_report` lists what the masking replaced, for the records data protection asks you to
 keep: each token, its entity type, the original, and how many times the masked text holds it, a
@@ -1066,23 +1082,25 @@ row of its own under the token the mapping holds it with, `<OSOBA_1:nazwisko:cel
 puts back for it, so the counts are what restoring replaces. It needs no extra:
 
 ```python
-from pathlib import Path
-
 from polanon.report import replacement_report
 
 report = replacement_report(result)  # or replacement_report(mapping, masked_text)
-Path("zamiany.csv").write_text(report.to_csv(), encoding="utf-8-sig")  # opens in Excel
+report.save("zamiany.csv")  # opens in Excel; readable by its owner only
+report.save("ewidencja.csv", originals=False)  # tokens, types and counts, no originals
 report.to_json()  # [{"token": "<OSOBA_1>", "entity_type": "PERSON", "original": ..., "occurrences": 1}]
 ```
 
-**The report holds the originals.** Keep it, send it and delete it as you would the mapping. In the
+**The report holds the originals.** Keep it, send it and delete it as you would the mapping, or
+leave them out with `originals=False` where the record needs only what was replaced and how often.
+`save` writes JSON for a name ending in `.json` and CSV for any other. In the
 CSV, a value a spreadsheet would read as a formula, such as a phone number starting with "+", is
 written after an apostrophe, so the spreadsheet shows it and runs nothing; the JSON holds every
 value exactly. A placeholder you wrote yourself, which stands for itself in the mapping, replaced
 nothing and has no row.
 
 From the command line, `--save-key` keeps the mapping in a key file instead of printing it, and
-`--report` writes the report, as JSON for a name ending in `.json` and as CSV for any other.
+`--report` writes the report, as JSON for a name ending in `.json` and as CSV for any other, without
+the originals with `--report-without-originals`.
 `--key` reads a key file back: `--restore` restores with its mapping, and masking starts from it,
 so the next document of the same case keeps the tokens of the first. Masking with `--key` needs
 `--save-key`, which saves the grown mapping, to the same file too, or `--mapping` for a copy in
@@ -1248,7 +1266,8 @@ templates, every request for JSON fails on this model. On public test data it ne
 cores it takes about 1.3 s a text and under 2 GB of memory. The
 [benchmark notes](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#a-judge-of-what-is-left)
 tell how it was trained and measured. With `judge_fallback="send_stage1"` the call goes on when the
-judge is down, and `result.judge_failed` says that stage 1 went out alone.
+judge is down; `result.judge_failed` says that stage 1 went out alone, and so does a warning in the
+log.
 
 Judges are asynchronous, so `anonymize_sync` refuses an anonymizer that has one. `RemoteJudge`
 takes any OpenAI-compatible endpoint, and `OllamaJudge` a model in Ollama. Pointed at a server

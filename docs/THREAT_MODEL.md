@@ -55,7 +55,12 @@ tokens reach the provider, and puts the originals back into the answer, also whi
 - **The answer.** `StreamRestorer` never splits a token across chunks, and `sweep` reports tokens the
   model invented and personal data it introduced.
 - **The library's own output.** Errors and log lines name types, counts, lengths and guards, not
-  values; a judge that fails says how, without quoting what it was sent or the key it used.
+  values; a judge that fails says how, without quoting what it was sent or the key it used. The
+  error behind a `MaskingUnavailableError`, which a guard or a database driver may have raised with
+  the value in it, is named by its type and line and not chained, so `logger.exception` does not
+  print it. The `repr` of a result, of masked passages, of a stored value and of a report leaves
+  the originals and the mapping out. A file is called in the log by its kind, "a .pdf file": its
+  name is in the error the caller gets, `UnsupportedFileError.filename`, and in a `KeyFileError`.
 
 ## What is not protected
 
@@ -65,6 +70,19 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   digits from being masked, and the price is this. A REGON is the exception: with a wrong digit it
   is not recognised after its label either. Nine digits are then masked as a phone number, and
   fourteen go out.
+- **What `Anonymizer` passes on from your own guard.** `anonymize` and `anonymize_sync` let the error
+  of a custom guard through as it is, with whatever it quotes; `MaskedTurn`, `mask_file` and the
+  index refuse with an error of their own.
+- **What the memory of the process holds.** With spaCy, a guard remembers what it found in the last
+  20,000 texts, each under an HMAC-SHA256 with a key drawn when the process starts, so a digest alone
+  names no text. This stays by design after the call, as a chat's history comes back with every
+  call: `cache_texts=0`, or the gateway's `--forget-texts`, turns it off. Whoever reads the memory
+  of the process finds the key beside the digests and can test guesses. They also find words: spaCy
+  keeps every word it has read in its vocabulary, as written, until the process ends.
+- **How long masking takes.** A text a guard has read before is masked about twice as fast. In a
+  service of your own whose users share one `Anonymizer`, the time tells one user whether another
+  sent a text they can guess word for word. Pass `cache_texts=0` to `NerGuard` there. The gateway
+  keeps its clients apart itself, as far as "The gateway" below says.
 - **Names and places are found partly by rule, partly statistically.** A surname on its own in
   lowercase ("napisz do kowalskiego") or in a text where the full name never appears, a rare or
   foreign first name and every place but the town after a Polish postcode or in a form field
@@ -168,7 +186,9 @@ is what lets a masked question find the masked passages, and it changes the risk
   under a second. Common first names with common surnames follow. A leaked key is close to a leaked
   mapping for everything that can be enumerated: keep it in a secret manager or a KMS, apart from
   the index and the mapping store, out of the code and the logs. The library never writes it to a
-  message, a representation or a pickle.
+  message, a representation or a pickle. It cannot tell a random key from another one: a key of
+  few different bytes or a word repeated gets a warning, and is used, since refusing it would close
+  the index built with it. A long sentence passes without a word and can still be guessed.
 - **Why not a plain hash.** A hash with no key is the same computation without the secret: anyone
   holding the index can hash every PESEL, phone number or name from a list and read the tokens
   back. HMAC needs the key for each guess. A slow password hash on top of the key would delay
@@ -190,7 +210,9 @@ is what lets a masked question find the masked passages, and it changes the risk
   in 20,000 at 10,000 values and 1 in 200 at 100,000. Where they meet, in the store or in one text,
   the second gets four digits more and the collision is recorded; a question that collides with an
   indexed value finds nothing instead of the other person's passages. Two processes that index the
-  two values at once are kept apart by the store's unique key on the token.
+  two values at once are kept apart by the store's unique key on the token. Where they never meet,
+  in texts masked apart with no store, two people share a token and nothing notices. With fewer
+  digits that is common: `digits=6` gives 39% at 1,000 values, `digits=8` 0.5%.
 - **What the index holds.** The masked passages and their embeddings: an embedding can be inverted
   into an approximation of its text, so treat it as the masked text itself. A value no detector
   found is in both in the clear, as it would be in a prompt. The mapping store holds the originals
@@ -304,8 +326,10 @@ calls, the keys or the logs. What it protects:
 - **What reaches the provider.** Every message, tool result and earlier tool call is masked, and
   so are the descriptions, titles and example values of the tools and of an answer format; a
   participant's `name` is left out, every field the gateway does not know is masked as data, and
-  only a listed setting of the model or of a tool passes as it came, the pattern an answer must
-  match among them. Before a call leaves, its
+  only a listed setting of the model or of a tool passes as it came. Among them, by design, is the
+  pattern an answer must match, `guided_regex`, `guided_grammar` and a schema's `pattern`: with a
+  token in it the pattern would match other answers. A value already masked in the call is found there
+  by the last check, and the call refused; a new one, written nowhere else, goes out. Before a call leaves, its
   whole payload is searched once more for every original value, by the rules the masking follows;
   a call that still holds one is not sent. It reads the payload as the masking does: a JSON text value by value, and names from
   code, which the masking leaves as they are, not at all: field names, ids, types, roles, models,
@@ -333,12 +357,20 @@ calls, the keys or the logs. What it protects:
   `POLANON_GATEWAY_KEY` nor `POLANON_UPSTREAM_KEY` is set.
 - **What it keeps.** Nothing on disk: each call is masked and restored with a mapping that lives as
   long as the call. The log holds the path without its parameters, the status, the time and counts
-  of masked types; a path the gateway does not serve is logged as the client wrote it. With
+  of masked types; a path the gateway does not serve is logged as the client wrote it. What the
+  spaCy model found is remembered as "What the memory of the process holds" above says. With
   `--workers` a call goes to one of the gateway's own processes and comes back masked, with its
-  mapping, through a pipe on the same machine; the process forgets the values once the call is
+  mapping, through a pipe on the same machine; the process forgets the mapping once the call is
   masked, and builds its own `Pseudonyms` from `POLANON_KEY` in the environment it inherits, so
   the key is never pickled or sent to it.
 
+- **What one client learns of the others.** A text read before is masked sooner, so what the model
+  found in one is remembered for the client that sent it, told by its key, its address and the page
+  it calls from. Those who share all three, such as the users of one chat server or of a proxy, are
+  one client: start the gateway with `--forget-texts` for them.
+- **Whether names are found at all.** Without the spaCy model the gateway does not start unless
+  `--rules-only` says so, and `/health`, which anyone who reaches the port may ask, then answers
+  `"language_model": false`.
 - **What one client can take from the others.** A request has a limit of time, of size and of the
   values in its JSON, and so have the calls at once and the connections. Within the limits one
   client can still keep the others waiting: masking 1 MB of text takes several seconds, one call at
