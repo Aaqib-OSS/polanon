@@ -1264,3 +1264,12 @@ def test_ids_names_and_the_provider_s_signatures_inside_messages_pass_as_they_ca
     }
     masked = mask_messages_request(turn(), {"messages": [user("ok")], **settings})
     assert {key: masked[key] for key in settings} == settings
+
+
+@pytest.mark.parametrize("field", ["guided_regex", "guided_grammar"])
+def test_a_pattern_for_the_answer_passes_and_the_last_check_reads_it(field):
+    """Masked, a pattern could match nothing; a value of the conversation in it stops the call."""
+    one = turn()
+    masked = mask_chat_request(one, chat(user(HELD), **{field: r"\d{3}|jan.testowy@example.com"}))
+    assert masked[field] == r"\d{3}|jan.testowy@example.com"
+    assert leaked_tokens(masked, one.mapping) == ["<EMAIL_1>"]
