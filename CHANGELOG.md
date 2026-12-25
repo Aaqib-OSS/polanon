@@ -96,6 +96,8 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - **A client that goes away stops the answer it was streamed.** The gateway read the provider's
   stream to its end, and the operator paid for all of it. It now closes the provider's connection,
   before the first event too, and logs the call as 499.
+- **The arguments of a streamed `function_call` are restored.** A tool still on `functions`, the
+  form before `tools`, got `<OSOBA_1>` in place of the person when it streamed the answer.
 
 ## [0.5.2] - 2026-12-20
 

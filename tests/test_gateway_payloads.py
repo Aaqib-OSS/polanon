@@ -1273,3 +1273,26 @@ def test_a_pattern_for_the_answer_passes_and_the_last_check_reads_it(field):
     masked = mask_chat_request(one, chat(user(HELD), **{field: r"\d{3}|jan.testowy@example.com"}))
     assert masked[field] == r"\d{3}|jan.testowy@example.com"
     assert leaked_tokens(masked, one.mapping) == ["<EMAIL_1>"]
+
+
+@pytest.mark.parametrize("size", [1, 3, 7, 100])
+@pytest.mark.parametrize("finished", [True, False], ids=["finished", "cut short"])
+def test_the_arguments_of_an_old_function_call_are_restored_in_a_stream(size, finished):
+    """`functions` in the request are masked, so the model writes tokens in the call it answers."""
+    stream = ChatStream({"<OSOBA_1>": 'Jan "J" Kowalski'})
+    written = '{"who": "<OSOBA_1>", "a": "1 <'
+    parts = [written[start : start + size] for start in range(0, len(written), size)]
+    chunks = [
+        {"id": "s1", "choices": [{"index": 0, "delta": {"function_call": {"arguments": part}}}]}
+        for part in parts
+    ]
+    chunks[0]["choices"][0]["delta"]["function_call"]["name"] = "find"
+    if finished:
+        chunks[-1]["choices"][0]["finish_reason"] = "function_call"
+    out = [stream.chunk(chunk) for chunk in chunks]
+    rest = stream.rest()
+    assert (rest is None) == finished
+    calls = [c["choices"][0]["delta"]["function_call"] for c in [*out, *([rest] if rest else [])]]
+    assert calls[0]["name"] == "find"
+    arguments = "".join(call["arguments"] for call in calls)
+    assert json.loads(arguments + '"}') == {"who": 'Jan "J" Kowalski', "a": "1 <"}

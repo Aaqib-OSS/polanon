@@ -533,7 +533,8 @@ class ChatStream:
         """Start a stream restored with the mapping its request was masked with."""
         self._mapping = dict(mapping)
         self._texts: dict[tuple[int, str], StreamRestorer] = {}
-        self._arguments: dict[tuple[int, int], StreamRestorer] = {}
+        #: By the choice and the call's place in it, None for the one call of `function_call`.
+        self._arguments: dict[tuple[int, int | None], StreamRestorer] = {}
         self._template: dict[str, Any] | None = None
 
     def chunk(self, chunk: Any) -> Any:
@@ -578,6 +579,9 @@ class ChatStream:
             if isinstance(function, dict) and isinstance(function.get("arguments"), str):
                 restorer = self._argument(index, call.get("index", 0))
                 function["arguments"] = restorer.feed(function["arguments"])
+        function = delta.get("function_call")
+        if isinstance(function, dict) and isinstance(function.get("arguments"), str):
+            function["arguments"] = self._argument(index, None).feed(function["arguments"])
 
     def _finished(self, index: int, delta: dict[str, Any]) -> dict[str, Any]:
         """Add to `delta` whatever choice `index` still holds back, and forget the choice."""
@@ -587,7 +591,11 @@ class ChatStream:
                 delta[text_key[1]] = (delta.get(text_key[1]) or "") + held
         for call_key in [key for key in self._arguments if key[0] == index]:
             held = self._arguments.pop(call_key).flush()
-            if held:
+            if held and call_key[1] is None:
+                function = delta.get("function_call") or {}
+                arguments = (function.get("arguments") or "") + held
+                delta["function_call"] = {**function, "arguments": arguments}
+            elif held:
                 calls = delta.setdefault("tool_calls", [])
                 calls.append({"index": call_key[1], "function": {"arguments": held}})
         return delta
@@ -595,7 +603,7 @@ class ChatStream:
     def _text(self, index: int, field: str) -> StreamRestorer:
         return self._texts.setdefault((index, field), StreamRestorer(self._mapping))
 
-    def _argument(self, index: int, call: int) -> StreamRestorer:
+    def _argument(self, index: int, call: int | None) -> StreamRestorer:
         restorer = StreamRestorer(self._mapping, escape=_json_escaped)
         return self._arguments.setdefault((index, call), restorer)
 
