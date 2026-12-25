@@ -123,9 +123,20 @@ _STAND_IN = re.compile(
     r"|(?i:warto[śs][ćc]|value|required|optional|wymagan[ea])"
     r"|(?:os\.environ(?:\.get)?|(?:os\.|System\.)?getenv)[\[(]\w*[\])]?"
     r"|process\.env(?:\.\w+|\[)"
+    r"|(?:Optional|Union)\[[\w|]*\]?"
 )
 #: "Hasło: minimum 8 znaków": the length a password must have.
-_LENGTH_RULE = re.compile(r"(?i)(?:minimum|maksimum|maximum|przynajmniej)[ \t]+\d{1,3}(?!\w)")
+_LENGTH_RULE = re.compile(
+    r"(?i)(?:minimum|maksimum|maximum|przynajmniej|min\.|maks\.|max\.)[ \t]+\d{1,3}(?!\w)"
+)
+#: What a read of the environment falls back on is a password in the code after all:
+#: ``os.getenv("DB_PASSWORD", "Zima2026!")``, ``process.env.DB_PASS || "Zima2026!"``.
+_ENVIRONMENT_DEFAULT = re.compile(
+    r"(?:(?:os\.environ\.get|(?:os\.|System\.)?getenv)\([ \t]*[\"']\w{1,60}[\"'][ \t]*,[ \t]*"
+    r"|(?:os\.environ(?:\.get)?[\[(]|(?:os\.|System\.)?getenv\(|process\.env(?:\.|\[))"
+    r"[\"']?\w{1,60}[\"']?[\])]?[ \t]*(?:\bor\b|\|\||\?\?|\?:)[ \t]*)"
+    r"(?:\"(?P<dq>[^\"\n]{4,200})\"|'(?P<sq>[^'\n]{4,200})')"
+)
 
 
 def _is_a_stand_in(text: str, match: re.Match[str]) -> bool:
@@ -338,6 +349,9 @@ class SecretsGuard(Guard):
         for pattern, score, plausible in _VALUE_RULES:
             for m in pattern.finditer(text):
                 if pattern in (_ASSIGNMENT, _NAMED_ASSIGNMENT) and _is_a_stand_in(text, m):
+                    fallback = _ENVIRONMENT_DEFAULT.match(text, m.start("bare"))
+                    if fallback and not _NO_CREDENTIAL.fullmatch(fallback["dq"] or fallback["sq"]):
+                        spans.append(Span(*_value_span(fallback), "SECRET", score, self.name))
                     continue
                 start, end = _value_span(m)
                 if plausible is None or plausible(text[start:end]):

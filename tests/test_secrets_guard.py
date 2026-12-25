@@ -369,3 +369,21 @@ def test_a_quoted_key_before_a_long_run_is_read_in_linear_time(start):
         started = time.perf_counter()
         masked(start + unit * (40_000 // len(unit)))
         assert time.perf_counter() - started < 1.0
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'password = os.environ.get("DB_PASSWORD", "Zima2026!")',
+        "password = os.getenv('DB_PASSWORD', 'Zima2026!')",
+        "password = os.environ.get('DB_PASSWORD') or 'Zima2026!'",
+        'const password = process.env.DB_PASS || "Zima2026!"',
+    ],
+)
+def test_the_password_a_read_of_the_environment_falls_back_on_is_masked(text):
+    assert masked(text) == ["Zima2026!"]
+
+
+@pytest.mark.parametrize("text", ["password: Optional[str] = None", "Hasło: min. 8 znaków"])
+def test_an_optional_type_and_a_shortened_length_rule_are_no_password(text):
+    assert masked(text) == []
