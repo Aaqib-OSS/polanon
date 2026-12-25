@@ -435,7 +435,9 @@ def test_pictures_and_the_other_parts_of_a_document_are_copied_as_they_were(tmp_
     mask_file(source, target, anonymizer)
 
     with zipfile.ZipFile(source) as before, zipfile.ZipFile(target) as after:
-        assert after.namelist() == before.namelist()
+        # The thumbnail is a picture of the first page as it was, before the masking.
+        kept = [name for name in before.namelist() if name != "docProps/thumbnail.jpeg"]
+        assert after.namelist() == kept
         assert after.read("word/styles.xml") == before.read("word/styles.xml")
 
 

@@ -129,8 +129,11 @@ def dopisz(path: Path, zmiany: dict[str, Callable[[str], str]], nowe: dict[str, 
             archive.writestr(name, data)
 
 
-def zbuduj_docx(path: Path) -> Miejsca:
-    """DOCX z osobnym numerem w każdym miejscu, w którym Word trzyma tekst."""
+def zbuduj_docx(path: Path, *, alt_chunk: bool = False) -> Miejsca:
+    """DOCX z osobnym numerem w każdym miejscu, w którym Word trzyma tekst.
+
+    Wklejony HTML (`alt_chunk`) jest osobno: od R16 cały plik z nim jest odrzucany.
+    """
     from docx import Document
 
     p = Miejsca()
@@ -186,9 +189,10 @@ def zbuduj_docx(path: Path) -> Miejsca:
         '<w:bookmarkEnd w:id="7"/><w:r><w:footnoteReference w:id="2"/></w:r></w:p>'
         f'<w:tbl><w:tblPr><w:tblDescription w:val="{p("tabela: tekst alternatywny")}"/></w:tblPr>'
         "<w:tblGrid><w:gridCol/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>"
-        '<w:altChunk r:id="rIdA"/>'
     )
     wstawka = pole_sdt + formularz + vml + reszta
+    if alt_chunk:
+        wstawka += '<w:altChunk r:id="rIdA"/>'
     a_t = "http://schemas.openxmlformats.org/drawingml/2006"
     nowe = {
         "word/footnotes.xml": f'<w:footnotes {NS}><w:footnote w:id="2"><w:p>'
@@ -198,7 +202,6 @@ def zbuduj_docx(path: Path) -> Miejsca:
         "</dgm:ptLst></dgm:dataModel>",
         "word/charts/chart1.xml": f'<c:chartSpace xmlns:c="{a_t}/chart"><c:strCache><c:pt idx="0">'
         f"<c:v>{p('wykres: etykieta danych')}</c:v></c:pt></c:strCache></c:chartSpace>",
-        "word/afchunk.html": f"<html><body>{p('altChunk (wklejony HTML)')}</body></html>",
         "customXml/item1.xml": f'<k:klient xmlns:k="urn:klient" nr="{p("customXml: atrybut")}">'
         f"<k:pesel>{p('customXml: element')}</k:pesel></k:klient>",
         "docProps/custom.xml": '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/'
@@ -208,6 +211,8 @@ def zbuduj_docx(path: Path) -> Miejsca:
         '<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="3" name="Nr">'
         f"<vt:r8>{p.numer('własność własna: liczba')}</vt:r8></property></Properties>",
     }
+    if alt_chunk:
+        nowe["word/afchunk.html"] = f"<html><body>{p('altChunk (wklejony HTML)')}</body></html>"
     typy = {
         "word/footnotes.xml": "application/vnd.openxmlformats-officedocument.wordprocessingml."
         "footnotes+xml",
@@ -215,18 +220,20 @@ def zbuduj_docx(path: Path) -> Miejsca:
         "diagramData+xml",
         "word/charts/chart1.xml": "application/vnd.openxmlformats-officedocument.drawingml."
         "chart+xml",
-        "word/afchunk.html": "text/html",
         "docProps/custom.xml": "application/vnd.openxmlformats-officedocument."
         "custom-properties+xml",
     }
+    if alt_chunk:
+        typy["word/afchunk.html"] = "text/html"
     rels = (
         f'<Relationship Id="rIdL" Type="{R}/hyperlink" Target="mailto:{p.numer("łącze: adres")}'
-        f'@example.pl" TargetMode="External"/><Relationship Id="rIdA" Type="{R}/aFChunk" '
-        'Target="afchunk.html"/>'
+        f'@example.pl" TargetMode="External"/>'
         f'<Relationship Id="rIdF" Type="{R}/footnotes" Target="footnotes.xml"/>'
         f'<Relationship Id="rIdS" Type="{R}/diagramData" Target="diagrams/data1.xml"/>'
         f'<Relationship Id="rIdC" Type="{R}/chart" Target="charts/chart1.xml"/>'
     )
+    if alt_chunk:
+        rels += f'<Relationship Id="rIdA" Type="{R}/aFChunk" Target="afchunk.html"/>'
     ustawienia = (
         f'<w:docVars><w:docVar w:name="k" w:val="{p("ustawienia: zmienna dokumentu")}"/>'
         "</w:docVars>"
@@ -296,6 +303,11 @@ def czesc_docx(katalog: Path) -> None:
     """Tabela miejsc DOCX i odmiana Strict."""
     src = katalog / "miejsca.docx"
     tabela("DOCX", src, zbuduj_docx(src), katalog / "miejsca-kopia.docx")
+    src, dst = katalog / "wklejka.docx", katalog / "wklejka-kopia.docx"
+    zbuduj_docx(src, alt_chunk=True)
+    print("\n## DOCX z wklejonym HTML (altChunk)")
+    print("mask_file:", proba(lambda: mask_file(src, dst, maskujacy()).mapping))
+    print("kopia zapisana:", dst.exists())
     src = katalog / "strict.docx"
     miejsca = scisly_docx(src)
     print("\n## DOCX Strict (ISO 29500)")
@@ -833,16 +845,16 @@ def czesc_wrogie(katalog: Path) -> None:
     nowy_docx(docx, encja.format("&x;"), f"<!DOCTYPE w [<!ENTITY x SYSTEM 'file://{sekret}'>]>")
     zmierz("encja zewnętrzna (XXE)", "maskuj", docx)
     print("   treść z dysku w extract_text:", "TAJNE" in proba(lambda: extract_text(docx)))
-    print("   treść z dysku w kopii:", "TAJNE" in tresc(katalog / "wrogi-kopia.docx"))
+    kopia = katalog / "wrogi-kopia.docx"
+    print("   treść z dysku w kopii:", kopia.exists() and "TAJNE" in tresc(kopia))
     nowy_docx(
         docx, encja.format("&x;") + encja.format("a"), "<!DOCTYPE w [<!ENTITY x '44051401359'>]>"
     )
-    kopia = katalog / "wrogi-kopia.docx"
     print(
         "encja wewnętrzna z numerem PESEL:",
         proba(lambda: mask_file(docx, kopia, maskujacy()).mapping),
     )
-    print("   numer w kopii:", "44051401359" in tresc(kopia))
+    print("   numer w kopii:", kopia.exists() and "44051401359" in tresc(kopia))
 
     _wrogie_pdf(plik_pdf, katalog)
 
