@@ -926,3 +926,30 @@ def test_the_search_for_known_values_is_prepared_once_per_set_of_values():
     assert _matching._prepared_needles.cache_info().currsize == 0
     assert _matching._prepared_tables.cache_info().currsize == 0
     assert _matching._value_keys.cache_info().currsize == 0
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Nowak\tANNĄ NOWAK; nr rej. WA 12345 Anna Nowak",
+        "Lis, potem Piotr Lis i PIOTRA LISA",
+        "Tomasz Nowak; TOMASZA NOWAKA i Nowaka",
+        "Krzysztofie Zielińskim Krzysztof Zieliński, KRZYSZTOF ZIELIŃSKI",
+    ],
+)
+def test_a162_a_text_masked_again_with_its_own_mapping_comes_out_the_same(text):
+    """One person in two spellings was taken for two people the second time."""
+    from polanon import default_guards
+
+    anonymizer = Anonymizer(default_guards(with_ner=False))
+    first = anonymizer.anonymize_sync(text)
+    again = anonymizer.anonymize_sync(text, first.mapping)
+    assert (again.anonymized, again.mapping) == (first.anonymized, first.mapping)
+
+
+def test_a162_the_surname_of_two_people_is_still_nobody_s():
+    from polanon import default_guards
+
+    anonymizer = Anonymizer(default_guards(with_ner=False))
+    masked = anonymizer.anonymize_sync("Anna Nowak i Jan Nowak. Podpisano: Nowak").anonymized
+    assert masked == "<OSOBA_1> i <OSOBA_2>. Podpisano: <OSOBA_3>"

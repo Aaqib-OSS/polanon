@@ -168,7 +168,7 @@ class _TokenAllocator:
         for key in keys:
             known = self._by_value.get(key)
             if known is not None:
-                return known
+                return self._older(known, value, entity_type)
         surname = self._surname(value, entity_type, keys)
         if surname is not None:
             # Another spelling of the surname may hold the token already: the first one stays.
@@ -227,6 +227,9 @@ class _TokenAllocator:
         if self._pseudonyms is not None or entity_type != "PERSON" or " " in reading(value):
             return None  # a surname is one word, "Nowak-Kowalska" too
         holders = self._holders(keys)
+        # One person may have several tokens, "ANNĄ NOWAK" and "Anna Nowak": a name is counted by
+        # its canonical form, or the second masking of a text would find two people in it.
+        people = {canonical(self._mapping[token], entity_type) for token in holders}
         named_later: dict[str, str] = {}  # the canonical form of a person not known yet -> name
         for name in self._expected:
             if not self._gives(name, keys):
@@ -235,18 +238,15 @@ class _TokenAllocator:
             if token is None:
                 named_later.setdefault(canonical(name, entity_type), name)
             else:
-                holders.setdefault(token, [])
-        if len(holders) + len(named_later) != 1:
+                people.add(canonical(self._mapping[token], entity_type))
+        if len(people | named_later.keys()) != 1:
             return None
-        if named_later:
+        if not holders and named_later:
             self.allocate(next(iter(named_later.values())), entity_type)
             holders = self._holders(keys)
-            if len(holders) != 1:
-                return None
-        token, cases = next(iter(holders.items()))
-        if not cases:
+        if not holders:
             return None  # a person whose kept form, unlike the name in the text, gives no such form
-        return _surname_token(token, cases)
+        return _surname_token(*next(iter(holders.items())))
 
     def _holders(self, keys: list[tuple[str, str]]) -> dict[str, list[str | None]]:
         """Return the people known so far whose surname gives a form with one of `keys`."""
@@ -273,16 +273,35 @@ class _TokenAllocator:
         declined = self._declined(name, "PERSON")
         return None if declined is None else _base(declined)
 
-    def _declined(self, value: str, entity_type: str) -> str | None:
+    def _older(self, known: str, value: str, entity_type: str) -> str:
+        """Return `known`, the token of a spelling of `value`, or an older one of the same person.
+
+        "KRZYSZTOF ZIELIŃSKI" after "Krzysztofie Zielińskim" and "Krzysztof Zieliński" has a token
+        of its own, which reads as the second name too. The second name was masked first, as a
+        case of the first one, and is masked so again when the text comes back.
+        """
+        if self._pseudonyms is not None or entity_type != "PERSON":
+            return known
+        tokens = self._people.get(canonical(value, entity_type), [])
+        if known not in tokens:
+            return known
+        return self._declined(value, entity_type, tokens[: tokens.index(known)]) or known
+
+    def _declined(
+        self, value: str, entity_type: str, tokens: Iterable[str] | None = None
+    ) -> str | None:
         """Return the token of a person `value` names in another case, with that case, or None.
 
         Only a case that declines the kept form into exactly `value` is written, so restoring
         gives `value` back: "JANA KOWALSKIEGO" is no case of "Jan Kowalski", whose genitive is
-        written "Jana Kowalskiego".
+        written "Jana Kowalskiego". The person's tokens are tried in the order they were given,
+        or `tokens` alone.
         """
         if self._pseudonyms is not None or entity_type != "PERSON":
             return None
-        for token in self._people.get(canonical(value, entity_type), ()):
+        if tokens is None:
+            tokens = self._people.get(canonical(value, entity_type), ())
+        for token in tokens:
             kept = self._mapping[token]
             for case_name in CASE_NAMES:
                 if inflected(kept, entity_type, case_name) == value:
