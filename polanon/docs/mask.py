@@ -260,10 +260,10 @@ def _mask_workbook(
         # Unlike reading for text, masking holds every worksheet in memory at once.
         refuse_if_it_unpacks_too_far(source, streamed=lambda name: name.startswith("xl/media/"))
         refuse_strict_workbook(source)
-        workbook = _xlsx.load(source)
-        segments = _xlsx.segments(workbook)
+        book = _xlsx.load(source)
+        segments = _xlsx.segments(book)
     result = mask_segments(anonymizer, segments, mapping)
-    _write_atomically(target, lambda path: _xlsx.save(workbook, path))
+    _write_atomically(target, lambda path: _xlsx.save(book, path))
     return result
 
 

@@ -119,6 +119,11 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   the number loses its zero, and ten digits are no PESEL. `extract_text` let the PESEL out as well.
   A number now gets the zeros and separators of its format, `00000000000` or `00-000`, and a PESEL
   its zero in any format. `extract_text` writes a date as `1985-03-12`, without ` 00:00:00`.
+- **A masked workbook keeps the results of its formulas,** which a program that reads the copy,
+  `extract_text` too, found empty. A result worked out from a masked cell, through other formulas
+  too, is still left out unless it is a token: `=RIGHT(A1,4)` holds a piece of what A1 no longer
+  does. The name a table keeps of each column now follows the masked heading, where it kept the
+  original in clear.
 
 ## [0.5.2] - 2026-12-20
 

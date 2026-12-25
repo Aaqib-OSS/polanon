@@ -7,7 +7,9 @@ back. A number is read as its digits, so a PESEL kept as a number is masked too,
 holds the token as text; so is a date, and a number whose format or place tells what it is, see
 :mod:`polanon.docs._cells`. A cell with formatting inside it keeps it, run by run, as a DOCX does.
 
-A formula keeps its code; the text in its quotes is masked. Comments, headers, footers, the
+A formula keeps its code; the text in its quotes is masked, and so is its last result, which is
+left out when it was worked out from a masked cell. The name a table keeps of each of its columns
+follows the masked heading. Comments, headers, footers, the
 targets of links, the titles of charts and the document's properties are masked, and the authors
 of comments and of the file are cleared. A chart keeps copies of the cells it draws, which are
 dropped: Excel reads the masked cells again when the file is opened, as it does for a chart
@@ -19,8 +21,12 @@ they are, since formulas refer to them, and so are pictures.
 from __future__ import annotations
 
 import datetime
+import io
 import re
+import shutil
+import zipfile
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -32,6 +38,14 @@ from polanon.docs._cells import (
     check_workbook,
     quiet,
     refuse_long_text,
+    shown,
+)
+from polanon.docs._formulas import (
+    Result,
+    number,
+    reading_masked_cells,
+    results_of,
+    with_results,
 )
 from polanon.docs._segments import MASKED_TOKEN_RE, Run, Segment, single
 from polanon.guards.recognizers_pl import names_birth_dates
@@ -43,20 +57,57 @@ _FORMULA_STRING = re.compile(r'"((?:[^"]|"")*)"')
 _CHART_CACHES = frozenset({"strCache", "numCache", "multiLvlStrCache"})
 
 
-def load(path: Path) -> Any:
+#: A cell of a workbook: the title of its sheet, its row and its column.
+_Place = tuple[str, int, int]
+
+
+@dataclass
+class Book:
+    """A workbook read for masking, and what openpyxl does not keep of it.
+
+    Attributes:
+        workbook: openpyxl's workbook.
+        results: the last results of its formulas, by sheet and by the name of the cell.
+        masked: the cells something was masked in.
+        headings: each column of a table with the cell that names it.
+    """
+
+    workbook: Any
+    results: dict[str, dict[str, Result]] = field(default_factory=dict)
+    masked: set[_Place] = field(default_factory=set)
+    headings: list[tuple[Any, Any]] = field(default_factory=list)
+
+    def set(self, cell: Any, value: Any, data_type: str | None = None) -> None:
+        """Put masked text in a cell, as text unless it held a formula."""
+        cell.value = value
+        if data_type is not None:
+            cell.data_type = data_type
+        self.masked.add((cell.parent.title, cell.row, cell.column))
+
+
+def load(path: Path) -> Book:
     """Read a workbook for masking, its rich text and, for an .xlsm, its macros kept.
 
     Raises:
         TooMuchError: for a workbook that would fill the memory; it is not read then.
     """
-    from openpyxl import load_workbook
+    from openpyxl.reader.excel import ExcelReader
 
-    check_workbook(path)
+    has_formulas = check_workbook(path)
     with quiet():
-        return load_workbook(str(path), keep_vba=path.suffix.lower() == ".xlsm", rich_text=True)
+        # What openpyxl's load_workbook does; the reader also knows which part each sheet is.
+        reader = ExcelReader(str(path), keep_vba=path.suffix.lower() == ".xlsm", rich_text=True)
+        reader.read()
+        parts = {sheet.name: rel.target for sheet, rel in reader.parser.find_sheets()}
+    book = Book(reader.wb)
+    for sheet in book.workbook.worksheets:
+        if has_formulas and sheet.title in parts:
+            book.results[sheet.title] = results_of(path, parts[sheet.title])
+        book.headings.extend(_table_headings(sheet))
+    return book
 
 
-def segments(workbook: Any) -> list[Segment]:
+def segments(book: Book) -> list[Segment]:
     """Every text of the workbook, sheet by sheet, row by row; then comments, links, properties.
 
     Collecting them also clears the authors of comments and of the file, drops the copies of
@@ -66,12 +117,13 @@ def segments(workbook: Any) -> list[Segment]:
         TooMuchError: when the cells come to more text than is masked, as when many of them point
             to one long string.
     """
+    workbook = book.workbook
     found: list[Segment] = []
     extras: list[Segment] = []
     for sheet in workbook.worksheets:
         cells = getattr(sheet, "_cells", None)
         if cells is not None:
-            _rows(sheet, cells, found, extras)
+            _rows(book, cells, found, extras)
             extras.extend(_headers_and_footers(sheet))
             if hasattr(sheet, "_pivots"):
                 sheet._pivots = []
@@ -83,12 +135,89 @@ def segments(workbook: Any) -> list[Segment]:
     return found
 
 
-def save(workbook: Any, target: Path) -> None:
-    """Write the masked workbook."""
-    workbook.save(str(target))
+def save(book: Book, target: Path) -> None:
+    """Write the masked workbook, with the results of its formulas that hold nothing masked."""
+    from openpyxl.workbook.properties import CalcProperties
+
+    workbook = book.workbook
+    for column, cell in book.headings:
+        if (cell.parent.title, cell.row, cell.column) in book.masked:
+            column.name = str(cell.value)
+    kept = _results_to_keep(book)
+    if not kept:
+        workbook.save(str(target))
+        return
+    # A result kept, or left out, is worked out anew by Excel as soon as it opens the copy.
+    workbook.calculation = workbook.calculation or CalcProperties()
+    workbook.calculation.fullCalcOnLoad = True
+    written = io.BytesIO()
+    workbook.save(written)
+    parts = {
+        f"xl/worksheets/sheet{number}.xml": kept[sheet.title]
+        for number, sheet in enumerate(workbook.worksheets, 1)
+        if sheet.title in kept
+    }
+    with (
+        zipfile.ZipFile(written) as source,
+        zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive,
+    ):
+        for member in source.infolist():
+            if member.filename in parts:
+                sheet_xml = with_results(source.read(member), parts[member.filename])
+                archive.writestr(member.filename, sheet_xml, zipfile.ZIP_DEFLATED)
+                continue
+            with source.open(member) as reader, archive.open(member.filename, "w") as writer:
+                shutil.copyfileobj(reader, writer)
 
 
-def _rows(sheet: Any, cells: dict[Any, Any], found: list[Segment], extras: list[Segment]) -> None:
+def _results_to_keep(book: Book) -> dict[str, dict[str, Result]]:
+    """Return the results to write: none worked out from a masked cell, unless it is a token."""
+    if not any(book.results.values()):
+        return {}
+    formulas: dict[_Place, str] = {}
+    for sheet in book.workbook.worksheets:
+        for (row, column), cell in getattr(sheet, "_cells", {}).items():
+            if cell.data_type == "f":
+                code = cell.value if isinstance(cell.value, str) else _array_code(cell.value)
+                # The code of a data table is in other cells: like a name, it does not tell.
+                formulas[sheet.title, row, column] = code or "?"
+    unsure = reading_masked_cells(formulas, book.masked, book.workbook.sheetnames)
+    kept: dict[str, dict[str, Result]] = {}
+    for sheet, row, column in formulas:
+        name = _cell_name(row, column)
+        result = book.results.get(sheet, {}).get(name)
+        if result is not None and ((sheet, row, column) not in unsure or result.only_tokens()):
+            kept.setdefault(sheet, {})[name] = result
+    return kept
+
+
+def _array_code(value: Any) -> str | None:
+    """The code of an array formula, or None for a data table's."""
+    text = getattr(value, "text", None)
+    return text if isinstance(text, str) else None
+
+
+def _cell_name(row: int, column: int) -> str:
+    from openpyxl.utils import get_column_letter
+
+    return f"{get_column_letter(column)}{row}"
+
+
+def _table_headings(sheet: Any) -> Iterator[tuple[Any, Any]]:
+    """Each column of the sheet's tables with the cell that names it, as Excel wants them alike."""
+    from openpyxl.utils import range_boundaries
+
+    for table in getattr(sheet, "tables", {}).values():
+        if table.headerRowCount == 0:
+            continue
+        left, top, _, _ = range_boundaries(table.ref)
+        for offset, column in enumerate(table.tableColumns):
+            cell = sheet._cells.get((top, left + offset))
+            if cell is not None and str(cell.value) == column.name:
+                yield column, cell
+
+
+def _rows(book: Book, cells: dict[Any, Any], found: list[Segment], extras: list[Segment]) -> None:
     """The cells of a sheet, row by row, and their comments and links into `extras`.
 
     Only the cells the sheet holds, never the empty ones its dimension claims: a file with cells in
@@ -104,7 +233,7 @@ def _rows(sheet: Any, cells: dict[Any, Any], found: list[Segment], extras: list[
         if row != current:
             _end_row(found, row_segments)
             row_segments, current, position = [], row, 0
-        texts = list(_cell(cell, labels))
+        texts = list(_cell(book, cell, labels))
         if places and texts:
             gap = places[column] - position
             tabs += gap
@@ -139,37 +268,65 @@ def _end_row(found: list[Segment], row: list[Segment]) -> None:
         found.extend(row)
 
 
-def _cell(cell: Any, labels: Labels) -> Iterator[Segment]:
+def _cell(book: Book, cell: Any, labels: Labels) -> Iterator[Segment]:
     """The segments of a cell: its text, its number or date as it is shown, or its formula's."""
     from openpyxl.cell.rich_text import CellRichText
 
     value = cell.value
+    if value is None or isinstance(value, bool):
+        return
     if isinstance(value, CellRichText):
         labels.text(cell.row, cell.column, str(value), None)
-        yield _rich_text(cell, value)
-    elif isinstance(value, str) and cell.data_type == "f":
-        yield from _formula(value, lambda text: _set(cell, text, "f"))
+        yield _rich_text(book, cell, value)
+    elif cell.data_type == "f":
+        yield from _formula_cell(book, cell, labels)
     elif isinstance(value, str):
         data_type = cell.data_type
         labels.text(cell.row, cell.column, value, None)
-        yield single(value, lambda text: _set(cell, text, data_type), "\t")
-    elif isinstance(value, bool):
-        return
+        yield single(value, lambda text: book.set(cell, text, data_type), "\t")
     elif isinstance(value, int | float | datetime.date):
         text = labels.text(cell.row, cell.column, value, cell.number_format)
-        yield single(text, lambda text: _set(cell, text, "s"), "\t")
-    elif isinstance(getattr(value, "text", None), str):  # an array formula
-        formula = value
-        yield from _formula(formula.text, _attribute(formula, "text"))
+        yield single(text, lambda text: book.set(cell, text, "s"), "\t")
 
 
-def _set(cell: Any, text: str, data_type: str) -> None:
-    """Put masked text in a cell, as text unless it held a formula."""
-    cell.value = text
-    cell.data_type = data_type
+def _formula_cell(book: Book, cell: Any, labels: Labels) -> Iterator[Segment]:
+    """A formula's last result, as the cell shows it, and the strings in its code."""
+    result = book.results.get(cell.parent.title, {}).get(_cell_name(cell.row, cell.column))
+    if result is not None and (text := _result_text(cell, result, labels)):
+        yield single(text, _attribute(result, "masked"), "\t")
+    value = cell.value
+    if isinstance(value, str):
+        yield from _formula(value, lambda text: book.set(cell, text, "f"))
+    elif (code := _array_code(value)) is not None:
+
+        def write(text: str) -> None:
+            value.text = text
+            book.set(cell, value, "f")
+
+        yield from _formula(code, write)
 
 
-def _rich_text(cell: Any, value: Any) -> Segment:
+def _result_text(cell: Any, result: Result, labels: Labels) -> str | None:
+    """Return a formula's result as text, or None for one that says nothing: an error, a yes."""
+    from openpyxl.styles.numbers import is_date_format
+    from openpyxl.utils.datetime import from_excel
+
+    if result.kind in ("b", "e"):
+        return None
+    value: Any = number(result.raw) if result.kind == "n" else result.raw
+    if result.kind == "n" and value is not None and is_date_format(cell.number_format):
+        try:
+            value = from_excel(value, cell.parent.parent.epoch)
+        except (OverflowError, ValueError):
+            pass  # a number no date has, such as a PESEL
+        else:
+            return shown(value, None)
+    if value is None:
+        return result.raw
+    return labels.text(cell.row, cell.column, value, cell.number_format)
+
+
+def _rich_text(book: Book, cell: Any, value: Any) -> Segment:
     """A cell with formatting inside it: one run per block, each keeping its font.
 
     The cell gets a new value built from the blocks on every write: changing a block in place
@@ -186,7 +343,7 @@ def _rich_text(cell: Any, value: Any) -> Segment:
             for block, text in zip(blocks, texts, strict=True)
             if text
         ]
-        cell.value = CellRichText(parts) if parts else ""
+        book.set(cell, CellRichText(parts) if parts else "")
 
     segment = Segment(end="\t")
     for index, text in enumerate(texts):

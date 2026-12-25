@@ -1216,6 +1216,96 @@ def test_a_pesel_in_a_cell_formatted_as_a_date_is_in_no_warning(
     assert [str(warning.message) for warning in recwarn if PESEL in str(warning.message)] == []
 
 
+# --- what a masked workbook keeps of its formulas and tables ---
+
+
+def _cell(name: str, value: str, formula: str = "", kind: str = "") -> str:
+    """The XML of a cell: a text without a formula, or a formula with its last result."""
+    if not formula:
+        return f'<c r="{name}" t="str"><v>{value}</v></c>'
+    return f'<c r="{name}"{f" t={kind!r}" if kind else ""}><f>{formula}</f><v>{value}</v></c>'
+
+
+def _results(path):
+    from openpyxl import load_workbook
+
+    sheet = load_workbook(path, data_only=True).active
+    return {cell.coordinate: cell.value for row in sheet for cell in row if cell.value is not None}
+
+
+def test_the_results_of_formulas_stay_in_the_copy(tmp_path, anonymizer):
+    pytest.importorskip("openpyxl")
+    source, target = tmp_path / "wyniki.xlsx", tmp_path / "kopia.xlsx"
+    workbook_of(
+        source,
+        f'<row r="1"><c r="A1"><v>2</v></c><c r="B1"><v>3</v></c>{_cell("C1", "5", "A1+B1")}'
+        f"{_cell('D1', '1', 'A1&lt;B1', 'b')}{_cell('E1', 'a &amp; b', 'F9', 'str')}</row>"
+        f'<row r="2">{_cell("A2", "Jan Kowalski")}{_cell("B2", "7", "SUM(A1:C1)-3")}</row>',
+    )
+    mask_file(source, target, anonymizer)
+    assert _results(target) == {
+        "A1": 2, "B1": 3, "C1": 5, "D1": True, "E1": "a & b", "A2": "<OSOBA_1>", "B2": 7,
+    }  # fmt: skip
+    from openpyxl import load_workbook
+
+    copy = load_workbook(target)
+    assert copy.active["C1"].value == "=A1+B1"
+    assert copy.calculation.fullCalcOnLoad is True
+
+
+def test_a_result_worked_out_from_a_masked_cell_is_a_token_or_left_out(tmp_path, anonymizer):
+    """``=LEFT(A1,3)`` holds a piece of the name that no rule reads."""
+    pytest.importorskip("openpyxl")
+    source, target = tmp_path / "wyniki.xlsx", tmp_path / "kopia.xlsx"
+    formulas = {
+        "A1": ("Jan Wichrowski", "A1"),
+        "RIGHT(A1,4)": ("wski", ""),
+        "C1&amp;&quot;x&quot;": ("wskix", ""),
+        "SUM(A:A)": ("41", ""),
+        "SUM(1:1)": ("42", ""),
+        "Nazwa+1": ("43", ""),
+        "INDIRECT(&quot;A&quot;&amp;1)": ("44", ""),
+        "Inny!A1": ("45", ""),
+        "LEN(A2)": ("46", "46"),
+    }
+    cells = "".join(
+        _cell(f"{'BCDEFGHIJ'[index]}1", value, formula, "str")
+        for index, (formula, (value, _)) in enumerate(formulas.items())
+    )
+    workbook_of(source, f'<row r="1">{_cell("A1", "Jan Wichrowski")}{cells}</row>')
+    result = mask_file(source, target, anonymizer)
+    assert _results(target) == {"A1": "<OSOBA_1>", "B1": "<OSOBA_1>", "J1": "46"}
+    assert "Wichrowski" not in archive_text(target)
+    assert result.mapping == {"<OSOBA_1>": "Jan Wichrowski"}
+
+
+def test_a_pesel_a_formula_came_to_is_masked(tmp_path, anonymizer):
+    pytest.importorskip("openpyxl")
+    source, target = tmp_path / "wyniki.xlsx", tmp_path / "kopia.xlsx"
+    workbook_of(source, f'<row r="1">{_cell("A1", PESEL, "50810112000+354")}</row>')
+    mask_file(source, target, anonymizer)
+    assert _results(target) == {"A1": "<PESEL_1>"}
+    assert PESEL not in archive_text(target)
+
+
+def test_a_table_names_its_columns_as_the_masked_headings_do(tmp_path, anonymizer):
+    def build(workbook):
+        from openpyxl.worksheet.table import Table
+
+        workbook.active.append([f"PESEL {PESEL}", "Kwota"])
+        workbook.active.append(["x", 5])
+        workbook.active.add_table(Table(displayName="Tabela1", ref="A1:B2"))
+
+    target = tmp_path / "kopia.xlsx"
+    mask_file(_workbook(tmp_path, build), target, anonymizer)
+    from openpyxl import load_workbook
+
+    sheet = load_workbook(target).active
+    names = [column.name for column in sheet.tables["Tabela1"].tableColumns]
+    assert names == [sheet["A1"].value, sheet["B1"].value] == ["PESEL <PESEL_1>", "Kwota"]
+    assert PESEL not in archive_text(target)
+
+
 # --- hostile files ---
 
 
@@ -1281,3 +1371,25 @@ def test_a_file_too_dense_to_hold_in_memory_is_refused(tmp_path, anonymizer, mon
     with pytest.raises(UnsupportedFileError) as refused:
         mask_file(source, tmp_path / f"kopia{source.suffix}", anonymizer)
     assert refused.value.reason == "unpacks_too_large"
+
+
+@pytest.mark.parametrize(
+    ("formula", "areas"),
+    [
+        ("=A1+$B$2", ["a:1:1:1:1", "a:2:2:2:2"]),
+        ("=SUM('Dane O''Hara'!B2:A1)", ["dane o'hara:1:1:2:2"]),
+        ('=LOG10(100)&TEXT(5,"A1")', []),
+        ("=IF(TRUE,1.5E3,Arkusz2!C:D)", ["arkusz2:3:1:4:1048576"]),
+        ("=SUM(2:3)", ["a:1:2:16384:3"]),
+        ("=Tabela1[Kwota]", None),
+        ("=[1]Arkusz!A1", None),
+        ("=Arkusz1:Arkusz3!A1", None),
+        ("=Stawka*2", None),
+        ("=OFFSET(A1,1,1)", None),
+    ],
+)
+def test_what_a_formula_reads_is_told_from_its_code(formula, areas):
+    from polanon.docs._formulas import areas_read
+
+    found = areas_read(formula, "a")
+    assert (found if found is None else [":".join(map(str, area)) for area in found]) == areas

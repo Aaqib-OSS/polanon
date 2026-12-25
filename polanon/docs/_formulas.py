@@ -1,0 +1,221 @@
+"""The results of formulas a workbook keeps, and which of them a masked copy may keep.
+
+Excel writes the last result of a formula beside its code, and a program that reads the file, such
+as :func:`~polanon.docs.extract_text`, has nothing else to go by. openpyxl keeps either the code or
+the result, so the results are read here from the worksheet itself and put back into the copy.
+
+A result worked out from a masked cell is another matter: ``=LEFT(A1,3)`` holds a piece of the name
+that A1 no longer does, and ``=YEAR(B1)`` a birth year, neither of which any rule recognises. Such
+a result is left out, and Excel works it out anew when it opens the copy.
+"""
+
+from __future__ import annotations
+
+import re
+import zipfile
+from bisect import bisect_left, insort
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, NamedTuple
+from xml.parsers import expat
+from xml.sax.saxutils import escape
+
+from polanon.docs._cells import column_number
+from polanon.docs._segments import MASKED_TOKEN_RE
+
+
+@dataclass
+class Result:
+    """What a formula last came to.
+
+    Attributes:
+        kind: how the file writes it: ``n`` a number, ``str`` text, ``b`` true or false, ``e``.
+        raw: the value as the file writes it.
+        masked: the text to write in its place, once something in it was masked.
+    """
+
+    kind: str
+    raw: str
+    masked: str | None = None
+
+    def only_tokens(self) -> bool:
+        """Whether nothing of the result but tokens is left."""
+        rest = MASKED_TOKEN_RE.sub("", self.masked or self.raw)
+        return self.masked is not None and not any(char.isalnum() for char in rest)
+
+
+def results_of(path: Path, part: str) -> dict[str, Result]:
+    """Read the results of the formulas of one worksheet: the cell's name -> its result."""
+    found: dict[str, Result] = {}
+    cell: dict[str, str] = {}
+    text: list[str] = []
+    state = {"formula": False, "value": False}
+
+    def start(tag: str, attributes: dict[str, str]) -> None:
+        name = tag.rsplit(":", 1)[-1]
+        if name == "c":
+            cell.clear()
+            cell.update(attributes)
+            text.clear()
+            state["formula"] = False
+        elif name == "f":
+            state["formula"] = True
+        state["value"] = name == "v"
+
+    def end(tag: str) -> None:
+        state["value"] = False
+        if tag.rsplit(":", 1)[-1] == "c" and state["formula"] and text and "r" in cell:
+            found[cell["r"]] = Result(cell.get("t", "n"), "".join(text))
+
+    def characters(data: str) -> None:
+        if state["value"]:
+            text.append(data)
+
+    parser = expat.ParserCreate()
+    parser.StartElementHandler = start
+    parser.EndElementHandler = end
+    parser.CharacterDataHandler = characters
+    with zipfile.ZipFile(path) as archive, archive.open(part) as sheet:
+        parser.ParseFile(sheet)
+    return found
+
+
+class Area(NamedTuple):
+    """The cells a formula reads: a sheet's title in lowercase, and the corners."""
+
+    sheet: str
+    left: int
+    top: int
+    right: int
+    bottom: int
+
+
+_LAST_ROW, _LAST_COLUMN = 1_048_576, 16_384
+_TEXT_IN_FORMULA = re.compile(r'"(?:[^"]|"")*"')
+_REFERENCE = re.compile(
+    r"(?<![\w.\]])(?:(?:'(?P<quoted>(?:[^']|'')+)'|(?P<plain>[^\W\d][\w.]*))!)?"
+    r"(?:\$?(?P<left>[A-Za-z]{1,3})\$?(?P<top>\d{1,7})"
+    r"(?::\$?(?P<right>[A-Za-z]{1,3})\$?(?P<bottom>\d{1,7}))?"
+    r"|\$?(?P<first>[A-Za-z]{1,3}):\$?(?P<last>[A-Za-z]{1,3})"
+    r"|\$?(?P<from>\d{1,7}):\$?(?P<to>\d{1,7}))(?![\w(!.\[])"
+)
+_FUNCTION = re.compile(r"[^\W\d][\w.]*\(")
+#: Functions that read a cell their formula does not name.
+_READS_ELSEWHERE = re.compile(r"(?i)\b(?:INDIRECT|OFFSET|CELL|GETPIVOTDATA|EVALUATE|CALL)\(")
+_CONSTANT = re.compile(r"(?i)\b(?:TRUE|FALSE)\b|\d+(?:\.\d*)?(?:E[+-]?\d+)?")
+_NOT_AN_OPERATOR = re.compile(r"[^\s,;:+\-*/^&=<>%(){}.@|\\]")
+
+
+def areas_read(formula: str, sheet: str) -> list[Area] | None:
+    """Return what a formula reads, or None where its code does not tell.
+
+    A name, a column of a table, another workbook and ``INDIRECT`` do not tell.
+    """
+    code = _TEXT_IN_FORMULA.sub(" ", formula.removeprefix("="))
+    if _READS_ELSEWHERE.search(code):
+        return None
+    areas = []
+    for match in _REFERENCE.finditer(code):
+        title = (match["quoted"] or "").replace("''", "'") or match["plain"] or sheet
+        if match["left"]:
+            columns = [column_number(match["left"]), column_number(match["right"] or match["left"])]
+            rows = [int(match["top"]), int(match["bottom"] or match["top"])]
+        elif match["first"]:
+            columns = [column_number(match["first"]), column_number(match["last"])]
+            rows = [1, _LAST_ROW]
+        else:
+            columns = [1, _LAST_COLUMN]
+            rows = [int(match["from"]), int(match["to"])]
+        areas.append(Area(title.lower(), min(columns), min(rows), max(columns), max(rows)))
+    rest = _CONSTANT.sub(" ", _FUNCTION.sub("(", _REFERENCE.sub(" ", code)))
+    return None if _NOT_AN_OPERATOR.search(rest) else areas
+
+
+#: Passes over the formulas after which the ones still undecided count as reading a masked cell.
+_PASSES = 50
+
+
+def reading_masked_cells(
+    formulas: Mapping[tuple[str, int, int], str],
+    masked: Iterable[tuple[str, int, int]],
+    sheets: Iterable[str],
+) -> set[tuple[str, int, int]]:
+    """Return the formulas that read a masked cell, themselves or through another formula.
+
+    Args:
+        formulas: (sheet, row, column) -> the code of the formula there.
+        masked: the cells something was masked in.
+        sheets: the titles of the sheets; a formula that names another one is taken for one that
+            reads a masked cell.
+    """
+    rows_of: dict[str, dict[int, list[int]]] = {title.lower(): {} for title in sheets}
+
+    def add(sheet: str, row: int, column: int) -> None:
+        insort(rows_of[sheet.lower()].setdefault(column, []), row)
+
+    def reads_one(area: Area) -> bool:
+        columns = rows_of.get(area.sheet)
+        if columns is None:
+            return True
+        for column, rows in columns.items():
+            if area.left <= column <= area.right:
+                at = bisect_left(rows, area.top)
+                if at < len(rows) and rows[at] <= area.bottom:
+                    return True
+        return False
+
+    found = {place for place in masked if place in formulas}
+    any_masked = False
+    for place in masked:
+        add(*place)
+        any_masked = True
+    if not any_masked:
+        return set()
+    pending = {
+        place: areas_read(code, place[0]) for place, code in formulas.items() if place not in found
+    }
+    for _ in range(_PASSES):
+        settled = []
+        for place, areas in pending.items():
+            if areas is None or any(reads_one(area) for area in areas):
+                add(*place)
+                settled.append(place)
+        found.update(settled)
+        for place in settled:
+            del pending[place]
+        if not settled:
+            return found
+    return found | set(pending)
+
+
+#: A formula's cell as openpyxl writes it, without a result.
+_WRITTEN = re.compile(
+    rb'<c r="([A-Z]+[0-9]+)"((?: s="[0-9]+")?)>'
+    rb"(<f(?: [^<>]*)?(?:/>|>[^<]*</f>))<v ?(?:/>|></v>)</c>"
+)
+
+
+def with_results(sheet: bytes, results: Mapping[str, Result]) -> bytes:
+    """Put results beside the formulas of a worksheet openpyxl wrote."""
+
+    def put(match: re.Match[bytes]) -> bytes:
+        result = results.get(match[1].decode("ascii"))
+        if result is None:
+            return match[0]
+        kind = "str" if result.masked is not None else result.kind
+        value = escape(result.raw if result.masked is None else result.masked)
+        written = b"" if kind == "n" else f' t="{kind}"'.encode()
+        return b'<c r="%b"%b%b>%b<v>%b</v></c>' % (
+            match[1], match[2], written, match[3], value.encode("utf-8"),
+        )  # fmt: skip
+
+    return _WRITTEN.sub(put, sheet)
+
+
+def number(raw: str) -> Any:
+    """Return a number as the file writes it, or None for one that is none."""
+    try:
+        return int(raw) if raw.lstrip("-").isdigit() else float(raw)
+    except ValueError:
+        return None
