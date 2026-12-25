@@ -266,7 +266,7 @@ of the file that it cannot read is left out of the copy, or has the whole file r
 |---|---|
 | Cells, comments, headers, footers, links | masked |
 | Formulas | texts in quotes and numbers of eight digits or more are masked; the rest of the code stays |
-| Titles of sheets, names of cells and tables, columns of tables | masked, and the formulas that use them follow |
+| Titles of sheets, names of cells and tables, columns of tables | masked, and the formulas that use them follow; the name of a cell or a table cannot hold a `<`, so it becomes `OSOBA_1`, which restoring leaves as it is |
 | Filters, drop-down lists, conditional formatting, scenarios, chart sheets, number formats, cell styles, theme, properties | masked, every text |
 | Authors, users of scenarios, code names, filters by date | cleared |
 | Links to other workbooks | the path and the cells kept from them are left out |
