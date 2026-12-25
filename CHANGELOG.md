@@ -68,11 +68,21 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   left it readable by everyone. `originals=False` in `save`, `to_csv` and `to_json`, and
   `--report-without-originals`, leave the originals out.
 - `polanon-gateway --forget-texts` reads every text anew, for clients who share a key and an address.
-- Warnings for a key file's password that is quick to guess, for a key of `Pseudonyms` that is
+- Warnings for a key file's password that is quick to guess, `password1234` and `qwertyuiop12` among
+  them, for a key of `Pseudonyms` that is
   plainly not random, and in the log when a judge fails and stage 1 goes on alone.
 
 ### Fixed
 
+- **The operator's key does not come back in an answer that calls itself no error,** `{"detail": "bad key
+  ..."}` with status 200, in a header of it, or written as an address has it, with `%2F`. A key shorter
+  than 16 characters or without a digit is looked for in errors only.
+- **A value a formula puts together is masked in its code:** `"508"&"101"&"12354"`, also with
+  `CONCATENATE`, `CONCAT` and `TEXTJOIN`.
+- **A town in a form without a colon is masked,** "Miasto Radom" on a line of its own or beside another
+  field of a person. "Miasto Radom ogłosiło przetarg" is an office, and stays.
+- **A text masked again with its own mapping comes out the same.** "Nowak" before "ANNĄ NOWAK" and
+  "Anna Nowak" was `<OSOBA_1:nazwisko>` the first time and a person of its own the second.
 - **A PESEL that lost the zeros in front is masked in any text,** a text file, a DOCX and a PDF
   included: "PESEL 2270803624", under "PESEL" in a pasted table, and without the word where ten digits
   give a birth in 2000-2009, are no NIP and nothing names them otherwise. **About one other ten-digit

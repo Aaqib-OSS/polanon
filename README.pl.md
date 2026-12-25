@@ -260,7 +260,7 @@ polanon --file umowa.docx --file aneks.pdf --file klienci.xlsx --out zamaskowane
 | Plik | Jego zamaskowana kopia |
 |---|---|
 | DOCX | Plik DOCX z formatowaniem. Wartość rozpięta na kilku fragmentach (runach) trafia do pierwszego z nich, z jego formatowaniem, a pozostałe tracą ten tekst. Maskowany jest każdy tekst w pliku, także to, co Word przechowuje, choć tego nie pokazuje: tekst usunięty przy śledzeniu zmian, kody pól, adresy linków, listy formularza, SmartArt, wykresy, znaki wodne, właściwości. Osadzone pliki, formanty, podpisy, miniatura i źródło korespondencji seryjnej są pomijane. Plik z częścią, którą Word pokazuje, a biblioteka nie umie jej przeczytać (`altChunk`), albo z DTD jest odrzucany z `MaskingUnavailableError`, a „Dokument Strict Open XML” jako `unreadable`: zapisz go najpierw jako zwykły DOCX. |
-| XLSX, XLSM | Skoroszyt maskowany komórka po komórce jednym mapowaniem. Liczba i data są czytane tak, jak pokazuje je Excel, więc maskowany jest PESEL zapisany jako liczba, także bez zgubionego zera, i data urodzenia obok etykiety albo pod nagłówkiem. Formuła zachowuje kod; maskowany jest tekst w jej cudzysłowach, liczby od ośmiu cyfr i data urodzenia. Jej ostatni wynik zostaje dla programów, które czytają kopię, chyba że policzono go z zamaskowanej komórki: `=LEWY(A1;3)` zdradziłby kawałek nazwiska, więc taki wynik znika, i to z każdej komórki, którą wypełnia formuła tablicowa, aż Excel otworzy kopię i policzy go od nowa. Maskowane są też filtry, listy rozwijane, formatowanie warunkowe, scenariusze, arkusze wykresów, komentarze i linki, a także nazwy arkuszy, tabel, kolumn i komórek, za którymi idą formuły. **Kopia pliku .xlsm nie ma makr, formantów ani wstążki, a żadna kopia nie ma kształtów i pól tekstowych;** mówi o tym ostrzeżenie w logu. „Arkusz Strict Open XML” jest odrzucany jako `unreadable`. |
+| XLSX, XLSM | Skoroszyt maskowany komórka po komórce jednym mapowaniem. Liczba i data są czytane tak, jak pokazuje je Excel, więc maskowany jest PESEL zapisany jako liczba, także bez zgubionego zera, i data urodzenia obok etykiety albo pod nagłówkiem. Formuła zachowuje kod; maskowany jest tekst w jej cudzysłowach, liczby od ośmiu cyfr i data urodzenia, także wartość, którą formuła składa z kawałków, `"508"&"101"&"12354"`. Jej ostatni wynik zostaje dla programów, które czytają kopię, chyba że policzono go z zamaskowanej komórki: `=LEWY(A1;3)` zdradziłby kawałek nazwiska, więc taki wynik znika, i to z każdej komórki, którą wypełnia formuła tablicowa, aż Excel otworzy kopię i policzy go od nowa. Maskowane są też filtry, listy rozwijane, formatowanie warunkowe, scenariusze, arkusze wykresów, komentarze i linki, a także nazwy arkuszy, tabel, kolumn i komórek, za którymi idą formuły. **Kopia pliku .xlsm nie ma makr, formantów ani wstążki, a żadna kopia nie ma kształtów i pól tekstowych;** mówi o tym ostrzeżenie w logu. „Arkusz Strict Open XML” jest odrzucany jako `unreadable`. |
 | TXT, MD, LOG, JSON, CSV, TSV | Ten sam plik w UTF-8, zamaskowany jak tekst; CSV komórka po komórce, z jego separatorem. JSON zostaje poprawny: zamaskowana liczba staje się tekstem, `"<PESEL_1>"`, także w pliku z osobnym rekordem w każdym wierszu. PESEL, który stracił zero, jest maskowany w CSV i JSON tak samo jak w skoroszycie, a w pozostałych plikach tak jak w każdym tekście. |
 | PDF oraz obrazy przez OCR | Tekst, `.txt` albo `.docx`: układ strony nie jest odtwarzany. Wyrazy podzielone na końcu wiersza są łączone, a dwie kolumny czytane jedna po drugiej. Pola formularza i notatki na stronie stoją po jej tekście. |
 
@@ -816,7 +816,8 @@ Klucze zostają u tego, kto uruchamia bramkę, i są brane wyłącznie ze zmienn
 Domyślnie bramka przekazuje dalej klucz narzędzia, także wysłany jako `api-key` albo
 `x-goog-api-key`; `POLANON_UPSTREAM_KEY` wysyła zamiast niego inny, jako token bearer albo, do
 Anthropic, jako `x-api-key`. Błąd dostawcy, który cytuje ten klucz, wraca z `***` w jego miejscu,
-niezależnie od kodu odpowiedzi, a hasło ani parametr z adresu `--upstream` nigdy nie trafia do logu;
+niezależnie od kodu odpowiedzi, a tak samo każda inna odpowiedź, gdy klucz ma co najmniej 16 znaków
+i cyfrę; krótszy, na przykład `ollama`, może być słowem odpowiedzi. Hasło ani parametr z adresu `--upstream` nigdy nie trafia do logu;
 hasło, w którym jest `/`, `#`, `?` albo `@`, zapisuje się tam z `%2F`, `%23`, `%3F` albo `%40`. Bramka słucha na `127.0.0.1`.
 Żeby była dostępna z innego komputera, ustaw `--host` i `POLANON_GATEWAY_KEY`, który każdy
 klient musi wtedy wysyłać, jako token bearer albo jako `x-api-key`: bez tego klucza bramka odmawia
@@ -1110,8 +1111,9 @@ zapisaniu, zgłasza `CorruptKeyFileError`, a plik zapisany przez nowszą wersję
 `UnsupportedKeyFileError`. Wszystkie trzy są `KeyFileError`, czyli `ValueError`, i żaden komunikat
 nie zawiera wartości ani hasła. Kto zdobędzie plik, może próbować haseł, płacąc za każde jednym
 przebiegiem Argon2id, więc długie hasło chroni plik, a krótkie nie: cztery cyfry padają w około
-dwadzieścia minut. Hasło krótsze niż 12 znaków, liczba krótsza niż 16 cyfr i kilka powtarzanych
-znaków dają ostrzeżenie, także w wierszu poleceń. Zapis zastępuje istniejący plik dopiero wtedy, gdy
+dwadzieścia minut. Hasło krótsze niż 12 znaków, liczba krótsza niż 16 cyfr, kilka powtarzanych
+znaków oraz popularne słowo albo rząd klawiszy z małym dodatkiem, `password1234` czy
+`qwertyuiop12`, dają ostrzeżenie, także w wierszu poleceń. Zapis zastępuje istniejący plik dopiero wtedy, gdy
 nowy jest w całości na dysku, a przez dowiązanie symboliczne zastępuje plik, na który ono wskazuje.
 
 `replacement_report` wypisuje, co maskowanie zastąpiło tokenami, do dokumentacji, której wymaga

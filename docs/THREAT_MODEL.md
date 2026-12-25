@@ -148,7 +148,10 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   tool's result, not a text, needs a key that says "pesel".
 - **A value the layout of a PDF takes apart in other ways.** Two columns, words broken at the end of a
   line and digits set apart are put together. Three columns, and a word broken at the end of a page,
-  are not.
+  are not, on purpose: three columns of prose look like a table of three, whose rows are read across,
+  and read down it would part a first name from the surname beside it and a number from its label.
+  Between two pages stand their footers and headers. The rest of a surname goes out there unless the
+  document has the whole name elsewhere.
 - **An allowlist that is too generous.** A name on the allowlist reaches the provider whenever a
   model or the judge takes it for a name. The list cannot release an identifier, an e-mail address,
   a denylisted word or a value that already has a token; a client's name added to it is sent.
@@ -292,7 +295,7 @@ of the file that it cannot read is left out of the copy, or has the whole file r
 | Part of a workbook | In the copy |
 |---|---|
 | Cells, comments, headers, footers, links | masked |
-| Formulas | texts in quotes, numbers of eight digits or more, and a date that its row, its column or another cell tells is a birth date are masked; the rest of the code stays |
+| Formulas | texts in quotes, numbers of eight digits or more, both also where the code puts them together from pieces with `&`, `CONCATENATE`, `CONCAT` or `TEXTJOIN`, and a date that its row, its column or another cell tells is a birth date are masked; the rest of the code stays |
 | Results of formulas, also in the cells an array formula fills beside its own | left out when worked out from a masked cell |
 | Titles of sheets, names of cells and tables, columns of tables | masked, and the formulas that use them follow; the name of a cell or a table cannot hold a `<`, so it becomes `OSOBA_1`, which restoring leaves as it is |
 | Filters, drop-down lists, conditional formatting, scenarios, chart sheets, number formats, cell styles, theme, properties | masked, every text |
@@ -313,7 +316,9 @@ What stays in the clear, or may:
 - **A value that looks like markup.** In an attribute of Word's own that is not known to hold text,
   one word in lowercase, a number of up to eight digits, a colour and a moment pass unread, and so
   do the names of fonts, the ids of styles and the ids of nine and ten digits Word draws at random.
-  Word keeps no text there; a file made to hide some can.
+  Word keeps no text there; a file made to hide some can. The name of a font is let through on
+  purpose: many are named after people, as Garamond is, and a masked one would change how the whole
+  copy looks. One that holds nine digits or an e-mail address is read all the same.
 - **File names**, and the names of the XML parts inside the archive.
 - **Short numbers in the code of a formula, and a date nothing says is a birth date**: a
   `=DATE(1985,3,12)` with no label in its row or column, and a rule for a date no cell holds.
@@ -390,8 +395,10 @@ What it does not protect, and is the operator's part:
   operator puts in front of it, such as a reverse proxy that logs bodies.
 - **The keys.** By default the client's key is passed on to the provider; `POLANON_UPSTREAM_KEY`
   and `POLANON_GATEWAY_KEY` are read from the environment and never printed. A provider's error
-  that quotes the operator's key comes back without it, unless it quotes only a part of it. Keep them out of shell
-  history and out of files others can read.
+  that quotes the operator's key comes back without it, and so does any other answer when the key has
+  16 characters or more and a digit, as a key drawn at random has. A part of the key, and a key spread
+  over several events of a stream, are not found. Keep them out of shell history and out of files
+  others can read.
 - **Encryption on the network.** The gateway speaks plain HTTP. Beyond `127.0.0.1`, put it behind
   TLS, or keep it on a network the operator trusts.
 - **Every page of an origin it names.** `--cors-origin app://obsidian.md` lets every plugin in

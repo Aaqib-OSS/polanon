@@ -250,7 +250,7 @@ polanon --file umowa.docx --file aneks.pdf --file klienci.xlsx --out zamaskowane
 | File | Its masked copy |
 |---|---|
 | DOCX | A DOCX file with its formatting. A value that runs across several runs goes into the first run's formatting, and the others lose that text. Every text in the file is masked, also what Word keeps without showing it: text deleted with changes tracked, field codes, link targets, the lists of a form, SmartArt, charts, watermarks, properties. Embedded files, controls, signatures, the thumbnail and the mail merge source are left out. A file with a part that Word shows and this library cannot read (`altChunk`), or with a DTD, is refused with `MaskingUnavailableError`; a "Strict Open XML Document" as `unreadable`: save it as an ordinary DOCX first. |
-| XLSX, XLSM | A workbook masked cell by cell with one mapping. A number and a date are read as Excel shows them, so a PESEL kept as a number is masked, also one that lost its zero, and so is a birth date beside its label or under its heading. A formula keeps its code; the text in its quotes, its numbers of eight digits or more and a birth date in it are masked. Its last result stays for programs that read the copy, unless it was worked out from a masked cell: `=LEFT(A1,3)` would give away a piece of the name, so it is left out, in every cell an array formula fills, until Excel opens the copy and works it out again. Filters, drop-down lists, conditional formatting, scenarios, chart sheets, comments and links are masked as well, and so are the names of sheets, tables, columns and cells, which the formulas follow. **The copy of an .xlsm has no macros, controls or ribbon, and no copy has shapes or text boxes;** a warning in the log says so. A "Strict Open XML Spreadsheet" is refused as `unreadable`. |
+| XLSX, XLSM | A workbook masked cell by cell with one mapping. A number and a date are read as Excel shows them, so a PESEL kept as a number is masked, also one that lost its zero, and so is a birth date beside its label or under its heading. A formula keeps its code; the text in its quotes, its numbers of eight digits or more and a birth date in it are masked, also a value it puts together, `"508"&"101"&"12354"`. Its last result stays for programs that read the copy, unless it was worked out from a masked cell: `=LEFT(A1,3)` would give away a piece of the name, so it is left out, in every cell an array formula fills, until Excel opens the copy and works it out again. Filters, drop-down lists, conditional formatting, scenarios, chart sheets, comments and links are masked as well, and so are the names of sheets, tables, columns and cells, which the formulas follow. **The copy of an .xlsm has no macros, controls or ribbon, and no copy has shapes or text boxes;** a warning in the log says so. A "Strict Open XML Spreadsheet" is refused as `unreadable`. |
 | TXT, MD, LOG, JSON, CSV, TSV | The same file in UTF-8, masked as text; a CSV cell by cell, with its delimiter. JSON stays valid: a number that is masked becomes a string, `"<PESEL_1>"`, also in a file with a record in every line. A PESEL that lost its zero is masked in CSV and JSON as it is in a workbook, and in the other files as in any text. |
 | PDF, and pictures by OCR | Text, `.txt` or `.docx`: the layout is not rebuilt. Words broken at the end of a line are joined, and two columns are read one after the other. The fields of a form and the notes on a page follow its text. |
 
@@ -792,7 +792,8 @@ Keys stay with whoever runs the gateway, and come from the environment only. By 
 tool's own key is passed on, also one sent as `api-key` or `x-goog-api-key`;
 `POLANON_UPSTREAM_KEY` sends another one instead, as a bearer token or, to Anthropic, as
 `x-api-key`. A provider's error that quotes that key comes back with `***` in its place, whatever
-its status, and a password or a parameter in `--upstream` is never logged; a password with `/`,
+its status, and so does any other answer when the key has 16 characters or more and a digit; a
+shorter one, such as `ollama`, may be a word of the answer. A password or a parameter in `--upstream` is never logged; a password with `/`,
 `#`, `?` or `@` in it is written there with `%2F`, `%23`, `%3F` or `%40`. The gateway listens on `127.0.0.1`. To reach it from
 another machine, set `--host` and `POLANON_GATEWAY_KEY`, which every client must then send,
 as a bearer token or as `x-api-key`: without the key it refuses to start. Without the key it
@@ -1075,8 +1076,9 @@ changed after it was saved raises `CorruptKeyFileError`, and one a newer polanon
 `UnsupportedKeyFileError`. All three are `KeyFileError`, a `ValueError`, and no message holds a
 value or the password. Whoever gets the file can try passwords against it at the cost of one
 Argon2id run each, so a long passphrase keeps it shut and a short one does not: four digits fall in
-about twenty minutes. A password shorter than 12 characters, a number shorter than 16 digits and a
-few characters repeated get a warning, on the command line too. A save replaces an existing file
+about twenty minutes. A password shorter than 12 characters, a number shorter than 16 digits, a
+few characters repeated and a common word or a row of keys with little added, `password1234` or
+`qwertyuiop12`, get a warning, on the command line too. A save replaces an existing file
 only once the new one is whole on disk, and through a symbolic link it replaces the file the link
 points to.
 
