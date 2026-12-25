@@ -13,7 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "benchmarks"))
 
-from run import EVALUATED, guards_for, load_gold, run  # noqa: E402
+from run import EVALUATED, SAMPLES, SETS, guards_for, load_gold, run  # noqa: E402
 
 #: Types found by regex, checksum or label alone; a miss here is a bug, not a model being a model.
 DETERMINISTIC = {
@@ -100,9 +100,44 @@ def test_the_guards_without_a_model_cover_nine_tenths_of_the_corpus(model_free):
 
 def test_the_town_after_a_polish_postcode_is_masked_without_a_model(model_free):
     """Places came from the model alone, and without one the discharge summary lost "Białystok"
-    and "Choroszcz", the towns of its addresses. Those left are places in prose and abroad."""
+    and "Choroszcz", the towns of its addresses. The towns of the foreign invoices and the seat of
+    the contract's company are found as well. Those left are places in prose."""
     totals, _, _ = model_free
-    assert totals["LOCATION"].masked >= 13
+    assert totals["LOCATION"].masked >= 18
+
+
+@pytest.fixture(scope="module")
+def identifiers():
+    """The scores of the documents with contracts, customers, cases, registers and addresses."""
+    guards = guards_for(with_ner=False, spacy_model="")
+    return {name: run(guards, documents_of=name) for name in SETS if name != "core"}
+
+
+def test_the_sets_hold_every_document_of_the_folder_once():
+    names = [path.name for path in (SAMPLES / "identifiers").glob("*.txt")]
+    for name in names:
+        assert sum(belongs(name) for folder, belongs in SETS.values() if folder) == 1
+        load_gold(f"identifiers/{name}")
+
+
+def test_every_labelled_number_and_foreign_address_is_masked_without_a_model(identifiers):
+    totals, extra, _ = identifiers["identifiers"]
+    assert {name: score for name, score in totals.items() if score.right_type != score.gold} == {}
+    assert extra == 0
+
+
+def test_the_documents_written_before_the_rules_are_masked_too(identifiers):
+    """All but one: "w oddziale w Olsztynie" is a place in prose, which only the model finds. The
+    one extra span is "NINO", the British number's name, which is also a first name."""
+    totals, extra, _ = identifiers["blind"]
+    missed = {name: score.gold - score.masked for name, score in totals.items()}
+    assert {name: count for name, count in missed.items() if count} == {"LOCATION": 1}
+    assert extra <= 1
+
+
+def test_text_that_only_reads_like_identifiers_is_left_alone(identifiers):
+    _, extra, _ = identifiers["plain"]
+    assert extra == 0
 
 
 @needs_model
@@ -125,7 +160,6 @@ def test_adding_the_polish_model_covers_almost_everything():
 def test_places_and_companies_are_what_the_model_adds():
     totals, _, _ = run(guards_for(with_ner=True, spacy_model="pl_core_news_md"))
     assert totals["ORG"].masked == totals["ORG"].gold
-    # A Polish model misses "Bristol" and one "Zürich" on the foreign invoices, next to a British
-    # and a Swiss postcode, which the rule for the town after a Polish one does not read.
-    assert totals["LOCATION"].masked >= totals["LOCATION"].gold - 2
+    # The model misses one "Zürich" on the Swiss invoice, where no postcode stands beside it.
+    assert totals["LOCATION"].masked >= totals["LOCATION"].gold - 1
     assert totals["PERSON"].masked == totals["PERSON"].gold

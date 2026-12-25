@@ -14,8 +14,8 @@ can only come out the same or better.
 
 | Configuration | Fully masked | Partially masked | Missed | Over-masked spans |
 |---|---:|---:|---:|---:|
-| polanon, guards only, no model | 177 / 190 (93%) | 0 | 13 | 0 |
-| polanon, guards + `pl_core_news_md` | **188 / 190 (99%)** | 0 | 2 | 6 |
+| polanon, guards only, no model | 182 / 190 (96%) | 0 | 8 | 0 |
+| polanon, guards + `pl_core_news_md` | **189 / 190 (99%)** | 0 | 1 | 6 |
 | Presidio 2.2.366, set up for Polish with the same model | 127 / 190 (67%) | 28 | 35 | 53 |
 | Presidio, phone recognizer at leniency 0 | 146 / 190 (77%) | 32 | 12 | 89 |
 
@@ -35,7 +35,8 @@ With polanon, identifiers, contact details, bank accounts, secrets and people ar
 without any model at all. Polish identifiers come from regex plus a checksum; foreign ones from the label or official
 shape an invoice prints them in; people from `PersonNameGuard`, which knows Polish first names in
 every grammatical case, and, on foreign letters, from a form of address, a label or a closing
-formula. A town after a Polish postcode or in a form field comes from a rule as well. What the
+formula. A town beside a Polish or a foreign postcode, in a form field or after "z siedzibą w" comes from a
+rule as well. What the
 model adds is the other places and company names without a legal form.
 
 <details>
@@ -44,7 +45,7 @@ model adds is the other places and company names without a legal form.
 | Entity | Annotated | Masked | Partial | Missed | Right type |
 |---|---:|---:|---:|---:|---:|
 | `PERSON` | 42 | 42 | 0 | 0 | 42 |
-| `LOCATION` | 25 | 23 | 0 | 2 | 23 |
+| `LOCATION` | 25 | 24 | 0 | 1 | 24 |
 | `ADDRESS` | 17 | 17 | 0 | 0 | 17 |
 | `ORG` | 17 | 17 | 0 | 0 | 17 |
 | `POSTAL_CODE` | 16 | 16 | 0 | 0 | 16 |
@@ -69,10 +70,10 @@ model adds is the other places and company names without a legal form.
 
 **Read the number honestly.** Thirteen short documents are a regression check, not a research
 benchmark, and the corpus was written by the same person who wrote the guards, who tuned them
-against it; Presidio was never tuned on it. The misses are
-instructive: *Bristol* and one *Zürich* are missed on the foreign invoices, where the town stands
-before a British postcode and after a Swiss one, and a place anywhere but after a Polish postcode
-or in a form field comes from a statistical model, not a rule. So do the over-masked spans:
+against it; Presidio was never tuned on it. The miss is
+instructive: one *Zürich* on the Swiss invoice, where no postcode stands beside it, and a place
+anywhere but beside a postcode, in a form field or in a contract's formulas comes from a
+statistical model, not a rule. So do the over-masked spans:
 *ksiegowosci* typed without Polish letters, which the model takes for a place, the hospital ward *Oddział Chorób Wewnętrznych*, read as a company, and on the
 foreign invoices country names, a Swedish line item, the month *August*, which a Polish model reads
 as names, and the label phrase *Company Registered in England and Wales*, read as a company. Without
@@ -81,6 +82,30 @@ PESEL, the birth date, the addresses with their towns, *Białystok* and *Chorosz
 the hospital's company name are all masked by rules.
 [`tests/test_benchmark.py`](../tests/test_benchmark.py) turns these numbers into floors so they
 cannot quietly get worse.
+
+## Numbers and foreign addresses
+
+[`samples/identifiers/`](samples/identifiers/) holds twelve more documents for what the thirteen
+have little of: the numbers of contracts, policies, customers, claims, documents and cases,
+company registers, firms without a legal form, and German, British and American addresses. They
+are scored apart, with `run.py --set`, so the table above stays comparable with Presidio's.
+Seven were used to write the rules. Two were written before the rules and scored once those were
+done, and nothing was adjusted to them. Three hold nothing to mask, only text that reads like it:
+"Wzór umowy nr 3", "Windows 11, 12345 users", "Wyrok TSUE C-311/18".
+
+| Set | Configuration | Before: masked, partial, extra | Now: masked, partial, extra |
+|---|---|---:|---:|
+| `identifiers`, 7 documents, 112 values | no model | 33, 6, 0 | **112, 0, 0** |
+| | `pl_core_news_md` | 48, 11, 9 | **112, 0, 9** |
+| `blind`, 2 documents, 56 values | no model | 18, 3, 1 | **55, 0, 1** |
+| | `pl_core_news_md` | 24, 4, 3 | **56, 0, 3** |
+| `plain`, 3 documents, nothing to mask | no model | 0, 0, 0 | 0, 0, 0 |
+| | `pl_core_news_md` | 0, 0, 8 | 0, 0, 8 |
+
+One author wrote the documents and the rules, the blind ones too, so the blind score shows that
+the rules reach past the exact wording they were written on, and no more than that. The extra spans
+with the model are the model's: "Vertragsnummer" as a person, "BDO" as a company. The one without
+it is "NINO", the name of the British number, which is also a first name.
 
 ## An AI agent's calls
 
@@ -107,7 +132,7 @@ have gone out as written.
 
 | Configuration | Leaked | Tokens that hide nothing | Their uses |
 |---|---:|---:|---:|
-| polanon, guards only, no model | 28 of 284 | 0 | 0 of 318 |
+| polanon, guards only, no model | 26 of 284 | 0 | 0 of 320 |
 | polanon 0.3.5, guards + `pl_core_news_md` | 5 of 243 | 37 | 110 of 410 |
 | polanon, guards + `pl_core_news_md` | **2 of 284** | 6 | **6 of 361** |
 | the same, `institutions="readable_with_town"` | 2 of 284 | 6 | 6 of 354 |
@@ -124,7 +149,7 @@ Two birthdays under a contact's `birthday` key and a login made of a surname in 
 `/home/tmalinowski`, leaked too until a key that names a birthday was read as its label and a
 login made of a known surname was masked with the person. `mode="paranoid"` takes every name the
 model finds and wastes more than half of the token uses, on "return", "message", "notify" and
-"That's". On the thirteen documents it masks the same 188 values as the default, with 8
+"That's". On the thirteen documents it masks the same 189 values as the default, with 8
 over-masked spans instead of 6. What the default still masks for nothing, six uses in all, is
 three German nouns, "Poland" in an English review, the name of a speaker in a smart home and
 "thanks" in Ukrainian; before the filters for products, code, the English of software, Chinese

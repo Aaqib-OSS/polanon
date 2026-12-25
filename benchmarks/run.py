@@ -21,12 +21,19 @@ The corpus is thirteen short synthetic documents (190 annotated occurrences), te
 foreign invoices, which makes this a regression check with a readable output, not a research
 benchmark. Nobody should quote these numbers as a general accuracy claim for any language.
 
+``--set identifiers`` scores the documents of ``samples/identifiers`` instead: contract, customer
+and document numbers, case numbers, company registers and foreign addresses. ``blind`` is the part
+of them written before the rules and never used to adjust them, ``plain`` the text that reads like
+them and holds nothing to mask, where every span is an extra one. They are kept apart so that the
+numbers published for the first thirteen documents, Presidio's too, stay comparable.
+
 Usage:
     python benchmarks/run.py              # guards that need no model
     python benchmarks/run.py --ner        # also load the Polish spaCy model
     python benchmarks/run.py --ner --markdown   # table ready to paste into the README
     python benchmarks/run.py --ner --paranoid   # the spaCy guard in mode="paranoid"
     python benchmarks/run.py --ner --institutions masked   # courts and offices masked too
+    python benchmarks/run.py --set identifiers   # or blind, plain: the numbers and addresses
 """
 
 from __future__ import annotations
@@ -34,6 +41,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
@@ -54,6 +62,19 @@ from polanon.policy import ENTITY_TYPES, Mode
 
 SAMPLES = Path(__file__).parent / "samples"
 GOLD = Path(__file__).parent / "gold"
+
+#: The sets of documents: a folder of ``samples`` and which of its names belong to the set.
+SETS: dict[str, tuple[str, Callable[[str], bool]]] = {
+    "core": ("", lambda name: True),
+    "identifiers": (
+        "identifiers",
+        lambda name: not name.startswith("blind_") and name not in _PLAIN,
+    ),
+    "blind": ("identifiers", lambda name: name.startswith("blind_") and name not in _PLAIN),
+    "plain": ("identifiers", lambda name: name in _PLAIN),
+}
+#: Documents that hold nothing to mask.
+_PLAIN = frozenset({"zwykly_tekst.txt", "plain_text.txt", "blind_plain.txt"})
 
 #: How the configuration line names each value of ``--institutions``.
 INSTITUTIONS_SAID = {
@@ -175,12 +196,24 @@ def evaluate(
 
 
 def run(
-    guards: list[Guard], *, union: bool = False, institutions: Institutions = "readable"
+    guards: list[Guard],
+    *,
+    union: bool = False,
+    institutions: Institutions = "readable",
+    documents_of: str = "core",
 ) -> tuple[dict[str, Score], int, int]:
-    """Evaluate every sample and return merged scores, extra spans and the document count."""
+    """Evaluate every sample of a set and return merged scores, extra spans and how many there are.
+
+    `documents_of` names one of :data:`SETS`.
+    """
+    folder, belongs = SETS[documents_of]
     totals: dict[str, Score] = {}
     extra = 0
-    documents = sorted(path.name for path in SAMPLES.glob("*.txt"))
+    documents = sorted(
+        path.relative_to(SAMPLES).as_posix()
+        for path in (SAMPLES / folder).glob("*.txt")
+        if belongs(path.name)
+    )
     for name in documents:
         text, gold = load_gold(name)
         scores, document_extra = evaluate(
@@ -285,12 +318,14 @@ def main() -> int:
         default="readable",
         help="what the names of courts and offices become, as in Anonymizer(institutions=...)",
     )
+    parser.add_argument("--set", choices=SETS, default="core", help="which documents to score")
     args = parser.parse_args()
 
     mode: Mode = "paranoid" if args.paranoid else "normal"
     totals, extra, documents = run(
         guards_for(args.ner, args.spacy_model, mode, not args.no_ml_filter, args.arbiter),
         institutions=args.institutions,
+        documents_of=args.set,
     )
     model = f" + spaCy NER, {mode}" if args.ner else ""
     if args.ner and args.arbiter:
