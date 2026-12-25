@@ -9,7 +9,7 @@ Każda próba kończy się słowem `ok`, `JAWNE` albo `BŁĄD`; `BŁĄD ModuleNo
 starym kodzie znaczą, że nie miał on jeszcze tej części.
 """
 
-# ruff: noqa: D101, D102, D103, E402, E501, RUF001, S311
+# ruff: noqa: D101, D102, D103, E501, RUF001, S311
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-sys.path[1:1] = [str(Path(__file__).parent), str(Path(__file__).parents[1])]
+sys.path.append(str(Path(__file__).parents[1]))  # za `PYTHONPATH`, który wskazuje badany kod
 
 import httpx
 import weryfikacja2_audytu as w2
