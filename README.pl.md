@@ -907,6 +907,11 @@ czytelne, chyba że poprosisz o ich maskowanie; czytelne zostają też nazwy są
 i urzędów, jak opisuje rozdział
 [Nazwy, które mają zostać czytelne](#nazwy-które-mają-zostać-czytelne).
 
+Etykietą jest też nazwa pola. Nazwisko, miejscowość, ulica, data urodzenia, numer KRS, numer
+rejestracyjny, dowód osobisty albo numer z błędną cyfrą kontrolną są maskowane pod swoją nazwą w
+JSON-ie (`"lastName": "Lis"`), w kodzie i adresie URL (`krs=0000123456`), w wierszu tabeli i pod
+nagłówkiem kolumny w pliku CSV.
+
 Tekst skopiowany z PDF-ów, Worda albo macOS jest czytany tak, jak przeczytałby go człowiek: litery
 zapisane jako litera bazowa plus znak diakrytyczny, spacje niełamiące i półpauzy wewnątrz liczb oraz
 niewidoczne znaki o zerowej szerokości nie ukrywają wartości. Tak samo sekwencje ucieczki zapisane

@@ -61,7 +61,7 @@ tokens reach the provider, and puts the originals back into the answer, also whi
 
 - **An identifier that fails its checksum, with no label beside it.** A PESEL, NIP, IBAN or ID card
   number with a wrong check digit, a mistyped one or one an OCR pass misread, is masked right after
-  its label, "PESEL: ", and goes out as written anywhere else. The checksum is what keeps random
+  its label, "PESEL: ", or under it in JSON, code or a table, and goes out as written anywhere else. The checksum is what keeps random
   digits from being masked, and the price is this. A REGON is the exception: with a wrong digit it
   is not recognised after its label either. Nine digits are then masked as a phone number, and
   fourteen go out.

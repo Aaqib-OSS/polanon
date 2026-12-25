@@ -882,6 +882,11 @@ by context. Other dates are recognised too, but left readable unless you ask for
 the names of courts, prosecutors' offices and public authorities, as
 [Names that should stay readable](#names-that-should-stay-readable) describes.
 
+The name of a field is a label too. A surname, a town, a street, a birth date, a KRS number, a
+registration, an ID card or a number with a wrong check digit is masked under its name in JSON
+(`"lastName": "Lis"`), in code and a query string (`krs=0000123456`), in a table's row and under
+the heading of its column in a CSV file.
+
 Text copied from PDFs, Word or macOS is read as a person would read it: letters written as a base
 letter plus an accent, no-break spaces and en dashes inside numbers, and invisible zero-width
 characters do not hide a value. Neither do escapes written out, as an agent's tools print JSON

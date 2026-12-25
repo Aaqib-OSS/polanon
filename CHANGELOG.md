@@ -26,6 +26,22 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Fixed
 
+- **A value is read under the name of its field.** A rule looked for its label right before the
+  value, so `{"lastName": "Lis"}`, `krs=0000123456`, "| Ulica | Lipowa 5 |" and the columns of a CSV
+  file sent surnames, towns, streets, KRS numbers, registrations, ID cards and numbers with a typo
+  in clear, and so did a `MaskedTurn` given a record. The same goes for "PESEL klienta:".
+- **A birth date is found after "urodzonego", "urodziła się", "Data i miejsce urodzenia:" and
+  "urodzony w Radomiu",** written `12.03.85`, `12 III 1985`, `1985/03/12` or in capitals, and under a
+  heading that is wrapped in its cell, merged over two columns or alone in its table.
+- **An ID card "serii ABC nr 123456", an address after "Adres zamieszkania:", after its town, in
+  lowercase or in a block of flats** are masked, the house number too.
+- **A labelled number is masked whatever parts its groups:** a dot, a slash, an em dash, a tab or a
+  line break, when its check digit holds. So are phones written "22/123-45-67" and "601.234.567", and
+  an IBAN, an ID card, an IP or a street address glued to a word with "_".
+- **More of a surname's cases are masked:** "Dęba" after "Dąb", "Marca" after "Marzec", "Białemu"
+  after "Biały", and in a line of capitals every case, "UMOWA DLA SZCZEPANA ŻÓŁWIA Z RADOMIA".
+- **Keys of npm, Hugging Face, Azure and temporary AWS keys, the password of `curl -u`, "Hasło do
+  poczty to ..." and the code of a BLIK payment** are masked as secrets.
 - **A DOCX file saved as a "Strict Open XML Document" is refused, not copied unmasked.** Word
   names the elements of such a file in another namespace, so `mask_file` found no text in it and
   wrote a copy with everything in clear, an empty mapping and no error. It now raises
