@@ -12,6 +12,7 @@ Naprawy partii G, tura, strumień, przecieki i rdzeń: [19-naprawy-g.md](19-napr
 Naprawy partii H, bramka: [20-naprawy-h.md](20-naprawy-h.md).
 Naprawy partii I, dokumenty i RAG: [21-naprawy-i.md](21-naprawy-i.md).
 Naprawy partii J, plik klucza i prywatność mechanizmów: [22-naprawy-j.md](22-naprawy-j.md).
+Weryfikacja partii F-J: [23-weryfikacja3.md](23-weryfikacja3.md).
 
 Waga: **A** - wyciek danych, błędne odtworzenie albo awaria w zwykłym użyciu; **B** - realny problem
 w określonych warunkach; **C** - drobne ryzyko, niespójność dokumentacji, dług.
@@ -297,3 +298,33 @@ A167 | Nazwa czcionki w DOCX, będąca imieniem i nazwiskiem (`w:ascii="Jan Kowa
 Szczegóły: [22-naprawy-j.md](22-naprawy-j.md). Numer linii pochodzi z `12b8965`. Pozycja występuje też na `main`.
 
 A168 | spaCy trzyma w słowniku (`nlp.vocab.strings`) każde przeczytane słowo, więc nazwiska zostają jawnie w pamięci procesu do jego końca, także po `forget()` i w workerach bramki | B | polanon/guards/ner.py:1180 | [odtworzone] | `prywatnosc czas`, ostatni wiersz | otwarte; opisane w THREAT_MODEL
+
+## R23 - weryfikacja III
+
+Szczegóły: [23-weryfikacja3.md](23-weryfikacja3.md). Pozycje A169-A181 naprawiono od razu. A176 powstała w R20; pozostałe naprawione
+padają też na `main`.
+
+A169 | Forma nazwiska z wymianą tematu na końcu wiersza („Potem Wróblem”, a w następnym wierszu „Umowa”) wychodzi jawnie, choć osoba jest już zamaskowana | A | polanon/_matching.py | [odtworzone] | `test_a169_...` w `tests/test_audit_variants.py` | **naprawione w a6bcfa3** (R23): słowo z następnego wiersza nie jest sąsiadem
+A170 | Wartość w wierszu pod etykietą („Nazwisko:”, „Adres zamieszkania:”) i adres po „to” lub półpauzie wychodzą jawnie | A | polanon/guards/recognizers_pl.py, polanon/guards/_fields.py | [odtworzone] | `test_a170_...` w `tests/test_audit_variants.py` | **naprawione w 10cf75a** (R23): etykieta sięga do następnego wiersza
+A171 | Etykiety pisane inaczej: „seria i nr:”, „dow. osob.”, „ABC/123456”, „data ur:”, „dacie urodzenia”, „12-go marca”, „PESEL (klienta):”, „hasłem jest”, „BLIK:” | A | polanon/guards/recognizers_pl.py, polanon/guards/secrets.py | [odtworzone] | `test_a171_...` w `tests/test_audit_variants.py` | **naprawione w 10cf75a, eebcd1c** (R23): dopisane zapisy z kontrprzykładami
+A172 | `customXml` z wcięciami: `<nazwisko>` z wartością w osobnym wierszu zostaje jawne | B | polanon/docs/_ooxml.py | [odtworzone] | `test_a172_...` w `tests/test_audit_variants.py` | **naprawione w 58f6eda** (R23): wartość czytana bez otaczających białych znaków
+A173 | JSON w bloku kodu Markdown jest po odtworzeniu niepoprawny, gdy wartość ma cudzysłów (biblioteka i bramka bez strumienia) | B | polanon/_json.py | [odtworzone] | `test_a173_...` w `tests/test_audit_variants.py` | **naprawione w 888fad6** (R23): wartości w bloku są escapowane
+A174 | `meta` Haystacka: `numpy.array`, `datetime64`, `bytearray`, `memoryview`, bajty cp1250 i liczba jako klucz zostają jawne | B | polanon/integrations/haystack.py | [odtworzone] | `test_a174_...` w `tests/test_haystack.py` | **naprawione w 868f2f7** (R23): te typy są czytane
+A175 | Klucz klienta w nagłówku `OpenAI-ApiKey`, `X-Stainless-Auth`, `OpenAI-Credential` i podobnych idzie do dostawcy | C | polanon/gateway/app.py | [odtworzone] | `test_a175_...` w `tests/test_audit_variants.py` | **naprawione w 1e3a3d8** (R23): szerszy wzorzec nazwy
+A176 | Bramka zamyka używane połączenie keep-alive po `request_timeout` od jego otwarcia; błąd **wprowadzony w R20** naprawą A54, na `main` go nie ma | B | polanon/gateway/_server.py | [odtworzone] | `test_a176_...` w `tests/test_audit_variants.py` | **naprawione w 6645f10** (R23): czas liczy się od końca poprzedniej odpowiedzi
+A177 | Nazwiska Orzeł, Kocioł, Łokieć, Paznokieć: formy „Orła”, „Kotła”, „Łokcia” jawne | C | polanon/guards/names_pl.py | [odtworzone] | `test_a177_...` w `tests/test_audit_variants.py` | **naprawione w bf392d9** (R23): dopisane wymiany tematu
+A178 | Data urodzenia w trzech komórkach („12”, „03”, „1985”) jawna w DOCX, XLSX i CSV | B | polanon/docs/_cells.py | [odtworzone] | `test_a178_...` w `tests/test_audit_variants.py` | **naprawione w afda51e** (R23): komórki łączone, gdy etykieta stoi obok
+A179 | `DATEVALUE("12.03.1985")` w XLSX zostaje jawne obok zamaskowanej daty | C | polanon/docs/_xlsx.py | [odtworzone] | `test_a179_...` w `tests/test_audit_variants.py` | **naprawione w c77d115** (R23): napis z datą czytany jak data
+A180 | Strumień dostawcy zaczynający się od BOM: pierwsze zdarzenie wraca z tokenami | C | polanon/gateway/app.py | [odtworzone] | `test_a180_...` w `tests/test_audit_variants.py` | **naprawione w a02a34e** (R23): BOM jest zdejmowany
+A181 | `Pseudonyms` nie ostrzega przy kluczu z kolejnych bajtów (`bytes(range(32))`) | C | polanon/pseudonyms.py | [odtworzone] | `test_a181_...` w `tests/test_audit_variants.py` | **naprawione w b87f438** (R23): dopisane ostrzeżenie
+A182 | Druga data po „urodzeni 12.03.1985 i 14.05.1987” oraz lista dat z myślnikami pod „Data urodzenia:” jawne | B | polanon/guards/recognizers_pl.py | [odtworzone] | `weryfikacja3 A10` | otwarte
+A183 | Etykieta i wartość w `INSERT INTO ... VALUES`, w `<td>KRS</td><td>...</td>` i w `<pole nazwa="nazwisko">` nie są łączone | B | polanon/guards/_tables.py, polanon/docs/_ooxml.py | [odtworzone] | `weryfikacja3 A12 A13 A151` | otwarte
+A184 | „Anna Biała” i później „Białej”; „DLA MARKA KOZŁA” wersalikami; liczba mnoga „Wężów” | B | polanon/guards/names_pl.py | [odtworzone] | `weryfikacja3 A17 A18` | otwarte
+A185 | „Hasło tymczasowe do konta brzmi: ...” jawne | B | polanon/guards/secrets.py | [odtworzone] | `weryfikacja3 A21` | otwarte
+A186 | Token zapisany jako `<OSOBA1>`, `<OSOBĄ_1>` lub `<Osoba nr 1>` nie wraca i nie jest zgłaszany | C | polanon/output_sweep.py | [odtworzone] | `weryfikacja3 A60` | otwarte
+A187 | `leaked_tokens` nie zgłasza znanego telefonu bez `+48`, IBAN-u bez `PL` ani „Wichrowscy”; samo maskowanie je łapie | C | polanon/leaks.py | [odtworzone] | `weryfikacja3 A62` | otwarte
+A188 | `sweep` zgłasza zdrobnienie znanej osoby („Panie Janku”) jako nową | C | polanon/output_sweep.py | [odtworzone] | `weryfikacja3 A64` | otwarte
+A189 | Klucz operatora w polu innym niż błąd (`{"detail": ...}`) przy kodzie 200, w nagłówku odpowiedzi 200 i w zapisie `%2F` wraca do klienta | C | polanon/gateway/app.py | [odtworzone] | `weryfikacja3 A147` | otwarte
+A190 | Numer sklejany w formule z trzech kawałków lub przez `CONCATENATE` zostaje w kodzie | C | polanon/docs/_xlsx.py | [odtworzone] | `weryfikacja3 A152` | otwarte
+A191 | Hasła „qwertyuiop12” i „password1234” bez ostrzeżenia | C | polanon/keyfile.py | [odtworzone] | `weryfikacja3 A98` | otwarte
+A192 | `mask_data` z liczbą dłuższą niż 4300 cyfr daje `ValueError` zamiast `MaskingUnavailableError`; wynik narzędzia z BOM przed JSON-em wraca jako niepoprawny JSON | C | polanon/turn.py | [odtworzone] | `mask_data({"n": 10**5000})` | otwarte

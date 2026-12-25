@@ -2,8 +2,8 @@
 
 Stan na 25 grudnia 2026: `main` = `v0.5.2` (`014bdbc`), gałąź `audyt/0.5.2`. Wszystkie dane w próbach są zmyślone.
 
-**Części 1-11 opisują stan po R13.** Rundy R14-R17 dopisuje [część 12](#12-druga-partia-r14-r16). Gdzie się różnią, obowiązuje
-część 12: zmienia liczby, listę otwartych pozycji i kolejność wydań.
+**Części 1-11 opisują stan po R13.** Rundy R14-R17 dopisuje [część 12](#12-druga-partia-r14-r16), a R18-R23
+[część 13](#13-trzecia-partia-r18-r23). Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
 
 ## 1. Streszczenie
 
@@ -385,3 +385,36 @@ tabel i komórek mogą się zmienić.
 
 Szczegóły rund: [naprawy C](14-naprawy-c.md), [naprawy D](15-naprawy-d.md), [naprawy E](16-naprawy-e.md),
 [weryfikacja](17-weryfikacja.md).
+
+## 13. Trzecia partia (R18-R23)
+
+Stan po R23, czyli po niezależnej weryfikacji: [23-weryfikacja3.md](23-weryfikacja3.md). Sha każdej naprawy stoją w
+[ZNALEZISKA.md](ZNALEZISKA.md).
+
+### Co zamknięte
+
+| Runda | Pozycje | Co zmienia dla użytkownika |
+|---|---|---|
+| R18 wykrywanie | A10-A18, A21, A143 | daty urodzenia, dowody, adresy i nazwiska w zwykłych zapisach oraz pod nazwą pola |
+| R19 tura i rdzeń | A04, A29, A32-A35, A39, A60, A62, A64-A70, A154 (część), A160 | poprawny JSON po odtworzeniu, wątki, przekręcone tokeny |
+| R20 bramka | A42, A43, A48, A50, A51, A54-A56, A58, A135, A136, A147-A149, A161, A163 | nieznane pola nie wychodzą, limity czasu i rozmiaru |
+| R21 dokumenty | A76, A77, A81, A137, A139-A142, A144-A146, A150-A153, A164 | PDF i DOCX czytane w całości, PESEL bez zera w plikach |
+| R22 prywatność | A89-A100, A102-A104 | brak wartości w logach, wyjątkach i `repr` |
+| R23 poprawki | A169-A181 | inne zapisy tych samych danych; A176 cofa regres z R20 |
+
+### Co zostaje
+
+- **Waga A:** z pozycji sprawdzonych w R23 żadna nie jest otwarta w opisanym zapisie. Nowe zapisy, które dalej przechodzą, mają numery wagi B.
+- **Waga B, nowe:** A182 (druga data, lista dat), A183 (SQL, HTML i nazwa pola w atrybucie), A184 („Białej”, „MARKA KOZŁA”),
+  A185 („Hasło tymczasowe ... brzmi”). Z wcześniejszych: A110 (publikacja nie czeka na testy), A165 (PESEL bez zera w tekście),
+  A168 (słownik spaCy w pamięci).
+- **Waga C, nowe:** A186-A192.
+- Pozycje pierwszej i drugiej partii bez dopisku „naprawione” w ZNALEZISKA.md pozostają otwarte.
+
+### Czego nie sprawdziłem w tej partii
+
+- Kopii w prawdziwym Wordzie i Excelu. Bez tego nie wydawać zmian w plikach Office.
+- Prawdziwych dostawców i modeli: bramka była pytana tylko przez atrapę.
+- Zbiorów zewnętrznych; wykrywanie zmierzono na `run.py` i `run_agent.py`.
+- OCR z prawdziwym `tesseract`, którego na tej maszynie nie ma.
+- Pełnego `wydajnosc_audytu.py` na końcowym kodzie; zmierzone części podaje [23-weryfikacja3.md](23-weryfikacja3.md).

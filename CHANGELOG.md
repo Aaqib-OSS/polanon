@@ -73,6 +73,11 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Fixed
 
+- **The same data written another way is masked:** a surname's form at the end of a line, a value on
+  the line under its label, "seria i nr:", "data ur:", "12-go marca 1985", a birth date in three cells
+  or in `DATEVALUE("12.03.1985")`, indented `customXml`, and numpy arrays and dates in Haystack's `meta`.
+- **JSON in a fenced block of an answer stays JSON** when a value with a quote is put back into it.
+- The gateway no longer closes a connection between two calls of a client that keeps using it.
 - **The time an answer of the gateway takes no longer tells one client what another sent.** What the
   spaCy model found in a text was remembered for all: 5.5 ms for a text somebody had sent, 11.5 ms
   for a new one. It is remembered for each client apart, and under a digest with a key, where a plain
