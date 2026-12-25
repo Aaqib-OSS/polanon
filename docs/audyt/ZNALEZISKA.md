@@ -289,7 +289,7 @@ Szczegóły: [21-naprawy-i.md](21-naprawy-i.md). Numery linii A165-A167 pochodz�
 występują też na `main`, poza A164: pliku, którego CI nie uruchamia, na `main` nie ma.
 
 A164 | Zadanie CI z dodatkiem `docs` wylicza dwa pliki testów, więc 71 testów z `tests/test_docs_places.py` (R16) nigdzie w CI się nie wykonuje: główne zadanie nie ma pakietów i je pomija | B | .github/workflows/ci.yml:131, .github/workflows/ci.yml:138 | [z kodu] | porównać listę plików w zadaniu `docs` z `ls tests/test_docs_*.py` | **naprawione w 21b842f** (R21): `tests/test_docs_*.py` w obu krokach; samego CI nie uruchomiono
-A165 | PESEL bez zera na początku wychodzi jawnie w zwykłym tekście, w pliku .txt i w DOCX, także po słowie „PESEL” i w tabeli wklejonej z Excela; reszta A137 | B | polanon/guards/recognizers_pl.py:926 | [odtworzone] | `anonymize_sync("PESEL 2270803624")`: bez zmian | otwarte; to zmiana reguły wykrywania, opisane w THREAT_MODEL
+A165 | PESEL bez zera na początku wychodzi jawnie w zwykłym tekście, w pliku .txt i w DOCX, także po słowie „PESEL” i w tabeli wklejonej z Excela; reszta A137 | B | polanon/guards/recognizers_pl.py:926 | [odtworzone] | `anonymize_sync("PESEL 2270803624")`: bez zmian | **naprawione w f0df5ea** (R26): po słowie „PESEL”, w jego kolumnie i polu oraz 10 cyfr bez etykiety, gdy dają lata 2000-2009; granica w THREAT_MODEL; liczba w `mask_data`: A199
 A166 | W PDF jawna zostaje część nazwiska rozciętego między trzema kolumnami („Nowak”, „Lis”) albo przełomem strony („Kowal-” i „ski”); reszta A81 | C | polanon/docs/_pdf.py:110 | [odtworzone] | strona z trzema kolumnami lub dwie strony, `mask_file` do .txt | otwarte; opisane w THREAT_MODEL
 A167 | Nazwa czcionki w DOCX, będąca imieniem i nazwiskiem (`w:ascii="Jan Kowalski"`), przechodzi do kopii; reszta A72 | C | polanon/docs/_ooxml.py:125 | [odtworzone] | `weryfikacja2 A72`, „nazwisko w nazwie czcionki” | otwarte; celowe, bo czcionki noszą nazwiska („Adobe Garamond”), opisane w THREAT_MODEL
 
@@ -321,13 +321,13 @@ A182 | Druga data po „urodzeni 12.03.1985 i 14.05.1987” oraz lista dat z my�
 A183 | Etykieta i wartość w `INSERT INTO ... VALUES`, w `<td>KRS</td><td>...</td>` i w `<pole nazwa="nazwisko">` nie są łączone | B | polanon/guards/_tables.py, polanon/docs/_ooxml.py | [odtworzone] | `weryfikacja3 A12 A13 A151` | **naprawione w 514c7e2 i db3f578** (R25): kolumny `INSERT`, `LIKE` i `IN`, komórki HTML, `<dt>`, `<label>` i atrybuty `nazwa`, `name`, `key`, także w `customXml`; reszta: A197
 A184 | „Anna Biała” i później „Białej”; „DLA MARKA KOZŁA” wersalikami; liczba mnoga „Wężów” | B | polanon/guards/names_pl.py | [odtworzone] | `weryfikacja3 A17 A18` | **naprawione w 3d49611** (R24): forma „-ej”, „MARKA” po słowie z dopełniaczem i liczba mnoga; „Wężów” bez „u”, „do”, „dla”: A195
 A185 | „Hasło tymczasowe do konta brzmi: ...” jawne | B | polanon/guards/secrets.py | [odtworzone] | `weryfikacja3 A21` | **naprawione w da3573d** (R25): do sześciu słów między „hasło” a „brzmi”, „to”, „jest” lub dwukropkiem; hasło bez cyfry i symbolu: A198
-A186 | Token zapisany jako `<OSOBA1>`, `<OSOBĄ_1>` lub `<Osoba nr 1>` nie wraca i nie jest zgłaszany | C | polanon/output_sweep.py | [odtworzone] | `weryfikacja3 A60` | otwarte
-A187 | `leaked_tokens` nie zgłasza znanego telefonu bez `+48`, IBAN-u bez `PL` ani „Wichrowscy”; samo maskowanie je łapie | C | polanon/leaks.py | [odtworzone] | `weryfikacja3 A62` | otwarte; „Wichrowscy” zgłaszane od 3d49611 (R24), reszta otwarta
-A188 | `sweep` zgłasza zdrobnienie znanej osoby („Panie Janku”) jako nową | C | polanon/output_sweep.py | [odtworzone] | `weryfikacja3 A64` | otwarte
+A186 | Token zapisany jako `<OSOBA1>`, `<OSOBĄ_1>` lub `<Osoba nr 1>` nie wraca i nie jest zgłaszany | C | polanon/output_sweep.py | [odtworzone] | `weryfikacja3 A60` | **naprawione w 9544cfc** (R26): zgłaszany przez `unknown_tokens` i `sweep`; nie jest odtwarzany, jak inne przekręcone tokeny
+A187 | `leaked_tokens` nie zgłasza znanego telefonu bez `+48`, IBAN-u bez `PL` ani „Wichrowscy”; samo maskowanie je łapie | C | polanon/leaks.py | [odtworzone] | `weryfikacja3 A62` | **naprawione w 65e205b** (R26): numer bez `+48`, `PL` lub zer PESEL-u i login `jan.wichrowski`, tak samo w maskowaniu; „Wichrowscy” od 3d49611 (R24)
+A188 | `sweep` zgłasza zdrobnienie znanej osoby („Panie Janku”) jako nową | C | polanon/output_sweep.py | [odtworzone] | `weryfikacja3 A64` | **naprawione w 9544cfc** (R26): lista zdrobnień polskich imion, tylko dla `sweep`
 A189 | Klucz operatora w polu innym niż błąd (`{"detail": ...}`) przy kodzie 200, w nagłówku odpowiedzi 200 i w zapisie `%2F` wraca do klienta | C | polanon/gateway/app.py | [odtworzone] | `weryfikacja3 A147` | otwarte
 A190 | Numer sklejany w formule z trzech kawałków lub przez `CONCATENATE` zostaje w kodzie | C | polanon/docs/_xlsx.py | [odtworzone] | `weryfikacja3 A152` | otwarte
 A191 | Hasła „qwertyuiop12” i „password1234” bez ostrzeżenia | C | polanon/keyfile.py | [odtworzone] | `weryfikacja3 A98` | otwarte
-A192 | `mask_data` z liczbą dłuższą niż 4300 cyfr daje `ValueError` zamiast `MaskingUnavailableError`; wynik narzędzia z BOM przed JSON-em wraca jako niepoprawny JSON | C | polanon/turn.py | [odtworzone] | `mask_data({"n": 10**5000})` | otwarte
+A192 | `mask_data` z liczbą dłuższą niż 4300 cyfr daje `ValueError` zamiast `MaskingUnavailableError`; wynik narzędzia z BOM przed JSON-em wraca jako niepoprawny JSON | C | polanon/turn.py | [odtworzone] | `mask_data({"n": 10**5000})` | **naprawione w c1165a2** (R26): `MaskingUnavailableError` także w `mask_messages` i `leaked_tokens`; BOM przed JSON-em jest pomijany
 
 ## R24 - naprawy K
 
@@ -344,3 +344,9 @@ Szczegóły: [25-naprawy-l.md](25-naprawy-l.md). Wszystkie trzy występują też
 A196 | Znacznik obok hasła był brany za hasło: w `<b>Hasło:</b> Zima2026!` maskowany był `</b>`, a hasło wychodziło jawnie; `Zima2026!</p>` maskowane razem ze znacznikiem | B | polanon/guards/secrets.py:78 | [odtworzone] | `anonymize_sync` tego tekstu | **naprawione w 514c7e2** (R25): znacznik zamykający i `<br>` kończą wartość
 A197 | Rzadsze zapisy w znacznikach i SQL zostają jawne: element bez zamknięcia (`<nazwisko>Żółw`), nazwa tylko w `id`, litery jako encje (`&#379;ółw`), znacznik wewnątrz wartości JSON, `INSERT` bez listy kolumn, `SELECT 'Żółw' AS nazwisko`, komórki HTML „imię, nazwisko” bez nagłówka | B | polanon/guards/_markup.py, polanon/guards/_tables.py | [odtworzone] | `anonymize_sync` tych tekstów, same reguły | otwarte
 A198 | Hasło bez cyfry i bez symbolu w środku po dłuższym zdaniu zostaje jawne: „Hasło tymczasowe do konta brzmi: zimowysen” | C | polanon/guards/secrets.py | [odtworzone] | `anonymize_sync` tego zdania | otwarte
+
+## R26 - naprawy M
+
+Szczegóły: [26-naprawy-m.md](26-naprawy-m.md). Występuje też na `main`.
+
+A199 | PESEL bez zera jako liczba, nie tekst, w wyniku narzędzia pod kluczem bez słowa „pesel” zostaje jawny; ta sama liczba w pliku JSON jest maskowana | C | polanon/turn.py:781 | [odtworzone] | `mask_data({"osoba": 2270803624})`: bez zmian | otwarte
