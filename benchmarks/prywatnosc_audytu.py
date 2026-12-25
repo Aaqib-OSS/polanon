@@ -353,9 +353,11 @@ def klucz() -> None:
             naglowki.add(plik.read_bytes()[len(MAGIC) + 1 : len(MAGIC) + 29])
         print(f"20 zapisów: {len(naglowki)} różnych par sól+nonce")
         for haslo in ("x", " ", "1234", "\x00"):
-            save_mapping(MAPA, plik, haslo)
+            with warnings.catch_warnings(record=True) as uwagi:
+                warnings.simplefilter("always")
+                save_mapping(MAPA, plik, haslo)
             print(
-                f"hasło {haslo!r}: przyjęte bez ostrzeżenia, wczytane: "
+                f"hasło {haslo!r}: przyjęte, ostrzeżenie: {'tak' if uwagi else 'BRAK'}, wczytane: "
                 f"{load_mapping(plik, haslo) == MAPA}"
             )
         czasy = []
@@ -449,7 +451,10 @@ def pseudonimy() -> None:
         == Pseudonyms(KLUCZ, scope="b").token("Jan Kowalski", "PERSON"),
     )
     for slaby in (b"\x00" * 32, b"a" * 32, b"haslo123" * 4):
-        print(f"słaby klucz {slaby[:8]!r}...: przyjęty, key_id {Pseudonyms(slaby).key_id}")
+        with warnings.catch_warnings(record=True) as uwagi:
+            warnings.simplefilter("always")
+            Pseudonyms(slaby)
+        print(f"słaby klucz {slaby[:8]!r}...: przyjęty, ostrzeżenie: {'tak' if uwagi else 'BRAK'}")
     n = 200_000
     start = time.perf_counter()
     tokeny = [p.token(f"{i:011d}", "PESEL") for i in range(n)]
@@ -521,13 +526,20 @@ def raport() -> None:
     """Sprawdź raport: pola, prawa pliku i komórki czytane jak formuły."""
     wynik = reguly().anonymize_sync(TEKST)
     r = replacement_report(wynik)
-    print("parametry to_csv/to_json do pominięcia pola 'original':", "brak")
     print("wartość w to_csv:", ma(r.to_csv()), " w to_json:", ma(r.to_json()))
+    try:
+        bez = r.to_csv(originals=False) + r.to_json(originals=False)
+        print("wartość w obu z originals=False:", ma(bez))
+    except TypeError:
+        print("originals=False: BRAK takiej opcji")
     with tempfile.TemporaryDirectory() as katalog:
         stary = os.umask(0o022)
         try:
             p = Path(katalog) / "zamiany.csv"
-            p.write_text(r.to_csv(), encoding="utf-8-sig")  # dokładnie przykład z README
+            if hasattr(r, "save"):  # przykład z README od R22
+                r.save(p)
+            else:  # przykład z README do R21
+                p.write_text(r.to_csv(), encoding="utf-8-sig")
         finally:
             os.umask(stary)
         print(f"przykład z README, umask 022: prawa pliku {p.stat().st_mode & 0o777:o}")
@@ -576,10 +588,14 @@ def polityka() -> None:
 
     async def sedzia() -> None:
         a = Anonymizer(g, judge=PsutySedzia())
+        bufor = io.StringIO()
+        uchwyt = logging.StreamHandler(bufor)
+        logging.getLogger("polanon").addHandler(uchwyt)
         w = await a.anonymize(TEKST)
+        logging.getLogger("polanon").removeHandler(uchwyt)
         print(
-            f"sędzia pada, ustawienie domyślne: judge_failed={w.judge_failed}, "
-            "wynik oddany bez wyjątku i bez wpisu w logu"
+            f"sędzia pada, ustawienie domyślne: judge_failed={w.judge_failed}, wynik oddany bez "
+            f"wyjątku; log: {bufor.getvalue().strip() or 'BRAK WPISU'}"
         )
 
     asyncio.run(sedzia())
@@ -640,7 +656,7 @@ def czas() -> None:
             transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"choices": []})),
         )
 
-        async def wywolaj(tekst: str) -> float:
+        async def wywolaj(tekst: str, klient: str = "badany") -> float:
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app), base_url="http://bramka"
             ) as k:
@@ -648,6 +664,7 @@ def czas() -> None:
                 await k.post(
                     "/v1/chat/completions",
                     json={"model": "m", "messages": [{"role": "user", "content": tekst}]},
+                    headers={"authorization": f"Bearer klucz-{klient}"},
                 )
                 return (time.perf_counter() - start) * 1000
 
@@ -655,7 +672,7 @@ def czas() -> None:
         for i in range(120):
             tekst = f"{opis} {i}: reklamacja klienta w sprawie dostawy mebli do Radomia."
             if i % 2:
-                await wywolaj(tekst)  # inny klient wysłał ten tekst wcześniej
+                await wywolaj(tekst, "inny")  # inny klient wysłał ten tekst wcześniej
             (widziane if i % 2 else nowe).append(await wywolaj(tekst))
         # Próg z pierwszej połowy pomiarów, trafność liczona na drugiej.
         prog = (statistics.median(nowe[:30]) + statistics.median(widziane[:30])) / 2
@@ -681,6 +698,9 @@ def czas() -> None:
         "po forget() w pamięci zostaje zwykły SHA-256 krótkiego tekstu:",
         any(k[0] == skrot for k in guard._found),
     )
+    a.anonymize_sync(f"Umowę podpisała {MARKER} z Radomia.")
+    forget()
+    print("po forget() słowo tekstu zostaje w słowniku spaCy:", MARKER in guard._nlp.vocab.strings)
 
 
 CZESCI = {f.__name__: f for f in (komunikaty, klucz, pseudonimy, raport, polityka, czas)}
