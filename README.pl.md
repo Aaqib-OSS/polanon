@@ -705,6 +705,8 @@ Co robi z jednym wywołaniem:
   potrzebuje, a każda odpowiedź podaje ten origin. Wywołanie z każdej innej strony internetowej
   jest odrzucane kodem 403, zanim bramka je przeczyta, a nagłówki CORS dostawcy nigdy nie
   przechodzą. `*` i `null` są odrzucane: z nich może wołać każda strona.
+- Klient, który rozłączy się w trakcie strumienia, przerywa go: bramka zamyka połączenie
+  z dostawcą, zamiast czytać resztę odpowiedzi i za nią płacić.
 - Niczego nie zapisuje na dysku. Narzędzie wysyła całą rozmowę przy każdym wywołaniu, a każde
   wywołanie jest maskowane i przywracane osobno. Z `POLANON_KEY` ustawionym na 64 znaki
   szesnastkowe dana osoba ma jeden token w każdym wywołaniu i w każdym przypadku gramatycznym.

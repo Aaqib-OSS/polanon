@@ -93,6 +93,9 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   one in `.localhost` or `.internal`. **A reverse proxy that passes its own domain on in `Host`
   needs the key**, or `Host` rewritten. `/health` answers under any name, and the extension API
   with its token does too.
+- **A client that goes away stops the answer it was streamed.** The gateway read the provider's
+  stream to its end, and the operator paid for all of it. It now closes the provider's connection,
+  before the first event too, and logs the call as 499.
 
 ## [0.5.2] - 2026-12-20
 

@@ -685,6 +685,8 @@ What it does with a call:
   answered without the gateway key, which the call itself still needs, and every answer names the
   origin. A call from any other web page is refused with a 403 before it is read, and the
   provider's own CORS headers never pass. `*` and `null` are refused: any page can call from them.
+- A client that leaves while its answer streams stops it: the gateway closes the provider's
+  connection rather than read, and pay for, the rest.
 - It keeps nothing on disk. A tool sends the whole conversation with every call, and each call is
   masked and restored on its own. With `POLANON_KEY` set to 64 hexadecimal characters, a person
   keeps one token in every call and in every grammatical case.

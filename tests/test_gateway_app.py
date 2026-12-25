@@ -1,5 +1,6 @@
 """The gateway over HTTP, with a provider that answers in the test and records what it got."""
 
+import asyncio
 import json
 import logging
 import threading
@@ -1462,3 +1463,51 @@ async def test_with_a_key_the_gateway_answers_under_any_name():
         assert masked.status_code == 200
         # The extension's token opens nothing else, so the provider's endpoints have no key.
         assert (await gw.get("/v1/models", headers={**named, **key})).status_code == 403
+
+
+@pytest.mark.parametrize("after", [0, 1], ids=["before the first byte", "after the first event"])
+async def test_a_client_that_goes_away_stops_the_provider_s_stream(after, caplog):
+    """The answer was read to its end, and the operator paid for all of it."""
+    caplog.set_level(logging.INFO, logger="polanon.gateway")
+    events = 100
+    taken = []
+    asked, first = asyncio.Event(), asyncio.Event()
+
+    async def body():
+        for number in range(events):
+            taken.append(number)
+            chunk = {"id": "s1", "choices": [{"index": 0, "delta": {"content": "a"}}]}
+            yield f"data: {json.dumps(chunk)}\n\n".encode()
+            await asyncio.sleep(0.005)
+
+    async def provider(request):
+        asked.set()
+        if not after:
+            await asyncio.sleep(0.2)
+        return httpx.Response(200, content=body())
+
+    gateway = Gateway(
+        ANONYMIZER,
+        GatewayConfig(upstream="https://provider.test/v1"),
+        transport=httpx.MockTransport(provider),
+    )
+    request = json.dumps(chat("Hej.", stream=True)).encode()
+    messages = [{"type": "http.request", "body": request, "more_body": False}]
+
+    async def receive():
+        if messages:
+            return messages.pop()
+        await (first if after else asked).wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        if message["type"] == "http.response.body":
+            first.set()
+
+    scope = {"type": "http", "method": "POST", "path": "/v1/chat/completions", "headers": []}
+    await gateway(scope, receive, send)
+    assert len(taken) <= 2 * after
+    assert "-> 499" in caplog.text
+    async with client(Provider()) as gw:
+        await gw.post("/v1/chat/completions", json=chat("Hej.", stream=True))
+    assert "-> 200" in caplog.text

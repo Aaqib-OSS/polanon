@@ -91,6 +91,8 @@ _NOT_RETURNED = _CONNECTION | {"content-length", "content-encoding", "set-cookie
 #: The path is part of an address at the provider, asked with the operator's key, so a segment
 #: ``..``, an escape or a ``?`` in it, which would lead to another address, makes it no model's.
 _MODELS = re.compile(r"/models(?:/(?!\.{1,2}(?:/|\Z))[A-Za-z0-9._:@~+-]+)*")
+#: The status the log gives a stream whose client went away, as nginx does; nobody receives it.
+_CLIENT_GONE = 499
 #: What a browser's preflight learns of the gateway: the methods its endpoints take, and how many
 #: seconds it may keep the answer before it asks again.
 _CORS_METHODS = b"GET, POST"
@@ -425,7 +427,7 @@ class Gateway:
         headers = self._upstream_headers(scope)
         if body.get("stream"):
             lines = _ChatLines(turn.mapping, _returned(turn) if wants_map else None)
-            status = await self._stream("chat/completions", masked, headers, send, lines)
+            status = await self._stream("chat/completions", masked, headers, receive, send, lines)
             return status, turn.counts()
         response = await self._post("chat/completions", masked, headers)
         if response.is_success:
@@ -444,7 +446,7 @@ class Gateway:
         headers = self._upstream_headers(scope)
         if body.get("stream"):
             lines = _ResponsesLines(turn.mapping, _returned(turn) if wants_map else None)
-            status = await self._stream("responses", masked, headers, send, lines)
+            status = await self._stream("responses", masked, headers, receive, send, lines)
             return status, turn.counts()
         response = await self._post("responses", masked, headers)
         if response.is_success:
@@ -477,7 +479,7 @@ class Gateway:
         headers = self._upstream_headers(scope, anthropic=True)
         if endpoint == "messages" and body.get("stream"):
             lines = _MessagesLines(turn.mapping, _returned(turn) if wants_map else None)
-            status = await self._stream(endpoint, masked, headers, send, lines)
+            status = await self._stream(endpoint, masked, headers, receive, send, lines)
             return status, turn.counts()
         response = await self._post(endpoint, masked, headers)
         if response.is_success and endpoint == "messages":
@@ -499,6 +501,41 @@ class Gateway:
         return response.status_code
 
     async def _stream(
+        self,
+        path: str,
+        masked: dict[str, Any],
+        headers: dict[str, str],
+        receive: Receive,
+        send: Send,
+        lines: _ChatLines | _ResponsesLines,
+    ) -> int:
+        """Stream the answer back until it ends or the client goes away.
+
+        The server drops what is sent to a client that left, and says nothing: read to its end, the
+        answer would cost the operator all of it. Cancelled, it closes the provider's connection,
+        before the first byte too, which is how a provider learns to stop.
+        """
+        whole = False
+
+        async def sending(message: dict[str, Any]) -> None:
+            nonlocal whole
+            if message["type"] == "http.response.body" and not message.get("more_body"):
+                whole = True  # the server reports a disconnect after a whole answer as well
+            await send(message)
+
+        answer = asyncio.create_task(self._streamed(path, masked, headers, sending, lines))
+        gone = asyncio.create_task(_disconnected(receive))
+        try:
+            await asyncio.wait({answer, gone}, return_when=asyncio.FIRST_COMPLETED)
+            if answer.done() or whole:
+                return await answer
+            return _CLIENT_GONE
+        finally:
+            answer.cancel()
+            gone.cancel()
+            await asyncio.gather(answer, gone, return_exceptions=True)
+
+    async def _streamed(
         self,
         path: str,
         masked: dict[str, Any],
@@ -853,6 +890,12 @@ def _header(scope: Scope, name: str) -> str | None:
         if key.decode("latin-1").lower() == name:
             return str(value.decode("latin-1"))
     return None
+
+
+async def _disconnected(receive: Receive) -> None:
+    """Return once the client is gone; the request's body has been read."""
+    while (await receive())["type"] != "http.disconnect":
+        pass
 
 
 def _local_name(host: str) -> bool:
