@@ -730,3 +730,33 @@ def test_a_field_is_not_read_as_the_rest_of_the_content(mappings):
     assert masked[0].meta == {"a": "umowa"}
     assert masked[1].meta["rok"] == "1985"
     assert masked[1].meta["ur"]["data_ur"].startswith("<DATA_URODZENIA_")
+
+
+# --- two documents that come out alike ---
+
+
+def _alike(chosen):
+    ids = ({"id": "Jan Kowalski"}, {"id": "Jana Kowalskiego"}) if chosen else ({}, {})
+    return [
+        Document(content="Dzwonił Jan Kowalski.", **ids[0]),
+        Document(content="Dzwonił Jana Kowalskiego.", **ids[1]),
+    ]
+
+
+@pytest.mark.parametrize("chosen", [False, True])
+def test_two_documents_that_come_out_alike_are_both_stored(mappings, documents, chosen):
+    from haystack.document_stores.types import DuplicatePolicy
+
+    masker = PolanonDocumentMasker(store=mappings)
+    once = masker.run(documents=_alike(chosen))["documents"]
+    documents.write_documents(once, policy=DuplicatePolicy.OVERWRITE)
+    assert documents.count_documents() == 2
+    assert not any("Kowalsk" in document.id for document in once)
+    # The same two in another order, and the ones it wrote, all of them or one, keep their ids.
+    turned = masker.run(documents=_alike(chosen)[::-1])["documents"]
+    assert [document.id for document in turned[::-1]] == [document.id for document in once]
+    for given in (once, once[:1], once[1:]):
+        again = masker.run(documents=given)["documents"]
+        assert [document.id for document in again] == [document.id for document in given]
+    twice = masker.run(documents=[_alike(chosen)[1]] * 2)["documents"]  # one document, one id
+    assert twice[0].id == twice[1].id

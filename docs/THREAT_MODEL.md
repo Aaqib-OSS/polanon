@@ -228,7 +228,8 @@ application's part:
   splitter may not be recognised. Mask whole documents, before the splitter, and split by words,
   sentences or passages: a splitter that counts characters cuts tokens in two.
 - **Two documents that differ only in a value written differently**, such as "Jan Kowalski" and
-  "JAN KOWALSKI", mask to one text and one `id`, and a writer keeps one of them.
+  "JAN KOWALSKI", mask to one text. In one batch each keeps an `id` of its own, the second a keyed
+  fingerprint. Indexed in two batches they get one `id`, and a writer keeps one of them.
 - **An `id` you choose** is masked like text and stays in the store; keep personal data out of it
   where you can.
 - **A saved pipeline** holds the name of the key's variable, never the key, and the mapping store

@@ -140,6 +140,9 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   one; other numbers and dates stay.
 - **Masked text that names a person in lowercase can be indexed again.** The store kept "Wichrowski"
   for a "wichrowski" masked as a known value, took the two for a collision and refused the text.
+- **Two Haystack documents that mask to one text are both stored.** "Dzwonił Jan Kowalski." and
+  "Dzwonił Jana Kowalskiego." got one `id`, as did two `id`s that named one person, and a writer kept
+  one document. In one batch, one of them now gets a keyed fingerprint for its `id`.
 
 ## [0.5.2] - 2026-12-20
 

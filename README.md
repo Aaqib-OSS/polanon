@@ -554,7 +554,8 @@ A document's
 `id` is a plain SHA-256 of its text, so every string of `meta` shaped like one, which is what
 splitters write there, points to the masked twin of its document or becomes a keyed fingerprint.
 An `id` Haystack computed is computed again from the masked document; one you chose is masked like
-text and kept, so upserts and deleting by `id` still work. What the tokens stand for goes to the
+text and kept, so upserts and deleting by `id` still work. Of two documents in one batch that come
+out with one `id`, one keeps it and the other gets a keyed fingerprint. What the tokens stand for goes to the
 mapping store only, never into `meta`. A document with
 a `blob` or an embedding is refused, since both were made from the original. The tests check every
 document in the store, and the file it saves, for each original value.

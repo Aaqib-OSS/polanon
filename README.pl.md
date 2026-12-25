@@ -573,6 +573,8 @@ dokumentu to zwykły SHA-256 jego tekstu, więc każdy napis w `meta` w tym kszt
 zapisują tam splittery, wskazuje na zamaskowany odpowiednik swojego dokumentu albo staje się
 odciskiem z kluczem. `id` policzone przez Haystacka jest liczone od nowa z zamaskowanego dokumentu, a
 nadane przez ciebie jest maskowane jak tekst i zostaje, więc upsert i usuwanie po `id` dalej działają.
+Z dwóch dokumentów jednej partii, które wyszłyby z tym samym `id`, jeden je zachowuje, a drugi dostaje
+odcisk z kluczem.
 To, co oznaczają tokeny, trafia wyłącznie do magazynu mapowań, nigdy do `meta`. Dokument z `blob` albo z
 embeddingiem jest odrzucany, bo oba powstały z oryginału. Testy sprawdzają każdy dokument w
 magazynie i zapisany przez niego plik pod kątem każdej oryginalnej wartości.

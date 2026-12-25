@@ -704,6 +704,10 @@ def _with_keyed_ids(
     other one becomes a keyed fingerprint. As Haystack's splitters do, each ``id`` is computed
     before the identifiers of other documents in the batch are written in, so that they can point
     both ways, and so that indexing the masked documents again gives the same ones.
+
+    Two documents that differ only in how they write a value, "Jan Kowalski" and "Jana
+    Kowalskiego", come out alike, and one would replace the other in the store. One of them keeps
+    the ``id`` they share; every other gets a keyed fingerprint of its own.
     """
     inside = {original.id for original in originals}
 
@@ -718,10 +722,20 @@ def _with_keyed_ids(
     ids = [
         given
         if given is not None
+        else original.id
+        if original.id.startswith(_KEYED)  # given here before, to one of two alike
         else Document(content=content, meta=_with_masked(original.meta, texts, before)).id
         for original, content, texts, given in zip(
             originals, contents, meta_texts, chosen, strict=True
         )
+    ]
+    owners: dict[str, str] = {}
+    for original, new in zip(originals, ids, strict=True):
+        # The document this masker wrote keeps its id; of two others, the same one every time.
+        owners[new] = min(owners.get(new, original.id), original.id, key=lambda i: (i != new, i))
+    ids = [
+        new if owners[new] == original.id else keyed(original.id)
+        for original, new in zip(originals, ids, strict=True)
     ]
     twins = {original.id: new for original, new in zip(originals, ids, strict=True)}
 
