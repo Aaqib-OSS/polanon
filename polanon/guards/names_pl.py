@@ -572,6 +572,7 @@ def _noun_surname_forms(nominative: str, cases: frozenset[str] | None = None) ->
     return frozenset(forms)
 
 
+@lru_cache(maxsize=4096)
 def _noun_surname_stems(nominative: str) -> frozenset[str]:
     """Return every stem a lowercase surname declined like a masculine noun may have."""
     stems = {
@@ -1079,6 +1080,8 @@ def _stems_restored(stem: str) -> set[str]:
 def forget_forms() -> None:
     """Drop the cases worked out for the latest surnames and words, and the words with them."""
     _noun_surname_forms.cache_clear()
+    _noun_surname_stems.cache_clear()
+    _surnames.cache_clear()
     _nominatives.cache_clear()
     _a_nominatives.cache_clear()
 
@@ -1134,7 +1137,8 @@ def person_family_forms(
     return [form for surname in found[0] for form in family_forms(surname, opening=opening)]
 
 
-def _surnames(name: str, needs_first_name: bool) -> tuple[list[str], bool] | None:
+@lru_cache(maxsize=4096)
+def _surnames(name: str, needs_first_name: bool) -> tuple[tuple[str, ...], bool] | None:
     """Return the surnames of a name, and whether a first name stands in no nominative."""
     words = name.split()
     if not 2 <= len(words) <= 4:
@@ -1169,7 +1173,7 @@ def _surnames(name: str, needs_first_name: bool) -> tuple[list[str], bool] | Non
             surnames += [p for p in bare.split("-") if len(p) >= 3 and fold(p) not in NAME_FORMS]
     if needs_first_name and not has_first_name:
         return None
-    return surnames, in_another_case
+    return tuple(surnames), in_another_case
 
 
 def _login_names_a_person(login: re.Match[str]) -> bool:
