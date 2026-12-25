@@ -361,6 +361,17 @@ async def test_a180_a_stream_of_two_bytes_is_not_lost():
     assert "".join([line async for line in _event_lines(chunks())]).strip() == ":"
 
 
+# --- A181: a key that counts ---
+
+
+@pytest.mark.parametrize("key", [bytes(range(32)), bytes(range(200, 100, -2))])
+def test_a181_a_key_of_successive_bytes_is_warned_about(key):
+    from polanon import Pseudonyms
+
+    with pytest.warns(UserWarning, match="not random"):
+        Pseudonyms(key)
+
+
 # --- findings of R19-R22 that had no test of their own ---
 
 

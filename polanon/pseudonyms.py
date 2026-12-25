@@ -27,6 +27,7 @@ import hashlib
 import hmac
 import warnings
 from collections.abc import Callable, Mapping, MutableMapping
+from itertools import pairwise
 from typing import NoReturn
 
 from polanon._canonical import canonical
@@ -241,8 +242,9 @@ def _key_bytes(key: object) -> bytes:
 
 
 def _plainly_not_random(key: bytes) -> bool:
-    """Whether a key holds few different bytes, or a shorter piece again and again."""
-    return len(set(key)) < _DIFFERENT_BYTES or key in (key + key)[1:-1]
+    """Whether a key holds few different bytes, a shorter piece again and again, or 0, 1, 2, ..."""
+    steps = {(after - before) % 256 for before, after in pairwise(key)}
+    return len(steps) == 1 or len(set(key)) < _DIFFERENT_BYTES or key in (key + key)[1:-1]
 
 
 def owner_lookup(
