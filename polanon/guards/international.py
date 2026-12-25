@@ -27,6 +27,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
+from polanon.guards import _foreign_addresses
 from polanon.guards.base import Guard
 from polanon.types import Span
 
@@ -786,6 +787,47 @@ _NEEDED: dict[re.Pattern[str], re.Pattern[str]] = {
 }
 
 
+#: The same for the costliest of the other rules: each of these patterns stands in every match.
+_NEEDED.update(
+    (pattern, re.compile(needed))
+    for start, needed in (
+        # A state and a ZIP code, with a comma before them or without one.
+        (r"(?:(?<=[^\W\d_],[ ])|", r"[A-Z]{2}[ \t]+\d{5}"),
+        (r"(?<=[^\W\d_][ \t])(?P<value>\b(?:AL|", r"[A-Z]{2}[ \t]+\d{5}"),
+        # A postcode after a street and a comma.
+        (rf"(?:{'|'.join(_STREETS)}),", r",[ \t]*\d{3}"),
+    )
+    for _, pattern, _, _ in RULES
+    if pattern.pattern.startswith(start)
+)
+#: And the pieces of words, in lowercase, one of which a label has to hold.
+_NEEDED_WORDS: dict[re.Pattern[str], tuple[str, ...]] = {
+    pattern: tuple(words.split())
+    for label, words in (
+        (
+            _PERSON_LABEL,
+            "attn attention contact kontaktperson ansprechpartner signed prepared approved manager"
+            " ceo cfo coo cto director geschäftsführer inhaber invoiced bill ship sold c/o hd. ref"
+            " name beneficiary",
+        ),
+        (
+            _SIGN_OFF,
+            "regards yours sincerely wishes thanks best grü grue cordialement hälsningar",
+        ),
+    )
+    for _, pattern, _, _ in RULES
+    if pattern.pattern.startswith(label)
+}
+
+
+#: The rules for a postcode that its town follows: "CH-8001 Zürich", "114 55 Stockholm".
+_BEFORE_A_TOWN = {
+    pattern
+    for entity_type, pattern, _, _ in RULES
+    if entity_type == "POSTAL_CODE" and rf"[{_UPPER}]" in pattern.pattern
+}
+
+
 class InternationalGuard(Guard):
     """Finds foreign tax, company and bank numbers, phones, addresses, companies and names."""
 
@@ -794,15 +836,33 @@ class InternationalGuard(Guard):
     def detect(self, text: str, enabled: set[str]) -> list[Span]:
         """Return spans for every enabled rule whose match also passes its check."""
         spans: list[Span] = []
+        towns: set[tuple[int, int]] = set()
+        lowercase = text.lower()
         for entity_type, pattern, check, score in RULES:
-            if entity_type not in enabled:
+            before_a_town = pattern in _BEFORE_A_TOWN and "LOCATION" in enabled
+            if entity_type not in enabled and not before_a_town:
                 continue
             needed = _NEEDED.get(pattern)
             if needed is not None and needed.search(text) is None:
                 continue
-            spans.extend(
-                Span(match.start("value"), match.end("value"), entity_type, score, self.name)
-                for match in pattern.finditer(text)
-                if check is None or check(match)
-            )
+            words = _NEEDED_WORDS.get(pattern)
+            if words is not None and not any(word in lowercase for word in words):
+                continue
+            found = [match for match in pattern.finditer(text) if check is None or check(match)]
+            if entity_type in enabled:
+                spans.extend(
+                    Span(match.start("value"), match.end("value"), entity_type, score, self.name)
+                    for match in found
+                )
+            if before_a_town:
+                places = (
+                    _foreign_addresses.town_after(text, match.end("value")) for match in found
+                )
+                towns.update(place for place in places if place is not None)
+        spans.extend(Span(start, end, "LOCATION", 1.0, self.name) for start, end in sorted(towns))
+        spans.extend(
+            Span(start, end, entity_type, 1.0, self.name)
+            for entity_type, start, end in _foreign_addresses.foreign_addresses(text)
+            if entity_type in enabled
+        )
         return spans

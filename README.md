@@ -922,10 +922,17 @@ and IPv6, MAC addresses, vehicle registrations after their label ("nr rej."), VI
 numbers, driving licence numbers after their label, land register (księga wieczysta) numbers
 checked by their check digit, land parcel numbers after their label and parcels' full
 identifiers, court, bailiff and prosecutor case numbers and notarial deed numbers, offices' case
-references (znak sprawy, "GK.6730.123.2024.AB"), KSeF invoice numbers checked by their
+references (znak sprawy, "GK.6730.123.2024.AB"), after their labels in Polish, English and German
+the numbers of contracts and insurance policies `<NR_UMOWY_1>`, of customers, patients, students and
+claims `<NR_KLIENTA_1>`, and of documents: residence cards, vehicle registration certificates,
+student and professional cards, foreign passports and IDs `<NR_DOKUMENTU_1>`, US, British and German
+personal tax and insurance numbers, German, British and American addresses with their towns, read
+from the postcode, the seat of a company ("z siedzibą w ..."), KSeF invoice numbers checked by their
 checksum, GPS coordinates of a point to a hundred metres or closer, in a map's link too, birth
 dates, API keys, tokens and passwords, Polish first names with their surnames, and
-company names anchored on a legal form ("Sp. z o.o.", "S.A.", "Ltd", "GmbH"). Once a person or a
+company names anchored on a legal form ("Sp. z o.o.", "S.A.", "Ltd", "GmbH") or on the NIP right
+after them ("Nabywca: Zielona Spiżarnia, NIP ..."). The number of an invoice or an order stays
+readable. Once a person or a
 profile link is masked, the surname or the handle alone is masked wherever it appears in the same
 text: "Kowalski" after "Jan Kowalski", in another case too, "Lisowi" after "Katarzyna Lis",
 "Dudzie" after "Anna Duda" and "Koziołowi" or "Kozła" after "Adam Kozieł", and "jkowalski" in a
@@ -1223,7 +1230,7 @@ code or JSON, is decided as the spaCy guard decides it.
 | OpenPII, a part held out until it was done, measured once, with 0.4.5: values masked whole | 4,916 | **5,229** |
 | the same: spans outside the values | 401 | **346** |
 | KPWr test part: people, cities, streets and companies masked whole, of 1,557 | 1,393 | 1,502 |
-| The 13 documents of `benchmarks/samples/`: of 190 values, and spans over nothing | 188, 6 | 188, 6 |
+| The 13 documents of `benchmarks/samples/`: of 190 values, and spans over nothing | 189, 6 | 188, 6 with 0.5.2, not measured since |
 | An agent's calls: of 284 occurrences let through, and uses of tokens over nothing | 2, 6 | 2, 6 |
 
 FastPDN learned KPWr's train part, so its KPWr numbers flatter it, and the arbiter was fitted on

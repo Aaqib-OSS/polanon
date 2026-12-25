@@ -30,7 +30,8 @@ tokens reach the provider, and puts the originals back into the answer, also whi
 
 - **Deterministic identifiers.** PESEL, NIP, REGON, ID card numbers, IBAN and payment cards are
   matched by pattern and confirmed by checksum, so detection is near-certain and false positives are
-  rare. KRS numbers and passports are recognised next to their label.
+  rare. KRS numbers and passports are recognised next to their label, and so are the numbers of
+  contracts, customers, foreign documents and social insurance.
 - **Contact details and devices.** E-mail addresses, also with "[at]" written out, phone numbers,
   street addresses and postcodes, links to a person's profile (LinkedIn, GitHub and GitHub Pages,
   GitLab, social media) up to the handle, IPv4 and IPv6, MAC addresses, VINs, vehicle registrations
@@ -67,9 +68,15 @@ tokens reach the provider, and puts the originals back into the answer, also whi
 - **An identifier that fails its checksum, with no label beside it.** A PESEL, NIP, IBAN or ID card
   number with a wrong check digit, a mistyped one or one an OCR pass misread, is masked right after
   its label, "PESEL: ", or under it in JSON, code or a table, and goes out as written anywhere else. The checksum is what keeps random
-  digits from being masked, and the price is this. A REGON is the exception: with a wrong digit it
-  is not recognised after its label either. Nine digits are then masked as a phone number, and
-  fourteen go out.
+  digits from being masked, and the price is this. A REGON is masked
+  so right after its label alone.
+- **A number whose label is missing or unknown.** The numbers of contracts, policies, customers,
+  patients, claims and most documents have no checksum and no shape of their own, so only the words
+  right before them tell: "umowa nr NL/2025/0417" is masked, and the same number in "wracam do
+  NL/2025/0417" only where the text or the mapping has it with its label. Read are Polish, English
+  and German labels. A number of fewer than four digits, or of four digits alone, "umowa nr 1204",
+  goes out, and so do the numbers of invoices and orders, on purpose. Under a key in JSON or a column
+  of a table, `"customer_id": 88120034`, such a number goes out as well.
 - **What `Anonymizer` passes on from your own guard.** `anonymize` and `anonymize_sync` let the error
   of a custom guard through as it is, with whatever it quotes; `MaskedTurn`, `mask_file` and the
   index refuse with an error of their own.
@@ -109,7 +116,9 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   not learn which numbers look like it. Where it stands alone it is masked.
 - **Foreign documents are read by their labels and formats.** Tax and company numbers, accounts,
   phones, addresses and postcodes are found where a document prints them next to a label or in an
-  official shape. A name in running English or German prose, a city and any format the rules have
+  official shape. The town and the street beside a postcode are found for Germany, Britain and the
+  United States, and the town after a postcode for the rest of Europe; a house with a name but no
+  number, "Rose Cottage, Mill Lane", is not. A name in running English or German prose, a city and any format the rules have
   never seen depend on the Polish language model, which reads those languages poorly. On a plainly
   English line, such as the system prompt of an agent, it took ordinary words for names, so there
   only a capitalised name in mid-sentence is kept: one that opens an English sentence is left to

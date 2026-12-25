@@ -948,11 +948,17 @@ media społecznościowe) aż po nazwę użytkownika, IPv4 i IPv6, adresy MAC, nu
 („nr rej.”), numery VIN, numery paszportów, numery praw jazdy po etykiecie, numery ksiąg
 wieczystych sprawdzane cyfrą kontrolną, numery działek ewidencyjnych po etykiecie i pełne
 identyfikatory działek, sygnatury akt sądowych, komorniczych i prokuratorskich oraz numery
-repertorium A, znaki spraw urzędów („GK.6730.123.2024.AB”), numery faktur w KSeF sprawdzane sumą
+repertorium A, znaki spraw urzędów („GK.6730.123.2024.AB”), po polskiej, angielskiej lub niemieckiej etykiecie
+numery umów i polis `<NR_UMOWY_1>`, klientów, pacjentów, studentów i szkód `<NR_KLIENTA_1>` oraz
+dokumentów: kart pobytu, dowodów rejestracyjnych, legitymacji, prawa wykonywania zawodu,
+zagranicznych paszportów i dowodów `<NR_DOKUMENTU_1>`, osobiste numery podatkowe i ubezpieczenia
+z USA, Wielkiej Brytanii i Niemiec, adresy niemieckie, brytyjskie i amerykańskie razem z miastem,
+czytane od kodu pocztowego, siedzibę firmy („z siedzibą w ...”), numery faktur w KSeF sprawdzane sumą
 kontrolną, współrzędne GPS punktu z dokładnością do stu metrów lub lepszą, także w linku do mapy,
 daty urodzenia, klucze API, tokeny i hasła, polskie
 imiona razem z nazwiskami oraz nazwy firm rozpoznawane po formie prawnej („Sp. z o.o.”, „S.A.”,
-„Ltd”, „GmbH”). Gdy zamaskowana zostanie osoba albo link do profilu, wszędzie w tym samym tekście
+„Ltd”, „GmbH”) albo po numerze NIP tuż za nimi („Nabywca: Zielona Spiżarnia, NIP ...”). Numer
+faktury i zamówienia zostaje czytelny. Gdy zamaskowana zostanie osoba albo link do profilu, wszędzie w tym samym tekście
 maskowane jest też samo nazwisko albo sama nazwa użytkownika: „Kowalski” po „Jan Kowalski”, także
 w innym przypadku, „Lisowi” po „Katarzyna Lis”, „Dudzie” po „Anna Duda” i „Koziołowi” albo „Kozła”
 po „Adam Kozieł”, oraz „jkowalski” w polu JSON po „github.com/jkowalski”. Przypadek, w którym
@@ -1263,7 +1269,7 @@ nie jest polska, czyli angielski tekst, kod albo JSON, rozstrzyga się tak jak u
 | OpenPII, część odłożona do samego końca, zmierzona raz, na 0.4.5: wartości w całości | 4 916 | **5 229** |
 | to samo: fragmenty poza wartościami | 401 | **346** |
 | KPWr, część testowa: osoby, miasta, ulice i firmy w całości, z 1 557 | 1 393 | 1 502 |
-| 13 dokumentów z `benchmarks/samples/`: ze 190 wartości, i fragmenty nad niczym | 188, 6 | 188, 6 |
+| 13 dokumentów z `benchmarks/samples/`: ze 190 wartości, i fragmenty nad niczym | 189, 6 | 188, 6 w 0.5.2, później nie mierzono |
 | Wywołania agenta: z 284 wystąpień przepuszczone, i użycia tokenów nad niczym | 2, 6 | 2, 6 |
 
 FastPDN uczył się na części treningowej KPWr, więc wyniki na KPWr są dla niego zbyt łaskawe,

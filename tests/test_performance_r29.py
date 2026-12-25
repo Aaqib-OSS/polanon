@@ -112,7 +112,7 @@ def test_a159_cells_are_cut_alike_with_and_without_quotes_in_the_line():
 
 def test_a124_the_company_rules_run_only_beside_a_legal_form(monkeypatch):
     rules = [rule for rule in international.RULES if rule[0] == "ORG"]
-    assert set(international._NEEDED) == {rule[1] for rule in rules}
+    assert set(international._NEEDED) >= {rule[1] for rule in rules}
     guard = international.InternationalGuard()
     for name in ("Acme Widgets Ltd", "ACME WIDGETS LTD.", "Muster GmbH & Co. KG", "Fjord ApS"):
         text = f"Invoice from\t{name}, paid."

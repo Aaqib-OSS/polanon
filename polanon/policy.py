@@ -36,8 +36,8 @@ ENTITY_TYPES: dict[str, str] = {
     "VIN": "VIN",
     "DATE": "DATA",
     "BIRTH_DATE": "DATA_URODZENIA",  # a date after a birth label; on even where dates are off
-    "TAX_ID": "NR_PODATKOWY",  # a foreign VAT or tax number; Polish ones are NIP
-    "COMPANY_ID": "NR_REJESTROWY",  # a foreign company register number; Polish ones are KRS/REGON
+    "TAX_ID": "NR_PODATKOWY",  # a foreign VAT, tax or social security number; Polish ones are NIP
+    "COMPANY_ID": "NR_REJESTROWY",  # a foreign company register number, or a Polish BDO number
     "BANK_ACCOUNT": "KONTO",  # an account number that is not an IBAN: Bankgiro, sort code, ...
     "LAND_REGISTER": "KW",  # a land register (księga wieczysta) number
     "PARCEL": "DZIALKA",  # a land parcel's number after its label, or its full TERYT identifier
@@ -45,6 +45,9 @@ ENTITY_TYPES: dict[str, str] = {
     "COORDINATES": "GPS",  # a point's latitude and longitude, to a hundred metres or closer
     "KSEF": "KSEF",  # an invoice's number in the National e-Invoice System (KSeF)
     "CASE_REFERENCE": "ZNAK_SPRAWY",  # an office's case reference (znak sprawy), JRWA-shaped
+    "CONTRACT_NUMBER": "NR_UMOWY",  # a contract's or an insurance policy's number after its label
+    "CUSTOMER_NUMBER": "NR_KLIENTA",  # what a firm calls a person by: customer, patient, claim, ...
+    "DOCUMENT_NUMBER": "NR_DOKUMENTU",  # a residence card, a vehicle's papers, a foreign ID, ...
     "OTHER": "INNE",  # only produced by the stage-2 judge, for context that identifies someone
 }
 

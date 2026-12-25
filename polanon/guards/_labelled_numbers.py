@@ -1,0 +1,336 @@
+"""Numbers only their label tells: contracts, customers, documents, cases and registers.
+
+None of them has a checksum or a shape of its own, "NL/2025/0417" is a contract, an invoice or a
+room, so each rule reads the words right before the number. What those words may be is listed, not
+guessed: "umowa dotyczy pokoju nr 1204" names a room. A number needs four digits at least, since
+"umowa nr 1" and "załącznik nr 2" are places in a document, and is never a year or a date. One of
+digits alone needs five: once masked, a value is masked wherever it stands, and "1204" is also a
+price.
+
+Polish, English and German labels stand together, because the value after them is read alike.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterator
+
+#: One finding: entity type, start and end.
+Found = tuple[str, int, int]
+
+_NR = r"(?:nr|numer(?:u|em|ze|y|ami|ach)?)\b\.?"
+_NO = r"(?:no\b\.?|number|nr\b\.?|num\b\.?|id\b|#)"
+#: The German word for a number, glued to what it counts: "Kundennummer", "Kunden-Nr.".
+_NUMMER = r"(?:nummer|[ -]?nr\b\.?|[ -]?id\b)"
+#: Between a label and its value: "to", and one sign or a bracket.
+_SEP = r"(?:\s+to(?=\s))?\s{0,3}(?:[:#(\u2013\u2014-]\s{0,3})?"
+#: Whose the number is, before a colon: "Nr sprawy w kancelarii: ".
+_WHOSE = r"(?:(?:\s[^\W\d_]{1,20}){1,3}(?=\s{0,3}:))?"
+
+#: A number of letters, digits and signs. It goes on through its signs, so a part is never taken
+#: for the whole, and ends before the dot of a sentence. Digits may stand in groups, "4471 2290".
+_VALUE = (
+    r"(?P<value>\d{2,4}(?:[ ]{1,3}\d{3,4}){1,6}(?![ ]?(?:\d|r\b|rok))"
+    r"|[A-Za-z0-9]{1,24}(?:[/._-][A-Za-z0-9]{1,24}){0,7})"
+    r"(?![\w/]|[._-]\w|,\d|\s?(?:zł|pln|eur|usd|gbp|[€$£%])(?!\w))"
+)
+_FEWEST_DIGITS = 4
+#: And an amount, "contract number 12.50".
+_YEAR_OR_DATE = re.compile(
+    r"(?:19|20)\d\d|\d+\.\d\d|\d{1,2}[./-]\d{1,2}[./-](?:\d\d){1,2}|(?:19|20)\d\d[./-]\d{1,2}[./-]\d{1,2}"
+    r"|\d{1,2}[./-](?:19|20)\d\d(?=r\b)"
+)
+
+
+def _is_a_number(value: str) -> bool:
+    """Whether a value after a label is a number somebody gave, not a year, a date or a count."""
+    fewest = _FEWEST_DIGITS + value.isdigit()
+    return sum(map(str.isdigit, value)) >= fewest and _YEAR_OR_DATE.fullmatch(value) is None
+
+
+def _is_a_vin(value: str) -> bool:
+    letters = re.sub(r"[ -]", "", value)
+    return len(letters) == 17 and any(map(str.isalpha, letters)) and any(map(str.isdigit, letters))
+
+
+# ---------- contracts and policies ----------
+
+_CONTRACT = r"(?:um[oó]w(?:a|y|ę|e|ą|ie|o)?|aneks(?:u|em|ie|y)?|polis(?:a|y|ę|e|ą|ie)?)"
+#: What a contract is about, between its name and its number. Any other word may have a number of
+#: its own, "umowa dotyczy pokoju nr 1204", so only these are read over.
+_CONTRACT_KIND = (
+    r"(?:\s+(?:o|na|i|z|do|oc|ac|nnw|pod|dzie[łl]o|prac[ęe]|[żz]ycie"
+    r"|(?:najm|dzier[żz]aw|zleceni|kredyt|po[żz]yczk|leasing|ubezpiecze|hipoteczn|got[óo]wkow"
+    r"|konsumenck|sprzeda[żz]|kupn|abonenck|abonamentow|ramow|przedwst[ęe]pn|deweloperski|wsp[óo][łl]prac"
+    r"|darowizn|rachunk|bankow|serwisow|dostaw|us[łl]ug|[śs]wiadczeni|licencyjn|inwestycyjn"
+    r"|turystyczn|mieszkaniow|lokal|mieszkani|powierzeni|przetwarzani|zawart|komunikacyjn|um[oó]w)"
+    r"[^\W\d_]{0,8}))"
+)
+_CONTRACTS = (
+    rf"{_CONTRACT}{_CONTRACT_KIND}{{0,5}}\s+(?:o\s+)?{_NR}{_SEP}",
+    rf"{_NR}\s+(?:umowy|um[oó]w|aneksu|polisy){_CONTRACT_KIND}{{0,4}}{_WHOSE}{_SEP}",
+    rf"(?:contract|agreement|policy|lease|loan)\s+{_NO}{_SEP}",
+    rf"(?:vertrags|policen|versicherungsschein|darlehens){_NUMMER}{_SEP}",
+)
+
+# ---------- customers, patients, members ----------
+
+_CUSTOMER = (
+    r"(?:klient(?:a|ki|em)?|abonent(?:a|ki)?|pacjent(?:a|ki)?|ubezpieczon(?:ego|ej)"
+    r"|cz[łl]onk(?:a|owski)|albumu|indeksu|pracownika|studenta|ucznia|najemcy|p[łl]atnika"
+    r"|[śs]wiadczeniobiorcy|kartoteki(?:\s+pacjent(?:a|ki))?|historii\s+choroby|szkody|roszczenia"
+    r"|ppe|punktu\s+poboru)"
+)
+_CUSTOMERS = (
+    rf"(?:{_NR}|id|identyfikator(?:a|em)?)\s+(?:ewidencyjny\s+)?{_CUSTOMER}\b{_WHOSE}{_SEP}",
+    rf"(?:klient(?:ka)?|abonent(?:ka)?|pacjent(?:ka)?)\s+(?:{_NR}|id\b){_SEP}",
+    r"(?:customer|client|member(?:ship)?|patient|subscriber|student|employee|claim|insured)\s+"
+    rf"{_NO}{_SEP}",
+    rf"(?:kunden|mitglieds|patienten|versicherten|versicherungs|personal|schaden|matrikel){_NUMMER}{_SEP}",
+)
+#: The German pension insurance number, which holds a birth date: "65 170839 J 003".
+_GERMAN_INSURANCE = r"(?P<value>\d{2} ?\d{6} ?[A-Za-z] ?\d{3})(?!\w)"
+
+# ---------- documents ----------
+
+#: "seria i numer", "o numerze", "nr", "serii", in the order a sentence has them.
+_SERIES = r"(?:[\s:,]{1,3}(?:seri[aięy]|i|o|nr\.?|numer(?:u|em|ze)?)(?!\w)){0,4}"
+_SERIES_VALUE = (
+    r"(?P<value>[A-Z]{2,3}(?:/[A-Z]{3})?(?:\s{0,2},?\s{0,2}(?i:nr|numer)\.?:?)?[ -]?\d{6,8})(?!\w)"
+)
+_FOREIGN_ID_VALUE = r"(?P<value>(?=[A-Z0-9]{0,8}\d)[A-Z0-9]{8,10})(?!\w)"
+
+# ---------- cases ----------
+
+_CASES = (
+    rf"{_NR}\s+(?:sprawy|post[ęe]powania|dochodzenia|[śs]ledztwa){_WHOSE}{_SEP}",
+    rf"(?:case|docket)\s+(?:no\b\.?|number|nr\b\.?|#){_SEP}",
+)
+_GERMAN_CASE = (
+    r"(?P<value>(?:[IVX]{1,5}|\d{1,4})\s[A-Z][A-Za-z]{0,3}\s\d{1,6}/\d{2}(?:\d{2})?)(?![\w/])"
+)
+#: The number of a prosecutor's case: since 2016 with the unit's code, "4417-2.Ds.318.2025", and
+#: before it with a department, "2 Ds 145/24". "Ds." with a number and its year is one as well.
+_PROSECUTOR = (
+    r"(?<![\w.-])(?P<value>\d{4}-\d{1,2}\.Ds\.\d{1,6}\.\d{4}"
+    r"|(?:(?:\d{1,2}|[IVX]{1,5})\s)?Ds\.?\s?\d{1,6}[/.](?:20)?\d{2}"
+    # The register of investigations at a police station. Without a slash RSD is Serbia's dinar.
+    r"|RSD[ -]\d{1,6}/(?:20)?[0-3]\d)(?![\w/]|[.,]\d)"
+)
+
+# ---------- vehicles, tax numbers, registers ----------
+
+_VIN_LABEL = (
+    r"(?:\bVIN|\b(?:nr\.?|numer(?:u|em)?)\s+nadwozia|chassis\s+(?:no\.?|number)"
+    r"|fahrgestellnummer)"
+)
+_VIN_WORDS = r"(?:\s+(?:auta|samochodu|pojazdu|nr|no|numer|number)){0,2}\.?"
+_VIN_VALUE = r"(?P<value>[A-HJ-NPR-Z0-9](?:[ -]?[A-HJ-NPR-Z0-9]){16}|[a-hj-npr-z0-9]{17})(?![\w-])"
+_LICENCE_VALUE = r"(?P<value>\d{5}/\d{2}/\d{4})(?![\w/])"
+
+
+def _after(labels: tuple[str, ...], value: str) -> str:
+    """Return a pattern for `value` right after any of `labels`, read in any letter case."""
+    return rf"(?<![^\W_])(?i:{'|'.join(labels)}){value}"
+
+
+#: One rule: the entity type, the pieces of words one of which a text must hold, in lowercase, the
+#: pattern, and a check. Most texts hold no label of most rules, and looking for a piece of a word
+#: takes a hundredth of the time a pattern does.
+_Rule = tuple[str, tuple[str, ...], re.Pattern[str], Callable[[str], bool] | None]
+
+
+def _rule(
+    kind: str, needed: str, pattern: str, check: Callable[[str], bool] | None = None
+) -> _Rule:
+    return kind, tuple(needed.split()), re.compile(pattern), check
+
+
+RULES: tuple[_Rule, ...] = (
+    _rule(
+        "CONTRACT_NUMBER",
+        "umow umów umó aneks polis contract agreement policy lease loan vertrag policen schein"
+        " darleh",
+        _after(_CONTRACTS, _VALUE),
+        _is_a_number,
+    ),
+    _rule(
+        "CUSTOMER_NUMBER",
+        "klient abonent pacjent ubezpieczon członk czlonk albumu indeksu pracownika studenta ucznia"
+        " najemcy płatnika platnika świadczeniobiorcy swiadczeniobiorcy kartoteki choroby szkody"
+        " roszczenia ppe poboru customer client member patient subscriber student employee claim"
+        " insured kunden mitglied versicher personal schaden matrikel",
+        _after(_CUSTOMERS, _VALUE),
+        _is_a_number,
+    ),
+    _rule(
+        "CUSTOMER_NUMBER",
+        "versicherung",
+        _after((rf"(?:renten|sozial)?versicherungs{_NUMMER}{_SEP}",), _GERMAN_INSURANCE),
+    ),
+    _rule(
+        "DOCUMENT_NUMBER",
+        "rejestracyjn",
+        _after((rf"dow[oó]d(?:u|em|zie)?\s+rejestracyjn\w{{1,3}}{_SERIES}{_SEP}",), _SERIES_VALUE),
+    ),
+    _rule(
+        "DOCUMENT_NUMBER",
+        "pobytu",
+        _after((rf"kart(?:a|y|ę|e|ą|cie)\s+pobytu{_SERIES}{_SEP}",), _SERIES_VALUE),
+    ),
+    _rule(
+        "DOCUMENT_NUMBER",
+        "legitymacj",
+        _after(
+            (
+                rf"legitymacj(?:a|i|ę|e|ą)(?:\s+[^\W\d_]{{3,20}}){{0,2}}\s+(?:o\s+)?{_NR}{_SEP}",
+                rf"{_NR}\s+legitymacji(?:\s+[^\W\d_]{{3,20}}){{0,2}}{_SEP}",
+            ),
+            _VALUE,
+        ),
+        _is_a_number,
+    ),
+    _rule(
+        "DOCUMENT_NUMBER",
+        "pwz wykonywania",
+        _after(
+            (rf"(?:pwz|praw(?:o|a|em)\s+wykonywania\s+zawodu)(?:\s+(?:o\s+)?{_NR})?{_SEP}",),
+            r"(?P<value>\d{7}[A-Z]?)(?!\w)",
+        ),
+    ),
+    # A Polish passport, two letters and seven digits, is PL_PASSPORT.
+    _rule(
+        "DOCUMENT_NUMBER",
+        "passport paszport passn pass- ausweis",
+        _after(
+            (
+                rf"passport(?:\s+{_NO})?{_SEP}",
+                rf"paszport(?:u|em)?(?:\s+(?:o\s+)?{_NR})?{_SEP}",
+                rf"(?:reise)?pass{_NUMMER}{_SEP}",
+                rf"(?:personal)?ausweis(?:{_NUMMER}|\s+{_NUMMER})?{_SEP}",
+            ),
+            rf"(?![A-Z]{{2}}\d{{7}}\b){_FOREIGN_ID_VALUE}",
+        ),
+        lambda value: sum(map(str.isdigit, value)) >= _FEWEST_DIGITS,
+    ),
+    _rule("CASE_NUMBER", "ds rsd", _PROSECUTOR),
+    _rule(
+        "CASE_NUMBER",
+        "sprawy postępowa postepowa dochodze śledztw sledztw case docket",
+        _after(_CASES, r"(?:(?P<us>\d:\d{2}-[A-Za-z]{2,4}-\d{3,6})(?![\w-])|" + _VALUE + ")"),
+        _is_a_number,
+    ),
+    _rule(
+        "CASE_NUMBER",
+        "zeichen az. gz.",
+        _after((rf"(?:aktenzeichen|gesch[äa]ftszeichen|az\.|gz\.){_SEP}",), _GERMAN_CASE),
+    ),
+    # In groups, or in lowercase together. In lowercase and in groups it would be any sentence.
+    _rule(
+        "VIN",
+        "vin nadwozia chassis fahrgestell",
+        rf"(?i:{_VIN_LABEL}{_VIN_WORDS}\s{{0,3}}(?:[:#-]\s{{0,3}})?){_VIN_VALUE}",
+        _is_a_vin,
+    ),
+    # The number of a Polish licence has a shape, so words may stand before it: "wydane 12.03.2015
+    # r., nr 05518/15/2602".
+    _rule(
+        "DRIVING_LICENCE",
+        "jazdy",
+        rf"(?i:\bpraw(?:o|a|em)\s+jazdy)[^\n;]{{1,60}}?(?<![\d/]){_LICENCE_VALUE}",
+    ),
+    _rule(
+        "DRIVING_LICENCE",
+        "hrerschein",
+        _after(
+            (rf"f(?:ü|ue)hrerschein(?:{_NUMMER}|\s+{_NUMMER})?{_SEP}",),
+            r"(?P<value>(?=[A-Z0-9]{0,10}\d)[A-Z0-9]{10,11})(?!\w)",
+        ),
+    ),
+    _rule(
+        "TAX_ID",
+        "ssn social",
+        _after(
+            (rf"(?:ssn|social\s+security\s+{_NO}){_SEP}",),
+            r"(?P<value>\d{3}[- ]?\d{2}[- ]?\d{4})(?![\w-])",
+        ),
+    ),
+    _rule(
+        "TAX_ID",
+        "nino national",
+        _after(
+            (rf"(?:nino|national\s+insurance(?:\s+{_NO})?){_SEP}",),
+            r"(?P<value>(?i:[A-Z]{2} ?\d{2} ?\d{2} ?\d{2} ?[A-D]))(?!\w)",
+        ),
+    ),
+    _rule(
+        "TAX_ID",
+        "steuer",
+        _after(
+            (rf"steuer(?:-?id(?:nr)?|(?:-|liche\s+)?identifikationsnummer)\b\.?{_SEP}",),
+            r"(?P<value>\d(?: ?\d){10})(?! ?\d)",
+        ),
+    ),
+    # Its label names a REGON, typo or not, as with a PESEL. Without it the checksum does.
+    _rule(
+        "REGON",
+        "regon",
+        _after((rf"regon(?:\s+{_NR})?{_SEP}",), r"(?P<value>\d{14}|\d{9})(?!\d)"),
+    ),
+    _rule(
+        "COMPANY_ID",
+        "bdo",
+        _after((rf"bdo(?:\s+{_NR})?{_SEP}",), r"(?P<value>\d{9})(?!\w)"),
+    ),
+    _rule(
+        "POSTAL_CODE",
+        "zip plz",
+        _after((rf"(?:zip(?:\s*code)?|plz){_SEP}",), r"(?P<value>\d{5}(?:-\d{4})?)(?![\w-])"),
+    ),
+    _rule(
+        "POSTAL_CODE",
+        "postcode postal post",
+        _after(
+            (rf"(?:post\s?code|postal\s+code){_SEP}",),
+            r"(?P<value>(?i:[A-Z]{1,2}\d[A-Z\d]? ?\d[ABD-HJLNP-UW-Z]{2}))(?!\w)",
+        ),
+    ),
+)
+
+#: A KRS number as every one of them starts, in the words a contract puts it: "wpisana do rejestru
+#: przedsiębiorców ... pod numerem 0000712345".
+_KRS_VALUE = re.compile(
+    r"(?i:(?P<label>\bkrs(?:\s+[^\W\d_]{3,20}){0,2}|\bpod\s+(?:nr|numerem)\.?(?:\s+krs)?"
+    r"|s[ąa]dow\w{1,3}\s+(?:nr|numer)\.?))\s{0,3}(?:[:-]\s{0,3})?"
+    r"(?P<value>000\d(?: ?\d{3}){2})(?!\d)"
+)
+_REGISTER = re.compile(
+    r"(?i)\bkrs\b|krajow\w{1,4}\s+rejestr\w{0,3}\s+s[ąa]dow|rejestr\w{0,3}\s+(?:przedsi[ęe]biorc"
+    r"|stowarzysze)"
+)
+#: How far before the number its register may be named: the court and its department between them.
+_REGISTER_REACH = 250
+
+
+def _krs_numbers(text: str) -> Iterator[Found]:
+    """Yield KRS numbers a sentence names by the register rather than by "KRS" right before them."""
+    if _REGISTER.search(text) is None:
+        return
+    for match in _KRS_VALUE.finditer(text):
+        start = max(0, match.start() - _REGISTER_REACH)
+        if _REGISTER.search(text, start, match.start("value")) is not None:
+            yield "KRS", *match.span("value")
+
+
+def labelled_numbers(text: str, enabled: set[str]) -> Iterator[Found]:
+    """Yield every number of an enabled type that the words before it name."""
+    lowercase = text.lower()
+    for kind, needed, pattern, check in RULES:
+        if kind not in enabled or not any(piece in lowercase for piece in needed):
+            continue
+        for match in pattern.finditer(text):
+            group = "us" if match.re.groupindex.get("us") and match["us"] else "value"
+            if check is None or check(match[group]):
+                yield kind, *match.span(group)
+    if "KRS" in enabled and "000" in text:
+        yield from _krs_numbers(text)

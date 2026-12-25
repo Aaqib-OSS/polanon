@@ -9,7 +9,7 @@ import re
 from collections.abc import Callable, Iterator
 from itertools import takewhile
 
-from polanon.guards import _beside_names, _fields
+from polanon.guards import _beside_names, _fields, _labelled_numbers
 from polanon.guards.base import Guard, not_found_yet
 from polanon.types import Span
 
@@ -386,7 +386,9 @@ _TOWN_FIRST = (
     rf"|(?i:we?)[ \t]+{_TOWN}[ \t]*(?:,[ \t]*|(?=[ \t](?i:przy|na)[ \t])[ \t]+))?"
 )
 ADDRESS_AFTER_LABEL_PATTERN = re.compile(
-    r"(?<![\w.])(?:(?i:adres(?:u|em)?)" + _ADDRESS_KIND + r"|(?i:zam\.|zamieszka[łl]\w{1,3}"
+    r"(?<![\w.])(?:(?i:adres(?:u|em)?|siedziba(?=[ \t]*:))"
+    + _ADDRESS_KIND
+    + r"|(?i:zam\.|zamieszka[łl]\w{1,3}"
     r"|zameldowan\w{1,3}|mieszka(?:m|my|j[ąa]|[łl]\w{0,3})?))(?!\w)[ \t]*"
     # a form on paper has the address on the line under its label
     + r"(?::[ \t]*(?:\r?\n[ \t]*)?|[-\u2013\u2014][ \t]+|to[ \t]+)?"
@@ -439,6 +441,15 @@ TOWN_WITHOUT_COLON_PATTERN = re.compile(
     r"(?i:miejscowo[śs][ćc]|miasto|miejsce[ \t]+ur(?:odzenia\b|\.)"
     rf"|place[ \t]+of[ \t]+birth|birthplace)[ \t]+(?P<value>{_TOWN})(?=[ \t]*(?:[,;|\r]|$))"
 )
+#: The seat of a company, "z siedzibą w Kielcach" or "Siedziba: Kielce", and where a contract was
+#: made, "zawarta 3 marca 2025 r. w Radomiu pomiędzy". See _locate_town.
+TOWN_OF_A_SEAT_PATTERN = re.compile(
+    rf"(?:(?i:\bz\s+siedzib[ąa]\s+we?)\s+|(?i:\bzawart(?:a|y|e|ej|ego)\b)[^\n;]{{0,40}}?\s(?i:we?)\s+"
+    rf"(?={_TOWN}\s*,?\s*(?i:po)?(?i:między)\b))(?P<seat>{_TOWN})"
+    rf"|(?i:\bsiedziba){_WHOSE}[ \t]*:[ \t]*(?P<value>{_TOWN})"
+    rf"(?![\w-]|[ \t]+(?:{_TOWN_WORD}[ \t]+){{0,3}}\d)"
+)
+_SEAT_WORD = re.compile(r"[Ss]iedzib|SIEDZIB|[Zz]awart|ZAWART")
 #: The towns of the list beside first names, by their first word and folded.
 _LISTED_TOWNS = frozenset(_words(_beside_names.TOWNS))
 _WITHOUT_POLISH_LETTERS = str.maketrans("ąćęłńóśźż", "acelnoszz")
@@ -477,7 +488,7 @@ _NOT_PART_OF_A_TOWN = frozenset(
 _STREET_IN_AN_OBLIQUE_CASE = re.compile(r"(?:ej|a|ego|i|y|u|ów)$")
 #: The endings of a town after "w": "Krakowie", "Gdańsku", "Łodzi", "Katowicach", "Zielonej Górze",
 #: "Nowym Sączu". "Polsce" and "Teams" have none; countries in -ii or -ji are left out as well.
-_TOWN_IN_THE_LOCATIVE = re.compile(r"(?:ie|u|i|y|ach|ej|ym|im)$")
+_TOWN_IN_THE_LOCATIVE = re.compile(r"(?:ie|u|i|y|ach|ej|ym|im|zakopanem)$")
 _NOT_A_TOWN = frozenset(
     {"europie", "litwie", "łotwie", "ukrainie", "kanadzie", "chinach", "indiach", "czechach"}
     | {"stanach", "emiratach", "niemczech", "włoszech", "węgrzech"}
@@ -1182,6 +1193,7 @@ PATTERNS: list[Rule] = [
     ("LOCATION", TOWN_AFTER_POSTCODE_PATTERN, None),
     ("LOCATION", TOWN_FIELD_PATTERN, None),
     ("LOCATION", TOWN_WITHOUT_COLON_PATTERN, None),
+    ("LOCATION", TOWN_OF_A_SEAT_PATTERN, None),
     ("VIN", re.compile(r"\b[A-HJ-NPR-Z0-9]{17}\b"), is_valid_vin),
     # A lowercase VIN only after its label: seventeen lowercase letters and digits are a request
     # id, a session key or a hash far more often, and a European VIN carries no check digit.
@@ -1577,6 +1589,15 @@ def _locate_phone(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     return [match.span()]
 
 
+def _is_a_town_in_the_locative(town: str) -> bool:
+    """Whether a lowercased word after "w" is a town rather than a country: "krakowie"."""
+    return (
+        _TOWN_IN_THE_LOCATIVE.search(town) is not None
+        and not town.endswith(("ii", "ji"))
+        and town not in _NOT_A_TOWN
+    )
+
+
 def _locate_address(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     """Return an address once: a street the rule with "ul." reads is left to that rule.
 
@@ -1597,11 +1618,8 @@ def _locate_address(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
         street_end = match.start("nr") if match.group("nr") else match.start("house")
         street = text[match.start("value") : street_end].split()[-1].lower()
         town = match.group("town").lower()
-        if (
-            _STREET_IN_AN_OBLIQUE_CASE.search(street) is None
-            or _TOWN_IN_THE_LOCATIVE.search(town) is None
-            or town.endswith(("ii", "ji"))
-            or town in _NOT_A_TOWN
+        if _STREET_IN_AN_OBLIQUE_CASE.search(street) is None or not _is_a_town_in_the_locative(
+            town
         ):
             return []
         return [match.span("value")]
@@ -1623,7 +1641,10 @@ def _locate_town(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     """
     if match.re is TOWN_WITHOUT_COLON_PATTERN and not _town_of_a_form(text, match):
         return []
-    start, end = match.span("value")
+    seat = match.re is TOWN_OF_A_SEAT_PATTERN and match["seat"] is not None
+    if seat and not _is_a_town_in_the_locative(match["seat"].split()[0].lower()):
+        return []  # "z siedzibą w Unii Europejskiej"
+    start, end = match.span("seat" if seat else "value")
     words = list(re.finditer(r"\S+", text[start:end]))
     if text[end:].lstrip(" \t").startswith(":"):
         words.pop()
@@ -1943,9 +1964,15 @@ class RegexGuard(Guard):
 
     def detect(self, text: str, enabled: set[str]) -> list[Span]:
         """Return spans for every enabled identifier pattern that also passes its validator."""
-        spans: list[Span] = []
+        # First, so that a contract's nine digits are its number and not a phone, which is as long.
+        spans = [
+            Span(start, end, entity_type, 1.0, self.name)
+            for entity_type, start, end in _labelled_numbers.labelled_numbers(text, enabled)
+        ]
         for entity_type, pattern, validator in PATTERNS:
             if entity_type not in enabled:
+                continue
+            if pattern is TOWN_OF_A_SEAT_PATTERN and _SEAT_WORD.search(text) is None:
                 continue
             spans.extend(
                 Span(start, end, entity_type, 1.0, self.name)
@@ -1965,6 +1992,8 @@ class RegexGuard(Guard):
             )
             if entity_type in enabled
         ]
+        # A label may name what a pattern above finds too, "KRS: 0000123456": one value, one span.
+        spans = list(dict.fromkeys(spans))
         return spans + not_found_yet(found, spans)
 
 

@@ -51,7 +51,6 @@ def test_a165_ten_digits_that_can_only_be_a_pesel_are_masked_without_a_label(tex
         f"zamówienie nr {SHORT}",
         f"nr zamówienia: {SHORT}",
         f"Faktura {SHORT} z maja",
-        f"nr klienta {SHORT}",
         f"order_id={SHORT}",
         f'{{"order_id": {SHORT}}}',
         f"id: {SHORT}",

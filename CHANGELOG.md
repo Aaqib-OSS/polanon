@@ -64,6 +64,23 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Added
 
+- **Three new types, on by default**, each read after its label in Polish, English and German:
+  `CONTRACT_NUMBER` `<NR_UMOWY_1>` (contracts, annexes, insurance policies), `CUSTOMER_NUMBER`
+  `<NR_KLIENTA_1>` (customers, patients, members, students, claims, the PPE of a power meter) and
+  `DOCUMENT_NUMBER` `<NR_DOKUMENTU_1>` (residence cards, vehicle registration certificates, student
+  and professional cards, foreign passports and IDs). Leave one out with `enabled=` or `--skip`. **A
+  custom guard's type spelled `NR_UMOWY`, `NR_KLIENTA` or `NR_DOKUMENTU` is refused now: rename it.**
+- Towns and streets beside a German, British or American postcode, also streets without a street's
+  word, "Am Alten Markt 5", "12 The Green", house ranges, flats and suites; the town after any
+  European postcode; ZIP codes after a state's full name and after "ZIP".
+- US social security, British national insurance and German tax identification numbers as `TAX_ID`,
+  Polish BDO numbers as `COMPANY_ID`, prosecutors' case numbers of 2016 and later
+  ("4417-2.Ds.318.2025"), police "RSD" numbers, German and American case numbers.
+- A company without a legal form right before its NIP, a company's seat ("z siedzibą w Kielcach")
+  and the place a contract was made in, without the language model.
+- A KRS number named by its register, not by "KRS", or written in groups; a REGON with a wrong check
+  digit after its label; a VIN in groups or after "nr nadwozia"; a driving licence after "seria i
+  numer" or its date.
 - `ReplacementReport.save(path)` writes the report readable by its owner only. The README's example
   left it readable by everyone. `originals=False` in `save`, `to_csv` and `to_json`, and
   `--report-without-originals`, leave the originals out.

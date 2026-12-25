@@ -24,6 +24,7 @@ below the checksum-validated identifiers, so a NIP sitting inside a company bloc
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 
 from polanon.guards.base import Guard
 from polanon.types import Span
@@ -173,6 +174,38 @@ _SA_MID_SENTENCE_RE = re.compile(
     rf"(?<=[a-ząćęłńóśźż0-9,:;][ \t])(?!{_CITING_WORDS}){_START}(?P<value>{_WORD}{_GAP}SA){_END}"
 )
 
+#: The parties of an invoice or a contract, whose name follows. "Firma" is one of them.
+_PARTY = (
+    r"(?:Nabywca|Sprzedawca|Dostawca|Odbiorca|Wystawca|Płatnik|Wykonawca|Zamawiający|Zleceniodawca"
+    r"|Zleceniobiorca|Kontrahent|Klient|Kupujący|Najemca|Wynajmujący|(?:Nazwa[ \t]+)?[Ff]irm[ayęą]"
+    r"|(?:NABYWCA|SPRZEDAWCA|DOSTAWCA|ODBIORCA|WYSTAWCA|FIRMA))"
+)
+#: Words before a NIP that name no firm: "Uwaga, NIP", "Dane do faktury, NIP", "KRS, NIP".
+_NO_FIRM = (
+    r"(?i:uwaga|dane|zaliczk\w*|zapłat\w*|przelew\w*|płatnoś\w*|opłat\w*|adres|faktur\w*|rachunek|regon|krs|pesel|bdo|nip|numer|nr|proszę|poda[jć]\w*"
+    r"|polska|konto|tel\w*|e-?mail|kraj|miejscowość|siedziba|suma|razem|podpis|data|imię|nazwisko"
+    r"|firm[ayęą]?|spółk\w*|oraz|lub|albo|nasz\w*|mój|moja|ich|jego|jej|ten|ta|to|ulica|ul|kod)\b"
+)
+#: A NIP right after the name. Its ten digits are what makes the words before it a firm.
+_THEN_NIP = r"NIP(?:[ \t]+(?:nr|numer))?[ \t]*(?::[ \t]*)?(?:PL[ ]?)?\d(?:[ -]?\d){9}(?!\d)"
+#: A firm without a legal form, a shop or a sole trader's, is told by its NIP: "Nabywca: Zielona
+#: Spiżarnia, NIP: ...", "od firmy Kwiaty Jaśmin (NIP ...)". Without a party's word before it the
+#: name has to open its line, since in "ul. Lipowa 5, Radom, NIP ..." the town stands there. The
+#: NIP may be on the line below after a party's word alone.
+_BESIDE_NIP_RE = re.compile(
+    rf"(?:(?<![\w-]){_PARTY}(?:[ \t]*:[ \t]*(?:\r?\n[ \t]*)?|[ \t]+)"
+    rf"(?!{_NO_FIRM})(?P<party>{_RUN}|{_QUOTED})"
+    rf"[ \t]*[,;(]?[ \t]*(?:\r?\n[ \t]*)?\(?"
+    rf"|(?m:^)[ \t]*(?!{_PARTY}\b)(?!{_NO_FIRM})(?P<value>{_RUN}|{_QUOTED})[ \t]*(?:[,;][ \t]*|\())"
+    rf"{_THEN_NIP}"
+)
+_NIP_RE = re.compile(_THEN_NIP)
+#: How far before its NIP a name may start.
+_NAME_REACH = 300
+#: Below a name a rule finds, so "Jan Kowalski, NIP ..." is he, and above the language model, which
+#: reads "Zielona Spiżarnia" as a place.
+BESIDE_NIP_SCORE = 0.87
+
 #: Confidence: a legal form is certain, the extent of the name in front of it is a judgement call.
 COMPANY_SCORE = 0.95
 
@@ -191,7 +224,29 @@ class CompanyGuard(Guard):
             for pattern in (_SUFFIX_RE, _PREFIX_RE, _SA_AFTER_NAME_RE, _SA_MID_SENTENCE_RE)
             for m in pattern.finditer(text)
         ]
-        return _coalesce(spans)
+        spans = _coalesce(spans)
+        return spans + [span for span in _beside_a_nip(text) if not _overlaps(span, spans)]
+
+
+def _beside_a_nip(text: str) -> Iterator[Span]:
+    """Yield the names right before a NIP, which are read from its line and two lines above.
+
+    A party's word, its firm and the NIP may each stand on a line: "Nabywca:", "Gmina Radom", "NIP".
+    """
+    read = 0
+    for nip in _NIP_RE.finditer(text):
+        start = nip.start()
+        for _ in range(3):
+            start = max(text.rfind("\n", read, start), read)
+        start = max(start, nip.start() - _NAME_REACH)
+        for match in _BESIDE_NIP_RE.finditer(text, start, nip.end()):
+            found = match.span("party" if match["party"] else "value")
+            yield Span(*found, "ORG", BESIDE_NIP_SCORE, CompanyGuard.name)
+        read = nip.end()
+
+
+def _overlaps(span: Span, others: list[Span]) -> bool:
+    return any(other.start < span.end and span.start < other.end for other in others)
 
 
 def _coalesce(spans: list[Span]) -> list[Span]:
