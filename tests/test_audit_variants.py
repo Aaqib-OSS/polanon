@@ -109,3 +109,14 @@ def test_a171_a_value_after_a_label_written_another_way_is_masked(text, value):
 )
 def test_a171_what_only_looks_like_one_stays(text):
     assert masked(text) == text
+
+
+# --- A177: more surnames that change their stem ---
+
+
+@pytest.mark.parametrize(
+    ("surname", "form"),
+    [("Orzeł", "Orła"), ("Kocioł", "Kotłem"), ("Łokieć", "Łokcia"), ("Paznokieć", "Paznokciowi")],
+)
+def test_a177_the_forms_of_a_surname_that_loses_its_vowel_are_masked(surname, form):
+    assert form not in masked(f"Klient: Paweł {surname}. Pismo do {form} wysłano.")

@@ -526,8 +526,12 @@ _E_OGONEK = re.compile(r"ę(?=[^aąeęioóuy]$)")
 #: "Żółwia", "Gołąb" and "Gołębia", "Gwóźdź" and "Gwoździa".
 _SOFT_STEMS = (("b", "bi"), ("p", "pi"), ("w", "wi"), ("dź", "dzi"), ("ź", "zi"), ("ś", "si"))
 #: The end of a surname that drops its "e" and changes the consonant before it: "Marzec" and
-#: "Marca", "Kwiecień" and "Kwietnia", "Styczeń" and "Stycznia".
-_FLEETING_ENDINGS = (("rzec", "rc"), ("cień", "tni"), ("dzień", "dni"), ("ień", "ni"), ("eń", "ni"))
+#: "Marca", "Kwiecień" and "Kwietnia", "Styczeń" and "Stycznia", "Orzeł" and "Orła", "Kocioł" and
+#: "Kotła", "Łokieć" and "Łokcia".
+_FLEETING_ENDINGS = (
+    *(("rzec", "rc"), ("cień", "tni"), ("dzień", "dni"), ("ień", "ni"), ("eń", "ni")),
+    *(("orzeł", "orł"), ("ocioł", "otł"), ("kieć", "kci")),
+)
 #: What a noun surname takes after its stem for one person, with the cases each ending gives: the
 #: genitive and the accusative, and the dative. The instrumental and the locative depend on the
 #: stem's last consonant. The family's plural is left out: "Sokołów" and "Kurowie" are towns as
