@@ -26,6 +26,10 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   answer are left out, as the Responses API's were.
 - **Every text of `reasoning_details` is masked,** not only `text` and `summary`, also by
   `mask_messages`.
+- **A birth date a database returned as an object is masked.** `mask_data(row, default=str)`, the
+  way the README masks a tool's result, sent `{"data_urodzenia": date(1985, 3, 12)}` with the date
+  in clear, though the same date as a text had a token: the key was read before `default` made the
+  object a text. So was a list of birth dates.
 
 ## [0.5.2] - 2026-12-20
 

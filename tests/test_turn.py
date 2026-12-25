@@ -727,3 +727,26 @@ def test_a_date_under_a_key_that_names_a_birthday_is_a_birth_date():
     assert re.fullmatch(r"<DATA_URODZENIA_\d+>", masked["family"][0]["birth_date"])
     assert masked["created"] == "2026-11-15"
     assert turn.restore_data(masked) == contact
+
+
+@pytest.mark.parametrize(
+    "born",
+    [
+        datetime.date(1985, 3, 12),
+        datetime.datetime(1985, 3, 12, 0, 0),
+        [datetime.date(1985, 3, 12)],
+        (datetime.date(1985, 3, 12), "1985-03-12"),
+        ["1985-03-12"],
+    ],
+)
+@pytest.mark.parametrize("default", [str, lambda value: value.isoformat()])
+def test_a_birth_date_a_database_returned_as_an_object_is_masked(born, default):
+    """A database driver returns a date, not a text: ``mask_data(row, default=str)``, as the README
+    writes it, let the birth date out, though the same date as a text had a token."""
+    turn = anonymizer.turn()
+    row = {"data_urodzenia": born, "utworzono": datetime.date(2024, 5, 6)}
+    masked = turn.mask_data(row, default=default)
+    assert "1985" not in str(masked)
+    assert "<DATA_URODZENIA_1>" in str(masked["data_urodzenia"])
+    assert type(masked["data_urodzenia"]) is (type(born) if isinstance(born, list | tuple) else str)
+    assert masked["utworzono"] == "2024-05-06"

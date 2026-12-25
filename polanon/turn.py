@@ -482,16 +482,35 @@ def _under_key(key: Any, item: Any, text: _Text, default: Callable[[Any], Any] |
     """Mask a dictionary's value, a key that names a birth date read as the label before it.
 
     A contact book an agent read held a birthday under the key "birthday", and the guards, shown
-    the value alone, let the date go out: a date is no birth date without its label. If the
-    masking ever touched the label, the value is masked alone, as before.
+    the value alone, let the date go out: a date is no birth date without its label.
     """
-    if isinstance(key, str) and isinstance(item, str):
-        name = "".join(char for char in key if char not in " _-").lower()
-        if name in _BIRTH_DATE_KEYS:
-            masked = text(_BIRTH_DATE_LABEL + item)
-            if masked.startswith(_BIRTH_DATE_LABEL):
-                return masked[len(_BIRTH_DATE_LABEL) :]
+    name = (
+        "".join(char for char in key if char not in " _-").lower() if isinstance(key, str) else ""
+    )
+    if name in _BIRTH_DATE_KEYS:
+        return _labelled(item, _BIRTH_DATE_LABEL, text, default)
     return masked_strings(item, text, default)
+
+
+def _labelled(
+    item: Any, label: str, text: _Text, default: Callable[[Any], Any] | None = None
+) -> Any:
+    """Mask a value read after `label`, and so every item of a list of them.
+
+    An object goes through `default` first: a database returns a birth date as a ``date``, which
+    was turned into a text only after the label had been looked for, and went out. If the masking
+    ever touched the label, the value is masked alone.
+    """
+    if isinstance(item, str):
+        masked = text(label + item)
+        return masked[len(label) :] if masked.startswith(label) else text(item)
+    if isinstance(item, list):
+        return [_labelled(one, label, text, default) for one in item]
+    if isinstance(item, tuple):
+        return tuple(_labelled(one, label, text, default) for one in item)
+    if default is None or item is None or isinstance(item, bool | int | float | Mapping):
+        return masked_strings(item, text, default)
+    return _labelled(default(item), label, text)
 
 
 def _json_text(content: str, text: _Text) -> str:
