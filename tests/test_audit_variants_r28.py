@@ -108,3 +108,67 @@ def test_a204_marek_with_a_capital_takes_the_name_after_him(text):
 )
 def test_a204_brands_stay(text):
     assert masked(text) == text
+
+
+# --- A205: birth dates written otherwise ---
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "urodzeni w dniach 12 i 14 maja 1985 r.",
+        "urodzeni w dniach 12.03.1985 i 14.05.1985",
+        "Dzieci urodzone 12. i 14. maja 1985",
+        "urodzony 12. maja 1985",
+        "urodzeni: Anna \u2013 12.03.1985, Jan \u2013 14.05.1985",
+        "urodzeni 12.03.1985 a także 14.05.1985",
+        "urodzeni 12.03.1985 / 14.05.1985",
+        "urodzeni 12.03.1985 & 14.05.1985",
+        "urodzeni 12.03.1985\ni 14.05.1985",
+        "Data urodzenia:\na) 12.03.1985\nb) 14.05.1985",
+        "12.03.1985 r. \u2013 urodził się Jan",
+        "12.03.1985 r. na świat przyszła Anna",
+    ],
+)
+def test_a205_a_birth_date_written_otherwise_is_masked(text):
+    assert "1985" not in masked(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ur. 12.03.1985 / 14.05.2024",
+        "ur. 12.03.1985\ni 14.05.2024 zatrudniony",
+        "urodzeni 12.03.1985 / 14.05.2024 podpisali umowę",
+        "Data umowy:\na) 12.03.2024\nb) 14.05.2024",
+        "Punkt 12. i 14. maja 2024 bez zmian",
+        "14.05.2024 na świat przyszło 15 dzieci",
+        "Umowa z 14.05.2024 r. \u2013 urodził się pomysł",
+    ],
+)
+def test_a205_another_date_stays(text):
+    assert "2024" in masked(text)
+
+
+# --- A208: a town in a list of fields, and "miejsce ur." ---
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- Ulica Lipowa 5\n- Miasto Radom",
+        "1. Miasto Radom\n2. Kod pocztowy 26-600",
+        "Miejsce ur.: Radom",
+        "Miejsce ur. Radom",
+    ],
+)
+def test_a208_a_town_of_a_form_is_masked(text):
+    assert "Radom" not in masked(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Partnerzy:\n- Gmina Karlino\n- Miasto Radom\n- Powiat Lipski", "- Miasto Kobiet"],
+)
+def test_a208_an_office_or_a_title_in_a_list_stays(text):
+    assert masked(text) == text

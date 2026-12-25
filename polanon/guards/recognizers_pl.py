@@ -425,16 +425,18 @@ TOWN_AFTER_POSTCODE_PATTERN = re.compile(rf"\b\d{{2}}-\d{{3}}[ \t]+(?P<value>{_T
 #: RADOM", "City: Bristol". The colon makes it a field, as with a street; a value in lowercase,
 #: "Miasto: do ustalenia", is none.
 TOWN_FIELD_PATTERN = re.compile(
-    r"(?<![\w.])(?i:miejscowo[śs][ćc]|miasto|miejsce[ \t]+urodzenia|city|town"
+    r"(?<![\w.])(?i:miejscowo[śs][ćc]|miasto|miejsce[ \t]+ur(?:odzenia\b|\.)|city|town"
     r"|place[ \t]+of[ \t]+birth|birthplace)"
     rf"{_WHOSE}[ \t]*:[ \t]*(?P<value>{_TOWN})"
 )
+_LIST_ITEM = r"(?:[-*+\u2022]|\d{1,2}[.)])[ \t]+"
 #: The same field without its colon, "Miasto Radom", from the start of a line or after a comma to
 #: the end of the line or the next comma: "Miasto Radom ogłosiło przetarg" is an office. What the
 #: line holds may still be one, so :func:`_town_of_a_form` looks at the town and the lines beside.
 #: "City Hall" over a phone number is no town, so the English "city" needs its colon.
 TOWN_WITHOUT_COLON_PATTERN = re.compile(
-    r"(?m)(?:^|(?<=[,;|]))[ \t]*(?i:miejscowo[śs][ćc]|miasto|miejsce[ \t]+urodzenia"
+    rf"(?m)(?:^|(?<=[,;|]))[ \t]*(?P<item>{_LIST_ITEM})?"
+    r"(?i:miejscowo[śs][ćc]|miasto|miejsce[ \t]+ur(?:odzenia\b|\.)"
     rf"|place[ \t]+of[ \t]+birth|birthplace)[ \t]+(?P<value>{_TOWN})(?=[ \t]*(?:[,;|\r]|$))"
 )
 #: The towns of the list beside first names, by their first word and folded.
@@ -564,7 +566,7 @@ _DATE_VALUE = (
 _BIRTH_DATE_VALUE = (
     rf"{_DATE_VALUE}|\d{{1,2}}\s+(?i:{_MONTHS})\s+\d{{4}}"
     r"|\d{1,2}\.\s?\d{1,2}\.\s?(?:19|20)\d\d"
-    rf"|\d{{1,2}}-?go\s+(?i:{_MONTHS})\s+\d{{4}}"
+    rf"|\d{{1,2}}(?:-?go|\.)\s+(?i:{_MONTHS})\s+\d{{4}}"
     r"|\d{1,2}[. ]\s?(?:XI{0,2}|IX|IV|VI{0,3}|I{1,3})[. ]\s?\d{4}"
     r"|(?:19|20)\d\d[./-]\d{1,2}[./-]\d{1,2}"
     r"|(?:0?[1-9]|[12]\d|3[01])(?P<between>[.\-/])(?:0?[1-9]|1[0-2])(?P=between)\d{2}"
@@ -574,11 +576,11 @@ _BIRTH_DATE_VALUE = (
 #: with that date: "12" as a value of its own would be masked as every 12 of the conversation.
 _DAY = r"(?:[12]\d|3[01]|0?[1-9])(?!\d)"
 _LENT_DAY = (
-    rf"{_DAY}(?:-?go\b|(?:st|nd|rd|th)\b)?"
+    rf"{_DAY}(?:-?go\b|(?:st|nd|rd|th)\b|\.(?=[ ]))?"
     rf"(?:[ ]+(?i:{_MONTHS}|{_EN_MONTHS})\b|\.(?:1[0-2]|0?[1-9])\b\.?)?"
 )
 _LENDING_DATE = (
-    rf"{_DAY}(?:(?:-?go)?\s+(?i:{_MONTHS})\s+"
+    rf"{_DAY}(?:(?:-?go|\.)?\s+(?i:{_MONTHS})\s+"
     rf"|(?:st|nd|rd|th)?\s+(?i:{_EN_MONTHS})\.?,?\s+|\.\s?(?:0?[1-9]|1[0-2])\.\s?)(?:19|20)\d\d"
 )
 _DAYS_JOINED = r"(?:\s+(?i:i|oraz|lub|albo|and|or|und)\s+|[ ]?[/\u2013-][ ]?)"
@@ -608,9 +610,10 @@ _BIRTH_WHOSE = (
     r"(?:[ \t]+to(?=[ \t])|(?:[ \t]+(?!i\b|w\b|na\b)[a-ząćęłńóśźż]{3,20}){1,2}(?=[ \t]*[:(]))?"
     r"(?:[ \t]*\([^()\n]{1,30}\))?"
 )
-#: The place that may stand between the words and the date, "urodzony w Radomiu 12.03.1985", on
-#: their line: in a table the line under "Data urodzenia" starts with another column.
-_BIRTH_PLACE = rf"(?:(?<![\n\t])(?:(?i:we?)[ ]+)?{_TOWN}[ ]*,?[ ]*)?"
+#: The place that may stand between the words and the date, "urodzony w Radomiu 12.03.1985", or
+#: whose date it is, "urodzeni: Anna - 12.03.1985", on their line: in a table the line under "Data
+#: urodzenia" starts with another column.
+_BIRTH_PLACE = rf"(?:(?<![\n\t])(?:(?i:we?)[ ]+)?{_TOWN}[ ]*[,:-]?[ ]*)?"
 
 #: The words above where they speak of more than one person, so of more than one date: "urodzeni
 #: 12.03.1985 i 14.05.1987", "Daty urodzenia: ...".
@@ -621,8 +624,9 @@ _BIRTHS = re.compile(
 _AFTER_DATE = r"(?:[ \t\u00a0]*(?i:r\.|(?:roku|r)\b))?(?:[ \t\u00a0]*\([^()\n]{1,30}\))?"
 #: One more date in the list a birth date opens.
 _NEXT_BIRTH_DATE = re.compile(
-    rf"{_AFTER_DATE}(?:[ \t\u00a0]*(?P<comma>[,;])(?:[ \t\u00a0]*(?P<and>(?i:i|oraz|and|und)\b))?"
-    r"|[ \t\u00a0]+(?P<or>(?i:i|oraz|and|und)\b))\s{1,4}(?i:(?:w[ ]+)?dniu[ ]+|dnia[ ]+)?"
+    rf"{_AFTER_DATE}(?:[ \t\u00a0]*(?P<comma>[,;&/])(?:[ \t\u00a0]*(?P<and>(?i:i|oraz|and|und)\b))?"
+    r"|[ \t\u00a0]*(?:[ \t\u00a0]|\r?\n[ \t\u00a0]*)(?P<or>(?i:i|oraz|a[ ]+tak[żz]e|and|und)\b))"
+    r"\s{1,4}(?i:(?:w[ ]+)?dni(?:u|ach)[ ]+|dnia[ ]+)?"
     rf"(?P<name>{_NAME_PART}(?:[ ]+{_NAME_PART})?[ ]*[:\u2013-]?[ ]+)?"
     rf"(?P<value>{_DAYS_OF_ONE_DATE}|{_BIRTH_DATE_VALUE})(?!\d)"
 )
@@ -642,6 +646,7 @@ _BORN_AFTER = (
     r"(?:(?:si[ęe][ ]+)?urodzi[łl](?:[ao]|[ay]m|em|y|i)?(?:[ ]+si[ęe])?\b"
     r"|(?:SI[ĘE][ ]+)?URODZI[ŁL](?:[AO]|[AY]M|EM|Y|I)?(?:[ ]+SI[ĘE])?\b"
     r"|przy(?:szed[łl]|sz[łl][aoy])[ ]+na[ ]+[śs]wiat\b"
+    r"|na[ ]+[śs]wiat[ ]+przy(?:szed[łl]|sz[łl][aoy])\b"
     r"|PRZY(?:SZED[ŁL]|SZ[ŁL][AOY])[ ]+NA[ ]+[ŚS]WIAT\b)"
 )
 _NOBODYS_BIRTH = (
@@ -657,7 +662,7 @@ _BIRTH_DATE_BEFORE = re.compile(
     rf"(?:,?{_SPACED}(?i:we?)[ ]+{_TOWN},?)?"
     # "W dniu 12.03.1985 r. Jan Nowak urodził się": the name stands between
     rf"(?:(?(day){_SPACED}{_NAME_PART}(?:[ ]+{_NAME_PART}){{0,2}}|(?!)))?"
-    rf"{_SPACED}{_BORN_AFTER}{_NOBODYS_BIRTH}"
+    rf"{_SPACED}(?:[-\u2014][ ]+)?{_BORN_AFTER}{_NOBODYS_BIRTH}"
     r"|[ \t\u00a0]*(?:\(|[ ](?:to|jest|[-\u2013\u2014])[ ]+(?:jest[ ]+)?)"
     r"(?i:(?:jego|jej|ich)[ ]+)?(?i:dat[aą]|dzie[ńn]|dniem)[ ]+(?i:urodzenia|urodzin)\b"
     r"(?![ \t]*[:=]|[ \t]+\d)"
@@ -1256,7 +1261,7 @@ PATTERNS: list[Rule] = [
         "BIRTH_DATE",
         re.compile(
             rf"{_BIRTH_WORDS}{_BIRTH_WHOSE}[\"']?\s*(?:[:=-]\s*)?[\"']?{_BIRTH_PLACE}(?:odpowiednio\s+)?"
-            r"(?i:(?:w\s+)?dniu\s+|dnia\s+|dn\.\s*|on\s+|am\s+)?"
+            r"(?i:(?:w\s+)?dni(?:u|ach)\s+|dnia\s+|dn\.\s*|on\s+|am\s+)?"
             # and 19850312, as databases keep a date
             rf"(?P<value>{_LISTED_DAYS}|{_BIRTH_DATE_VALUE}|(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?!\d)"
         ),
@@ -1644,10 +1649,14 @@ def _town_of_a_form(text: str, match: re.Match[str]) -> bool:
     after = re.split(r"[\n,;|]", text[end : end + _BESIDE_A_TOWN])
     above = next((piece.strip() for piece in reversed(before) if piece.strip()), "")
     below = next((piece.strip() for piece in after if piece.strip()), "")
+    if match["item"]:
+        above, below = (re.sub(rf"\A{_LIST_ITEM}", "", piece) for piece in (above, below))
     if _BESIDE_AN_OFFICE.match(above) or _BESIDE_AN_OFFICE.match(below):
         return False
     if _FIELD_OF_A_PERSON.match(above) or _FIELD_OF_A_PERSON.match(below):
         return True
+    if match["item"]:
+        return False  # "Partnerzy:", then "- Miasto Radom" is a list of offices
     first = match["value"].split()[0].lower().translate(_WITHOUT_POLISH_LETTERS)
     alone = text[start - 1 : start] in ("", "\n") and not after[0].strip()
     return alone and text[end:].lstrip(" \t")[:1] in ("", "\r", "\n") and first in _LISTED_TOWNS
@@ -2082,7 +2091,7 @@ _DATE_CELL = re.compile(
 #: An item of a list under "Data urodzenia:" that is one date, maybe with whose it is: "- 12.03.1985
 #: r.,", "2) 12 marca 1985", "* Anna: 12.03.1985", "- 12.03.1985 (Anna)".
 _DATE_ITEM = re.compile(
-    r"[ \t]*(?:[-*+\u2022\u2013\u2014]|\d{1,2}[.)])[ \t]+"
+    r"[ \t]*(?:[-*+\u2022\u2013\u2014]|(?:\d{1,2}|[a-z])[.)])[ \t]+"
     rf"(?P<name>{_NAME_PART}(?:[ ]+{_NAME_PART})?[ ]*[:,\u2013-]?[ ]+)?"
     rf"(?P<value>{_DAYS_OF_ONE_DATE}|{_BIRTH_DATE_VALUE})(?!\d){_AFTER_DATE}[ \t]*[,;.]?[ \t]*"
 )
@@ -2176,7 +2185,7 @@ _BIRTH_DATE_AFTER_LABEL = next(
 #: The parts of a day and its date in "12 maja i 14 czerwca 1985": the day, its month if it has
 #: one, and the year of the last.
 _DATE_PARTS = re.compile(
-    rf"(?P<day>{_DAY})(?:-?go\b|(?:st|nd|rd|th)\b)?"
+    rf"(?P<day>{_DAY})(?:-?go\b|(?:st|nd|rd|th)\b|\.(?=[ ]))?"
     rf"(?P<month>\s+(?i:{_MONTHS}|{_EN_MONTHS})\b\.?,?|\.\s?(?:1[0-2]|0?[1-9])\b\.?)?(?P<year>\s*\d{{4}}$)?"
 )
 
