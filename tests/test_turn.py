@@ -91,7 +91,9 @@ def test_a_failing_detector_refuses_without_quoting_the_text():
         turn.mask_data({"note": "Jan Kowalski, PESEL 50810112354"})
     assert "Kowalski" not in str(error.value)
     assert "50810112354" not in str(error.value)
-    assert isinstance(error.value.__cause__, KeyError)
+    # Not the cause, which logger.exception prints; a debugger still finds it.
+    assert error.value.__cause__ is None
+    assert isinstance(error.value.__context__, KeyError)
     assert turn.mapping == {}
 
 

@@ -12,6 +12,7 @@ and every occurrence of a known value is masked — not only the one a guard hap
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from bisect import bisect_right
 from collections.abc import Iterable
@@ -57,6 +58,8 @@ from polanon.types import (
     _trim,
     merge_spans,
 )
+
+logger = logging.getLogger(__name__)
 
 #: A token's number longer than this is not counted from: it may be an identifier somebody typed,
 #: and a stable token's number is longer.
@@ -1005,6 +1008,12 @@ async def anonymize(
             if isinstance(exc, JudgeError):
                 raise
             raise JudgeError(f"judge {judge.name!r} failed: {type(exc).__name__}") from None
+        # The judge's own words may quote what it was sent, so its name and the type are logged.
+        logger.warning(
+            "judge %r failed with %s: the text goes on masked by stage 1 alone",
+            judge.name,
+            type(exc).__name__,
+        )
         masking.judge_failed = True
     else:
         _apply_findings(masking, findings, enabled, allowlist, institutions)

@@ -17,7 +17,7 @@ import re
 import threading
 from bisect import bisect_left, bisect_right
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from typing import TYPE_CHECKING, NamedTuple, Protocol
 
@@ -31,7 +31,7 @@ from polanon.guards.names_pl import capital_tells_a_name, noun_surname_nominativ
 from polanon.policy import TOKEN_PATTERN
 from polanon.pseudonyms import PseudonymCollisionError, Pseudonyms
 from polanon.stream_restore import restoring_key, tokens_written
-from polanon.types import AnonymizationResult, MaskingUnavailableError, Span
+from polanon.types import AnonymizationResult, MaskingUnavailableError, Span, failure_of
 
 if TYPE_CHECKING:
     from polanon import Anonymizer
@@ -56,12 +56,13 @@ class StoredValue:
 
     Attributes:
         value: the value to show for the token: a person's name in the nominative, anything else
-            as it was first written. Encrypt it at rest; it is the personal data.
+            as it was first written. Encrypt it at rest; it is the personal data, and ``repr``
+            leaves it out.
         fingerprint: :meth:`Pseudonyms.fingerprint` of the value. It names nothing without the key,
             and two values with one token are told apart by it.
     """
 
-    value: str
+    value: str = field(repr=False)
     fingerprint: str
 
 
@@ -117,7 +118,7 @@ class InMemoryMappingStore:
 
 @dataclass(frozen=True)
 class MaskedChunks:
-    """A document's passages, masked with one mapping.
+    """A document's passages, masked with one mapping. Its ``repr`` leaves the mappings out.
 
     Attributes:
         texts: the masked passages, in order: what goes to the embedder and the index.
@@ -134,8 +135,8 @@ class MaskedChunks:
     """
 
     texts: list[str]
-    mappings: list[dict[str, str]]
-    mapping: dict[str, str]
+    mappings: list[dict[str, str]] = field(repr=False)
+    mapping: dict[str, str] = field(repr=False)
 
 
 def tokens_in(*texts: str) -> set[str]:
@@ -277,7 +278,7 @@ def _get(store: MappingStore, tokens: Collection[str]) -> Mapping[str, StoredVal
     try:
         return store.get(tokens)
     except Exception as exc:
-        raise MaskingUnavailableError(_store_failure(exc)) from exc
+        raise MaskingUnavailableError(_store_failure(exc)) from None
 
 
 def _add(store: MappingStore, entries: Mapping[str, StoredValue]) -> Mapping[str, StoredValue]:
@@ -285,13 +286,13 @@ def _add(store: MappingStore, entries: Mapping[str, StoredValue]) -> Mapping[str
     try:
         return store.add(entries)
     except Exception as exc:
-        raise MaskingUnavailableError(_store_failure(exc)) from exc
+        raise MaskingUnavailableError(_store_failure(exc)) from None
 
 
 def _store_failure(exc: Exception) -> str:
     return (
-        f"the mapping store failed with {type(exc).__name__}, so nothing may be indexed, sent or "
-        "shown from it; the error is chained as the cause"
+        f"the mapping store failed with {failure_of(exc)}, so nothing may be indexed, sent or "
+        "shown from it"
     )
 
 
@@ -330,7 +331,7 @@ def _mask(anonymizer: Anonymizer, text: str, mapping: dict[str, str]) -> Anonymi
     except MaskingUnavailableError:
         raise
     except Exception as exc:
-        raise MaskingUnavailableError(_failure(exc)) from exc
+        raise MaskingUnavailableError(_failure(exc)) from None
 
 
 #: What the passages of a document are joined by to be masked as one text.

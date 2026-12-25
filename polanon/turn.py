@@ -26,7 +26,7 @@ from polanon.guards.secrets import credential_kind, key_words, says_about_a_valu
 from polanon.leaks import digits_of, known_numbers
 from polanon.output_sweep import SweepReport, unknown_tokens
 from polanon.stream_restore import StreamRestorer, restored
-from polanon.types import MaskingUnavailableError
+from polanon.types import MaskingUnavailableError, failure_of
 
 if TYPE_CHECKING:
     from polanon import Anonymizer
@@ -223,7 +223,7 @@ class MaskedTurn:
             except MaskingUnavailableError:
                 raise
             except Exception as exc:
-                raise MaskingUnavailableError(_failure(exc)) from exc
+                raise MaskingUnavailableError(_failure(exc)) from None
             self._mapping.update(result.mapping)
         return result.anonymized
 
@@ -814,7 +814,7 @@ def _with_known_values(anonymizer: Anonymizer, terms: list[str]) -> Anonymizer:
     try:
         denylist = DenylistGuard(terms)
     except Exception as exc:
-        raise MaskingUnavailableError(_failure(exc, "the known values")) from exc
+        raise MaskingUnavailableError(_failure(exc, "the known values")) from None
     return Facade(
         [*anonymizer.guards, denylist],
         enabled=anonymizer.enabled | {"ORG"},
@@ -831,7 +831,4 @@ def _defused(text: str) -> str:
 
 def _failure(exc: Exception, what: str = "the text") -> str:
     """Name a failure without quoting anything: an error's own message may carry the text."""
-    return (
-        f"masking {what} failed with {type(exc).__name__}, so nothing may be sent to the model; "
-        "the error is chained as the cause"
-    )
+    return f"masking {what} failed with {failure_of(exc)}, so nothing may be sent to the model"

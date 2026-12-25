@@ -153,6 +153,15 @@ def extract_text(path: str | Path, *, max_chars: int | None = MAX_CHARS) -> str:
     return _truncate(text, max_chars)
 
 
+def _kind(path: Path) -> str:
+    """What the log calls a file: its kind, as people name files after whom they are about.
+
+    The program that asked for the file knows its name, and an :class:`UnsupportedFileError` has it.
+    """
+    suffix = path.suffix.lower()
+    return f"a {suffix} file" if suffix in _EXTRACTORS else "a file"
+
+
 @contextlib.contextmanager
 def parsing(path: Path) -> Iterator[None]:
     """Turn whatever a parser raises into :data:`UNREADABLE`, without quoting the file.
@@ -169,7 +178,7 @@ def parsing(path: Path) -> Iterator[None]:
     except TooMuchError:
         raise UnsupportedFileError(UNPACKS_TOO_LARGE) from None
     except Exception as exc:
-        logger.info("could not read %s: %s", path.name, type(exc).__name__)
+        logger.info("could not read %s: %s", _kind(path), type(exc).__name__)
         raise UnsupportedFileError(UNREADABLE) from None
 
 
@@ -368,17 +377,17 @@ def _from_pdf(path: Path, max_chars: int | None) -> str:
 
     whole = _join_capped(_numbered(pages()), max_chars, "\n\n")
     if _pdf.has_xfa(reader):
-        logger.warning("%s holds a form of the XFA kind, which is not read", path.name)
+        logger.warning("%s holds a form of the XFA kind, which is not read", _kind(path))
     if not texts:
         if not pictures and ocr.is_available():
             # Letters drawn as lines, or nothing: an empty text would pass for the whole file.
             raise UnsupportedFileError(UNREADABLE)
         _require_ocr()
-        logger.warning("OCR found no text in %s", path.name)
+        logger.warning("OCR found no text in %s", _kind(path))
         return ""
     if unread:
         logger.warning(
-            "%s: %d of its pages are pictures, not read without OCR", path.name, len(unread)
+            "%s: %d of its pages are pictures, not read without OCR", _kind(path), len(unread)
         )
     return whole
 
@@ -446,7 +455,7 @@ def _from_docx(path: Path, max_chars: int | None) -> str:
     check_document(path, tables=True)
     document = Document(str(path))
     for kind in _docx_text.unread(document):
-        logger.warning("%s holds %s, which are not read", path.name, kind)
+        logger.warning("%s holds %s, which are not read", _kind(path), kind)
     lines = _docx_text.lines_of(document, MAX_XLSX_CELLS)
     return _join_capped(_within_reason(_row_text(line, max_chars) for line in lines), max_chars)
 

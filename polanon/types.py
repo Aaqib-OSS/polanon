@@ -7,6 +7,7 @@ from bisect import bisect_right, insort
 from dataclasses import dataclass, field
 from enum import StrEnum
 from operator import attrgetter
+from pathlib import Path
 
 
 class JudgeFallback(StrEnum):
@@ -19,9 +20,25 @@ class JudgeFallback(StrEnum):
 class MaskingUnavailableError(RuntimeError):
     """Masking was asked for and cannot run, so nothing may be sent to the model.
 
-    The message names the failure and never holds the text that was being masked; the error that
-    caused it is chained for the logs.
+    The message names the failure, with the type of the error behind it and the line of code that
+    raised it, and never holds the text that was being masked. That error is not the cause of this
+    one, so ``logger.exception`` does not print it: a guard or a database driver often quotes the
+    value it failed on. ``__context__`` still holds it, for a debugger.
     """
+
+
+def failure_of(exc: BaseException) -> str:
+    """Name an error for a message or a log: its type and where it was raised, never what it says.
+
+    An error's own message may quote the text or the value it failed on. The name of the file of
+    code and the line tell as much as a log needs to find the fault.
+    """
+    at = exc.__traceback__
+    while at is not None and at.tb_next is not None:
+        at = at.tb_next
+    if at is None:
+        return type(exc).__name__
+    return f"{type(exc).__name__} ({Path(at.tb_frame.f_code.co_filename).name}:{at.tb_lineno})"
 
 
 class NerModelUnavailableError(MaskingUnavailableError, ModuleNotFoundError):
@@ -60,12 +77,17 @@ ADDED_SCORE = 0.75
 
 @dataclass
 class AnonymizationResult:
-    """Outcome of one `anonymize()` call."""
+    """Outcome of one `anonymize()` call.
 
-    original: str
+    Its ``repr`` leaves out the original text and the mapping, so a log of the result holds what is
+    safe to send and nothing else.
+    """
+
+    original: str = field(repr=False)
     anonymized: str  # text with tokens, safe to send
     spans: list[Span]  # all spans that were replaced, in original coordinates
-    mapping: dict[str, str]  # token -> original value, e.g. {"<OSOBA_1>": "Jan Kowalski"}
+    # token -> original value, e.g. {"<OSOBA_1>": "Jan Kowalski"}
+    mapping: dict[str, str] = field(repr=False)
     judge_hits: int = 0  # number of spans contributed by stage 2
     judge_failed: bool = False  # True if the judge errored/timed out and fallback was applied
     entity_counts: dict[str, int] = field(default_factory=dict)

@@ -13,7 +13,7 @@ JSON: {"findings":[{"text":"...","type":"PERSON|ORG|LOCATION|OTHER","reason":"..
 """
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 class JudgeError(RuntimeError):
@@ -22,11 +22,14 @@ class JudgeError(RuntimeError):
 
 @dataclass(frozen=True)
 class JudgeFinding:
-    """One fragment the judge believes still identifies a person or an organisation."""
+    """One fragment the judge believes still identifies a person or an organisation.
 
-    text: str
+    The fragment is what the masking missed, so ``repr`` leaves it out, and the reason with it.
+    """
+
+    text: str = field(repr=False)
     entity_type: str  # PERSON | ORG | LOCATION | OTHER (OTHER maps to token label INNE)
-    reason: str = ""
+    reason: str = field(default="", repr=False)
 
 
 class Judge(ABC):

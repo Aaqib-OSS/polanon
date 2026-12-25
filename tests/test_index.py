@@ -783,7 +783,9 @@ def test_a_failing_store_is_named_without_the_values_its_error_quotes():
     assert "Kowalski" not in str(raised.value)
     assert "50810112354" not in str(raised.value)
     assert "RuntimeError" in str(raised.value)
-    assert isinstance(raised.value.__cause__, RuntimeError)
+    # Not the cause, which logger.exception prints; a debugger still finds it.
+    assert raised.value.__cause__ is None
+    assert isinstance(raised.value.__context__, RuntimeError)
     with pytest.raises(MaskingUnavailableError):
         stored_mapping(Leaky(), "<OSOBA_123456789012>")
 
