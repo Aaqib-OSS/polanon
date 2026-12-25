@@ -137,9 +137,8 @@ def _parts_and_forms(
                 forms += [surname, *surname_forms(surname), *family_forms(surname)]
                 opening += [surname, *surname_forms(surname, OPENING_CASES)]
                 opening += family_forms(surname, opening=True)
-        named = value if nominative == value.strip() else nominative
-        forms += person_family_forms(named, needs_first_name=needs_first_name)
-        opening += person_family_forms(named, needs_first_name=needs_first_name, opening=True)
+        forms += person_family_forms(nominative, needs_first_name=needs_first_name)
+        opening += person_family_forms(nominative, needs_first_name=needs_first_name, opening=True)
         opening += _declined_surname(value, parts)
         parts = list(dict.fromkeys(parts)) or login_name_parts(value)
         return (

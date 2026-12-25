@@ -549,6 +549,10 @@ def _other_vowel(match: re.Match[str]) -> str:
     return "o" if match[0] == "e" else "e"
 
 
+#: How many names stay read while the cases of one of them are asked for one after another.
+_LATEST = 64
+
+
 @lru_cache(maxsize=4096)
 def _noun_surname_forms(nominative: str, cases: frozenset[str] | None = None) -> frozenset[str]:
     """Return the other cases of a lowercase surname declined like a masculine noun.
@@ -572,7 +576,7 @@ def _noun_surname_forms(nominative: str, cases: frozenset[str] | None = None) ->
     return frozenset(forms)
 
 
-@lru_cache(maxsize=4096)
+@lru_cache(maxsize=_LATEST)
 def _noun_surname_stems(nominative: str) -> frozenset[str]:
     """Return every stem a lowercase surname declined like a masculine noun may have."""
     stems = {
@@ -1137,7 +1141,7 @@ def person_family_forms(
     return [form for surname in found[0] for form in family_forms(surname, opening=opening)]
 
 
-@lru_cache(maxsize=4096)
+@lru_cache(maxsize=_LATEST)
 def _surnames(name: str, needs_first_name: bool) -> tuple[tuple[str, ...], bool] | None:
     """Return the surnames of a name, and whether a first name stands in no nominative."""
     words = name.split()
