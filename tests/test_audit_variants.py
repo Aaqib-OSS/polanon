@@ -4,9 +4,11 @@ Each test fails on the code before it, with invented data only. The numbers are 
 ``docs/audyt/ZNALEZISKA.md``.
 """
 
+import json
+
 import pytest
 
-from polanon import Anonymizer, default_guards
+from polanon import Anonymizer, MaskedTurn, default_guards
 
 ANONYMIZER = Anonymizer(default_guards(with_ner=False))
 
@@ -132,6 +134,42 @@ def test_a172_a_value_on_its_own_line_in_xml_is_masked(tmp_path):
     assert "0000123450" not in copy
     assert "<nazwisko>\n  <" in copy.replace("&lt;", "<")
     assert "Wichrowska" in mapping.values()
+
+
+# --- A173: JSON in a fenced block ---
+
+QUOTED = 'Zakład "Wichura"'
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [("```json\n", "\n```"), ("Oto wynik:\n\n```\n", "\n```\nGotowe."), ("  ```json\n", "\n  ```")],
+)
+def test_a173_json_in_a_fenced_block_stays_json(before, after):
+    turn = MaskedTurn(ANONYMIZER, mapping={"<ORG_1>": QUOTED})
+    answer = f'{before}{{"nazwa": "<ORG_1>"}}{after}'
+    for restored in (turn.restore(answer), turn.restore_data([answer])[0]):
+        assert restored.startswith(before)
+        assert restored.endswith(after)
+        inside = restored.removeprefix(before).removesuffix(after)
+        assert json.loads(inside) == {"nazwa": QUOTED}
+
+
+def test_a173_two_blocks_and_the_text_around_them_are_restored():
+    turn = MaskedTurn(ANONYMIZER, mapping={"<ORG_1>": QUOTED})
+    block = '```json\n["<ORG_1>"]\n```\n'
+    restored = turn.restore(f"<ORG_1>\n{block}<ORG_1>\n{block}```\n<ORG_1>\n```\n{'[' * 20_000}")
+    escaped = json.dumps([QUOTED], ensure_ascii=False)
+    assert restored.count(escaped) == 2
+    assert restored.count(QUOTED) == 3
+
+
+def test_a173_the_gateway_restores_a_fenced_block_as_json():
+    from polanon.gateway.payloads import _restored
+
+    answer = '```json\n{"nazwa": "<ORG_1>"}\n```'
+    content = _restored({"content": answer}, {"<ORG_1>": QUOTED})["content"]
+    assert json.loads(content.removeprefix("```json\n").removesuffix("\n```"))["nazwa"] == QUOTED
 
 
 # --- A177: more surnames that change their stem ---

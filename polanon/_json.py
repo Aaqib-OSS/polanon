@@ -86,3 +86,35 @@ def json_strings(text: str, change: Callable[[str], str]) -> str:
         return match[0] if new == held else sendable(json.dumps(new, ensure_ascii=False))
 
     return _STRING.sub(changed, text)
+
+
+#: A block of code in Markdown, as a model wraps the JSON it was asked for.
+_FENCED = re.compile(r"(?ms)^([ \t]*```[^\n`]*\n)(.*?)(?=^[ \t]*```)")
+
+
+def restored_in(text: str, plain: Callable[[str], str]) -> str:
+    """Return a text with its values put back by `plain`, and the JSON in it still JSON.
+
+    A text that is a JSON object or array has them put back into its strings, escaped, and so does
+    a fenced block of a longer text that holds one.
+    """
+
+    def held(value: str) -> str:
+        return restored_in(value, plain)
+
+    def container(value: str) -> bool:
+        try:
+            return json_container(value) is not None
+        except RecursionError:
+            return False  # nested past what the parser reads: restored as any other text
+
+    if container(text):
+        return json_strings(text, held)
+    pieces: list[str] = []
+    cursor = 0
+    for block in _FENCED.finditer(text):
+        if container(block[2]):
+            pieces += [plain(text[cursor : block.start(2)]), json_strings(block[2], held)]
+            cursor = block.end(2)
+    pieces.append(plain(text[cursor:]))
+    return "".join(pieces)

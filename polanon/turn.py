@@ -17,7 +17,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
-from polanon._json import json_container, json_strings, json_written
+from polanon._json import json_container, json_written, restored_in
 from polanon._matching import CASED_TOKEN_RE, held_type
 from polanon.guards._fields import kind_of, names_a_street
 from polanon.guards.denylist import DenylistGuard
@@ -320,20 +320,15 @@ class MaskedTurn:
         value; the case is dropped.
 
         A text that is a JSON object or array stays one: a value is put into its strings escaped,
-        `Zakład "Wichura"` with its quotes, also in a JSON text inside another. A stream cannot
-        tell, so :meth:`stream_restorer` takes `escape`.
+        `Zakład "Wichura"` with its quotes, also in a JSON text inside another and in a fenced
+        block of a longer answer. A stream cannot tell, so :meth:`stream_restorer` takes `escape`.
 
         Args:
             text: an answer, or any text with the turn's tokens.
             as_held: give every value as it was masked, the case dropped, as
                 :meth:`restore_data` describes.
         """
-        try:
-            if json_container(text) is not None:
-                return json_strings(text, lambda held: self.restore(held, as_held=as_held))
-        except RecursionError:
-            pass  # nested past what the parser reads: restored as any other text
-        return restored(text, self._mapping, as_held=as_held)
+        return restored_in(text, lambda part: restored(part, self._mapping, as_held=as_held))
 
     def restore_data(self, value: Any, *, as_held: bool = False) -> Any:
         """Restore every string inside a JSON-like value, such as the arguments of a tool call.

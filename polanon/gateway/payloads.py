@@ -14,7 +14,7 @@ from collections.abc import Callable, Collection, Mapping
 from typing import Any, Literal
 
 # The last check lived here until 0.4.2 and moved to the core, where any application can run it.
-from polanon._json import json_container, json_strings, json_written
+from polanon._json import json_container, json_written, restored_in
 from polanon.leaks import leaked_tokens as leaked_tokens
 from polanon.pipeline import mask_known_values
 from polanon.stream_restore import StreamRestorer, restored
@@ -1115,12 +1115,7 @@ def _restored(value: Any, mapping: Mapping[str, str], *, arguments: bool = False
     if isinstance(value, str):
         if arguments:
             return restored(value, mapping, escape=_json_escaped)
-        try:
-            if json_container(value) is not None:
-                return json_strings(value, lambda held: str(_restored(held, mapping)))
-        except RecursionError:
-            pass  # nested past what the parser reads: restored as any other text
-        return restored(value, mapping)
+        return restored_in(value, lambda part: restored(part, mapping))
     if isinstance(value, dict):
         return {
             key: _restored(item, mapping, arguments=arguments or key == "arguments")
