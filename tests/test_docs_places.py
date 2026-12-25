@@ -109,6 +109,7 @@ BODY = {
     "an attribute nobody knows": '<w:p><x:p xmlns:x="urn:x" x:a="{}"/></w:p>',
     "an attribute of markup": '<w:p><w:pPr><w:jc w:val="{}"/></w:pPr></w:p>',
     "a text between elements": "<w:p>{}</w:p>",
+    "a text after an element": "<w:p><w:r/>{}</w:p>",
     "a run outside a paragraph": "<w:r><w:t>{}</w:t></w:r>",
     "an XML comment": "<w:p><!-- {} --></w:p>",
     "a processing instruction": "<w:p><?x {}?></w:p>",
@@ -281,6 +282,35 @@ def test_a_style_named_after_a_person_loses_the_id_made_of_the_name(tmp_path, an
     assert read == {"Pan Jan Kowalski", "/APA.XSL", "APA", "Pismo Jan Kowalski"}
     assert "Kowalski" not in archive_text(target)
     assert Document(str(target)).paragraphs[0].style.name == "Pismo <OSOBA_1>"
+
+
+def test_a_masked_number_leaves_the_numbers_of_a_chart_and_a_binary_property_goes(
+    tmp_path, anonymizer
+):
+    """A token is no number, and no rule reads the bytes of a property."""
+    chart = (
+        f'<c:chartSpace xmlns:c="{DRAWING}/chart"><c:numCache>'
+        f'<c:pt idx="0"><c:v>{PESEL}</c:v></c:pt>'
+        '<c:pt idx="1"><c:v>12.5</c:v></c:pt></c:numCache></c:chartSpace>'
+    )
+    properties = (
+        f'<Properties xmlns="{OFFICE}/custom-properties" xmlns:vt="{OFFICE}/docPropsVTypes">'
+        '<property name="_PID_HLINKS"><vt:blob>UEVTRUw=</vt:blob></property></Properties>'
+    )
+    source = _docx(
+        tmp_path / "a.docx",
+        parts={"word/charts/chart1.xml": chart, "docProps/custom.xml": properties},
+        links=_link("rIdC", "chart", "charts/chart1.xml"),
+        types=_type("word/charts/chart1.xml", f"{TYPE}.drawingml.chart+xml")
+        + _type("docProps/custom.xml", f"{TYPE}.custom-properties+xml"),
+    )
+    target = tmp_path / "kopia.docx"
+    mask_file(source, target, anonymizer)
+    with zipfile.ZipFile(target) as archive:
+        drawn = archive.read("word/charts/chart1.xml").decode()
+        kept = archive.read("docProps/custom.xml").decode()
+    assert '<c:numCache><c:pt idx="1"><c:v>12.5</c:v></c:pt></c:numCache>' in drawn
+    assert "UEVTRUw" not in kept
 
 
 # --- workbooks ---
@@ -542,3 +572,76 @@ def test_a_filter_by_date_and_hints_too_long_for_excel_are_left_out(tmp_path, an
     rule = copy.active.data_validations.dataValidation[0]
     assert rule.formula1 == '"tak,nie"'
     assert len(rule.promptTitle or "") <= 32
+
+
+def test_the_sheets_of_a_linked_workbook_and_array_formulas_follow_too(tmp_path, anonymizer):
+    from openpyxl import Workbook, load_workbook
+    from openpyxl.packaging.relationship import Relationship
+    from openpyxl.workbook.external_link.external import (
+        ExternalBook,
+        ExternalDefinedName,
+        ExternalLink,
+        ExternalSheetNames,
+    )
+    from openpyxl.worksheet.formula import ArrayFormula
+    from openpyxl.worksheet.hyperlink import Hyperlink
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Jan Kowalski"
+    sheet["A1"] = "='[1]Anna Nowak'!A1+[1]!Stawka_Jan_Kowalski"
+    sheet["B1"] = ArrayFormula("B1:B2", "='Jan Kowalski'!C1:C2")
+    sheet["D1"] = "idź"
+    sheet["D1"].hyperlink = Hyperlink(ref="D1", location=f"PESEL {PESEL}")
+    outside = ExternalBook(
+        sheetNames=ExternalSheetNames(sheetName=["Anna Nowak"]),
+        definedNames=[ExternalDefinedName("Stawka_Jan_Kowalski", "='Anna Nowak'!$A$1")],
+        id="rId1",
+    )
+    link = ExternalLink(externalBook=outside)
+    link.file_link = Relationship(
+        type="externalLinkPath", Target="Kowalski.xlsx", TargetMode="External", Id="rId1"
+    )
+    book._external_links.append(link)
+    source, target = tmp_path / "a.xlsx", tmp_path / "kopia.xlsx"
+    book.save(str(source))
+    mapping = mask_file(source, target, anonymizer).mapping
+    text = archive_text(target)
+    assert "Kowalski" not in text
+    assert "Nowak" not in text
+    assert PESEL not in text
+    copy = load_workbook(target)
+    anna = next(token for token, value in mapping.items() if value == "Anna Nowak")
+    jan = copy.sheetnames[0]
+    assert copy.active["A1"].value == f"='[1]{anna}'!A1+[1]!Stawka_{jan.strip('<>')}"
+    assert copy.active["B1"].value.text == f"='{jan}'!C1:C2"
+    linked = copy._external_links[0]
+    assert linked.externalBook.sheetNames.sheetName == [anna]
+    assert linked.file_link.Target == "external1.xlsx"
+
+
+def test_a_result_that_reads_a_masked_name_is_left_out(tmp_path, anonymizer):
+    """=RIGHT(Numer,4) holds the end of a PESEL that only the name stands for."""
+    from openpyxl import Workbook
+    from openpyxl.workbook.defined_name import DefinedName
+
+    book = Workbook()
+    book.active["A1"] = "=RIGHT(Numer,4)"
+    book.active["A2"] = "=1+1"
+    book.defined_names["Numer"] = DefinedName("Numer", attr_text=PESEL)
+    source, target = tmp_path / "a.xlsx", tmp_path / "kopia.xlsx"
+    book.save(str(source))
+    _rewrite(
+        source,
+        {
+            "xl/worksheets/sheet1.xml": lambda x: (
+                re.sub(r"(\(Numer,4\)</f>)<v ?(?:/>|></v>)", r"\1<v>2354</v>", x)
+                .replace("1+1</f><v></v>", "1+1</f><v>2</v>")
+                .replace("1+1</f><v/>", "1+1</f><v>2</v>")
+            )
+        },
+    )
+    assert "<v>2354</v>" in archive_text(source)
+    mask_file(source, target, anonymizer)
+    assert "2354" not in archive_text(target)
+    assert "<v>2</v>" in archive_text(target)
