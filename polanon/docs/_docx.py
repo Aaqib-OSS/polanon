@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from polanon.docs._cells import check_document, refuse_long_text
 from polanon.docs._segments import MASKED_TOKEN_RE, Run, Segment, single
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -91,9 +92,11 @@ class Package:
             zipfile.BadZipFile, lxml.etree.XMLSyntaxError and the like: for a damaged file. The
                 caller turns them into :data:`~polanon.docs.extract.UNREADABLE`.
             ValueError: for a file whose text this module would not see; turned into the same.
+            TooMuchError: for one that would fill the memory; it is not parsed then.
         """
         from lxml import etree
 
+        check_document(path)
         self.path = path
         self._parser = etree.XMLParser(resolve_entities=False, no_network=True)
         self.trees: dict[str, Any] = {}
@@ -177,6 +180,7 @@ class Package:
                 _clear_people(root, touch)
             else:  # the data content controls are bound to
                 found.extend(_custom_xml(root, touch))
+        refuse_long_text(len(segment.text) + len(segment.end) for segment in found)
         return found
 
     def _toucher(self, name: str) -> Callable[[], None]:

@@ -13,6 +13,8 @@ times: a 3 MB file can hold a gigabyte. python-docx parses the whole document, a
 whole table of shared strings, before the first paragraph or row can be read, at about eight and
 three times the size of that XML in memory. So the sizes the archive declares are checked first,
 and a file that would unpack past `MAX_PARSED_XML_BYTES` or `MAX_UNPACKED_BYTES` is refused unread.
+So is one that asks for far more than it holds, such as a table cell a billion columns wide; see
+:mod:`polanon.docs._cells`.
 
 Reading PDF, DOCX and XLSX files needs the ``docs`` extra, ``pip install "polanon[docs]"``; scans
 and photos need OCR as well, see :mod:`polanon.docs.ocr`. Plain text, CSV and JSON need nothing
@@ -33,8 +35,14 @@ import zipfile
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
+from typing import Any
 
 from polanon.docs import ocr
+from polanon.docs._cells import (
+    MAX_TEXT_CHARS,
+    TooMuchError,
+    check_document,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +70,7 @@ MAX_UNPACKED_BYTES = 200 * 1024 * 1024
 #: Cells of a workbook walked through, empty ones included, before the rest is left out. A row
 #: that names one cell in column A and one in XFD is still padded in between; this bounds the time
 #: such a file takes, since its size does not. A real export of 200,000 characters has far fewer.
+#: A DOCX whose tables have more, which takes a hostile file, is refused.
 MAX_XLSX_CELLS = 2_000_000
 
 
@@ -143,6 +152,8 @@ def parsing(path: Path) -> Iterator[None]:
         raise
     except ocr.ImageTooLargeError:
         raise UnsupportedFileError(IMAGE_TOO_LARGE) from None
+    except TooMuchError:
+        raise UnsupportedFileError(UNPACKS_TOO_LARGE) from None
     except Exception as exc:
         logger.info("could not read %s: %s", path.name, type(exc).__name__)
         raise UnsupportedFileError(UNREADABLE) from None
@@ -195,6 +206,33 @@ def _join_capped(parts: Iterable[str], max_chars: int | None, separator: str = "
         if max_chars is not None and size > max_chars:
             break
     return separator.join(kept)
+
+
+def _row_text(cells: list[str], max_chars: int | None) -> str:
+    """Join the cells of a row by tabs, stopping past `max_chars` as :func:`_join_capped` does.
+
+    Many cells of an Office file can hold one long text that the file keeps once, so a single row
+    can come to gigabytes.
+
+    Raises:
+        TooMuchError: for a row longer than any text that is read whole.
+    """
+    limit = MAX_TEXT_CHARS if max_chars is None else max_chars
+    if sum(map(len, cells)) + len(cells) <= limit:
+        return "\t".join(cells)
+    if max_chars is None:
+        raise TooMuchError
+    return _join_capped((cell[: max_chars + 1] for cell in cells), max_chars, "\t")
+
+
+def _within_reason(parts: Iterable[str]) -> Iterator[str]:
+    """Pass the rows and paragraphs of an Office file on until they come to too much text."""
+    size = 0
+    for part in parts:
+        size += len(part)
+        if size > MAX_TEXT_CHARS:
+            raise TooMuchError
+        yield part
 
 
 def decode(raw: bytes, *, strict: bool = False) -> str:
@@ -352,19 +390,30 @@ def _from_docx(path: Path, max_chars: int | None) -> str:
     from docx import Document
 
     refuse_if_it_unpacks_too_far(path, streamed=lambda name: name.startswith("word/media/"))
+    check_document(path, tables=True)
     document = Document(str(path))
 
     def parts() -> Iterator[str]:
+        visited = 0
         for paragraph in document.paragraphs:
             if paragraph.text.strip():
                 yield paragraph.text
         for table in document.tables:
             for row in table.rows:
-                cells = [cell.text.strip() for cell in row.cells]
+                # A merged cell comes once for every column it spans, and its text is read once.
+                texts: dict[int, str] = {}
+                cells = []
+                for cell in row.cells:
+                    if id(cell._tc) not in texts:
+                        texts[id(cell._tc)] = cell.text.strip()
+                    cells.append(texts[id(cell._tc)])
+                visited += len(cells)
+                if visited > MAX_XLSX_CELLS:
+                    raise TooMuchError
                 if any(cells):
-                    yield "\t".join(cells)
+                    yield _row_text(cells, max_chars)
 
-    return _join_capped(parts(), max_chars)
+    return _join_capped(_within_reason(parts()), max_chars)
 
 
 def _from_xlsx(path: Path, max_chars: int | None) -> str:
@@ -374,7 +423,11 @@ def _from_xlsx(path: Path, max_chars: int | None) -> str:
         path, streamed=lambda name: name.startswith(("xl/worksheets/", "xl/media/"))
     )
     refuse_strict_workbook(path)
-    workbook = load_workbook(str(path), read_only=True, data_only=True)
+    return _workbook_text(load_workbook(str(path), read_only=True, data_only=True), max_chars)
+
+
+def _workbook_text(workbook: Any, max_chars: int | None) -> str:
+    """The text of a workbook opened for reading."""
 
     def parts() -> Iterator[str]:
         visited = 0
@@ -392,10 +445,10 @@ def _from_xlsx(path: Path, max_chars: int | None) -> str:
                 while values and not values[-1].strip():
                     values.pop()
                 if values:
-                    yield "\t".join(values)
+                    yield _row_text(values, max_chars)
 
     try:
-        return _join_capped(parts(), max_chars)
+        return _join_capped(_within_reason(parts()), max_chars)
     finally:
         workbook.close()
 

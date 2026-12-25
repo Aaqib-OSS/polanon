@@ -26,7 +26,7 @@ from polanon.docs import (
 )
 from polanon.docs import extract as extract_module
 from polanon.types import MaskingUnavailableError
-from tests.docs_files import archive_text, pdf_with_text
+from tests.docs_files import archive_text, pdf_with_text, workbook_of
 
 PESEL = "50810112354"
 OTHER_PESEL = "55831212340"
@@ -1121,3 +1121,70 @@ def test_a_strict_workbook_is_refused_rather_than_copied_empty(tmp_path, anonymi
     assert not target.exists()
     with pytest.raises(UnsupportedFileError, match=UNREADABLE):
         extract_text(source)
+
+
+# --- hostile files ---
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        '<mergeCells count="1"><mergeCell ref="A1:J50000"/></mergeCells>',
+        '<hyperlinks><hyperlink ref="A1:J50000" location="A1"/></hyperlinks>',
+    ],
+)
+def test_a_workbook_that_merges_or_links_a_whole_sheet_is_refused(tmp_path, anonymizer, after):
+    pytest.importorskip("openpyxl")
+    source = tmp_path / "bomba.xlsx"
+    workbook_of(source, '<row r="1"><c r="A1"><v>1</v></c></row>', after=after)
+    with pytest.raises(UnsupportedFileError) as refused:
+        mask_file(source, tmp_path / "kopia.xlsx", anonymizer)
+    assert refused.value.reason == "unpacks_too_large"
+    assert not (tmp_path / "kopia.xlsx").exists()
+    assert "1" in extract_text(source)  # reading for text builds no merged cells
+
+
+def test_a_document_with_a_cell_wider_than_any_table_is_refused(tmp_path):
+    pytest.importorskip("docx")
+    from docx import Document
+    from docx.oxml.ns import qn
+
+    document = Document()
+    cell = document.add_table(1, 1).cell(0, 0)
+    cell.text = "a"
+    cell._tc.get_or_add_tcPr().get_or_add_gridSpan().set(qn("w:val"), "50000")
+    source = tmp_path / "bomba.docx"
+    document.save(str(source))
+    with pytest.raises(UnsupportedFileError) as refused:
+        extract_text(source)
+    assert refused.value.reason == "unpacks_too_large"
+
+
+def test_one_long_string_in_many_cells_is_refused_before_it_is_masked(tmp_path):
+    """A file of 10 KB came to 25 million characters; its beginning can still be read."""
+    pytest.importorskip("openpyxl")
+    source = tmp_path / "bomba.xlsx"
+    rows = "".join(f'<row r="{n}"><c r="A{n}" t="s"><v>0</v></c></row>' for n in range(1, 252))
+    workbook_of(source, rows, strings=f"<si><t>{'tak ' * 25_000}</t></si>")
+    for read in (
+        lambda: extract_text(source, max_chars=None),
+        lambda: mask_file(source, tmp_path / "kopia.xlsx", Anonymizer([])),
+    ):
+        with pytest.raises(UnsupportedFileError) as refused:
+            read()
+        assert refused.value.reason == "unpacks_too_large"
+    assert extract_text(source, max_chars=1000).endswith("document truncated ...]")
+
+
+@pytest.mark.parametrize("name", ["MAX_HELD_CELLS", "MAX_XML_ELEMENTS"])
+def test_a_file_too_dense_to_hold_in_memory_is_refused(tmp_path, anonymizer, monkeypatch, name):
+    from polanon.docs import _cells
+
+    monkeypatch.setattr(_cells, name, 3)
+    if name == "MAX_HELD_CELLS":
+        source = _workbook(tmp_path, lambda workbook: workbook.active.append([1, 2, 3, 4]))
+    else:
+        source = _docx(tmp_path, lambda document: document.add_paragraph("a"))
+    with pytest.raises(UnsupportedFileError) as refused:
+        mask_file(source, tmp_path / f"kopia{source.suffix}", anonymizer)
+    assert refused.value.reason == "unpacks_too_large"

@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from polanon.docs._cells import check_workbook, refuse_long_text
 from polanon.docs._segments import MASKED_TOKEN_RE, Run, Segment, single
 
 #: A string in a formula, its quotes doubled inside: ``"Jan ""Janek"" Kowalski"``.
@@ -33,9 +34,14 @@ _CHART_CACHES = frozenset({"strCache", "numCache", "multiLvlStrCache"})
 
 
 def load(path: Path) -> Any:
-    """Read a workbook for masking, its rich text and, for an .xlsm, its macros kept."""
+    """Read a workbook for masking, its rich text and, for an .xlsm, its macros kept.
+
+    Raises:
+        TooMuchError: for a workbook that would fill the memory; it is not read then.
+    """
     from openpyxl import load_workbook
 
+    check_workbook(path)
     return load_workbook(str(path), keep_vba=path.suffix.lower() == ".xlsm", rich_text=True)
 
 
@@ -44,6 +50,10 @@ def segments(workbook: Any) -> list[Segment]:
 
     Collecting them also clears the authors of comments and of the file, drops the copies of
     cells that charts keep, and leaves pivot tables out.
+
+    Raises:
+        TooMuchError: when the cells come to more text than is masked, as when many of them point
+            to one long string.
     """
     found: list[Segment] = []
     extras: list[Segment] = []
@@ -58,6 +68,7 @@ def segments(workbook: Any) -> list[Segment]:
             extras.extend(_chart(chart))
     found.extend(extras)
     found.extend(_properties(workbook))
+    refuse_long_text(len(segment.text) + len(segment.end) for segment in found)
     return found
 
 

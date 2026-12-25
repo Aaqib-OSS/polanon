@@ -105,6 +105,12 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   `extract_text` reads a workbook or a CSV file, "Data urodzenia" stands rows above its dates, and
   they went out in clear. The dates of such a column are now birth dates, also as `12.03.85` and
   `1985/03/12`, up to a blank line or a heading of other dates in the same column.
+- **A small Office file that fills the memory is refused.** One merged range over a whole sheet, 5 KB,
+  or a DOCX table cell a billion columns wide took all the memory there was, and one long string
+  that a thousand cells point to, 10 KB, came to 100 million characters to mask. Such a file now
+  raises `UnsupportedFileError` with `unpacks_too_large`, unread. The README gives the limits;
+  **a real workbook of over a million cells, or a file of over 20 million characters, is refused by
+  them too.** `extract_text` with its `max_chars` still reads the beginning of the latter.
 
 ## [0.5.2] - 2026-12-20
 

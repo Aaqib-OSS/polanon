@@ -255,7 +255,11 @@ masked ones when the file is opened. Pictures inside a document, the names of sh
 formulas refer to, and file names stay as they are.
 
 A file gets the safeguards an upload to a server would: an Office file that declares it unpacks
-past 200 MB, or past 64 MB of XML read whole, is refused unread, a picture of more than 50 million
+past 200 MB, or past 64 MB of XML read whole, is refused unread, and so is one that asks for far more
+than it holds: a masked workbook with over 1,000,000 cells, or merged ranges and links over 250,000
+of them, a DOCX of over 2,000,000 XML elements, a DOCX read as text with a cell 16,384 columns wide,
+and either file when its text comes to over 20 million characters. The reason is
+`unpacks_too_large`. A picture of more than 50 million
 pixels is not given to OCR, and a damaged file is reported as unreadable without quoting it. OCR
 needs the `ocr` extra and the tesseract program with its Polish data, which pip cannot install:
 `apt install tesseract-ocr tesseract-ocr-pol` on Debian and Ubuntu, or tesseract's installer for

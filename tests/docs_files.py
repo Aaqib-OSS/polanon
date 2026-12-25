@@ -52,3 +52,32 @@ def archive_text(path: Path) -> str:
         return "\n".join(
             archive.read(name).decode("utf-8", errors="replace") for name in archive.namelist()
         )
+
+
+def workbook_of(path: Path, rows: str, *, strings: str = "", after: str = "") -> None:
+    """Write a workbook whose one sheet holds this XML: its rows, and what follows them."""
+    from openpyxl import Workbook
+
+    workbook = Workbook()
+    workbook.active["A1"] = "x"
+    workbook.save(str(path))
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    parts = {
+        "xl/worksheets/sheet1.xml": (
+            f'<worksheet xmlns="{main}"><sheetData>{rows}</sheetData>{after}</worksheet>'
+        ),
+        "xl/sharedStrings.xml": f'<sst xmlns="{main}">{strings or "<si><t>x</t></si>"}</sst>',
+    }
+    with zipfile.ZipFile(path) as archive:
+        members = {name: archive.read(name) for name in archive.namelist()}
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in members.items():
+            if name == "[Content_Types].xml" and b"sharedStrings" not in data:
+                kind = (
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"
+                )
+                part = f'<Override PartName="/xl/sharedStrings.xml" ContentType="{kind}"/></Types>'
+                data = data.replace(b"</Types>", part.encode())
+            archive.writestr(name, parts.pop(name, data))
+        for name, text in parts.items():
+            archive.writestr(name, text)

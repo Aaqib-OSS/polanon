@@ -271,6 +271,11 @@ jako nieczytelny bez cytowania jego treści. OCR potrzebuje dodatku `ocr` oraz p
 z polskimi danymi, których pip nie zainstaluje: `apt install tesseract-ocr tesseract-ocr-pol` na
 Debianie i Ubuntu albo instalator tesseracta dla Windows z zaznaczonym językiem polskim.
 
+Tak samo z powodem `unpacks_too_large` odrzucany jest plik, który każe zbudować dużo więcej, niż sam
+zawiera: maskowany skoroszyt z ponad 1 000 000 komórek albo ze scaleniami i linkami na ponad 250 000
+komórek, DOCX z ponad 2 000 000 elementów XML, DOCX czytany jako tekst z komórką szerszą niż 16 384
+kolumny oraz każdy z tych plików, gdy jego tekst ma ponad 20 milionów znaków.
+
 ## Strumieniowanie
 
 Dostawca modelu przesyła odpowiedź strumieniowo w dowolnych fragmentach, więc `<OSOBA_1>` może
