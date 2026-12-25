@@ -131,7 +131,7 @@ class _TokenAllocator:
         )
         # A store may give the mapping back in another order, and the oldest token of a person is
         # the one with the lowest number in any.
-        for token, value in sorted(existing_mapping.items(), key=_age):
+        for token, value in sorted(existing_mapping.items(), key=lambda entry: _number(entry[0])):
             holder = surname_holder(token)
             if holder is not None:
                 self._reserve(holder)  # the number stays the person's, whatever the mapping lost
@@ -321,12 +321,15 @@ class _TokenAllocator:
 _CASE_ORDER: list[str | None] = [None, *CASE_NAMES]
 
 
-def _age(entry: tuple[str, str]) -> int:
-    """The number of a mapping's token, which tells the order numbered tokens were given in."""
-    match = TOKEN_RE.fullmatch(entry[0])
-    if match is None or len(match["n"]) > _COUNTED_DIGITS:
-        return int(10**_COUNTED_DIGITS)
-    return int(match["n"])
+def _number(token: str) -> int:
+    """The number of a token, which tells the order numbered tokens were given in.
+
+    Read without the pattern of a token, since every text reads the whole mapping.
+    """
+    digits = token[token.rfind("_") + 1 : -1]
+    if digits.isdecimal() and len(digits) <= _COUNTED_DIGITS:
+        return int(digits)
+    return int(10**_COUNTED_DIGITS)
 
 
 def _base(token: str) -> str:
