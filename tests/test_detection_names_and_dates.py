@@ -405,3 +405,63 @@ def test_a194_no_listed_word_is_a_common_surname_of_the_rules():
     assert len(listed) == len(set(listed))
     assert [word for word in listed if word != names_pl.fold(word)] == []
     assert set(listed).isdisjoint(names_pl._SURNAME_FORMS)
+
+
+# --- A195: a family in the genitive or the accusative, told from the town by its sentence ---
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("Adam Sokół", "Zaprosiliśmy Sokołów na spotkanie."),
+        ("Adam Sokół", "Wczoraj zaproszono Sokołów."),
+        ("Adam Sokół", "Sąd wezwał Sokołów na rozprawę."),
+        ("Adam Sokół", "Reprezentuję Sokołów w sporze."),
+        ("Adam Sokół", "Nie znam Sokołów."),
+        ("Adam Sokół", "Nie zastaliśmy Sokołów w domu."),
+        ("Adam Sokół", "W domu nie ma Sokołów."),
+        ("Adam Sokół", "Sokołów nie było."),
+        ("Adam Sokół", "Sokołów nie ma w domu."),
+        ("Adam Sokół", "Sokołów wczoraj nie zastano."),
+        ("Adam Sokół", "Wczoraj Sokołów nie było."),
+        ("Adam Sokół", "Pismo odebrał syn Sokołów."),
+        ("Adam Wąż", "Wężów nie było."),
+        ("Adam Wąż", "Zaprosiliśmy Wężów."),
+        ("Anna Kowalska", "Kowalskich nie było w domu."),
+    ],
+)
+def test_a195_a_family_is_masked_where_the_sentence_tells_it_from_a_town(name, text):
+    found = masked(f"Klient: {name}. {text}")
+    assert found.count("<OSOBA_") == 2
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("Adam Sokół", "Jedziemy do Sokołowa."),
+        ("Adam Sokół", "Odwiedziliśmy Sokołów."),
+        ("Adam Sokół", "Zaprasza Sokołów."),
+        ("Adam Sokół", "Reprezentuje Sokołów."),
+        ("Adam Sokół", "Zaprosiliśmy Sokołów Podlaski do projektu."),
+        ("Adam Sokół", "Sokołów leży na Mazowszu."),
+        ("Adam Sokół", "Sokołów nie ma szpitala."),
+        ("Adam Sokół", "Sokołów nie będzie stolicą."),
+        ("Adam Sokół", "Sokołów nie jest duży."),
+        ("Adam Sokół", "Miasto Sokołów nie było stolicą."),
+        ("Adam Sokół", "Przez Sokołów nie jechaliśmy."),
+        ("Adam Sokół", "Nie tylko Sokołów się rozwija."),
+        ("Adam Sokół", "Trasa Sokołów - Siedlce."),
+        ("Adam Wąż", "Wężów jest tu pełno, wężów nie było."),
+        ("Anna Kowalska", "Kowalskich narzędzi użyto."),
+    ],
+)
+def test_a195_a_town_and_an_ordinary_word_stay(name, text):
+    assert masked(f"Klient: {name}. {text}").endswith(text)
+
+
+@pytest.mark.parametrize("piece", ["Sokołów nie ", "nie znam Sokołów ", "Sokołów wczoraj "])
+def test_a195_many_mentions_of_a_family_are_read_in_linear_time(piece):
+    masked("warm up")
+    started = time.perf_counter()
+    ANONYMIZER.anonymize_sync("Klient: Adam Sokół. " + piece * (20_000 // len(piece)))
+    assert time.perf_counter() - started < 5

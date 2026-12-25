@@ -735,7 +735,9 @@ def family_forms(surname: str, *, opening: bool = False) -> list[str]:
     Args:
         surname: the surname in the nominative, as written.
         opening: only the forms that may open a sentence, "Wężowie": no animal and no trade ends
-            that way, while "Wężom" opens a sentence about snakes as often as about a family.
+            that way, while "Wężom" opens a sentence about snakes as often as about a family. The
+            genitive, "Wężów" or "Kowalskich", comes with them and opens one only where
+            :func:`capital_opens_a_sentence` reads "nie było" after it.
     """
     key = surname.lower()
     if len(key) < 3 or not key.isalpha():
@@ -743,13 +745,15 @@ def family_forms(surname: str, *, opening: bool = False) -> list[str]:
     forms: set[str] = set()
     adjectival = _ADJECTIVAL.search(fold(key))
     if adjectival is not None and adjectival["ending"] in ("i", "a"):
-        if is_common_adjective(surname) or opening:
+        if is_common_adjective(surname):
             return []
         stem = key[:-1]  # "kowalsk"
-        forms = {stem + "ich", stem + "im", stem + "imi", stem[:-1] + "cy"}
+        forms = {stem + "ich"}
+        if not opening:
+            forms |= {stem + "im", stem + "imi", stem[:-1] + "cy"}
     elif _declines_as_a_noun(surname) or _declines_like_duda(surname):
         stems = frozenset({key[:-1]}) if key.endswith("a") else _noun_surname_stems(key)
-        endings = _FAMILY_ENDINGS[:1] if opening else _FAMILY_ENDINGS
+        endings = _FAMILY_ENDINGS[:2] if opening else _FAMILY_ENDINGS
         forms = {stem + ending for stem in stems for ending in endings}
     if not opening and key[-1] in "ay" and adjectival is None and key[-2] not in _VOWELS:
         stem = key[:-1]
@@ -810,14 +814,18 @@ def capital_tells_a_name(text: str, start: int, end: int) -> bool:
     names a kind of place, as in "Góry Sowie". "dla Adama Kozła" and "dr. Sowie" read as a person
     too.
 
-    Of a family's plural, "Sokołów" counts only after a word that tells it from the town, "u
-    Sokołów", and "Kurowie" not after "w".
+    Of a family's plural, "Sokołów" counts only where the words around it tell it from the town, "u
+    Sokołów", "zaprosiliśmy Sokołów" or "Sokołów nie było", and "Kurowie" not after "w".
     """
     if _opens_a_sentence(text, start):
         return False
     before = _WORD_BEFORE.search(text, max(0, start - _LOOK_BACK), start)
     previous = "" if before is None else fold(before[1])
-    if _FAMILY_OR_TOWN.search(text, start, end) and previous not in _BEFORE_A_FAMILY:
+    if (
+        _FAMILY_OR_TOWN.search(text, start, end)
+        and previous not in _BEFORE_A_FAMILY
+        and not _a_family_is_meant(text, start, end, "" if before is None else before[1].lower())
+    ):
         return False
     if _FAMILY_OR_IN_A_TOWN.search(text, start, end) and previous in ("w", "we"):
         return False
@@ -839,9 +847,65 @@ _BEFORE_A_FAMILY = frozenset(
         """
         u do od dla bez wobec oprocz panstwa panstwo malzenstwa malzenstwo rodzina rodziny
         rodzinie rodzine dom domu dzieci synowie corki
+        wsrod sposrod obok kolo zamiast wzgledem oboje obojga syn syna synowi corka corke
+        corce dziecko dziecka brat brata siostra siostry sasiad sasiada sasiedzi sasiadow
+        mieszkanie mieszkaniu pelnomocnik pelnomocnika
         """
     )
 )
+#: Verbs, folded, whose object is people, in the forms a town could not be the subject of: "Zaprasza
+#: Sokołów" may be the town inviting. "Odwiedziliśmy Sokołów" and "znamy Sokołów" may be the town.
+_DONE_TO_PEOPLE = re.compile(
+    r"(?:zapro(?:s|sz)|zaprasza|poprosi|przepro(?:s|sz)|przeprasza|(?:po|za)wiad[ao]mi|zawiadamia"
+    r"|powiadamia|po?informowa|informuj|przekona|pozdrowi|pozdrawia|(?:przy|po)?wita|ugosci"
+    r"|spotka|spotyka|zasta|zatrudni|zatrudnia|zwolni|zwalnia|pozwa|pozywa|przeslucha"
+    r"|przesluchuj|oskarzy|oskarza|wezwa|wzywa|reprezentowa|reprezentuj|wyprosi|przyprowadzi)"
+    r"(?:[^\W\d_]*(?:lismy|lysmy|l[ae]m|l[aoiy]?|my|ja|no|to|cie|ac|ic|c|m|j)|eni[eau]|ani[eau])"
+)
+#: "Not" before a verb puts its object in the genitive, where the town is "Sokołowa": "nie znam
+#: Sokołów", "nie ma Sokołów", "Sokołów nie było", "Sokołów wczoraj nie zastano". The verb is one
+#: the town cannot be the subject of, "Sokołów nie ma szpitala": in the first person, without a
+#: person, or "ma" with where people are.
+_NO_SUBJECT = (
+    r"(?:by[łl]o|sta[ćc]|znam"
+    r"|[^\W\d_]{2,}(?:[łl][ae]m|li[śs]my|[łl]y[śs]my|[aeiy]my|[ao]no|[ęe]to))\b"
+)
+_NOT_BEFORE_A_FAMILY = re.compile(
+    rf"(?<![^\W\d_])(?i:nie[ \t\u00a0]+(?:{_NO_SUBJECT}|(?:ma|b[ęe]dzie|wida[ćc])\b))[ \t\u00a0]+$"
+)
+_NOT_AFTER_A_FAMILY = re.compile(
+    r"(?i:(?:[ \t\u00a0]+(?!nie\b|i\b|oraz\b|a\b)[^\W\d_]+)?[ \t\u00a0]+nie[ \t\u00a0]+"
+    rf"(?:{_NO_SUBJECT}|(?:ma|b[ęe]dzie)"
+    r"(?=[ \t\u00a0]*(?:[.!?]|$)|[ \t\u00a0]+(?:w[ ]+domu|tu|tutaj|tam)\b)))"
+)
+
+
+#: What stands before a town's name in the nominative or accusative: "Miasto Sokołów nie było
+#: stolicą", "przez Sokołów nie jechaliśmy".
+_BEFORE_A_TOWN = frozenset(
+    ["miasto", "gmina", "powiat", "wieś", "stacja", "klub", "przez", "na", "w", "za", "pod", "nad"]
+)
+
+
+def _a_family_is_meant(text: str, start: int, end: int, previous: str) -> bool:
+    """Whether the words around "Sokołów" tell the family from the town and its accusative.
+
+    `previous` is the word before it, in lowercase.
+    """
+    if previous in _BEFORE_A_TOWN:
+        return False
+    # "reprezentuję" is the first person and "reprezentuje" may be the town's: folded, both are one
+    verb = fold(previous.replace("ę", "em"))
+    return (
+        _DONE_TO_PEOPLE.fullmatch(verb) is not None
+        or _NOT_BEFORE_A_FAMILY.search(text, max(0, start - _LOOK_BACK), start) is not None
+        or _NOT_AFTER_A_FAMILY.match(text, end) is not None
+    )
+
+
+#: A family's genitive, which opens a sentence only before "nie było".
+_FAMILY_GENITIVE = re.compile(r"(?i:ów|[sc]kich|dzkich)$")
+
 #: "w Kurowie" is the town of Kurów, "w Kozłach" a village.
 _FAMILY_OR_IN_A_TOWN = re.compile(r"(?:owie|ach|OWIE|ACH)$")
 
@@ -853,8 +917,11 @@ def capital_opens_a_sentence(text: str, start: int, end: int) -> bool:
     declines, Polish letters and all, and in a case a sentence may open with: "Wróbla nie było",
     "Dudzie wysłałem ofertę"; see :data:`OPENING_CASES`. Not before another capitalised word
     other than a first name or a form of address, where the two are a name of another kind:
-    "Sowie Góry" is a place. "Wróbla Pawła nie było" names a person.
+    "Sowie Góry" is a place. "Wróbla Pawła nie było" names a person. A family opens one in the
+    genitive only as "Sokołów nie było": "Sokołów leży na Mazowszu" is the town.
     """
+    if _FAMILY_GENITIVE.search(text, start, end) and not _NOT_AFTER_A_FAMILY.match(text, end):
+        return False
     return _opens_a_sentence(text, start) and not _another_name_after(text, end)
 
 
