@@ -325,7 +325,7 @@ def _age(entry: tuple[str, str]) -> int:
     """The number of a mapping's token, which tells the order numbered tokens were given in."""
     match = TOKEN_RE.fullmatch(entry[0])
     if match is None or len(match["n"]) > _COUNTED_DIGITS:
-        return 10**_COUNTED_DIGITS
+        return int(10**_COUNTED_DIGITS)
     return int(match["n"])
 
 
