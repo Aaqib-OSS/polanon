@@ -28,8 +28,10 @@ from functools import lru_cache
 from polanon import _inflection
 from polanon._canonical import base_form
 from polanon._matching import skeleton
+from polanon._view import as_read
 from polanon.allowlist import WELL_KNOWN_NAMES
 from polanon.guards.names_pl import (
+    NAME_FORMS,
     OPENING_CASES,
     declined_surname_nominatives,
     family_forms,
@@ -155,7 +157,35 @@ def _parts_and_forms(
             and fold(handle).replace("-", "") not in _WELL_KNOWN_HANDLES
         ):
             return (handle,), (), ()
-    return (), (), ()
+    return _shorter_numbers(value, entity_type), (), ()
+
+
+#: A Polish phone number with its country code, and a Polish IBAN or NIP with its "PL".
+_WITH_COUNTRY_CODE = re.compile(r"\(?(?:\+|00)?48\)?(?=(?:\D{0,3}\d){9}\D*$)")
+_WITH_COUNTRY = re.compile(r"(?i)PL(?=(?:(?:[\s-]?\d){26}|(?:[\s-]?\d){10})$)")
+
+
+def _shorter_numbers(value: str, entity_type: str) -> tuple[str, ...]:
+    """Return a number as it is also written: without its +48 or PL, a PESEL without its zeros.
+
+    "601-234-567" is the phone masked as "+48 601 234 567". The guards read it on their own, and
+    the last check before a call, which runs none, told nothing of it.
+    """
+    read = as_read(value).strip()
+    if entity_type == "PHONE":
+        without = _WITH_COUNTRY_CODE.match(read)
+    elif entity_type in ("IBAN", "NIP"):
+        without = _WITH_COUNTRY.match(read)
+    elif entity_type == "PESEL":
+        digits = re.sub(r"\D", "", read)
+        shorter = digits.lstrip("0")
+        return (shorter,) if len(digits) == 11 and 8 <= len(shorter) <= 10 else ()
+    else:
+        return ()
+    if without is None:
+        return ()
+    # Its digits alone: the search takes the spaces and hyphens between digits out of the text.
+    return (re.sub(r"\D", "", read[without.end() :]),)
 
 
 def _declined_surname(value: str, parts: list[str]) -> list[str]:
@@ -208,9 +238,10 @@ _SEPARATORS = (".", "_", "-")
 
 #: A word written as a login or a handle is: small letters and digits, with dots, "_" or "-".
 _LOGIN = re.compile(r"(?<![\w.-])[a-z0-9ąćęłńóśźż][a-z0-9ąćęłńóśźż._-]*[a-z0-9ąćęłńóśźż](?![\w-])")
-#: What a login adds to a surname: an initial or two before it, then maybe a dot, "_" or "-";
-#: after it, maybe one of those and then an initial or two, then maybe digits. Letters glued
-#: straight on are left out: "malinowskie" may be an adjective as much as a login.
+#: What a login adds to a surname: an initial or two before it, then maybe a dot, "_" or "-", or a
+#: whole first name and one of those; after it, maybe one of those and then an initial or two, then
+#: maybe digits. Letters glued straight on are left out: "malinowskie" may be an adjective as much
+#: as a login.
 _LOGIN_BEFORE = re.compile(r"(?:[a-z]{1,2}[._-]?)?")
 _LOGIN_AFTER = re.compile(r"(?:[._-][a-z]{1,2})?\d*")
 
@@ -263,8 +294,9 @@ def _made_of(word: str, surname: str) -> bool:
     separated = before.endswith(_SEPARATORS) or after.startswith(_SEPARATORS)
     if len(surname) < MIN_LOGIN_SURNAME and not separated:
         return False
+    named = before[-1:] in _SEPARATORS and before[:-1] in NAME_FORMS  # "jan.wichrowski"
     return (
         bool(before or after)
-        and _LOGIN_BEFORE.fullmatch(before) is not None
+        and (named or _LOGIN_BEFORE.fullmatch(before) is not None)
         and _LOGIN_AFTER.fullmatch(after) is not None
     )
