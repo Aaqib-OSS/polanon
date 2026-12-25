@@ -9,21 +9,23 @@ the history to the last tool result, and it refuses with
 
 from __future__ import annotations
 
-import json
 import re
+import threading
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
+from polanon._json import json_container, json_strings, json_written
 from polanon._matching import CASED_TOKEN_RE, held_type
 from polanon.guards._fields import kind_of, names_a_street
 from polanon.guards.denylist import DenylistGuard
 from polanon.guards.recognizers_pl import is_valid_pesel
 from polanon.guards.secrets import credential_kind, key_words, says_about_a_value
 from polanon.leaks import digits_of, known_numbers
-from polanon.output_sweep import SweepReport
-from polanon.stream_restore import StreamRestorer, restored, tokens_written
+from polanon.output_sweep import SweepReport, unknown_tokens
+from polanon.stream_restore import StreamRestorer, restored
 from polanon.types import MaskingUnavailableError
 
 if TYPE_CHECKING:
@@ -132,7 +134,8 @@ class MaskedTurn:
     One mapping serves the whole turn, so the history, the question and every tool result give a
     value the same token. The mapping grows in place: a restorer taken before a tool result was
     masked still knows that result's tokens. Start one turn per call to the model, or keep one per
-    conversation together with its mapping; a turn is not meant to be shared between threads.
+    conversation together with its mapping. Threads may share a turn: it masks one text at a time,
+    so tools that run at once cannot give one token to two people.
 
     Every ``mask`` method refuses with :class:`~polanon.types.MaskingUnavailableError` when a
     detector fails, and returns nothing half masked.
@@ -192,6 +195,7 @@ class MaskedTurn:
         self._mapping: dict[str, str] = dict(mapping or {})
         self._unknown_blocks = unknown_blocks
         self._plain_input = plain_input
+        self._lock = threading.Lock()
         self._numbers: tuple[int, dict[str, tuple[str, str]]] = (-1, {})
 
     @property
@@ -212,13 +216,14 @@ class MaskedTurn:
             return text
         if self._plain_input:
             text = _defused(text)
-        try:
-            result = self._anonymizer.anonymize_sync(text, self._mapping)
-        except MaskingUnavailableError:
-            raise
-        except Exception as exc:
-            raise MaskingUnavailableError(_failure(exc)) from exc
-        self._mapping.update(result.mapping)
+        with self._lock:  # a token is new until it is in the mapping
+            try:
+                result = self._anonymizer.anonymize_sync(text, self._mapping)
+            except MaskingUnavailableError:
+                raise
+            except Exception as exc:
+                raise MaskingUnavailableError(_failure(exc)) from exc
+            self._mapping.update(result.mapping)
         return result.anonymized
 
     def mask_data(self, value: Any, *, default: Callable[[Any], Any] | None = None) -> Any:
@@ -233,6 +238,7 @@ class MaskedTurn:
         Args:
             value: the value to mask; it is not modified.
             default: turns an object that is not JSON-like into one, such as ``str`` for dates.
+                What it returns goes through it again where it holds such an object itself.
 
         Raises:
             TypeError: for an object that is not JSON-like when no `default` is given. Converted
@@ -240,13 +246,17 @@ class MaskedTurn:
             MaskingUnavailableError: when masking fails.
 
         A value recognised in one string is masked in every other one, also in a string that
-        comes before it, such as a name in a list of tags ahead of the sentence that names it.
+        comes before it, such as a name in a list of tags ahead of the sentence that names it. A
+        value masked in an earlier call is not masked again, so mask the results of all the tools
+        one request answers together, as a list or by :meth:`mask_messages`: masked one by one, a
+        surname only the second result tells for a name goes out in the first.
         """
-        return settled(
-            [value],
-            lambda item: masked_strings(item, self.mask, default, self._known_numbers),
-            self._size,
-        )[0]
+        with _not_too_deep():
+            return settled(
+                [value],
+                lambda item: masked_strings(item, self.mask, default, self._known_numbers),
+                self._size,
+            )[0]
 
     def mask_messages(self, messages: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
         """Mask a list of chat messages written for the Anthropic or the OpenAI API.
@@ -267,6 +277,9 @@ class MaskedTurn:
         message the mapping grew during or after is masked once more, from its original, with the
         whole mapping, until the mapping stops growing or :data:`MASKING_PASSES` passes are done.
 
+        With ``unknown_blocks="drop"``, a message whose every block is left out is left out too,
+        since the APIs refuse one with no content; one that calls tools or answers a call stays.
+
         Args:
             messages: plain dictionaries, oldest first. They are not modified.
 
@@ -275,7 +288,18 @@ class MaskedTurn:
                 while `unknown_blocks` is "raise". Nothing of the list may be sent then.
         """
         originals = list(messages)
-        return settled(originals, lambda message: self._message(message, self.mask), self._size)
+        return without_emptied(originals, self.mask_each(originals))
+
+    def mask_each(self, messages: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+        """Mask messages as :meth:`mask_messages` does, and return one for each, emptied ones too.
+
+        For a caller that pairs them with the originals; :func:`without_emptied` takes the emptied
+        ones out afterwards.
+        """
+        with _not_too_deep():
+            return settled(
+                list(messages), lambda message: self._message(message, self.mask), self._size
+            )
 
     def _size(self) -> int:
         return len(self._mapping)
@@ -294,11 +318,20 @@ class MaskedTurn:
         A name the rules cannot decline for sure comes back as written, and so does any other
         value; the case is dropped.
 
+        A text that is a JSON object or array stays one: a value is put into its strings escaped,
+        `Zakład "Wichura"` with its quotes, also in a JSON text inside another. A stream cannot
+        tell, so :meth:`stream_restorer` takes `escape`.
+
         Args:
             text: an answer, or any text with the turn's tokens.
             as_held: give every value as it was masked, the case dropped, as
                 :meth:`restore_data` describes.
         """
+        try:
+            if json_container(text) is not None:
+                return json_strings(text, lambda held: self.restore(held, as_held=as_held))
+        except RecursionError:
+            pass  # nested past what the parser reads: restored as any other text
         return restored(text, self._mapping, as_held=as_held)
 
     def restore_data(self, value: Any, *, as_held: bool = False) -> Any:
@@ -327,27 +360,48 @@ class MaskedTurn:
             return tuple(self.restore_data(item, as_held=as_held) for item in value)
         return value
 
-    def stream_restorer(self) -> StreamRestorer:
+    def stream_restorer(self, *, escape: Callable[[str], str] | None = None) -> StreamRestorer:
         """Return a restorer for one streamed answer, which keeps a token split across chunks whole.
 
-        Take a new one for every response the model streams.
+        Take a new one for every answer the model streams. One answer cut short by a limit of
+        tokens and carried on by another call keeps its restorer: feed it the rest, and call
+        ``flush()`` only at the end, or a token cut between the two calls stays in halves.
+
+        Args:
+            escape: applied to every value put back. An answer in JSON or a tool's arguments
+                streamed as text need ``lambda value: json.dumps(value)[1:-1]``, or a value with
+                a quotation mark in it breaks the JSON.
         """
-        return StreamRestorer(self._mapping)
+        return StreamRestorer(self._mapping, escape=escape)
 
     def unknown_tokens(self, text: str) -> list[str]:
-        """Return the tokens in `text` the turn never handed out, which the model made up.
+        """Return the tokens in `text` that restoring leaves in it, as the model wrote them.
+
+        They are the ones the turn never handed out, which the model made up, and those of the
+        turn it wrote in a way that is no token any more: ``<osoba_1>``, ``<OSOBA 1>``,
+        ``&lt;OSOBA_1&gt;``, ``OSOBA_1``. Those are reported, not restored: what looks like one may
+        be a tag or a name in code, where a person's data has no place. A long number in a token
+        the turn does not know may be an identifier, so it is left out: ``<PESEL_…>``.
 
         It runs no detector, so it is cheap enough for every answer; :meth:`sweep` also looks for
         personal data the answer added.
         """
-        return sorted(set(tokens_written(text)) - self._mapping.keys())
+        return self._not_its_own(unknown_tokens(text, dict(self._mapping)))
+
+    def _not_its_own(self, tokens: list[str]) -> list[str]:
+        """Leave out what the turn wrote itself: ``[OSOBA_1]``, typed text of a plain input."""
+        return [token for token in tokens if not (self._plain_input and token.startswith("["))]
 
     def sweep(self, restored_text: str) -> SweepReport:
         """Check a restored answer for invented tokens and personal data nobody sent.
 
-        It runs the turn's detectors on the answer, the language model included.
+        It runs the turn's detectors on the answer, the language model included. A value of the
+        conversation is no news to it, however the model came by it; to learn whether the model
+        wrote one without its token, run :func:`~polanon.leaked_tokens` on the answer before it is
+        restored.
         """
-        return self._anonymizer.sweep(restored_text, self._mapping)
+        report = self._anonymizer.sweep(restored_text, self._mapping)
+        return SweepReport(self._not_its_own(report.unknown_tokens), report.new_spans)
 
     def counts(self) -> dict[str, int]:
         """How many values of each type the turn masked, such as ``{"PERSON": 2, "NIP": 1}``.
@@ -460,6 +514,38 @@ class MaskedTurn:
 _REASONING_FIELDS = ("reasoning", "reasoning_content")
 #: Fields of an item of ``reasoning_details`` that say what it is or that the provider sealed.
 _SEALED_DETAIL_FIELDS = frozenset({"type", "id", "format", "index", "signature", "data"})
+
+
+def without_emptied(
+    originals: Sequence[Mapping[str, Any]], masked: Sequence[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Leave out the masked messages whose every block was left out, which no API takes.
+
+    One that calls tools keeps the calls, without content, and the result of a tool stays, empty,
+    since the call it answers is there.
+    """
+    kept: list[dict[str, Any]] = []
+    for original, message in zip(originals, masked, strict=True):
+        if message.get("content") == [] and original.get("content"):
+            if message.get("tool_calls") or message.get("function_call"):
+                message = {**message, "content": None}
+            elif message.get("role") == "tool":
+                message = {**message, "content": ""}
+            else:
+                continue
+        kept.append(message)
+    return kept
+
+
+@contextmanager
+def _not_too_deep() -> Iterator[None]:
+    """Refuse a value nested deeper than Python reads, as anything else that cannot be masked."""
+    try:
+        yield
+    except RecursionError:
+        raise MaskingUnavailableError(
+            "a value nested too deeply was not masked, so nothing may be sent to the model"
+        ) from None
 
 
 def _reasoning_detail(detail: Any, text: _Text) -> Any:
@@ -618,7 +704,10 @@ class _Walk:
             raise TypeError(
                 f"cannot mask a {type(item).__name__}: convert it first, or pass default=str"
             )
-        return _Walk(self.text, None, self.known).value(self.default(item), label)
+        converted = self.default(item)
+        if converted is item:
+            raise TypeError(f"default returned the {type(item).__name__} it was given")
+        return self.value(converted, label)
 
     def _number(self, number: float, label: _Label | None) -> Any:
         """The token of a number that identifies somebody, or the number as it is.
@@ -658,13 +747,10 @@ class _Walk:
 
 def _json_text(content: str, text: _Text, known: _KnownNumbers) -> str:
     """Mask a text that may be a JSON object or array, keeping the JSON valid."""
-    try:
-        parsed = json.loads(content)
-    except ValueError:
+    parsed = json_container(content)
+    if parsed is None:
         return text(content)
-    if isinstance(parsed, dict | list):
-        return json.dumps(masked_strings(parsed, text, known=known), ensure_ascii=False)
-    return text(content)
+    return json_written(masked_strings(parsed, text, known=known))
 
 
 def _with_known_values(anonymizer: Anonymizer, terms: list[str]) -> Anonymizer:

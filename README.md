@@ -331,7 +331,7 @@ def chat(history: list[dict], clients: list[str]) -> None:
     """One turn. `history` ends with the question; SYSTEM, TOOLS and run_tool are your own."""
     try:
         turn = anonymizer.turn(known=clients, unknown_blocks="drop")
-        messages = turn.mask_messages(history)
+        exchange = []
         while True:
             restorer = turn.stream_restorer()
             with client.messages.stream(
@@ -339,30 +339,33 @@ def chat(history: list[dict], clients: list[str]) -> None:
                 max_tokens=64000,
                 system=SYSTEM + "\n\n" + token_instructions("en"),
                 tools=TOOLS,
-                messages=messages,
+                messages=turn.mask_messages(history) + exchange,
             ) as stream:
                 for text in stream.text_stream:
                     print(restorer.feed(text), end="")
                 response = stream.get_final_message()
             print(restorer.flush())
-            messages.append({"role": "assistant", "content": response.content})
+            exchange.append({"role": "assistant", "content": response.content})
             if response.stop_reason != "tool_use":
                 return
             results = []
             for block in response.content:
                 if block.type == "tool_use":
                     result = run_tool(block.name, turn.restore_data(block.input))
-                    masked = json.dumps(turn.mask_data(result, default=str), ensure_ascii=False)
+                    content = json.dumps(result, default=str, ensure_ascii=False)
                     results.append(
-                        {"type": "tool_result", "tool_use_id": block.id, "content": masked}
+                        {"type": "tool_result", "tool_use_id": block.id, "content": content}
                     )
-            messages.append({"role": "user", "content": results})
+            exchange += turn.mask_messages([{"role": "user", "content": results}])
     except MaskingUnavailableError:
         print("Masking is on but not working, so nothing more was sent to the model.")
 ```
 
 `turn.stream_restorer()` puts the originals back as each response streams in, also a token cut
-between two events, as in [Streaming](#streaming). The tests run this example as written here
+between two events, as in [Streaming](#streaming). An answer cut short by `max_tokens` and carried
+on by another call is one answer: feed the rest to the same restorer and call `flush()` only at the
+end. For an answer in JSON pass `escape=lambda value: json.dumps(value)[1:-1]`, or a value with a
+quotation mark breaks it; `turn.restore` does so itself for a text that is JSON. The tests run this example as written here
 against the real `anthropic` SDK, offline, so it cannot drift from the library.
 
 **A turn or the lower API.** Take a turn whenever a model gets a list of messages, with tools or
@@ -374,13 +377,21 @@ stage-2 judge must run, which a turn does not take.
 
 **One mapping for the turn.** A client in the history, in the question and in a tool result is the
 same `<FIRMA_1>`. To keep the tokens from one turn to the next, start the next one with
-`anonymizer.turn(mapping=turn.mapping)`.
+`anonymizer.turn(mapping=turn.mapping)`. Threads may share a turn, but the calls of one
+conversation to `anonymize()` go one after another, each with the mapping the one before returned:
+two at once, started from one mapping, give two people the same token.
+
+**Mask together what goes out together.** A tool may return a surname no rule knows, and the next
+one, in the same request, the full name that tells it is one. So the example masks all the results
+of a request in one call, and the history again before each request; masked one by one, the
+surname in the first result would go out. What an earlier request already sent cannot be taken back.
 
 **What `mask_messages` masks.** Messages in the Anthropic or the OpenAI format: their text, the
 input of `tool_use`, tool results and the arguments of `tool_calls`, with JSON kept valid and ids
 and tool names left alone. A value recognised only in the question is masked where it stood earlier
 in the history, unrecognised. A block nothing can mask, such as an image or a model's signed
-reasoning, is refused, or left out with `unknown_blocks="drop"`. `mask_data` masks the strings in a
+reasoning, is refused, or left out with `unknown_blocks="drop"`, and so is a message with nothing
+else in it. `mask_data` masks the strings in a
 value, and a password or a birth date by the key it stands under; an object such as a date needs
 `default=str`. A number becomes a token when it is a PESEL, when its key names an identifier
 (`nip`, `telefon`, `card_number`) or when the turn already hides it, and comes back as a string.
@@ -399,8 +410,11 @@ masked: `<OSOBA_4:Kubiak>` goes out as `[OSOBA_4:<OSOBA_1>]`.
 **Refusing instead of leaking.** Whatever fails while masking raises `MaskingUnavailableError`, and
 nothing half masked comes back. `default_guards()` raises `NerModelUnavailableError`, which is one,
 when spaCy or the model is missing, and `ner_available()` tells a settings page whether they are
-installed. Once the answer is in, `turn.unknown_tokens(answer)` lists the tokens the model made up,
-and `turn.sweep(restored)` also looks for personal data the answer added.
+installed. Once the answer is in, `turn.unknown_tokens(answer)` lists the tokens the model made up
+and those it wrote so that nothing restores them, such as `<osoba_1>` or `OSOBA_1`, and
+`turn.sweep(restored)` also looks for personal data the answer added. A value of the conversation
+is no news to `sweep`; `leaked_tokens(answer, turn.mapping)`, on the answer before it is restored,
+tells whether the model wrote one without its token.
 
 ## Masking for RAG and search indexes
 
@@ -973,6 +987,7 @@ it. Store the mapping the way you would store the original document; a
 
 **Replaying a conversation?** `mask_known_values(text, mapping)` masks every value a mapping already
 holds in text that was masked earlier, such as history sent again after a new value got its token.
+The surname of a person it holds is masked on its own as well, as `<OSOBA_1:nazwisko>`.
 The same call checks a payload before it leaves: `mask_known_values(payload, mapping) == payload`
 means no value the mapping holds is left where the library would mask it. For a whole request
 body, `leaked_tokens(body, mapping)` names the tokens whose values would still go out, never the

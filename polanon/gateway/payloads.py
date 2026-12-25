@@ -14,10 +14,11 @@ from collections.abc import Callable, Collection, Mapping
 from typing import Any, Literal
 
 # The last check lived here until 0.4.2 and moved to the core, where any application can run it.
+from polanon._json import json_container, json_written
 from polanon.leaks import leaked_tokens as leaked_tokens
 from polanon.pipeline import mask_known_values
 from polanon.stream_restore import StreamRestorer, restored
-from polanon.turn import MaskedTurn, masked_strings, settled
+from polanon.turn import MaskedTurn, masked_strings, settled, without_emptied
 from polanon.types import MaskingUnavailableError
 
 #: Items of a Responses API input that carry nothing to mask: blobs the provider sealed from text
@@ -167,7 +168,7 @@ def mask_chat_request(
     known = {"messages", *defined, *_TEXT_FIELDS}
     _with_masked_pieces(turn, messages, messages=True)
     _masked_others(turn, body, messages, known)
-    masked = [_without_participant(message) for message in turn.mask_messages(messages)]
+    masked = [_without_participant(message) for message in turn.mask_each(messages)]
     out = {**body, **defined}
     for field in _TEXT_FIELDS:
         if body.get(field) is not None:
@@ -175,7 +176,8 @@ def mask_chat_request(
     others, beside = _masked_others(turn, body, messages, known)
     masked = [{**message, **extra} for message, extra in zip(masked, beside, strict=True)]
     out.update(others)
-    out["messages"] = _with_masked_pieces(turn, masked, messages=True)
+    masked = _left_to_send(messages, _with_masked_pieces(turn, masked, messages=True))
+    out["messages"] = masked
     if defined:
         out.update(_chat_definitions(out, _known_values(turn)))
     if instructions:
@@ -372,14 +374,19 @@ def mask_messages_request(
     system = body.get("system")
     leading = [{"role": "system", "content": system}] if system is not None else []
     _with_masked_pieces(turn, [*leading, *unsealed], messages=True)
-    masked = turn.mask_messages([*leading, *unsealed])
+    masked = turn.mask_each([*leading, *unsealed])
     others, beside = _masked_others(turn, body, messages, known)
     masked = _with_masked_pieces(turn, masked, messages=True)
     asked = [
         {**_without_participant(message), **extra}
         for message, extra in zip(masked[len(leading) :], beside, strict=True)
     ]
-    out = {**body, **defined, **others, "messages": _resealed(asked, sealed)}
+    out = {
+        **body,
+        **defined,
+        **others,
+        "messages": _left_to_send(messages, _resealed(asked, sealed)),
+    }
     if leading:
         out["system"] = masked[0]["content"]
     if defined:
@@ -754,15 +761,18 @@ def _unsupported(
     return value if unsupported == "pass" else None
 
 
+def _left_to_send(messages: list[Any], masked: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The masked messages but for those left with nothing; refused when no other is there."""
+    kept = without_emptied(messages, masked)
+    if not kept:
+        raise GatewayRequestError("nothing is left to send without the content left out")
+    return kept
+
+
 def _json_masked(turn: MaskedTurn, text: str) -> str:
     """Mask a text that may be a JSON object or array, keeping the JSON valid."""
-    try:
-        parsed = json.loads(text)
-    except ValueError:
-        return turn.mask(text)
-    if isinstance(parsed, dict | list):
-        return json.dumps(turn.mask_data(parsed), ensure_ascii=False)
-    return turn.mask(text)
+    parsed = json_container(text)
+    return turn.mask(text) if parsed is None else json_written(turn.mask_data(parsed))
 
 
 def _masked_others(

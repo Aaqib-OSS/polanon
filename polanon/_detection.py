@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 
+from polanon._json import encodable
 from polanon._quotes import without_quotes
 from polanon._view import View
 from polanon.guards.base import Guard
@@ -36,7 +37,8 @@ def detect(text: str, view: View | None, enabled: set[str], guards: list[Guard])
     :mod:`polanon._quotes`): the review reads the spans it was fitted on, and whatever comes
     next, the names of courts and offices, the merging and the tokens, reads the name alone.
     """
-    seen = text if view is None else view.text
+    # Half of an emoji a tool cut is no text spaCy takes: its error refused the whole call.
+    seen = encodable(text if view is None else view.text)
     found = [
         [span for span in guard.detect(seen, enabled) if _usable(span, guard, len(seen))]
         for guard in guards

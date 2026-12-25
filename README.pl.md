@@ -344,7 +344,7 @@ def chat(history: list[dict], clients: list[str]) -> None:
     """Jedna tura. `history` kończy się pytaniem; SYSTEM, TOOLS i run_tool są twoje."""
     try:
         turn = anonymizer.turn(known=clients, unknown_blocks="drop")
-        messages = turn.mask_messages(history)
+        exchange = []
         while True:
             restorer = turn.stream_restorer()
             with client.messages.stream(
@@ -352,31 +352,34 @@ def chat(history: list[dict], clients: list[str]) -> None:
                 max_tokens=64000,
                 system=SYSTEM + "\n\n" + token_instructions("pl"),
                 tools=TOOLS,
-                messages=messages,
+                messages=turn.mask_messages(history) + exchange,
             ) as stream:
                 for text in stream.text_stream:
                     print(restorer.feed(text), end="")
                 response = stream.get_final_message()
             print(restorer.flush())
-            messages.append({"role": "assistant", "content": response.content})
+            exchange.append({"role": "assistant", "content": response.content})
             if response.stop_reason != "tool_use":
                 return
             results = []
             for block in response.content:
                 if block.type == "tool_use":
                     result = run_tool(block.name, turn.restore_data(block.input))
-                    masked = json.dumps(turn.mask_data(result, default=str), ensure_ascii=False)
+                    content = json.dumps(result, default=str, ensure_ascii=False)
                     results.append(
-                        {"type": "tool_result", "tool_use_id": block.id, "content": masked}
+                        {"type": "tool_result", "tool_use_id": block.id, "content": content}
                     )
-            messages.append({"role": "user", "content": results})
+            exchange += turn.mask_messages([{"role": "user", "content": results}])
     except MaskingUnavailableError:
         print("Maskowanie jest włączone, ale nie działa, więc nic więcej nie trafiło do modelu.")
 ```
 
 `turn.stream_restorer()` wstawia oryginały, gdy każda odpowiedź spływa strumieniem, także token
-przecięty między dwoma zdarzeniami, tak jak w sekcji [Strumieniowanie](#strumieniowanie). Testy
-uruchamiają ten przykład dokładnie w tej postaci z prawdziwym SDK `anthropic`, offline, więc nie
+przecięty między dwoma zdarzeniami, tak jak w sekcji [Strumieniowanie](#strumieniowanie). Odpowiedź
+ucięta przez `max_tokens` i dokończona następnym wywołaniem to jedna odpowiedź: podaj resztę temu
+samemu obiektowi, a `flush()` wywołaj dopiero na końcu. Dla odpowiedzi w JSON podaj
+`escape=lambda value: json.dumps(value)[1:-1]`, bo wartość z cudzysłowem ją zepsuje; `turn.restore`
+robi to samo dla tekstu, który jest JSON-em. Testy uruchamiają ten przykład dokładnie w tej postaci z prawdziwym SDK `anthropic`, offline, więc nie
 rozjedzie się z biblioteką.
 
 **Tura czy niższe API.** Sięgnij po turę zawsze, gdy model dostaje listę wiadomości, z narzędziami
@@ -388,14 +391,22 @@ pozycji wykrytych wartości albo gdy ma działać sędzia drugiego etapu, które
 
 **Jedno mapowanie na turę.** Klient w historii, w pytaniu i w wyniku narzędzia to ten sam
 `<FIRMA_1>`. Żeby tokeny przechodziły z tury na turę, zacznij następną od
-`anonymizer.turn(mapping=turn.mapping)`.
+`anonymizer.turn(mapping=turn.mapping)`. Wątki mogą dzielić jedną turę, ale wywołania `anonymize()`
+jednej rozmowy idą po kolei, każde z mapowaniem, które zwróciło poprzednie: dwa naraz, zaczęte od
+tego samego mapowania, dają dwóm osobom ten sam token.
+
+**Maskuj razem to, co razem wychodzi.** Narzędzie może zwrócić nazwisko, którego nie zna żadna
+reguła, a następne, w tym samym żądaniu, pełne imię i nazwisko, które je zdradza. Dlatego przykład
+maskuje wszystkie wyniki jednego żądania w jednym wywołaniu, a historię ponownie przed każdym
+żądaniem; maskowane po kolei, nazwisko z pierwszego wyniku wyszłoby jawnie. Tego, co wysłało już
+wcześniejsze żądanie, nie da się cofnąć.
 
 **Co maskuje `mask_messages`.** Wiadomości w formacie Anthropic albo OpenAI: ich tekst, `input`
 bloku `tool_use`, wyniki narzędzi i argumenty `tool_calls`; JSON zostaje poprawny, a identyfikatory
 i nazwy narzędzi bez zmian. Wartość rozpoznana dopiero w pytaniu jest maskowana także tam, gdzie
 wcześniej w historii nikt jej nie rozpoznał. Blok, którego nie da się zamaskować, na przykład obraz
 albo podpisane rozumowanie modelu, powoduje odmowę albo jest pomijany przy
-`unknown_blocks="drop"`. `mask_data` maskuje teksty wewnątrz wartości, a hasło i datę urodzenia
+`unknown_blocks="drop"`, a z nim wiadomość, w której nie było nic więcej. `mask_data` maskuje teksty wewnątrz wartości, a hasło i datę urodzenia
 rozpoznaje po kluczu, pod którym stoją; obiekt taki jak data potrzebuje `default=str`. Liczba
 staje się tokenem, gdy jest PESEL-em, gdy jej klucz nazywa identyfikator (`nip`, `telefon`,
 `card_number`) albo gdy tura już ją ukrywa, i wraca jako tekst. Klucze i inne liczby zostają bez
@@ -416,7 +427,10 @@ wpisane po dwukropku takiego tokenu jest i tak maskowane: `<OSOBA_4:Kubiak>` wyc
 zamaskowanego tylko w części nie wraca. `default_guards()` zgłasza `NerModelUnavailableError`, który
 też nim jest, gdy brakuje spaCy albo modelu, a `ner_available()` pozwala stronie ustawień sprawdzić,
 czy są zainstalowane. Gdy przyjdzie odpowiedź, `turn.unknown_tokens(answer)` wypisuje tokeny
-wymyślone przez model, a `turn.sweep(restored)` szuka też danych osobowych, które dodała odpowiedź.
+wymyślone przez model i te, które zapisał tak, że nic ich nie przywróci, na przykład `<osoba_1>`
+albo `OSOBA_1`, a `turn.sweep(restored)` szuka też danych osobowych, które dodała odpowiedź. Wartość
+z rozmowy nie jest dla `sweep` niczym nowym; czy model podał ją bez tokenu, mówi
+`leaked_tokens(answer, turn.mapping)` na odpowiedzi sprzed przywrócenia.
 
 ## Maskowanie dla RAG i indeksów wyszukiwania
 
@@ -1004,7 +1018,8 @@ odwraca. Przechowuj mapowanie tak samo jak oryginalny dokument;
 
 **Wysyłasz rozmowę ponownie?** `mask_known_values(text, mapping)` maskuje w tekście zamaskowanym
 wcześniej każdą wartość, którą mapowanie już zawiera, na przykład w historii wysyłanej ponownie po
-tym, jak nowa wartość dostała swój token. To samo wywołanie sprawdza treść przed wysłaniem:
+tym, jak nowa wartość dostała swój token. Samo nazwisko osoby z mapowania też jest maskowane, jako
+`<OSOBA_1:nazwisko>`. To samo wywołanie sprawdza treść przed wysłaniem:
 `mask_known_values(payload, mapping) == payload` oznacza, że żadna wartość z mapowania nie została
 w miejscu, w którym biblioteka by ją zamaskowała. Dla całego ciała żądania
 `leaked_tokens(body, mapping)` podaje tokeny, których wartości nadal by wyszły, nigdy same

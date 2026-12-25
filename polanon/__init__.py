@@ -26,7 +26,7 @@ identifiers.
 """
 
 import importlib.util
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
 from polanon._detection import custom_type_problem
@@ -325,7 +325,10 @@ class Anonymizer:
     """Facade over the anonymization pipeline.
 
     Create one instance per process and pass the per-conversation `mapping` on every call. An
-    instance keeps no per-call state, so threads and coroutines can share it.
+    instance keeps no per-call state, so threads and coroutines can share it. The calls of one
+    conversation still go one after another, each with the mapping the one before returned: two at
+    once, started from the same mapping, both give the next number out, and two people share a
+    token. Texts masked at once share a :class:`MaskedTurn` instead.
     """
 
     def __init__(
@@ -463,9 +466,15 @@ class Anonymizer:
         return restored(text, mapping)
 
     @staticmethod
-    def stream_restorer(mapping: dict[str, str]) -> StreamRestorer:
-        """Return a restorer for a streamed provider response."""
-        return StreamRestorer(mapping)
+    def stream_restorer(
+        mapping: dict[str, str], *, escape: Callable[[str], str] | None = None
+    ) -> StreamRestorer:
+        """Return a restorer for a streamed provider response.
+
+        `escape` is applied to every value put back, for a response in JSON; see
+        :meth:`MaskedTurn.stream_restorer`.
+        """
+        return StreamRestorer(mapping, escape=escape)
 
     def sweep(self, restored_text: str, mapping: dict[str, str]) -> SweepReport:
         """Check a restored answer for invented tokens and unexpected personal data."""

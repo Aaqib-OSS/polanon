@@ -40,6 +40,7 @@ from typing import Any, Literal
 import httpx
 
 from polanon import Anonymizer, MaskedTurn, MaskingUnavailableError, token_instructions
+from polanon._json import sendable
 from polanon._matching import forget as forget_prepared_searches
 from polanon._matching import held_type, type_of
 from polanon.gateway.payloads import (
@@ -556,9 +557,7 @@ class Gateway:
         """
         started = False
         try:
-            async with self._provider.stream(
-                "POST", path, json=masked, headers=headers
-            ) as response:
+            async with self._provider.stream("POST", path, **_asked(masked, headers)) as response:
                 if not response.is_success:
                     await response.aread()
                     await self._pass_on(send, response)
@@ -596,7 +595,7 @@ class Gateway:
         self, path: str, payload: dict[str, Any], headers: dict[str, str]
     ) -> httpx.Response:
         try:
-            return await self._provider.post(path, json=payload, headers=headers)
+            return await self._provider.post(path, **_asked(payload, headers))
         except httpx.HTTPError as exc:
             raise _unreachable(exc) from exc
 
@@ -802,6 +801,8 @@ class Gateway:
             raise _RefusalError(
                 400, "the request has a field of the wrong type", "invalid_request"
             ) from exc
+        except RecursionError:
+            raise _too_deep() from None
         await self._check(masked, turn)
         return turn, masked
 
@@ -811,7 +812,10 @@ class Gateway:
         It reads the whole payload, so it runs in a thread, as masking does: on the event loop a
         long request held up every stream meanwhile.
         """
-        leaked = await asyncio.to_thread(leaked_tokens, masked, turn.mapping)
+        try:
+            leaked = await asyncio.to_thread(leaked_tokens, masked, turn.mapping)
+        except MaskingUnavailableError:
+            raise _too_deep() from None
         if leaked:
             logger.error("refused to send: original values of %s still in the payload", leaked)
             raise _RefusalError(
@@ -1215,15 +1219,36 @@ class _MessagesLines(_ResponsesLines):
 _LINE_SEPARATORS = str.maketrans({char: f"\\u{ord(char):04x}" for char in "\u0085\u2028\u2029"})
 
 
+def _too_deep() -> _RefusalError:
+    return _RefusalError(400, "the request is nested too deeply; nothing was sent", "invalid_json")
+
+
 def _dumps(value: Any) -> str:
     """A value as the JSON of one event of a stream, on one line for every client."""
-    return json.dumps(value, ensure_ascii=False).translate(_LINE_SEPARATORS)
+    return sendable(json.dumps(value, ensure_ascii=False)).translate(_LINE_SEPARATORS)
+
+
+def _asked(payload: dict[str, Any], headers: dict[str, str]) -> dict[str, Any]:
+    """The body and headers of a call to the provider, for the HTTP client.
+
+    Written here, since the client's own writer fails on the half of an emoji a tool cut.
+    """
+    try:
+        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    except ValueError:
+        raise _RefusalError(
+            400, "the request holds a number JSON does not have, such as 1e999", "invalid_json"
+        ) from None
+    return {
+        "content": sendable(body).encode(),
+        "headers": {**headers, "content-type": "application/json"},
+    }
 
 
 async def _send_json(
     send: Send, status: int, payload: Any, upstream: httpx.Headers | None = None
 ) -> None:
-    body = json.dumps(payload, ensure_ascii=False).encode()
+    body = sendable(json.dumps(payload, ensure_ascii=False)).encode()
     headers = [(b"content-type", b"application/json")]
     if upstream is not None:
         headers += [item for item in _passed_back(upstream) if item[0] != b"content-type"]
