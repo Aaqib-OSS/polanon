@@ -68,6 +68,11 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   names an identifier or when the turn already hides it, in any spelling, "(+48) 601 234 567" or
   "0048 601 234 567", and the last check reads numbers too. The
   token is a string, so the number comes back as one. Amounts, timestamps and ids stay numbers.
+- **`GET /v1/models/../files` no longer reaches the provider.** Any path after `/v1/models/` was put
+  into the provider's address, so a client of the gateway could read whatever the operator's key
+  opens there with a GET, a file someone else uploaded say. A path with `.`, `..`, an empty segment,
+  an escape, `?` or `#` in it is now answered with a 404 and nothing is sent; a model's id with
+  slashes still works.
 
 ## [0.5.2] - 2026-12-20
 

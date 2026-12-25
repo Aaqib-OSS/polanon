@@ -72,6 +72,10 @@ _NOT_FORWARDED = frozenset(
 _NOT_RETURNED = frozenset(
     {"content-length", "content-encoding", "transfer-encoding", "connection", "keep-alive"}
 )
+#: The list of models, or one model by its id, which may hold slashes: ``meta-llama/Llama-3.1-8B``.
+#: The path is part of an address at the provider, asked with the operator's key, so a segment
+#: ``..``, an escape or a ``?`` in it, which would lead to another address, makes it no model's.
+_MODELS = re.compile(r"/models(?:/(?!\.{1,2}(?:/|\Z))[A-Za-z0-9._:@~+-]+)*")
 #: What a browser's preflight learns of the gateway: the methods its endpoints take, and how many
 #: seconds it may keep the answer before it asks again.
 _CORS_METHODS = b"GET, POST"
@@ -325,7 +329,7 @@ class Gateway:
                 status, counts = await self._messages(scope, receive, send, "messages")
             elif path == "/messages/count_tokens" and method == "POST":
                 status, counts = await self._messages(scope, receive, send, "messages/count_tokens")
-            elif method == "GET" and (path == "/models" or path.startswith("/models/")):
+            elif method == "GET" and _MODELS.fullmatch(path):
                 status = await self._models(scope, send, path)
             else:
                 raise _RefusalError(

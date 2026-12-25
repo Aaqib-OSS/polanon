@@ -1246,3 +1246,51 @@ async def test_the_last_check_runs_off_the_event_loop(monkeypatch):
     assert response.status_code == 200
     assert len(threads) == 1
     assert threads[0] != threading.get_ident()
+
+
+async def _asked(gateway, method, path, headers=()):
+    """The answer's messages for a path as a server decodes it: httpx would tidy up its dots."""
+    sent = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "method": method, "path": path, "headers": list(headers)}
+    await gateway(scope, receive, send)
+    return sent
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/v1/models/../files",
+        "/v1/models/..",
+        "/v1/models/../../other-tenant/v1/files",
+        "/v1/models/gpt-test/../../files",
+        "/v1/models/./gpt-test",
+        "/v1/models//files",
+        "/v1/models/%2e%2e/files",
+        "/v1/models/..\\files",
+        "/v1/models/gpt-test?limit=100",
+        "/v1/models/gpt-test#files",
+    ],
+)
+async def test_a_path_that_leads_out_of_the_models_is_refused_and_nothing_is_sent(path):
+    """It took any GET to the provider with the operator's key; a model's id may hold slashes."""
+    provider = Provider()
+    gateway = Gateway(
+        ANONYMIZER,
+        GatewayConfig(upstream="https://provider.test/v1", upstream_key="sk-operator"),
+        transport=httpx.MockTransport(provider),
+    )
+    refused = await _asked(gateway, "GET", path)
+    assert refused[0]["status"] == 404
+    assert json.loads(refused[1]["body"])["error"]["code"] == "unsupported_endpoint"
+    assert provider.requests == []
+    for model in ("meta-llama/Llama-3.1-8B", "llama3:8b", "ft:gpt-test:firma::a1"):
+        answered = await _asked(gateway, "GET", f"/v1/models/{model}")
+        assert answered[0]["status"] == 200
+        assert str(provider.requests[-1][0].url) == f"https://provider.test/v1/models/{model}"
