@@ -2,6 +2,9 @@
 
 Stan na 25 grudnia 2026: `main` = `v0.5.2` (`014bdbc`), gałąź `audyt/0.5.2`. Wszystkie dane w próbach są zmyślone.
 
+**Części 1-11 opisują stan po R13.** Rundy R14-R17 dopisuje [część 12](#12-druga-partia-r14-r16). Gdzie się różnią, obowiązuje
+część 12: zmienia liczby, listę otwartych pozycji i kolejność wydań.
+
 ## 1. Streszczenie
 
 Audyt dał 135 znalezisk: 20 wagi A, 57 wagi B i 58 wagi C. Na gałęzi zamknięto 10 A i 11 B, dwie pozycje B naprawiono w części,
@@ -289,3 +292,96 @@ odrzucane, `enabled_entities` zgłasza `ValueError` dla listy bez żadnego typu,
 Szczegóły rund: [mapa](01-mapa.md), [wykrywanie](02-wykrywanie.md), [rdzeń](03-rdzen.md), [bramka](04-bramka.md),
 [strumień](05-strumien.md), [dokumenty](06-dokumenty.md), [prywatność](07-prywatnosc.md), [jakość](08-jakosc.md),
 [wydajność](09-wydajnosc.md), [naprawy A](10-naprawy-a.md), [naprawy B](11-naprawy-b.md), [weryfikacja](12-weryfikacja.md).
+
+## 12. Druga partia (R14-R16)
+
+Stan po R17, czyli po weryfikacji: [17-weryfikacja.md](17-weryfikacja.md).
+
+### Liczby
+
+| | A | B | C | Razem |
+|---|---|---|---|---|
+| Znaleziska po R13 | 20 | 57 | 58 | 135 |
+| Znaleziska teraz | 22 | 63 | 69 | 154 |
+| Zamknięte | 14 | 24 | 8 | 46 |
+| Naprawione częściowo (A22, A39) | 0 | 2 | 0 | 2 |
+| Otwarte | 8 | 37 | 61 | 106 |
+
+Dziewiętnaście nowych pozycji to A136-A142 z R14-R16 i A143-A154 z R17. Każda występuje też na `main`. Jedna z nich, A138, jest
+już zamknięta.
+
+### Co zamknięte
+
+| Runda | Pozycje | Co zmienia dla użytkownika |
+|---|---|---|
+| R14 bramka | A01, A41, A44, A46, A47, A49, A52, A53, A57, A101 | klient nie wyjdzie poza `/v1/models`, nie dostanie cudzych ciasteczek ani hasła z logu; rozłączony strumień przestaje kosztować |
+| R15 arkusze i RAG | A75, A78, A79, A80, A82, A83, A84, A85, A87 | data urodzenia i PESEL bez zera w XLSX są maskowane; `meta` w Haystacku czytane pod nazwą pola |
+| R16 pliki Office | A28, A72, A73, A74, A86, A138 | kopia DOCX i XLSX zawiera tylko to, co było czytane, albo jest odmowa |
+
+R17 potwierdziła 13 z tych 25 bez zastrzeżeń. Dla 12 pozostałych znalazła inny zapis, który dalej przechodzi: A49, A52, A57,
+A72, A73, A75, A78, A80, A82, A83, A86, A101. Zostają zamknięte, bo opisany w nich zapis jest naprawiony, a reszta ma własne numery.
+
+### Co nowe i otwarte
+
+| ID | Waga | Co | Ryzyko | Czas |
+|---|---|---|---|---|
+| A137 | A | PESEL bez zera na początku w CSV, JSON, tekście w XLSX i w `meta` | średnie | M |
+| A143 | A | data urodzenia pod zawiniętym lub dwupoziomowym nagłówkiem i w tabeli z jedną kolumną | średnie | M |
+| A139 | B | komórki wypełnione przez formułę tablicową zachowują kawałki wartości | małe | S |
+| A144 | B | PESEL po jednej cyfrze w komórkach | średnie | M |
+| A145 | B | limity pamięci i czasu do obejścia plikiem 4-105 KB | małe | S |
+| A150 | B | `meta`: `numpy.int64`, `Decimal`, bajty | małe | S |
+| A151 | B | `customXml`: znaczenie w nazwie znacznika | średnie | M |
+| A136 | C | rozłączony klient bez strumienia nie przerywa pracy dostawcy | średnie | S |
+| A140 | C | kształty i pola tekstowe znikają z kopii arkusza bez ostrzeżenia | małe | S |
+| A141 | C | wartość udająca znacznik w DOCX; celowe, opisane | średnie | - |
+| A142 | C | data w kodzie formuły lub jako liczba dni | średnie | M |
+| A146 | C | encja DTD poza zasięgiem licznika | małe | S |
+| A147 | C | klucz operatora w błędzie wysłanym z kodem 200 | małe | S |
+| A148 | C | kawałek hasła w wyjątku, klucz z `?key=` w banerze | małe | S |
+| A149 | C | `OpenAI-Api-Key` i `Anthropic-Api-Key` idą dalej | małe | S |
+| A152 | C | numer sklejany lub zapisany nietypowo w formule i formacie | małe | M |
+| A153 | C | JSON z rekordem w każdym wierszu niepoprawny po masce | małe | S |
+| A154 | C | ustępy nie po kolei albo krótsze niż 40 znaków | małe | S |
+
+### Co zostaje z pierwszej partii
+
+- **Waga A:** A10, A11, A12, A13, A16, A29. Wszystkie dotyczą wykrywania i wymagają pomiaru na zbiorach zewnętrznych.
+- **Waga B:** 32 pozycje z części 4, w tym A110 (publikacja nie czeka na testy), A42 i A43 (bramka), A89-A91 (dane w logach).
+- **Do sprawdzenia ręcznie:** kopie w prawdziwym Wordzie i Excelu, zwłaszcza po R16. Bez tego nie wydawać zmian w plikach Office.
+
+### Poprzeczka: R13 i teraz
+
+`[odtworzone]` `docs/audyt/poprzeczka.sh` w czystym worktree na `253af1b`, kod wyjścia 0. Późniejsze commity zmieniają tylko
+`docs/audyt/`.
+
+| Sprawdzenie | R13 | R16 | R17 |
+|---|---|---|---|
+| `ruff check .`, `ruff format --check .` | czysto | czysto | czysto |
+| `mypy polanon` | czysto, 62 pliki | czysto, 66 plików | czysto, 66 plików |
+| `pytest` | 4156, 1 pominięty | 4356, 1 pominięty | 4356, 1 pominięty (brak `tesseract`) |
+| Pokrycie bez `polanon/docs` (próg 90%) | 98% | 98% | 98% (8123 instrukcje, 121 pominiętych) |
+| Pokrycie `polanon/docs` | nie podano | 96% | 96% (2050 instrukcji, 59 pominiętych) |
+| `run.py --ner` | 188 ze 190, 6 nadmiarowych | nie podano | 188 ze 190, 6 nadmiarowych |
+
+### Proponowana kolejność wydań
+
+Zastępuje część 10. R14 i R16 odrzucają pliki i wywołania, które wcześniej przechodziły, więc według `CONTRIBUTING.md` cała gałąź
+to drugi numer, a nie `0.5.3`. Numeru wersji nie podniesiono.
+
+| Wydanie | Zawartość | Warunek |
+|---|---|---|
+| `0.6.0` | ta gałąź oraz A143, A137, A145, A110 | kopie otwarte ręcznie w Wordzie i Excelu |
+| `0.6.1` | małe domknięcia: A147, A148, A149, A150, A146, A153, A139; logi: A89-A91, A93; opis: A154, A65, A33, A122 | - |
+| `0.6.2` | bramka: A42, A43, A48, A94, A136; pliki: A144, A151, A152, A140, A76, A77 | - |
+| `0.7.0` albo `0.6.3` | wykrywanie: A12, A13, A10, A11, A16, A29, A14, A21 | pomiar na zbiorach zewnętrznych; drugi numer tylko wtedy, gdy zmieni się publiczne API |
+
+A143 i A137 powinny wejść przed wydaniem, bo `CHANGELOG.md` i README zapowiadają maskowanie daty pod nagłówkiem i PESEL-u bez zera.
+Jeśli wydanie ma wyjść bez nich, trzeba w obu miejscach dopisać wyjątki.
+
+**Co powiedzieć użytkownikom przy `0.6.0`, poza uwagami z części 10:** nagłówki spoza listy wymagają `--pass-header`; bramka bez klucza
+pod publiczną nazwą odpowiada 403; DOCX z `altChunk` i pliki Office z DTD są odrzucane; kopia XLSM nie ma makr; nazwy arkuszy,
+tabel i komórek mogą się zmienić.
+
+Szczegóły rund: [naprawy C](14-naprawy-c.md), [naprawy D](15-naprawy-d.md), [naprawy E](16-naprawy-e.md),
+[weryfikacja](17-weryfikacja.md).
