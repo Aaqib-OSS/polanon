@@ -4,6 +4,7 @@ Every group is one finding of docs/audyt/ZNALEZISKA.md. All data is made up; the
 nobody, being born in 2199, and nothing here reaches the network.
 """
 
+import asyncio
 import codecs
 import datetime
 import json
@@ -16,7 +17,9 @@ import pytest
 
 from polanon import (
     Anonymizer,
+    InMemoryMappingStore,
     MaskingUnavailableError,
+    Pseudonyms,
     StreamRestorer,
     _matching,
     default_guards,
@@ -431,6 +434,31 @@ def test_a34_a_restorer_taken_early_holds_back_the_longer_tokens_of_later():
     token = "<NUMER_UMOWY_KREDYTOWEJ_HIPOTECZNEJ_1>"
     mapping[token] = "ZX-77"
     assert "".join(map(restorer.feed, f"umowa {token}.")) + restorer.flush() == "umowa ZX-77."
+
+
+# ---------- A154: passages shorter than forty characters ----------
+
+
+@pytest.mark.parametrize("length", range(16, 40, 3))
+def test_a154_no_piece_of_a_number_cut_between_short_passages_is_left(length):
+    text = f"Klient podał numer PESEL {PESEL} i prosi o kontakt telefoniczny jeszcze dziś. " * 2
+    stable = Anonymizer(default_guards(with_ner=False), pseudonyms=Pseudonyms(bytes(range(32))))
+    chunks = [text[at : at + length] for at in range(0, len(text), length)]
+    masked = stable.index_chunks(chunks, InMemoryMappingStore())
+    left = re.sub(r"<[^>]*>", " ", " ".join(masked.texts))
+    assert re.findall(r"\d{4,}", left) == []
+
+
+def test_calls_of_one_conversation_go_one_after_another():
+    """What the docstring of :class:`Anonymizer` asks for, A33: each with the mapping before it."""
+
+    async def talk():
+        mapping: dict[str, str] = {}
+        for text in ("Dzwoniła Anna Nowak.", "Pisał Piotr Zieliński."):
+            mapping = (await RULES.anonymize(text, mapping)).mapping
+        return mapping
+
+    assert list(asyncio.run(talk()).values()) == ["Anna Nowak", "Piotr Zieliński"]
 
 
 # ---------- A35, A68, A160: the same through the gateway ----------

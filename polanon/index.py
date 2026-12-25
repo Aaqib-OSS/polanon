@@ -126,7 +126,10 @@ class MaskedChunks:
             passage names a person first in another case, ``<OSOBA_1:dopełniacz>``, or only by
             the surname, the person's token holds the spelling `mapping` keeps, which restoring
             declines. Kept with the passage (encrypted, outside the index), it restores the
-            passage exactly as it was written, including the case a name stood in.
+            passage as it was written, including the case a name stood in, but for one thing: a
+            token holds one spelling. Where a passage writes a value in two, "Jan Kowalski" and
+            "JAN KOWALSKI", or, with stable tokens, which carry no case, "Jan Kowalski" and
+            "Jana Kowalskiego", both come back as the first.
         mapping: every token of the document -> its first spelling.
     """
 
@@ -340,7 +343,7 @@ _OVERLAP = 16
 #: How many are enough where every one of three cuts or more shares them.
 _REPEATED_OVERLAP = 3
 #: How long passages of one length are when a splitter that counts characters may have cut them.
-_SHORTEST_CUT = 40
+_SHORTEST_CUT = 16
 #: How much of two passages is read to tell whether the cut between them runs through a value.
 _AROUND_A_CUT = 80
 #: How close to a cut a masked value lies for joining the passages to change how it is read.

@@ -474,8 +474,9 @@ kolei:
 **Nic w indeksie nie nazywa wartości.** `document.texts` zawiera tokeny w miejscu wartości, a to,
 co każdy token oznacza, trafia do magazynu. Nigdy nie kopiuj mapowania do metadanych fragmentu,
 które są zapisywane i przeszukiwane razem z nim. `document.mappings[i]` przywraca fragment `i`
-dokładnie tak, jak został napisany, „Jana Kowalskiego” w dopełniaczu; trzymaj je przy fragmencie,
-zaszyfrowane, poza indeksem.
+tak, jak został napisany, „Jana Kowalskiego” w dopełniaczu; trzymaj je przy fragmencie,
+zaszyfrowane, poza indeksem. Token stały nie niesie przypadku, więc gdy jeden fragment ma i „Jan
+Kowalski”, i „Jana Kowalskiego”, obie formy wracają w tej, którą zapisał pierwszą.
 
 **Ustępy pocięte przez splitter.** Tnij na granicach zdań albo akapitów lub podaj cały dokument. Gdy
 splitter liczący znaki przeciął wartość, `index_chunks` i `mask_chunks` składają ustępy z powrotem

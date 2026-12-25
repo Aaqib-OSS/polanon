@@ -456,8 +456,10 @@ The tests run this example as written here, with a stand-in index and embedder. 
 
 **Nothing in the index names a value.** `document.texts` holds tokens where the values were; what
 each token stands for goes to the store. Never copy a mapping into a passage's metadata, which is
-stored and searched with it. `document.mappings[i]` restores passage `i` exactly as it was written,
-"Jana Kowalskiego" in the genitive; keep it with the passage, encrypted, outside the index.
+stored and searched with it. `document.mappings[i]` restores passage `i` as it was written,
+"Jana Kowalskiego" in the genitive; keep it with the passage, encrypted, outside the index. A stable
+token carries no case, so where one passage has both "Jan Kowalski" and "Jana Kowalskiego", both
+come back in the form it wrote first.
 
 **Passages cut by a splitter.** Cut at sentences or paragraphs, or give the whole document. Where a
 splitter that counts characters cut a value in two, `index_chunks` and `mask_chunks` put the
