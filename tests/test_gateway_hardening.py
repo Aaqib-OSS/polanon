@@ -634,3 +634,32 @@ async def test_a147_a_key_written_with_escapes_is_found(written):
     text = json.dumps({"error": ERROR}).replace(*written)
     response, _ = await call(httpx.Response(401, text=text), chat(), upstream_key=KEY)
     assert response.json() == {"error": {"message": "Incorrect API key provided: ***"}}
+
+
+# --- A58: the health check of the image -----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("arguments", "address"),
+    [
+        ([], "http://127.0.0.1:8787/health"),
+        (["--port", "9000"], "http://127.0.0.1:9000/health"),
+        (["--upstream", "http://x/v1", "--port=9001"], "http://127.0.0.1:9001/health"),
+        (["--host", "::1"], "http://[::1]:8787/health"),
+    ],
+)
+def test_a58_the_health_check_asks_the_port_the_gateway_was_started_with(arguments, address):
+    from polanon.gateway import _health
+
+    start = ["/usr/local/bin/python", "/usr/local/bin/polanon-gateway", "--host", "0.0.0.0"]  # noqa: S104
+    assert _health.address([*start, "--port", "8787", *arguments]) == address
+
+
+def test_a58_the_health_check_says_whether_the_gateway_answers(served, tmp_path, monkeypatch):
+    from polanon.gateway import _health
+
+    command = tmp_path / "cmdline"
+    monkeypatch.setattr(_health, "_COMMAND", command)
+    for port, status in ((served, 0), (1, 1)):
+        command.write_text(f"polanon-gateway\0--port\0{port}\0")
+        assert _health.main() == status
