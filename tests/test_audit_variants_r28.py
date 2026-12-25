@@ -323,3 +323,13 @@ def test_a212_a_text_the_user_wrote_is_read_as_text():
     message = {"role": "user", "content": [{"type": "text", "text": '{"nip": 5260000005}'}]}
     out = MaskedTurn(ANONYMIZER).mask_messages([message])[0]["content"]
     assert out[0]["text"] == '{"nip": <NIP_1>}'
+
+
+@pytest.mark.parametrize("kind", ["function_call_output", "custom_tool_call_output"])
+def test_a212_json_in_the_parts_of_an_output_of_the_responses_api_stays_json(kind):
+    from polanon.gateway.payloads import _item
+
+    part = {"type": "input_text", "text": '{"nip": 5260000005}'}
+    item = {"type": kind, "call_id": "c", "output": [part]}
+    out = _item(MaskedTurn(ANONYMIZER), item, "refuse")
+    assert json.loads(out["output"][0]["text"]) == {"nip": "<NIP_1>"}

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Collection, Mapping
+from functools import partial
 from typing import Any, Literal
 
 # The last check lived here until 0.4.2 and moved to the core, where any application can run it.
@@ -808,7 +809,9 @@ def _item(turn: MaskedTurn, item: Any, unsupported: _Unsupported) -> dict[str, A
     for field in _KIND_DATA[kind] & item.keys():
         value = item[field]
         if isinstance(value, list) and field in ("content", "output", "summary"):
-            parts = (_part(turn, part, unsupported) for part in value)
+            # What a tool returned may be JSON, in parts as well as in one text.
+            read = partial(_json_masked, turn) if field == "output" else turn.mask
+            parts = (_part(turn, part, unsupported, read) for part in value)
             out[field] = [part for part in parts if part is not None]
         elif field == "content" and isinstance(value, Mapping):
             out[field] = _part(turn, value, unsupported)
@@ -825,8 +828,13 @@ def _item(turn: MaskedTurn, item: Any, unsupported: _Unsupported) -> dict[str, A
 _CITED = frozenset({"annotations", "citations"})
 
 
-def _part(turn: MaskedTurn, part: Any, unsupported: _Unsupported) -> dict[str, Any] | None:
-    """One content part, masked, or None when it is left out.
+def _part(
+    turn: MaskedTurn,
+    part: Any,
+    unsupported: _Unsupported,
+    read: Callable[[str], str] | None = None,
+) -> dict[str, Any] | None:
+    """One content part, masked, its text by `read` if given, or None when it is left out.
 
     The annotations of an output text are left out: they point into the text by position, and
     what they quote may be personal data.
@@ -836,7 +844,7 @@ def _part(turn: MaskedTurn, part: Any, unsupported: _Unsupported) -> dict[str, A
     kind = part.get("type")
     if kind in _TEXT_PARTS:
         out = {key: value for key, value in part.items() if key not in _CITED}
-        out["text"] = turn.mask(part.get("text") or "")
+        out["text"] = (read or turn.mask)(part.get("text") or "")
         return out
     if kind == "refusal":
         return {**part, "refusal": turn.mask(part.get("refusal") or "")}
