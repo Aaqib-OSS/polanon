@@ -407,10 +407,11 @@ Stan po R23, czyli po niezależnej weryfikacji: [23-weryfikacja3.md](23-weryfika
 - **Waga A:** z pozycji sprawdzonych w R23 żadna nie jest otwarta w opisanym zapisie. Nowe zapisy, które dalej przechodzą, mają numery wagi B.
 - **Waga B, nowe:** A193 („12 i 14 maja 1985”), A197 (rzadsze zapisy w znacznikach i SQL). Z wcześniejszych: A110 (publikacja nie czeka na testy),
   A168 (słownik spaCy w pamięci).
-- **Waga C, nowe:** A189-A191, A194, A195, A198, A199.
+- **Waga C, nowe:** A194, A195, A198-A201.
 - Po R23 zamknięto A155, A156, A182 i A184: [24-naprawy-k.md](24-naprawy-k.md),
   A157, A183, A185 i A196: [25-naprawy-l.md](25-naprawy-l.md),
-  oraz A165, A186, A187, A188 i A192: [26-naprawy-m.md](26-naprawy-m.md).
+  A165, A186, A187, A188 i A192: [26-naprawy-m.md](26-naprawy-m.md),
+  oraz A158, A162, A189, A190 i A191: [27-naprawy-n.md](27-naprawy-n.md). A166 i A167 odrzucono z uzasadnieniem.
 - Pozycje pierwszej i drugiej partii bez dopisku „naprawione” w ZNALEZISKA.md pozostają otwarte.
 
 ### Czego nie sprawdziłem w tej partii
