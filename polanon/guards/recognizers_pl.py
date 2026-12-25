@@ -1009,7 +1009,8 @@ PATTERNS: list[Rule] = [
         "BIRTH_DATE",
         re.compile(
             rf"{_BIRTH_LABEL}[\"']?\s*(?:[:=-]\s*)?[\"']?(?:(?:w\s+)?dniu\s+|dnia\s+|on\s+|am\s+)?"
-            rf"(?P<value>{_DATE_VALUE})(?!\d)"
+            # and 19850312, as databases keep a date
+            rf"(?P<value>{_DATE_VALUE}|(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?!\d)"
         ),
         None,
     ),
@@ -1254,13 +1255,13 @@ def _locate_regon(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
 
 #: An amount or a count in the shape of a phone number: nine digits together or in threes.
 _AMOUNT_SHAPE = re.compile(r"[1-9]\d{2}( ?)\d{3}\1\d{3}")
-#: The currency or the counted thing right after it: "123 456 789 zł", "123 456 789 osób". A number
 #: A phone label with a few words after it, "telefon kontaktowy", "Tel. do Jana:", or a verb that
 #: calls: a number there is a phone whatever stands after it.
 _PHONE_WORDS_BEFORE = re.compile(
     r"(?i)(?<![^\W\d_])(?:tel|telefon\w*|kom|kom[óo]rk\w*|fax|phone|mobile|sms|whatsapp|kontakt\w*"
     r"|(?:za|od)?dzwo[nń]\w*)(?![^\W\d_])[^\d\n]*$"
 )
+#: The currency or the counted thing right after it: "123 456 789 zł", "123 456 789 osób". A number
 #: after the currency makes it the start of the next field, "601234567 PLN 1500", not a unit, and
 #: so does a tab before it: that is the next column of a table.
 _COUNTED_AFTER = re.compile(

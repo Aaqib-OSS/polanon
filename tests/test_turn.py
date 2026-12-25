@@ -839,3 +839,25 @@ def test_other_numbers_stay_numbers():
 def test_a_value_that_is_no_credential_stays_under_a_credential_s_key():
     record = {"password": None, "token": "string", "password_policy": "strong", "pin": True}
     assert anonymizer.turn().mask_data(record) == record
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"HASŁO": "Zima2026!"},
+        {"db_pass": "Zima2026!"},
+        {"password": {"value": "Zima2026!"}},
+        {"telefon": {"numer": 601234567}},
+        {"vat_id": 5260250274},
+        {"cellphone": 601234567},
+        {"data_urodzenia_klienta": datetime.date(1985, 3, 12)},
+        {"patientBirthDate": datetime.date(1985, 3, 12)},
+        {"data_ur": datetime.date(1985, 3, 12)},
+        {"data_urodzenia": {"value": datetime.date(1985, 3, 12)}},
+        {"data_urodzenia": 19850312},
+        {"data_urodzenia": "19850312"},
+    ],
+)
+def test_a_value_is_read_under_a_longer_key_and_one_level_below_it(record):
+    masked = anonymizer.turn().mask_data(record, default=str)
+    assert not re.search(r"\d{3}|1985", str(masked)), masked

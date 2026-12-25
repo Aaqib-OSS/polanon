@@ -508,16 +508,27 @@ class _Label:
 _BIRTH_DATE_KEYS = frozenset(
     {"birthday", "birthdate", "dateofbirth", "dob", "dataurodzenia", "urodziny", "geburtsdatum"}
 )
-#: A rule masks a date after this label as a birth date.
-_BIRTH_DATE = _Label("data urodzenia: ")
+#: The same inside a longer key, "data_urodzenia_klienta", "patientBirthDate", its words joined.
+_BIRTH_DATE_IN_A_KEY = re.compile(
+    r"dataurodz|dataur$|birthda(?:te|y)|dateofbirth|geburtsdatum|^born$|^urodzon[aey]$"
+)
+#: A rule masks a date after this label as a birth date, eight digits together too.
+_BIRTH_DATE = _Label("data urodzenia: ", digits=range(8, 9))
+#: Keys that only hold the value the key above them names: ``{"telefon": {"numer": 601234567}}``.
+_VALUE_KEYS = frozenset(
+    {"value", "wartosc", "number", "numer", "nr", "date", "data", "current", "new", "old"}
+)
+#: Keys that hold a Polish tax number under a foreign name.
+_TAX_ID_KEYS = re.compile(r"(?:vat|tax)(?:id|no|nr|number|identifier)$")
+_NIP = _Label("NIP: ", texts=False, digits=range(10, 11))
 #: Words of a key that say which identifier a number under it is. Without one, nine digits are an
 #: amount or an order as often as a phone, and one number in eleven has the checksum of a NIP.
 _NUMBER_LABELS = (
     (re.compile(r"pesel\w*"), _Label("PESEL: ", texts=False, digits=range(8, 12), widths=(11,))),
-    (re.compile(r"nip"), _Label("NIP: ", texts=False, digits=range(10, 11))),
+    (re.compile(r"nip"), _NIP),
     (re.compile(r"regon"), _Label("REGON: ", texts=False, digits=range(7, 15), widths=(9, 14))),
     (
-        re.compile(r"telefon\w*|kom[oó]rk\w*|phones?|tel|kom|mobile|fax|msisdn"),
+        re.compile(r"telefon\w*|komork\w*|\w*phones?|tel|kom|mobile|fax|msisdn"),
         _Label("tel. ", texts=False, digits=range(9, 16)),
     ),
     (
@@ -532,18 +543,26 @@ def _label_of(key: Any) -> _Label | None:
     """The label the guards read a value under `key` after, or None for a key that says nothing."""
     if not isinstance(key, str):
         return None
-    if "".join(char for char in key if char not in " _-").lower() in _BIRTH_DATE_KEYS:
+    words = key_words(key)
+    name = "".join(words)
+    if "dob" in words or name in _BIRTH_DATE_KEYS or _BIRTH_DATE_IN_A_KEY.search(name):
         return _BIRTH_DATE
     kind = credential_kind(key)
     if kind:
         return _Label(f'"{kind}": ', quoted=True, digits=range(4, 21))
-    words = key_words(key)
+    if _TAX_ID_KEYS.search(name):
+        return _NIP
     if says_about_a_value(words):
         return None
     for pattern, label in _NUMBER_LABELS:
         if any(pattern.fullmatch(word) for word in words):
             return label
     return None
+
+
+def _only_holds(key: Any) -> bool:
+    """Whether a key says nothing but that the value named above it is here."""
+    return isinstance(key, str) and "".join(key_words(key)) in _VALUE_KEYS
 
 
 @dataclass(frozen=True)
@@ -569,7 +588,10 @@ class _Walk:
         if isinstance(item, int | float):
             return self._number(item, label)
         if isinstance(item, Mapping):
-            return {key: self.value(one, _label_of(key)) for key, one in item.items()}
+            return {
+                key: self.value(one, _label_of(key) or (label if _only_holds(key) else None))
+                for key, one in item.items()
+            }
         if isinstance(item, list):
             return [self.value(one, label) for one in item]
         if isinstance(item, tuple):

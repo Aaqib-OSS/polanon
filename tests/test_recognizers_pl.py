@@ -2481,3 +2481,9 @@ def test_a_phone_in_the_column_before_a_currency_or_after_a_label_is_no_amount(t
     """The rule for amounts let these out in clear, which the code before it had not."""
     found = {text[s.start : s.end] for s in RegexGuard().detect(text, {"PHONE"})}
     assert found == set(re.findall(r"60[12] ?234 ?567", text))
+
+
+def test_eight_digits_are_a_date_only_after_a_birth_label():
+    text = "Data urodzenia: 19850312, partia 19850312"
+    spans = RegexGuard().detect(text, {"BIRTH_DATE", "DATE"})
+    assert [(s.start, s.entity_type) for s in spans] == [(16, "BIRTH_DATE")]
