@@ -421,8 +421,6 @@ def _keyed_credentials(text: str) -> Iterator[tuple[int, int]]:
 
 def _credentials_in_cells(text: str) -> Iterator[tuple[int, int]]:
     """The extent of every password in a table: "Hasło;Zima2026!", "| Hasło | Zima2026! |"."""
-    if _PASSWORD_HEADING.search(text) is None:
-        return
     for name, start, end in _tables.in_cells(text, _heads_a_credential_table):
         value = text[start:end]
         kind = credential_kind(name)
@@ -432,8 +430,6 @@ def _credentials_in_cells(text: str) -> Iterator[tuple[int, int]]:
 
 def _credentials_in_markup_and_sql(text: str) -> Iterator[tuple[int, int]]:
     """The extent of every credential an element or a column names: "<haslo>Zima2026!</haslo>"."""
-    if _PASSWORD_HEADING.search(text) is None:
-        return
     in_sql = ((named, False) for named in _tables.in_sql(text))
     for (name, start, end), loose in (
         *in_sql,
@@ -451,10 +447,16 @@ def _credentials_in_markup_and_sql(text: str) -> Iterator[tuple[int, int]]:
 
 #: What a program puts a value in the place of: "{haslo}", "%(haslo)s", ":haslo".
 _PLACEHOLDER = re.compile(r"\{[^{}]*\}|%\(\w+\)s|:[a-z_]+")
-#: What a text with a password in a table holds.
-_PASSWORD_HEADING = re.compile(
-    r"(?i)has[łl]|pass|pwd|(?<![^\W_])pin(?![^\W_])|token|secret|key|klucz|kod[\s_-]?dost"
-)
+#: A piece of every heading and name :func:`credential_kind` takes for a credential, in lowercase.
+_CREDENTIAL_NAMES = (
+    "hasł", "hasl", "pass", "pwd", "pin", "token", "secret", "key", "klucz", "dostęp", "dostep",
+)  # fmt: skip
+
+
+def _may_name_a_credential(text: str) -> bool:
+    """Whether a text can hold a credential under its name; most hold none and are read no more."""
+    lowered = text.lower()
+    return any(name in lowered for name in _CREDENTIAL_NAMES)
 
 
 def _heads_a_credential_table(cell: str) -> bool:
@@ -491,6 +493,8 @@ class SecretsGuard(Guard):
         spans.extend(
             Span(start, end, "SECRET", 0.9, self.name) for start, end in _keyed_credentials(text)
         )
+        if not _may_name_a_credential(text):
+            return spans
         in_cells = [
             Span(start, end, "SECRET", 0.9, self.name)
             for found_in in (_credentials_in_cells, _credentials_in_markup_and_sql)

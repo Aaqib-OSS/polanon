@@ -56,6 +56,8 @@ _COMPARED = re.compile(
     r"(?:(?:<>|!=|=)\s{0,9}(?=N?')|(?i:(?<=[\s)])(?:NOT\s{1,9})?(?:I?LIKE\s{0,9}|(?P<many>IN\s{0,9}\())))"
     r"(?=\s{0,9}[NE]?')"
 )
+#: What stands in every such comparison. Looking for the column first reads every word of a text.
+_COMPARES = re.compile(r"(?i)(?:[=>]|like|in\s{0,9}\()\s{0,9}[ne]?'")
 #: One value of SQL and what ends it. Without quotes only a number is a value; a call is read over.
 _SQL_VALUE = re.compile(
     r"\s{0,200}(?:[NnEe]?'(?P<sq>(?:[^'\\]|''|\\.)*+)'"
@@ -92,7 +94,7 @@ def keyed(text: str) -> Iterator[Named]:
 
 def in_sql(text: str) -> Iterator[Named]:
     """Yield every value of a query with its column: ``INSERT INTO k (krs) VALUES (123456)``."""
-    for match in _INSERT.finditer(text):
+    for match in _INSERT.finditer(text) if "VALUES" in text or "alues" in text else ():
         columns = match["columns"].split(",")
         position: int | None = match.end()
         while position is not None:
@@ -102,6 +104,8 @@ def in_sql(text: str) -> Iterator[Named]:
                     yield Named(column.strip(), *value)
             following = None if position is None else _NEXT_ROW.match(text, position)
             position = None if following is None else following.end()
+    if "'" not in text or _COMPARES.search(text) is None:
+        return
     for match in _COMPARED.finditer(text):
         if match["many"]:
             values = _sql_values(text, match.end())[1]
