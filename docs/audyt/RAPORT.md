@@ -2,8 +2,8 @@
 
 Stan na 25 grudnia 2026: `main` = `v0.5.2` (`014bdbc`), gałąź `audyt/0.5.2`. Wszystkie dane w próbach są zmyślone.
 
-**Części 1-11 opisują stan po R13.** Rundy R14-R17 dopisuje [część 12](#12-druga-partia-r14-r16), a R18-R23
-[część 13](#13-trzecia-partia-r18-r23). Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
+**Części 1-11 opisują stan po R13.** Rundy R14-R17 dopisuje [część 12](#12-druga-partia-r14-r16), R18-R23
+[część 13](#13-trzecia-partia-r18-r23), a R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35): to w niej jest hierarchia A/B/C na dziś. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
 
 ## 1. Streszczenie
 
@@ -421,3 +421,42 @@ Stan po R23, czyli po niezależnej weryfikacji: [23-weryfikacja3.md](23-weryfika
 - Zbiorów zewnętrznych; wykrywanie zmierzono na `run.py` i `run_agent.py`.
 - OCR z prawdziwym `tesseract`, którego na tej maszynie nie ma.
 - Pełnego `wydajnosc_audytu.py` na końcowym kodzie; zmierzone części podaje [23-weryfikacja3.md](23-weryfikacja3.md).
+
+## 14. Czwarta partia (R24-R28 i R35)
+
+Stan po R28, czyli po niezależnej weryfikacji: [28-weryfikacja4.md](28-weryfikacja4.md).
+
+### Co zamknięte
+
+Sha napraw z R24-R27 i R35 stoją przy pozycjach w [ZNALEZISKA.md](ZNALEZISKA.md).
+
+| Runda | Pozycje | Co zmienia dla użytkownika |
+|---|---|---|
+| [R24](24-naprawy-k.md) | A155, A156, A182, A184 | nazwiska w tabelach i odmianie, daty urodzenia w dalszych zapisach |
+| [R25](25-naprawy-l.md) | A157, A183, A185, A196 | nazwiska w SQL i znacznikach, hasła w zwykłych zdaniach |
+| [R26](26-naprawy-m.md) | A165, A186, A187, A188, A192 | PESEL bez zera na początku, przekręcone tokeny, ścisłe `leaked_tokens` i zdrobnienia w `sweep` |
+| [R27](27-naprawy-n.md) | A158, A162, A189, A190, A191 | miasto bez dwukropka, stały token przy powtórce, klucz operatora, formuły w XLSX, ostrzeżenie o popularnym haśle |
+| [R35](35-naprawy-o.md) | A193, A194, A195 | dwa dni ze wspólnym miesiącem, mniej zbędnych masek w tabelach bez nagłówka, rodziny w odmianie |
+| R28, waga A | A203 `7e02ca2`, `d57d6e8` | `**Hasło:** Zima2026!` w Markdownie nie wychodzi jawnie |
+| R28, waga B | A204 `bfe13ad`, A205 `7cadbb7`, A206 `dbf14b9`, A207 `3285702`, A212 `b30c9b7` i `2cda0c0` | „Marek Żółw”, daty, SQL, hasła; wynik narzędzia zostaje poprawnym JSON-em |
+| R28, waga C | A208 `7cadbb7`, A209 i A210 `e9df9f4`, A211 `f4513b3` | miasto w liście pól, `<OSOBA:1>`, telefon z kropkami, klucz operatora |
+
+### Co zostaje
+
+- **Waga A:** z pozycji sprawdzonych w R23 i R28 żadna nie jest otwarta w opisanym zapisie.
+- **Waga B:** A213 (imię, które jest też słowem, przed nietypowym nazwiskiem, tylko bez modelu), A197 (rzadsze zapisy w znacznikach i SQL),
+  A110 (publikacja nie czeka na testy), A168 (słownik spaCy w pamięci).
+- **Waga C:** A198-A202 i A214-A217.
+- Pozycje pierwszej i drugiej partii bez dopisku „naprawione” w ZNALEZISKA.md pozostają otwarte. A166 i A167 odrzucono z uzasadnieniem.
+- **Wydajność:** umowa 50 KB zajmuje ok. 405 ms wobec 363 ms w R09 (ok. 11% dłużej), z czego ok. 4 punkty przybyły od R24.
+
+### Poprzeczka
+
+5934 testy przeszły, 1 pominięty, pokrycie 98%, `ruff` i `mypy` czyste (kod `d57d6e8`).
+
+### Czego nie sprawdziłem w tej partii
+
+- Kopii w prawdziwym Wordzie i Excelu. Bez tego nie wydawać zmian w plikach Office.
+- Prawdziwych dostawców, modeli i `tesseract`.
+- Zbiorów zewnętrznych, FastPDN, mutantów oraz Pythona 3.11 i 3.13.
+- Części pamięciowych `strumien`, `bramka` i `niezmienniki`; pełna lista w [28-weryfikacja4.md](28-weryfikacja4.md).

@@ -13,6 +13,7 @@ Naprawy partii H, bramka: [20-naprawy-h.md](20-naprawy-h.md).
 Naprawy partii I, dokumenty i RAG: [21-naprawy-i.md](21-naprawy-i.md).
 Naprawy partii J, plik klucza i prywatność mechanizmów: [22-naprawy-j.md](22-naprawy-j.md).
 Weryfikacja partii F-J: [23-weryfikacja3.md](23-weryfikacja3.md).
+Weryfikacja partii K-O: [28-weryfikacja4.md](28-weryfikacja4.md).
 
 Waga: **A** - wyciek danych, błędne odtworzenie albo awaria w zwykłym użyciu; **B** - realny problem
 w określonych warunkach; **C** - drobne ryzyko, niespójność dokumentacji, dług.
@@ -363,3 +364,23 @@ A201 | W kodzie formuły jawna zostaje wartość sklejana na granicy litery: ser
 Szczegóły: [35-naprawy-o.md](35-naprawy-o.md). Występuje też na `main`.
 
 A202 | Rzadsze zapisy dwóch dat urodzenia ze wspólnym rokiem zostają jawne: „urodzeni 12 V i 14 V 1985”, „urodzeni między 12 a 14 maja 1985”, „urodzeni 12 i 14 maja 85” | C | polanon/guards/recognizers_pl.py:576 | [odtworzone] | `anonymize_sync` tych tekstów, same reguły | otwarte
+
+## R28 - weryfikacja IV
+
+Szczegóły: [28-weryfikacja4.md](28-weryfikacja4.md). Wszystkie pozycje występują też na `main`. Testy: `tests/test_audit_variants_r28.py`.
+
+A203 | Znaki Markdownu między etykietą a wartością ukrywają ją przed wszystkimi regułami, także ze spaCy: `**Hasło:** Zima2026!`, `**PIN**: 4321`, `**Data urodzenia:** 12.03.1985`, `**Nazwisko:** Żółw`; hasło w `**...**` lub grawisach było zapamiętywane ze znakami, więc powtórzone bez nich wychodziło jawnie | A | polanon/_view.py | [odtworzone] | `weryfikacja4 A203` | **naprawione w 7e02ca2 i d57d6e8** (R28): reguły czytają te znaki jak spacje; w tekście zostają
+A204 | „Klient: Marek Żółw” i „Mikołaj Kozioł” jawne na samych regułach, bo „marek” to też słowo; model je maskuje | B | polanon/guards/names_pl.py | [odtworzone] | `weryfikacja4 A204` | **naprawione w bfe13ad** (R28); inne takie imiona: A213
+A205 | Dalsze zapisy dat urodzenia jawne: „urodzeni w dniach 12 i 14 maja 1985”, „urodzeni: Anna – 12.03.1985, Jan – ...”, „a także”, „/”, „&”, lista a) b), „12.03.1985 na świat przyszła Anna” | B | polanon/guards/recognizers_pl.py | [odtworzone] | `weryfikacja4 A156 A182 A193` | **naprawione w 7cadbb7** (R28); reszta: A216
+A206 | `INSERT` bez `INTO`, z `VALUE` lub z komentarzem między wierszami, `= lower('Żółw')` i `&lt;pole nazwa="nazwisko"&gt;Żółw` jawne | B | polanon/guards/_tables.py, polanon/guards/_markup.py | [odtworzone] | `weryfikacja4 A157 A183` | **naprawione w dbf14b9** (R28); reszta: A215
+A207 | Hasło po myślniku, w wierszu pod „brzmi:”, po „o numerze 12 to” i „zresetowaliśmy na” oraz „PIN tymczasowy do karty brzmi: 4321” jawne | B | polanon/guards/secrets.py | [odtworzone] | `weryfikacja4 A185` | **naprawione w 3285702** (R28)
+A208 | „Miasto Radom” w punkcie listy obok innego pola osoby oraz „Miejsce ur.: Radom” jawne | C | polanon/guards/recognizers_pl.py | [odtworzone] | `weryfikacja4 A208` | **naprawione w 7cadbb7** (R28); sam punkt „- Miasto Radom” zostaje, bo bywa listą urzędów
+A209 | `<OSOBA:1>`, `<OSOBA nr: 1>`, `<OSOBA №1>` nie wracają i nie są zgłaszane | C | polanon/output_sweep.py | [odtworzone] | `weryfikacja4 A186` | **naprawione w e9df9f4** (R28)
+A210 | `leaked_tokens` nie zgłasza znanego telefonu z kropkami, „601.234.567” | C | polanon/_known_parts.py | [odtworzone] | `weryfikacja4 A187` | **naprawione w e9df9f4** (R28)
+A211 | Klucz operatora ze znakiem `/`, `+` lub `=` wraca do klienta zapisany jako `\\/` w JSON-ie w JSON-ie albo jako encja HTML | C | polanon/gateway/app.py | [odtworzone] | `weryfikacja4 A189` | **naprawione w f4513b3** (R28); klucz w base64 lub wielkimi literami nie jest szukany
+A212 | JSON w blokach tekstowych wyniku narzędzia (kształt MCP; też `output` w `/v1/responses`) po maskowaniu jest niepoprawny: `{"nip": <NIP_1>}` | B | polanon/turn.py, polanon/gateway/payloads.py | [odtworzone] | `weryfikacja4 A212` | **naprawione w b30c9b7 i 2cda0c0** (R28)
+A213 | Imię, które jest też słowem, z nazwiskiem bez typowej końcówki jest jawne na samych regułach: „Klient: Maja Żółw”; 31 z 33 takich imion w bazie po A204 | B | polanon/guards/names_pl.py | [odtworzone] | `weryfikacja4 A213` | otwarte
+A214 | `leaked_tokens` nie zgłasza znanego KRS bez zer („KRS 123456”), loginu `wichrowski.jan@...` ani telefonu „601/234/567”; dwa pierwsze maskowanie łapie samo, trzeciego nie | C | polanon/_known_parts.py | [odtworzone] | `weryfikacja4 A187` | otwarte; sześć cyfr KRS jako znana wartość ukrywałoby każde takie zamówienie
+A215 | Nazwisko jawne w `INSERT ... SELECT 'Żółw'`, `= ANY(ARRAY['Żółw'])`, `'Żółw' = nazwisko`, `COPY ... FROM stdin`, `<div>Nazwisko</div><div>Żółw</div>` oraz w tabeli bez nagłówka z pogrubieniem, tytułem „dr” lub punktorem | C | polanon/guards/_tables.py, polanon/guards/names_pl.py | [odtworzone] | `weryfikacja4 A155 A183` | otwarte
+A216 | Data jawna w „12.03.1985 r. urodzony został Jan”, „On 12 March 1985 Jan Nowak was born” i „12.03.1985 (ur.)” | C | polanon/guards/recognizers_pl.py | [odtworzone] | `weryfikacja4 A156` | otwarte
+A217 | W kodzie formuły jawny zostaje PESEL złożony przez `SUBSTITUTE`, `CHAR(32)` lub `T()` | C | polanon/docs/_xlsx.py | [odtworzone] | `weryfikacja4 A190` (tylko `SUBSTITUTE`) | otwarte
