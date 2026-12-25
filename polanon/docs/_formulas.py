@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 import zipfile
 from bisect import bisect_left, insort
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -219,3 +219,93 @@ def number(raw: str) -> Any:
         return int(raw) if raw.lstrip("-").isdigit() else float(raw)
     except ValueError:
         return None
+
+
+# --- names in a formula's code ---
+
+
+#: What a formula's code is made of, as far as names go: a text, the title of a sheet in quotes, the
+#: column of a table, and a name, which is a sheet's when a "!" follows and a function's before "(".
+_NAMES = re.compile(
+    r"""(?P<text>"(?:[^"]|"")*")"""
+    r"""|'(?P<sheet>(?:[^']|'')+)'(?=!)"""
+    r"""|(?P<outside>\[\d+\][^\W\d][\w.]*)(?=!)"""
+    r"""|(?P<open>\[?)\[(?P<column>(?:[^\[\]']|'.)+)\](?P<close>\]?)"""
+    r"""|(?P<name>[^\W\d][\w.]*)(?P<after>:[^\W\d][\w.]*(?=!))?(?P<sign>[!(]?)"""
+)
+
+
+#: A name that is a cell, a column or a constant.
+_NO_NAME = re.compile(r"(?i)\$?[a-z]{1,3}\$?\d*|true|false|_xlnm\..*|_xlfn\..*|_xlpm\..*")
+
+
+def names_in(code: str) -> Iterator[tuple[str, str]]:
+    """The names a formula's code uses, each with what it names: a sheet, a column or a name."""
+    for match in _NAMES.finditer(code):
+        if match["sheet"] is not None:
+            yield "sheet", match["sheet"].replace("''", "'")
+        elif match["outside"] is not None:
+            yield "sheet", match["outside"]
+        elif match["column"] is not None:
+            column = re.sub(r"'(.)", r"\1", match["column"])
+            if not column.startswith(("#", "@")) and not column.isdigit():
+                yield "column", column
+        elif match["name"] is not None and match["sign"] != "(":
+            if match["sign"] == "!" or match["after"]:
+                yield "sheet", match["name"] + (match["after"] or "")
+            elif not _NO_NAME.fullmatch(match["name"]):
+                yield "name", match["name"]
+
+
+def titles_of(reference: str) -> list[str]:
+    """The titles in a reference such as ``[1]first:last``, without the workbook they are in."""
+    return re.sub(r"^\[\d+\]", "", reference).split(":")
+
+
+@dataclass
+class Renamed:
+    """What became of the names formulas use: each old one in lowercase -> its new one."""
+
+    sheets: dict[str, str]
+    columns: dict[str, str]
+    names: dict[str, str]
+
+    def any(self) -> bool:
+        """Whether anything was renamed."""
+        return bool(self.sheets or self.columns or self.names)
+
+    def in_code(self, code: str) -> str:
+        """Write a formula's code with the new names."""
+        return _NAMES.sub(self._replace, code)
+
+    def _replace(self, match: re.Match[str]) -> str:
+        if match["sheet"] is not None:
+            return self._sheets(match["sheet"].replace("''", "'")) or match[0]
+        if match["outside"] is not None:
+            return self._sheets(match["outside"]) or match[0]
+        if match["column"] is not None:
+            new = self.columns.get(re.sub(r"'(.)", r"\1", match["column"]).lower())
+            if new is None:
+                return match[0]
+            new = re.sub(r"(['\[\]#@])", r"'\1", new)
+            # Alone, a name with a "<" in it stands in brackets of its own: T[[<OSOBA_1>]].
+            alone = not match["open"] and match.string[match.start() - 1 : match.start()] not in (
+                ",", ":", "@", "[",
+            )  # fmt: skip
+            return f"[[{new}]]" if alone else f"{match['open']}[{new}]{match['close']}"
+        name = match["name"]
+        if name is None or match["sign"] == "(":
+            return match[0]
+        if match["sign"] == "!" or match["after"]:
+            title = self._sheets(name + (match["after"] or ""))
+            return match[0] if title is None else title + match["sign"]
+        return self.names.get(name.lower(), name)
+
+    def _sheets(self, titles: str) -> str | None:
+        """The titles of a sheet or of two, "first:last", in quotes, or None when none is new."""
+        parts = titles_of(titles)
+        prefix = titles[: len(titles) - len(":".join(parts))]
+        new = [self.sheets.get(part.lower(), part) for part in parts]
+        if new == parts:
+            return None
+        return "'" + (prefix + ":".join(new)).replace("'", "''") + "'"

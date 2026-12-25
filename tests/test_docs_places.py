@@ -4,6 +4,7 @@ The list of places is what an audit found copied unread, and places nobody had l
 goes by a list of the markup that passes, so a place it has never heard of is masked as well.
 """
 
+import datetime
 import re
 import zipfile
 
@@ -282,6 +283,148 @@ def test_a_style_named_after_a_person_loses_the_id_made_of_the_name(tmp_path, an
     assert Document(str(target)).paragraphs[0].style.name == "Pismo <OSOBA_1>"
 
 
+# --- workbooks ---
+
+
+XLSX_PLACES = [
+    "drop-down: items", "drop-down: hint", "drop-down: error", "drop-down: number",
+    "conditional format", "filter", "scenario: user", "scenario: comment", "scenario: value",
+    "name: constant", "name: comment", "chart sheet: title", "chart sheet: copy", "linked: copy",
+    "linked: path", "property: number", "identifier", "sheet title", "formula: number",
+    "number format", "cell style", "table: total", "theme", "macro", "control", "ribbon",
+]  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def workbook_copy(tmp_path_factory, anonymizer):
+    """An .xlsm with a PESEL in every place, before and after."""
+    from openpyxl import Workbook
+    from openpyxl.chart import BarChart, Reference
+    from openpyxl.chart.data_source import StrData, StrVal
+    from openpyxl.formatting.rule import FormulaRule
+    from openpyxl.packaging.custom import IntProperty
+    from openpyxl.packaging.relationship import Relationship
+    from openpyxl.styles import NamedStyle
+    from openpyxl.workbook.defined_name import DefinedName
+    from openpyxl.workbook.external_link.external import (
+        ExternalBook,
+        ExternalCell,
+        ExternalLink,
+        ExternalRow,
+        ExternalSheetData,
+        ExternalSheetDataSet,
+        ExternalSheetNames,
+    )
+    from openpyxl.worksheet.datavalidation import DataValidation
+    from openpyxl.worksheet.scenario import InputCells, Scenario, ScenarioList
+    from openpyxl.worksheet.table import Table
+
+    numbers = {place: _pesel(at) for at, place in enumerate(XLSX_PLACES, 1)}
+    p = {place: f"PESEL {number}" for place, number in numbers.items()}
+    book = Workbook()
+    sheet = book.active
+    for row in (["Klient", "Kwota"], ["a", 1], ["b", 2]):
+        sheet.append(row)
+    items = DataValidation(type="list", formula1=f'"{p["drop-down: items"]},inne"')
+    items.prompt, items.error = p["drop-down: hint"], p["drop-down: error"]
+    whole = DataValidation(type="whole", operator="equal", formula1=numbers["drop-down: number"])
+    for rule, cell in ((items, "D1"), (whole, "D2")):
+        rule.add(cell)
+        sheet.add_data_validation(rule)
+    condition = FormulaRule(formula=[f'$A1="{p["conditional format"]}"'])
+    sheet.conditional_formatting.add("A1:A9", condition)
+    sheet.auto_filter.ref = "A1:B3"
+    sheet.auto_filter.add_filter_column(0, [p["filter"]])
+    scenario = Scenario(
+        name="S",
+        user=p["scenario: user"],
+        comment=p["scenario: comment"],
+        inputCells=[InputCells(r="A1", val=p["scenario: value"])],
+    )
+    sheet.scenarios = ScenarioList(scenario=[scenario])
+    constant = f'"{p["name: constant"]}"'
+    book.defined_names["Staly"] = DefinedName(
+        "Staly", attr_text=constant, comment=p["name: comment"]
+    )
+    chart = BarChart()
+    chart.title = p["chart sheet: title"]
+    chart.add_data(Reference(sheet, min_col=2, min_row=1, max_row=3), titles_from_data=True)
+    copied = StrData(ptCount=1, pt=[StrVal(idx=0, v=p["chart sheet: copy"])])
+    chart.series[0].tx.strRef.strCache = copied
+    book.create_chartsheet("Wykres").add_chart(chart)
+    cells = [ExternalRow(r=1, cell=[ExternalCell(r="A1", t="str", v=p["linked: copy"])])]
+    link = ExternalLink(
+        externalBook=ExternalBook(
+            sheetNames=ExternalSheetNames(sheetName=["Arkusz1"]),
+            sheetDataSet=ExternalSheetDataSet(sheetData=[ExternalSheetData(sheetId=0, row=cells)]),
+            id="rId1",
+        )
+    )
+    path = f"file:///C:/{numbers['linked: path']}.xlsx"
+    link.file_link = Relationship(
+        type="externalLinkPath", Target=path, TargetMode="External", Id="rId1"
+    )
+    book._external_links.append(link)
+    number = int(numbers["property: number"])
+    book.custom_doc_props.append(IntProperty(name="Nr", value=number))
+    book.properties.identifier = p["identifier"]
+    other = book.create_sheet(p["sheet title"])
+    other["A1"] = f"=IF(B4={numbers['formula: number']},1,0)"
+    other["A2"] = 5
+    other["A2"].number_format = f'0" {p["number format"]}"'
+    other["A3"] = "x"
+    other["A3"].style = NamedStyle(name=p["cell style"])
+    other["C1"], other["C2"] = "Kolumna", 1
+    table = Table(displayName="Tabela", ref="C1:C2")
+    table._initialise_columns()
+    table.tableColumns[0].name = "Kolumna"
+    table.tableColumns[0].totalsRowLabel = p["table: total"]
+    other.add_table(table)
+
+    folder = tmp_path_factory.mktemp("xlsm")
+    source, target = folder / "miejsca.xlsm", folder / "kopia.xlsm"
+    book.save(str(source))
+    _rewrite(
+        source,
+        {
+            "[Content_Types].xml": lambda x: x.replace(
+                f"{TYPE}.spreadsheetml.sheet.main+xml",
+                "application/vnd.ms-excel.sheet.macroEnabled.main+xml",
+            ),
+            "xl/theme/theme1.xml": lambda x: re.sub(
+                r'(<a:theme [^>]*)name="[^"]*"', rf'\1name="{p["theme"]}"', x
+            ),
+        },
+        {
+            "xl/vbaProject.bin": p["macro"],
+            "xl/ctrlProps/ctrlProp1.xml": f'<formControlPr altText="{p["control"]}"/>',
+            "customUI/customUI.xml": f'<customUI label="{p["ribbon"]}"/>',
+        },
+    )
+    mask_file(source, target, anonymizer)
+    return numbers, archive_text(source), archive_text(target), target
+
+
+@pytest.mark.parametrize("place", XLSX_PLACES)
+def test_no_place_of_a_workbook_reaches_the_copy_unmasked(workbook_copy, place):
+    numbers, before, after, _ = workbook_copy
+    assert numbers[place] in before
+    assert numbers[place] not in after
+
+
+def test_a_workbook_masked_everywhere_still_opens(workbook_copy):
+    from openpyxl import load_workbook
+
+    *_, target = workbook_copy
+    book = load_workbook(target)
+    assert len(book.sheetnames) == 3
+    other = book.worksheets[1]
+    assert re.fullmatch(r'=IF\(B4="<PESEL_\d+>",1,0\)', other["A1"].value)
+    # Excel opens no .xlsm that calls itself an .xlsx.
+    with zipfile.ZipFile(target) as archive:
+        assert b"macroEnabled.main+xml" in archive.read("[Content_Types].xml")
+
+
 def test_leaving_the_macros_out_is_said_in_the_log(tmp_path, anonymizer, caplog):
     from openpyxl import Workbook
 
@@ -292,3 +435,110 @@ def test_leaving_the_macros_out_is_said_in_the_log(tmp_path, anonymizer, caplog)
     _rewrite(source, parts={"xl/vbaProject.bin": PESEL})
     mask_file(source, tmp_path / "kopia.xlsm", anonymizer)
     assert ["without its macros" in record.message for record in caplog.records] == [True]
+
+
+def test_formulas_follow_the_masked_names_of_sheets_columns_and_cells(tmp_path, anonymizer):
+    """A sheet, a table and a cell are named in formulas, which must find them under new names."""
+    from openpyxl import Workbook, load_workbook
+    from openpyxl.chart import BarChart, Reference
+    from openpyxl.workbook.defined_name import DefinedName
+    from openpyxl.worksheet.hyperlink import Hyperlink
+    from openpyxl.worksheet.table import Table
+
+    book = Workbook()
+    people = book.active
+    people.title = "Jan Kowalski"
+    people.append(["Jan Kowalski", "Kwota"])
+    people.append([1, 2])
+    people.add_table(Table(displayName="T_Jan_Kowalski", ref="A1:B2"))
+    people.print_area = "A1:B2"
+    sums = book.create_sheet("Suma")
+    formulas = {
+        "=SUM('Jan Kowalski'!A2:B2)": "=SUM('<OSOBA_1>'!A2:B2)",
+        "=SUM(T_Jan_Kowalski[Jan Kowalski])": "=SUM(T_OSOBA_1[[<OSOBA_1>]])",
+        "=SUM(T_Jan_Kowalski[[#All],[Jan Kowalski]])": "=SUM(T_OSOBA_1[[#All],[<OSOBA_1>]])",
+        "=Kwota_Jan_Kowalski*2": "=Kwota_OSOBA_1*2",
+        "=SUM('Jan Kowalski:Suma'!A1)": "=SUM('<OSOBA_1>:Suma'!A1)",
+        "=INDIRECT(\"'Jan Kowalski'!A2\")": "=INDIRECT(\"'<OSOBA_1>'!A2\")",
+        # The sheet was deleted, and Excel had not written #REF! over its name yet.
+        "='PESEL 50810112354'!A1": "='PESEL <PESEL_1>'!A1",
+    }
+    for row, formula in enumerate(formulas, 1):
+        sums.cell(row, 1, formula)
+    sums["B1"] = "idź"
+    sums["B1"].hyperlink = Hyperlink(ref="B1", location="'Jan Kowalski'!A1")
+    book.defined_names["Kwota_Jan_Kowalski"] = DefinedName(
+        "Kwota_Jan_Kowalski", attr_text="'Jan Kowalski'!$B$2"
+    )
+    chart = BarChart()
+    chart.add_data(Reference(people, min_col=1, min_row=1, max_row=2), titles_from_data=True)
+    sums.add_chart(chart, "D1")
+    source, target = tmp_path / "a.xlsx", tmp_path / "kopia.xlsx"
+    book.save(str(source))
+
+    mask_file(source, target, anonymizer)
+
+    assert "Kowalski" not in archive_text(target)
+    copy = load_workbook(target)
+    assert copy.sheetnames == ["<OSOBA_1>", "Suma"]
+    assert [copy["Suma"].cell(row, 1).value for row in range(1, len(formulas) + 1)] == list(
+        formulas.values()
+    )
+    assert copy["Suma"]["B1"].hyperlink.location == "'<OSOBA_1>'!A1"
+    assert copy.defined_names["Kwota_OSOBA_1"].attr_text == "'<OSOBA_1>'!$B$2"
+    assert copy["<OSOBA_1>"].print_area == "'<OSOBA_1>'!$A$1:$B$2"
+    assert copy["Suma"]._charts[0].series[0].val.numRef.f == "'<OSOBA_1>'!$A$2"
+    assert copy["<OSOBA_1>"].tables["T_OSOBA_1"].tableColumns[0].name == "<OSOBA_1>"
+
+
+def test_two_columns_and_two_sheets_masked_alike_keep_names_apart(tmp_path, anonymizer):
+    """Excel opens neither a table with two columns of one name nor two sheets of one title."""
+    from openpyxl import Workbook, load_workbook
+    from openpyxl.worksheet.table import Table
+
+    book = Workbook()
+    book.active.title = "Jan Kowalski"
+    book.active.append(["Jan Kowalski", "JAN KOWALSKI "])
+    book.active.append([1, 2])
+    book.active.add_table(Table(displayName="T", ref="A1:B2"))
+    book.create_sheet("JAN  KOWALSKI")["A1"] = "x"
+    source, target = tmp_path / "a.xlsx", tmp_path / "kopia.xlsx"
+    book.save(str(source))
+    mask_file(source, target, anonymizer)
+    copy = load_workbook(target)
+    assert "kowalski" not in archive_text(target).lower()
+    assert len({title.lower() for title in copy.sheetnames}) == 2
+    sheet = copy.worksheets[0]
+    names = [column.name for column in sheet.tables["T"].tableColumns]
+    assert len({name.lower() for name in names}) == 2
+    assert names == [sheet["A1"].value, sheet["B1"].value]
+
+
+def test_a_filter_by_date_and_hints_too_long_for_excel_are_left_out(tmp_path, anonymizer):
+    from openpyxl import Workbook, load_workbook
+    from openpyxl.packaging.custom import DateTimeProperty
+    from openpyxl.worksheet.datavalidation import DataValidation
+    from openpyxl.worksheet.filters import DateGroupItem, FilterColumn, Filters
+
+    book = Workbook()
+    sheet = book.active
+    sheet.append(["Data urodzenia"])
+    sheet.append([datetime.date(1985, 3, 12)])
+    sheet.auto_filter.ref = "A1:A2"
+    day = DateGroupItem(year=1985, month=3, day=12, dateTimeGrouping="day")
+    sheet.auto_filter.filterColumn = [FilterColumn(colId=0, filters=Filters(dateGroupItem=[day]))]
+    hint = DataValidation(type="list", formula1='"tak,nie"', promptTitle="Adam Lis, Jan Lis i in.")
+    hint.add("B1")
+    sheet.add_data_validation(hint)
+    born = DateTimeProperty(name="Data urodzenia", value=datetime.datetime(1985, 3, 12))
+    book.custom_doc_props.append(born)
+    source, target = tmp_path / "a.xlsx", tmp_path / "kopia.xlsx"
+    book.save(str(source))
+    mask_file(source, target, anonymizer)
+    text = archive_text(target)
+    assert "1985" not in text
+    copy = load_workbook(target)
+    assert not copy.active.auto_filter.filterColumn
+    rule = copy.active.data_validations.dataValidation[0]
+    assert rule.formula1 == '"tak,nie"'
+    assert len(rule.promptTitle or "") <= 32
