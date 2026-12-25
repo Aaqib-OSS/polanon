@@ -10,8 +10,9 @@ known value follows.
 
 The cases of a surname that do not begin with it and that its stem gives, "Wróbla" after "Paweł
 Wróbel", "Koziołowi" after "Adam Kozieł", "Dudzie" after "Anna Duda", and "Kozieł" after "Adama
-Kozieła", are its forms. They are declined, not read, and many are ordinary words too ("Wody",
-"Zimą", "Górze"), so they are masked as whole words and only where a capital tells a name; see
+Kozieła", are its forms, and so is the plural that names the family, "Wróblów". They are declined,
+not read, and many are ordinary words too ("Wody", "Zimą", "Górze"), so they are masked as whole
+words and only where a capital tells a name; see
 :func:`polanon.guards.names_pl.capital_tells_a_name`. At the start of a sentence, where every word
 has a capital, a form is masked in a case a sentence may open with: "Wróbla nie było", "Dudzie
 wysłałem ofertę". The goat "Kozła" opening a sentence goes as Kozieł's genitive, as the season
@@ -31,9 +32,11 @@ from polanon.allowlist import WELL_KNOWN_NAMES
 from polanon.guards.names_pl import (
     OPENING_CASES,
     declined_surname_nominatives,
+    family_forms,
     fold,
     forget_forms,
     login_name_parts,
+    person_family_forms,
     person_name_forms,
     person_name_parts,
     surname_forms,
@@ -131,8 +134,12 @@ def _parts_and_forms(
             # nominatives it may have are forms with their cases: "Kozieł", "Kozioł" and
             # "Koziołowi" after "Adama Kozieła".
             for surname in declined_surname_nominatives(value):
-                forms += [surname, *surname_forms(surname)]
+                forms += [surname, *surname_forms(surname), *family_forms(surname)]
                 opening += [surname, *surname_forms(surname, OPENING_CASES)]
+                opening += family_forms(surname, opening=True)
+        named = value if nominative == value.strip() else nominative
+        forms += person_family_forms(named, needs_first_name=needs_first_name)
+        opening += person_family_forms(named, needs_first_name=needs_first_name, opening=True)
         opening += _declined_surname(value, parts)
         parts = list(dict.fromkeys(parts)) or login_name_parts(value)
         return (

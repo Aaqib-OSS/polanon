@@ -1,4 +1,4 @@
-"""Names and birth dates the rules left readable: A156 and A182 of the audit.
+"""Names and birth dates the rules left readable: A156, A182 and A184 of the audit.
 
 Each finding has cases that fail on the code before it, and texts of the same shape that must stay
 readable. Invented data only. The numbers are those of ``docs/audyt/ZNALEZISKA.md``.
@@ -106,3 +106,92 @@ def test_dates_and_cells_are_read_in_linear_time(piece):
     started = time.perf_counter()
     ANONYMIZER.anonymize_sync("urodzeni " + piece * (20_000 // len(piece)))
     assert time.perf_counter() - started < 5
+
+
+# --- A184: an adjectival surname, "MARKA" and a family ---
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("Anna Biała", "Potem {} nie zastano."),
+        ("Anna Konieczna", "Pismo dla {} wysłano."),
+        ("Anna Długa", "Pismo dla {} wysłano."),
+        ("Anna Nowakowa", "Pismo dla {} wysłano."),
+    ],
+)
+def test_a184_a_woman_s_adjectival_surname_is_masked_in_its_cases(name, text):
+    stem = name.split()[1][:-1]
+    form = stem + ("iej" if stem.endswith("g") else "ej")
+    assert form not in masked(f"Podpisała {name}. " + text.format(form))
+    assert stem + "ą" not in masked(f"Podpisała {name}. Umowa z {stem}ą wygasła.")
+
+
+@pytest.mark.parametrize(
+    ("first", "later"),
+    [("Anny Białej", "Biała"), ("Annie Długiej", "Długa"), ("Adama Białego", "Biały")],
+)
+def test_a184_the_nominative_after_another_case_is_masked(first, later):
+    assert later not in masked(f"Pismo do {first}. Umowę podpisuje {later} osobiście.")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ANEKS DLA MARKA KOZŁA",
+        "UMOWA DLA MARKA KOZŁA Z RADOMIA",
+        "WNIOSEK MARKA KOZŁA",
+        "Aneks dla Marka Kozła.",
+    ],
+)
+def test_a184_marek_in_the_genitive_is_masked_with_his_surname(text):
+    found = masked(text).lower()
+    assert "marka" not in found
+    assert "kozła" not in found
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "NOWA MARKA ODZIEŻY",
+        "MARKA KOZŁA",
+        "UMOWA: MARKA PREMIUM",
+        "Umowa dotyczy: marka własna",
+        "Nowa marka odzieży",
+        "z marka Toyota",
+    ],
+)
+def test_a184_a_brand_stays(text):
+    assert masked(text) == text
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "form"),
+    [
+        ("Szczepan Wąż", "Spotkanie u Wężów w piątek.", "Wężów"),
+        ("Szczepan Wąż", "Wężowie nie przyszli.", "Wężowie"),
+        ("Szczepan Wąż", "Umowa z Wężami i Państwa Wężów.", "Węż"),
+        ("Adam Sokół", "Byłem u Sokołów wczoraj.", "Sokołów"),
+        ("Anna Duda", "Byłem u Dudów wczoraj.", "Dudów"),
+        ("Anna Kowalska", "Byłem u Kowalskich wczoraj.", "Kowalskich"),
+        ("Jan Kowalski", "Wczoraj Kowalscy milczeli.", "Kowalscy"),
+        ("Anna Biała", "Byłem u Białych wczoraj.", "Białych"),
+    ],
+)
+def test_a184_a_family_is_masked_after_one_of_its_people(name, text, form):
+    assert form not in masked(f"Klient: {name}. {text}")
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("Adam Sokół", "Jedziemy przez Sokołów i Sokołów Podlaski."),
+        ("Adam Kur", "Mieszka w Kurowie."),
+        ("Adam Kozieł", "Byliśmy w Kozłach."),
+        ("Adam Wąż", "Wężów nie widać, boi się wężów."),
+        ("Anna Biała", "Mieszka w Białej Podlaskiej, w białej koszuli."),
+        ("Anna Kowalska", "Kowalskich nie ma w kowalskim fachu."),
+    ],
+)
+def test_a184_a_town_and_an_animal_stay(name, text):
+    assert masked(f"Klient: {name}. {text}").endswith(text)

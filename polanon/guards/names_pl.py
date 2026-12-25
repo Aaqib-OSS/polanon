@@ -534,8 +534,7 @@ _FLEETING_ENDINGS = (
 )
 #: What a noun surname takes after its stem for one person, with the cases each ending gives: the
 #: genitive and the accusative, and the dative. The instrumental and the locative depend on the
-#: stem's last consonant. The family's plural is left out: "Sokołów" and "Kurowie" are towns as
-#: often as they are the Sokółs and the Kurs.
+#: stem's last consonant. The family's plural is apart, in :data:`_FAMILY_ENDINGS`.
 _NOUN_SURNAME_ENDINGS = {"a": frozenset({"gen", "acc"}), "owi": frozenset({"dat"})}
 _INSTRUMENTAL = frozenset({"ins"})
 _LOCATIVE = frozenset({"loc", "voc"})
@@ -563,6 +562,18 @@ def _noun_surname_forms(nominative: str, cases: frozenset[str] | None = None) ->
         nominative: the surname, lowercase.
         cases: the cases wanted, as :data:`CASES` names them; every case when None.
     """
+    forms: set[str] = set()
+    for stem in _noun_surname_stems(nominative):
+        declined = [(stem + ending, tags) for ending, tags in _NOUN_SURNAME_ENDINGS.items()]
+        declined.append((stem + ("iem" if stem.endswith(("k", "g")) else "em"), _INSTRUMENTAL))
+        declined.append((_masculine_locative(stem), _LOCATIVE))
+        forms.update(form for form, tags in declined if cases is None or tags & cases)
+    forms.discard(nominative)
+    return frozenset(forms)
+
+
+def _noun_surname_stems(nominative: str) -> set[str]:
+    """Return every stem a lowercase surname declined like a masculine noun may have."""
     stems = {
         nominative,
         _oblique_stem(nominative),
@@ -581,14 +592,7 @@ def _noun_surname_forms(nominative: str, cases: frozenset[str] | None = None) ->
     for ending, stem_ending in _FLEETING_ENDINGS:
         if nominative.endswith(ending):
             stems.add(nominative[: -len(ending)] + stem_ending)
-    forms: set[str] = set()
-    for stem in stems:
-        declined = [(stem + ending, tags) for ending, tags in _NOUN_SURNAME_ENDINGS.items()]
-        declined.append((stem + ("iem" if stem.endswith(("k", "g")) else "em"), _INSTRUMENTAL))
-        declined.append((_masculine_locative(stem), _LOCATIVE))
-        forms.update(form for form, tags in declined if cases is None or tags & cases)
-    forms.discard(nominative)
-    return frozenset(forms)
+    return stems
 
 
 def _declines_as_a_noun(surname: str) -> bool:
@@ -635,17 +639,42 @@ def _declines_like_duda(surname: str) -> bool:
     )
 
 
+_LISTED_IN_A = frozenset(fold(name) for name in _A_SURNAMES)
+#: The cases of "Białej".
+_ADJECTIVE_OBLIQUE = frozenset({"gen", "dat", "loc"})
+
+
+def _a_surname_forms(key: str) -> dict[str, frozenset[str]]:
+    """Return the cases of a lowercase surname in -a, but not in -ska, with those each expresses.
+
+    Nothing in "Biała" tells it from "Skała", so each has both declensions: "Białej" and "Białą"
+    of an adjective, "Skały" and "Skale" of a noun. "Skałej" is a spelling nobody writes. One in
+    -owa, "Nowakowa", is an adjective only, and the listed ones, Duda or Sowa, are nouns only.
+    """
+    stem = key[:-1]
+    declined = {form: frozenset(tags) for form, tags in decline_feminine(key).items()}
+    if fold(key) in _LISTED_IN_A:
+        return declined
+    adjective = stem + ("iej" if stem.endswith(("k", "g")) else "ej")
+    forms = {adjective: _ADJECTIVE_OBLIQUE}
+    if _ADJECTIVAL_WIFE_SURNAME.search(key) is not None:
+        return forms | {stem + "ą": frozenset({"acc", "ins"})}
+    return forms | declined
+
+
 def _a_surname_oblique_forms(surname: str, cases: frozenset[str] | None = None) -> list[str]:
     """Return "Dudy", "Dudzie", "Dudę", "Dudą" and "Dudo" for "Duda": the cases of an -a surname.
 
     A man's and a woman's alike, as for Duda, Sikora or Sowa, and none of them begins with the
-    surname. A surname that declines as an adjective has its own forms: "Bielska" gives
-    "Bielskiej", and one in -owa, "Nowakowa", is left out. Only the `cases` given, when given.
+    surname. "Biała" gives "Białej" as well, and "Nowakowa" gives "Nowakowej" and "Nowakową"; one
+    in -ska, "Bielska", has forms of its own. Only the `cases` given, when given.
     """
-    if not _declines_like_duda(surname):
-        return []
     key = surname.lower()
-    forms = decline_feminine(key)
+    if not _declines_like_duda(surname) and not (
+        key.isalpha() and _ADJECTIVAL_WIFE_SURNAME.search(key)
+    ):
+        return []
+    forms = _a_surname_forms(key)
     return _written_like(
         surname,
         sorted(
@@ -680,6 +709,58 @@ def _adjective_surname_forms(surname: str, cases: frozenset[str] | None = None) 
     # "Lindem" begins with "Linde", but "m" alone is no ending a word may add to a known surname.
     forms = (form for form in forms if key.endswith("e") or not form.startswith(key))
     return _written_like(surname, sorted(forms))
+
+
+#: What a surname takes after its stem for the whole family: "Wężowie", "Wężów", "Wężom",
+#: "Wężami", "Wężach". The animals and the trades share all but the first.
+_FAMILY_ENDINGS = ("owie", "ów", "om", "ami", "ach")
+#: The same of a surname declined like an adjective, "Białych", and what its stem's last consonant
+#: becomes in "Biali", "Mali", "Cisi", "Dobrzy", "Ubodzy".
+_FAMILY_ADJECTIVE_ENDINGS = ("ych", "ym", "ymi")
+_FAMILY_NOMINATIVE = (("ch", "si"), ("ł", "li"), ("r", "rzy"), ("k", "cy"), ("g", "dzy"))
+
+
+def family_forms(surname: str, *, opening: bool = False) -> list[str]:
+    """Return the plural of a surname, which names the family: "Wężów", "Dudowie", "Kowalskich".
+
+    They are no cases of one person's surname, which :func:`surname_forms` gives, and those that
+    begin with the surname, "Nowaków", are left out as there. A town may be spelled the same,
+    "Sokołów", "w Kurowie", so :func:`capital_tells_a_name` reads the word before these as well.
+
+    Args:
+        surname: the surname in the nominative, as written.
+        opening: only the forms that may open a sentence, "Wężowie": no animal and no trade ends
+            that way, while "Wężom" opens a sentence about snakes as often as about a family.
+    """
+    key = surname.lower()
+    if len(key) < 3 or not key.isalpha():
+        return []
+    forms: set[str] = set()
+    adjectival = _ADJECTIVAL.search(fold(key))
+    if adjectival is not None and adjectival["ending"] in ("i", "a"):
+        if is_common_adjective(surname) or opening:
+            return []
+        stem = key[:-1]  # "kowalsk"
+        forms = {stem + "ich", stem + "im", stem + "imi", stem[:-1] + "cy"}
+    elif _declines_as_a_noun(surname) or _declines_like_duda(surname):
+        stems = {key[:-1]} if key.endswith("a") else _noun_surname_stems(key)
+        endings = _FAMILY_ENDINGS[:1] if opening else _FAMILY_ENDINGS
+        forms = {stem + ending for stem in stems for ending in endings}
+    if not opening and key[-1] in "ay" and adjectival is None and key[-2] not in _VOWELS:
+        stem = key[:-1]
+        if key.endswith("a"):
+            forms |= {stem + ending for ending in _FAMILY_ADJECTIVE_ENDINGS}
+        forms.add(
+            next(
+                (
+                    stem[: -len(end)] + soft
+                    for end, soft in _FAMILY_NOMINATIVE
+                    if stem.endswith(end)
+                ),
+                stem + "i",
+            )
+        )
+    return _written_like(surname, sorted(form for form in forms if not form.startswith(key)))
 
 
 def surname_forms(surname: str, cases: Iterable[str] | None = None) -> list[str]:
@@ -723,13 +804,41 @@ def capital_tells_a_name(text: str, start: int, end: int) -> bool:
     has its capital for that reason, as in "Przekaż Dudzie notatkę" or "Umowa Kozieła", unless it
     names a kind of place, as in "Góry Sowie". "dla Adama Kozła" and "dr. Sowie" read as a person
     too.
+
+    Of a family's plural, "Sokołów" counts only after a word that tells it from the town, "u
+    Sokołów", and "Kurowie" not after "w".
     """
     if _opens_a_sentence(text, start):
         return False
     before = _WORD_BEFORE.search(text, max(0, start - _LOOK_BACK), start)
-    if before is not None and _another_name(before[1]) and _names_a_place_with(text, before):
+    previous = "" if before is None else fold(before[1])
+    if _FAMILY_OR_TOWN.search(text, start, end) and previous not in _BEFORE_A_FAMILY:
+        return False
+    if _FAMILY_OR_IN_A_TOWN.search(text, start, end) and previous in ("w", "we"):
+        return False
+    if (
+        before is not None
+        and previous not in _BEFORE_A_FAMILY
+        and _another_name(before[1])
+        and _names_a_place_with(text, before)
+    ):
         return False
     return not _another_name_after(text, end)
+
+
+#: "Sokołów" is a town and the genitive of the Sokółs, so it is the family only after a word the
+#: town would follow in another case, "u Sokołów" and "do Sokołowa", or one a family belongs to.
+_FAMILY_OR_TOWN = re.compile(r"(?:ów|ÓW)$")
+_BEFORE_A_FAMILY = frozenset(
+    _words(
+        """
+        u do od dla bez wobec oprocz panstwa panstwo malzenstwa malzenstwo rodzina rodziny
+        rodzinie rodzine dom domu dzieci synowie corki
+        """
+    )
+)
+#: "w Kurowie" is the town of Kurów, "w Kozłach" a village.
+_FAMILY_OR_IN_A_TOWN = re.compile(r"(?:owie|ach|OWIE|ACH)$")
 
 
 def capital_opens_a_sentence(text: str, start: int, end: int) -> bool:
@@ -828,6 +937,8 @@ _A_CASE_TAILS = (
     ("y", "a"),
     ("i", "a"),
     ("i", "ia"),
+    ("ej", "a"),
+    ("iej", "a"),
     ("ie", "a"),
     ("ście", "sta"),
     ("dzie", "da"),
@@ -902,7 +1013,7 @@ def _a_nominatives(key: str, cases: frozenset[str] | None) -> tuple[str, ...]:
         nominative = key[: len(key) - len(tail)] + ending
         if not _declines_like_duda(nominative):
             continue
-        forms = decline_feminine(nominative)
+        forms = _a_surname_forms(nominative)
         if key in forms and (cases is None or cases & forms[key]):
             found.add(nominative)
     return tuple(sorted(found))
@@ -931,7 +1042,18 @@ def declined_surname_nominatives(name: str) -> list[str]:
         found = a_surname_nominatives(other, cases)
         if any(gender == "m" for gender, _ in tags):
             found += noun_surname_nominatives(other, cases)
+            found += _adjective_nominatives(other, cases)
         return found
+    return []
+
+
+def _adjective_nominatives(word: str, cases: set[str]) -> list[str]:
+    """Return "Biały" for "Białego", "Długi" for "Długiego": a man's surname in -y or -i."""
+    key = word.lower()
+    for ending, tags in _ADJECTIVE_SURNAME_ENDINGS[:3]:  # "-em" is a noun's: "Kozłem"
+        stem = key.removesuffix(ending)
+        if stem != key and len(stem) >= 3 and tags & cases:
+            return _written_like(word, [stem if stem.endswith("i") else stem + "y"])
     return []
 
 
@@ -1000,6 +1122,16 @@ def person_name_forms(
         return []
     wanted = None if cases is None else frozenset(cases)
     return [form for surname in found[0] for form in surname_forms(surname, wanted)]
+
+
+def person_family_forms(
+    name: str, *, needs_first_name: bool = False, opening: bool = False
+) -> list[str]:
+    """Return the plural of a name's surname, "Wężów" of "Adam Wąż"; see :func:`family_forms`."""
+    found = _surnames(name, needs_first_name)
+    if found is None or found[1]:
+        return []
+    return [form for surname in found[0] for form in family_forms(surname, opening=opening)]
 
 
 def _surnames(name: str, needs_first_name: bool) -> tuple[list[str], bool] | None:
@@ -1529,7 +1661,8 @@ def _around_first_name(
     """
     index = position[0]
     ambiguous = words[index].key in AMBIGUOUS_FORMS
-    trusted = address is not None or not ambiguous
+    governed = ambiguous and address is None and _stands_in_the_genitive(text, words, index)
+    trusted = address is not None or not ambiguous or governed
     tags = (readings & address or readings) if address is not None else readings
     first = last = index
     cell = None
@@ -1567,6 +1700,8 @@ def _around_first_name(
             else:
                 cell = surname_index
 
+    if governed and last == index:
+        trusted = False  # "od Marka" alone would mask "Marka" the brand in the rest of the text
     if last == index and cell is None and address is None:
         before = _surname_before(text, words, position, tags, trusted)
         if before is not None:
@@ -1577,6 +1712,33 @@ def _around_first_name(
         return None
     alone = first == last == index and cell is None and address is None
     return first, last, cell, alone
+
+
+#: First names in the genitive that are nouns in the nominative: "marka", "witka". After a word
+#: that takes a genitive the noun would be "marki", so there the word is the name. The nouns are
+#: those of a letter and its heading, which say whose they are: "WNIOSEK MARKA KOZŁA".
+_GENITIVE_OR_NOUN = frozenset({"marka", "witka"})
+_TAKES_A_GENITIVE = frozenset(
+    _words(
+        """
+        bez dla do od oprocz u wedlug wobec wzgledem
+        adres akta aneks cv dane dokumenty konto numer oswiadczenie pelnomocnictwo pesel podanie
+        podpis pozew skarga sprawa sprawie telefon umowa umowe umowy urlop wniosek wniosku wyplata
+        zatrudnienie zgoda zwolnienie
+        """
+    )
+)
+
+
+def _stands_in_the_genitive(text: str, words: list[_Word], index: int) -> bool:
+    """Whether "Marka" is Marek's genitive for the word before it: "DLA MARKA", "WNIOSEK MARKA"."""
+    previous = _neighbour(text, words, index, -1)
+    return (
+        previous is not None
+        and words[index].key in _GENITIVE_OR_NOUN
+        and _name_shaped(words[index].text)
+        and words[previous].key in _TAKES_A_GENITIVE
+    )
 
 
 def _surname_across(
