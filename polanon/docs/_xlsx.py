@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from polanon.docs._cells import check_workbook, refuse_long_text
+from polanon.docs._cells import check_workbook, quiet, refuse_long_text
 from polanon.docs._segments import MASKED_TOKEN_RE, Run, Segment, single
 
 #: A string in a formula, its quotes doubled inside: ``"Jan ""Janek"" Kowalski"``.
@@ -42,7 +42,8 @@ def load(path: Path) -> Any:
     from openpyxl import load_workbook
 
     check_workbook(path)
-    return load_workbook(str(path), keep_vba=path.suffix.lower() == ".xlsm", rich_text=True)
+    with quiet():
+        return load_workbook(str(path), keep_vba=path.suffix.lower() == ".xlsm", rich_text=True)
 
 
 def segments(workbook: Any) -> list[Segment]:

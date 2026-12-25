@@ -111,6 +111,9 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   raises `UnsupportedFileError` with `unpacks_too_large`, unread. The README gives the limits;
   **a real workbook of over a million cells, or a file of over 20 million characters, is refused by
   them too.** `extract_text` with its `max_chars` still reads the beginning of the latter.
+- **A PESEL in a cell formatted as a date is not printed in a warning.** openpyxl quoted the number to
+  stderr, and to the log of an application that captures warnings. Such a cell reads as `#VALUE!`,
+  in the masked copy too, as before.
 
 ## [0.5.2] - 2026-12-20
 

@@ -1123,6 +1123,26 @@ def test_a_strict_workbook_is_refused_rather_than_copied_empty(tmp_path, anonymi
         extract_text(source)
 
 
+# --- what a workbook keeps as a number or a date ---
+
+
+@pytest.mark.parametrize("read", ["extract_text", "mask_file"])
+def test_a_pesel_in_a_cell_formatted_as_a_date_is_in_no_warning(
+    tmp_path, anonymizer, recwarn, read
+):
+    def build(workbook):
+        workbook.active["A1"] = int(PESEL)
+        workbook.active["A1"].number_format = "yyyy-mm-dd"
+
+    source = _workbook(tmp_path, build)
+    recwarn.clear()
+    if read == "extract_text":
+        extract_text(source)
+    else:
+        mask_file(source, tmp_path / "kopia.xlsx", anonymizer)
+    assert [str(warning.message) for warning in recwarn if PESEL in str(warning.message)] == []
+
+
 # --- hostile files ---
 
 

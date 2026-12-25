@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import contextlib
 import re
+import threading
+import warnings
 import zipfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from xml.parsers import expat
@@ -43,6 +45,25 @@ def refuse_long_text(lengths: Iterable[int]) -> None:
         total += length
         if total > MAX_TEXT_CHARS:
             raise TooMuchError
+
+
+# --- openpyxl's warnings ---
+
+
+_WARNINGS_LOCK = threading.RLock()
+
+
+@contextlib.contextmanager
+def quiet() -> Iterator[None]:
+    """Keep the warnings of openpyxl to itself: one quotes the number of a cell it cannot read.
+
+    A PESEL in a cell formatted as a date went to stderr, and into the log of an application that
+    captures warnings. The filters of warnings are the process's own, so two files read at once
+    would put back each other's: they are read one after another.
+    """
+    with _WARNINGS_LOCK, warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        yield
 
 
 # --- what a file asks for ---

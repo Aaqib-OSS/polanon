@@ -42,6 +42,7 @@ from polanon.docs._cells import (
     MAX_TEXT_CHARS,
     TooMuchError,
     check_document,
+    quiet,
 )
 
 logger = logging.getLogger(__name__)
@@ -423,7 +424,8 @@ def _from_xlsx(path: Path, max_chars: int | None) -> str:
         path, streamed=lambda name: name.startswith(("xl/worksheets/", "xl/media/"))
     )
     refuse_strict_workbook(path)
-    return _workbook_text(load_workbook(str(path), read_only=True, data_only=True), max_chars)
+    with quiet():
+        return _workbook_text(load_workbook(str(path), read_only=True, data_only=True), max_chars)
 
 
 def _workbook_text(workbook: Any, max_chars: int | None) -> str:
