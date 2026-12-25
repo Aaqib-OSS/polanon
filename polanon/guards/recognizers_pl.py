@@ -970,7 +970,7 @@ PATTERNS: list[Rule] = [
     (
         "PL_ID",
         re.compile(
-            rf"(?<![^\W_])(?:[A-Z]{{3}}(?: ?|-|{_SERIES_NR})\d{{3}} ?\d{{3}}(?![A-Z\d])"
+            rf"(?<![^\W_])(?:[A-Z]{{3}}(?: ?|[-/]|{_SERIES_NR})\d{{3}} ?\d{{3}}(?![A-Z\d])"
             r"|[a-z]{3}\d{6}(?![^\W_]))"
         ),
         None,

@@ -88,6 +88,7 @@ def test_a170_an_empty_form_stays(text):
     [
         ("dowód osobisty seria i nr: ABC 123456", "123456"),
         ("nr dow. osob. ABC 123456", "123456"),
+        ("dowód osobisty ABC/123456", "123456"),
         ("dowód osobisty ABC 123 456", "123 456"),
         ("PESEL (klienta): 44051401350", "44051401350"),
         ("PESEL -> 44051401350", "44051401350"),
@@ -111,6 +112,7 @@ def test_a171_a_value_after_a_label_written_another_way_is_masked(text, value):
         "Zapłacono BLIK: 123456 zł",
         "Zapłacono BLIK: 123 456 PLN",
         "Razem XYZ 123 456",
+        "Zamówienie ABC/123456",
         "Termin: 2025-3-12",
         "Hasłem jest podstawa bezpieczeństwa",
     ],
