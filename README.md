@@ -716,10 +716,11 @@ gateway finishes the calls it is masking before it stops them.
 
 Keys stay with whoever runs the gateway, and come from the environment only. By default the
 tool's own key is passed on, also one sent as `api-key` or `x-goog-api-key`;
-`POLANON_UPSTREAM_KEY` sends another one instead, as a bearer
-token or, to Anthropic, as `x-api-key`. The gateway listens on `127.0.0.1`. To reach it from
+`POLANON_UPSTREAM_KEY` sends another one instead, as a bearer token or, to Anthropic, as
+`x-api-key`. A provider's error that quotes that key comes back with `***` in its place, and a
+password in `--upstream` is never logged. The gateway listens on `127.0.0.1`. To reach it from
 another machine, set `--host` and `POLANON_GATEWAY_KEY`, which every client must then send,
-as a bearer token or as `x-api-key`: without the key it refuses to start. Without the key it also
+as a bearer token or as `x-api-key`: without the key it refuses to start. Without the key it
 answers only calls to an IP address, `localhost`, a name without a dot, such as `gateway`, or one in
 `.localhost` or `.internal`, since a web page could point a domain of its own at the gateway; a
 proxy in front of it that keeps the domain in `Host` needs the key. The log names the path, the

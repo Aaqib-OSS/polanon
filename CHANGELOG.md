@@ -98,6 +98,9 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   before the first event too, and logs the call as 499.
 - **The arguments of a streamed `function_call` are restored.** A tool still on `functions`, the
   form before `tools`, got `<OSOBA_1>` in place of the person when it streamed the answer.
+- **A provider's error that quotes the operator's key comes back without it.** `Incorrect API key
+  provided: ...` gave a client of the gateway the key in `POLANON_UPSTREAM_KEY`. The gateway writes
+  `***` in its place, in an error's body, its headers and an error inside a stream.
 
 ## [0.5.2] - 2026-12-20
 

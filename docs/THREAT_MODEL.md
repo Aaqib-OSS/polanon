@@ -278,7 +278,8 @@ What it does not protect, and is the operator's part:
   gateway's memory or its workers', or a tool's own history, reads them; so can anything the
   operator puts in front of it, such as a reverse proxy that logs bodies.
 - **The keys.** By default the client's key is passed on to the provider; `POLANON_UPSTREAM_KEY`
-  and `POLANON_GATEWAY_KEY` are read from the environment and never printed. Keep them out of shell
+  and `POLANON_GATEWAY_KEY` are read from the environment and never printed. A provider's error
+  that quotes the operator's key comes back without it, unless it quotes only a part of it. Keep them out of shell
   history and out of files others can read.
 - **Encryption on the network.** The gateway speaks plain HTTP. Beyond `127.0.0.1`, put it behind
   TLS, or keep it on a network the operator trusts.

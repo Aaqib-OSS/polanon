@@ -1511,3 +1511,46 @@ async def test_a_client_that_goes_away_stops_the_provider_s_stream(after, caplog
     async with client(Provider()) as gw:
         await gw.post("/v1/chat/completions", json=chat("Hej.", stream=True))
     assert "-> 200" in caplog.text
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+@pytest.mark.parametrize("path", ["/v1/chat/completions", "/v1/responses", "/v1/messages"])
+async def test_an_error_that_quotes_the_operator_s_key_comes_back_without_it(path, streamed):
+    key = "sk-operator-secret"
+    error = {"type": "error", "error": {"message": f"Incorrect API key provided: {key}."}}
+
+    def refusing(request):
+        return httpx.Response(401, json=error, headers={"x-reason": f"key {key}"})
+
+    def breaking(request):
+        return httpx.Response(200, content=f"data: {json.dumps(error)}\n\n".encode())
+
+    fields = {"input": "Hej."} if path.endswith("responses") else chat("Hej.")
+    async with client(refusing, upstream_key=key) as gw:
+        answers = [await gw.post(path, json={**fields, "stream": streamed})]
+        answers.append(await gw.get("/v1/models"))
+    if streamed:
+        async with client(breaking, upstream_key=key) as gw:
+            answers.append(await gw.post(path, json={**fields, "stream": True}))
+    for answer in answers:
+        assert key not in f"{answer.headers}{answer.text}"
+        assert "Incorrect API key provided: ***." in answer.text
+
+
+async def test_only_an_error_loses_the_key_and_only_a_key_that_is_a_secret():
+    """Local models take any key, often their own name, which their errors and answers hold too."""
+
+    def failing(key):
+        error = {"error": {"message": f"run {key} pull first"}}
+        return client(lambda _: httpx.Response(404, json=error), upstream_key=key)
+
+    for key, shown in [("sk-operator-secret", "***"), ("ollama", "ollama")]:
+        async with failing(key) as gw:
+            answer = await gw.post("/v1/chat/completions", json=chat("Hej."))
+        assert answer.json()["error"]["message"] == f"run {shown} pull first"
+    async with client(Provider(), upstream_key="lm-studio") as gw:
+        for streamed in (False, True):
+            asked = chat("Czym jest lm-studio?", stream=streamed)
+            answer = await gw.post("/v1/chat/completions", json=asked)
+            text = _streamed_text(answer) if streamed else answer.text
+            assert "Czym jest lm-studio?" in text

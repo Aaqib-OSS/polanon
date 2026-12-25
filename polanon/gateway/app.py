@@ -93,6 +93,11 @@ _NOT_RETURNED = _CONNECTION | {"content-length", "content-encoding", "set-cookie
 _MODELS = re.compile(r"/models(?:/(?!\.{1,2}(?:/|\Z))[A-Za-z0-9._:@~+-]+)*")
 #: The status the log gives a stream whose client went away, as nginx does; nobody receives it.
 _CLIENT_GONE = 499
+#: A key shorter than this is no secret but a word a local model's client has to send.
+_SHORTEST_KEY = 8
+#: An error in an event of a stream, which has started with a 200; an answer without one may hold
+#: ``"error": null``, and a quote in a text of the model is escaped.
+_STREAMED_ERROR = re.compile(rb'"error":\s*[{"]|"type":\s*"error"')
 #: What a browser's preflight learns of the gateway: the methods its endpoints take, and how many
 #: seconds it may keep the answer before it asks again.
 _CORS_METHODS = b"GET, POST"
@@ -435,7 +440,7 @@ class Gateway:
             restored = _with_mapping(restored, turn) if wants_map else restored
             await _send_json(send, response.status_code, restored, response.headers)
         else:
-            await _send_raw(send, response)
+            await self._pass_on(send, response)
         return response.status_code, turn.counts()
 
     async def _responses(
@@ -454,7 +459,7 @@ class Gateway:
             restored = _with_mapping(restored, turn) if wants_map else restored
             await _send_json(send, response.status_code, restored, response.headers)
         else:
-            await _send_raw(send, response)
+            await self._pass_on(send, response)
         return response.status_code, turn.counts()
 
     async def _embeddings(
@@ -467,7 +472,7 @@ class Gateway:
             answer = _with_mapping(_json_of(response), turn)
             await _send_json(send, response.status_code, answer, response.headers)
         else:
-            await _send_raw(send, response)
+            await self._pass_on(send, response)
         return response.status_code, turn.counts()
 
     async def _messages(
@@ -487,7 +492,7 @@ class Gateway:
             restored = _with_mapping(restored, turn) if wants_map else restored
             await _send_json(send, response.status_code, restored, response.headers)
         else:
-            await _send_raw(send, response)
+            await self._pass_on(send, response)
         return response.status_code, turn.counts()
 
     async def _models(self, scope: Scope, send: Send, path: str) -> int:
@@ -497,7 +502,7 @@ class Gateway:
             )
         except httpx.HTTPError as exc:
             raise _unreachable(exc) from exc
-        await _send_raw(send, response)
+        await self._pass_on(send, response)
         return response.status_code
 
     async def _stream(
@@ -556,7 +561,7 @@ class Gateway:
             ) as response:
                 if not response.is_success:
                     await response.aread()
-                    await _send_raw(send, response)
+                    await self._pass_on(send, response)
                     return response.status_code
                 started = True
                 await send(
@@ -571,6 +576,8 @@ class Gateway:
                 )
                 async for line in _event_lines(response.aiter_bytes()):
                     for out in lines.line(line):
+                        if _STREAMED_ERROR.search(out):
+                            out = self._without_key(out)
                         await send({"type": "http.response.body", "body": out, "more_body": True})
                 for out in lines.end():
                     await send({"type": "http.response.body", "body": out, "more_body": True})
@@ -592,6 +599,29 @@ class Gateway:
             return await self._provider.post(path, json=payload, headers=headers)
         except httpx.HTTPError as exc:
             raise _unreachable(exc) from exc
+
+    async def _pass_on(self, send: Send, response: httpx.Response) -> None:
+        """Pass the provider's answer on as it came: an error, a list of models or embeddings.
+
+        An error may quote the key it was asked with, which is the operator's.
+        """
+        body, headers = response.content, _passed_back(response.headers)
+        if not response.is_success:
+            body = self._without_key(body)
+            headers = [(name, self._without_key(value)) for name, value in headers]
+        headers.append((b"content-length", str(len(body)).encode()))
+        start = {"type": "http.response.start", "status": response.status_code, "headers": headers}
+        await send(start)
+        await send({"type": "http.response.body", "body": body})
+
+    def _without_key(self, data: bytes) -> bytes:
+        """An error of the provider's with the operator's key, where it quotes it, as asterisks.
+
+        A key of a few characters is a placeholder a local model takes, such as ``ollama``, and
+        its error may well hold that word.
+        """
+        key = (self._config.upstream_key or "").encode()
+        return data.replace(key, b"***") if len(key) >= _SHORTEST_KEY else data
 
     @property
     def _provider(self) -> httpx.AsyncClient:
@@ -1199,15 +1229,6 @@ async def _send_json(
         headers += [item for item in _passed_back(upstream) if item[0] != b"content-type"]
     headers.append((b"content-length", str(len(body)).encode()))
     await send({"type": "http.response.start", "status": status, "headers": headers})
-    await send({"type": "http.response.body", "body": body})
-
-
-async def _send_raw(send: Send, response: httpx.Response) -> None:
-    """Pass the provider's answer on as it came: an error, a list of models or embeddings."""
-    body = response.content
-    headers = _passed_back(response.headers)
-    headers.append((b"content-length", str(len(body)).encode()))
-    await send({"type": "http.response.start", "status": response.status_code, "headers": headers})
     await send({"type": "http.response.body", "body": body})
 
 
