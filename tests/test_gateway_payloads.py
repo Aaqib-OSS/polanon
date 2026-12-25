@@ -2,6 +2,7 @@
 
 import copy
 import json
+import re
 import time
 
 import pytest
@@ -19,6 +20,8 @@ from polanon.gateway.payloads import (
     restore_chat_response,
     restore_responses_response,
 )
+from polanon.guards.base import Guard
+from polanon.types import Span
 
 ANONYMIZER = Anonymizer(default_guards(with_ner=False))
 PESEL = "50810112354"
@@ -1104,3 +1107,29 @@ def test_the_settings_of_a_request_pass_as_they_came():
     }
     masked = mask_chat_request(turn(), {**settings, "messages": [user("ok")]})
     assert {key: masked[key] for key in settings} == settings
+
+
+class HumanIsACompany(Guard):
+    """The Polish model on a stop sequence: it takes the word before the colon for a company."""
+
+    name = "model"
+
+    def detect(self, text, enabled):
+        found = re.finditer(r"Human|Observation", text)
+        return [Span(m.start(), m.end(), "ORG", 0.85, self.name) for m in found]
+
+
+@pytest.mark.parametrize("field", ["stop", "stop_sequences"])
+@pytest.mark.parametrize(
+    "marks", ["\n\nHuman:", ["\n\nHuman:", "<|Human|>", "Observation:", "###"]]
+)
+def test_a_role_that_ends_an_answer_stays_in_the_stop_sequences(field, marks):
+    """Masked, it would never stop the model, and the word would be a company in every message."""
+    one = MaskedTurn(Anonymizer([HumanIsACompany(), *default_guards(with_ner=False)]))
+    mask = mask_chat_request if field == "stop" else mask_messages_request
+    masked = mask(one, chat(user("ok"), **{field: marks}))
+    assert masked[field] == marks
+    assert one.mapping == {}
+    given = [marks] if isinstance(marks, str) else marks
+    masked = mask(one, chat(user("ok"), **{field: [*given, HELD]}))
+    assert masked[field] == [*given, "Kontakt: <EMAIL_1>"]

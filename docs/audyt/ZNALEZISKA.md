@@ -1,6 +1,7 @@
 # Znaleziska audytu polanon 0.5.2
 
-Format: `ID | tytuł | waga | plik:linia | etykieta dowodu | jak sprawdzić`.
+Format: `ID | tytuł | waga | plik:linia | etykieta dowodu | jak sprawdzić | status`. Brak statusu znaczy: otwarte.
+Numery linii pochodzą z `v0.5.2`. Naprawy partii A: [10-naprawy-a.md](10-naprawy-a.md).
 
 Waga: **A** - wyciek danych, błędne odtworzenie albo awaria w zwykłym użyciu; **B** - realny problem
 w określonych warunkach; **C** - drobne ryzyko, niespójność dokumentacji, dług.
@@ -23,7 +24,7 @@ A08 | README (obie wersje) nie wymienia części opcji bramki: `--rules-only`, `
 Szczegóły, przyczyny i kontrfaktyki: [02-wykrywanie.md](02-wykrywanie.md). `proby` oznacza
 `.venv312/bin/python benchmarks/proby_audytu.py`; próby są w wyniku oznaczone numerem znaleziska.
 
-A09 | Hasło lub klucz API pod kluczem w cudzysłowie (JSON, słownik Pythona, JSON w JSON-ie) wychodzi jawnie; w turze i bramce także po poprawce wyrażenia, bo wartość czytana jest bez klucza | A | polanon/guards/secrets.py:86, polanon/turn.py:451 | [odtworzone] | `proby --czesc proby` (A09: 5 z 5 jawne) i `proby --czesc tura` (`password`)
+A09 | Hasło lub klucz API pod kluczem w cudzysłowie (JSON, słownik Pythona, JSON w JSON-ie) wychodzi jawnie; w turze i bramce także po poprawce wyrażenia, bo wartość czytana jest bez klucza | A | polanon/guards/secrets.py:86, polanon/turn.py:451 | [odtworzone] | `proby --czesc proby` (A09: 5 z 5 jawne) i `proby --czesc tura` (`password`) | **naprawione w 464cf4e** (R10)
 A10 | Data urodzenia wychodzi jawnie po odmienionej lub oddalonej etykiecie („urodzonego”, „urodziła się”, „Data i miejsce urodzenia”, „urodzony w Radomiu”, tabela) i w zapisach `12.03.85`, `12 III 1985`, `1985/03/12` | A | polanon/guards/recognizers_pl.py:463, polanon/guards/recognizers_pl.py:472 | [odtworzone] | `proby --czesc proby` (A10: 14 jawnych)
 A11 | Dowód „serii ABC nr 123456”, „o numerze ABC 123456”, z myślnikiem i po „dow. os.” oraz paszport z myślnikiem wychodzą jawnie | A | polanon/guards/recognizers_pl.py:509, polanon/guards/recognizers_pl.py:849 | [odtworzone] | `proby --czesc proby` (A11: 6 jawnych)
 A12 | Etykieta w JSON, `klucz=wartość`, CSV, tabeli lub z dopełniaczem („PESEL klienta:”) zwykle nie działa: jawne KRS, rejestracja i ulica, często miasto, oraz numery z błędną cyfrą | A | polanon/guards/recognizers_pl.py:509-545, polanon/guards/recognizers_pl.py:335, polanon/turn.py:477 | [odtworzone] | `proby --czesc macierze`, tabela „Etykieta i jej zapis”: 73 z 120 nieukryte; `proby --czesc tura`
@@ -66,7 +67,7 @@ A39 | Czas rośnie kwadratowo na ciągu odwrotnych ukośników (16 KB: 1,8 s, ta
 Szczegóły, tabela kodów odpowiedzi i polecenia `curl`: [04-bramka.md](04-bramka.md). `bramka` oznacza
 `.venv312/bin/python benchmarks/bramka_audytu.py`.
 
-A40 | Pola, których bramka nie zna (`documents`, `tools[].input_examples`, `stop`, `user_location`, `prompt_cache_key` i inne), wychodzą do dostawcy jawnie i bez ostrzeżenia, wbrew README | A | polanon/gateway/payloads.py:97, polanon/gateway/payloads.py:125, polanon/gateway/payloads.py:207, polanon/gateway/payloads.py:287 | [odtworzone] | `bramka pola`
+A40 | Pola, których bramka nie zna (`documents`, `tools[].input_examples`, `stop`, `user_location`, `prompt_cache_key` i inne), wychodzą do dostawcy jawnie i bez ostrzeżenia, wbrew README | A | polanon/gateway/payloads.py:97, polanon/gateway/payloads.py:125, polanon/gateway/payloads.py:207, polanon/gateway/payloads.py:287 | [odtworzone] | `bramka pola` | **naprawione w 2d9151c** (R10)
 A41 | `GET /v1/models/../files` (także `..%2F`) omija listę adresów: dowolny GET na hoście dostawcy z kluczem operatora, a odpowiedź wraca do klienta | B | polanon/gateway/app.py:328, polanon/gateway/app.py:423 | [odtworzone] | `bramka sciezki`; `curl --path-as-is` z 04-bramka.md
 A42 | Responses API: `arguments`, `output` i `content` jako obiekt, `reasoning.content` jako tekst i `instructions` jako lista idą jawnie zamiast maski lub odmowy | B | polanon/gateway/payloads.py:194, polanon/gateway/payloads.py:595 | [odtworzone] | `bramka pola`, część „responses”
 A43 | `--pass-unsupported` przepuszcza jawnie zwykły tekst (`document` typu text, `search_result`, `mcp_call.output`, `custom` tool calls), choć opis mówi o obrazach i plikach | B | polanon/gateway/payloads.py:645, polanon/turn.py:423, polanon/gateway/__main__.py:243 | [odtworzone] | `bramka pola`, „tryb pass”
@@ -91,9 +92,9 @@ A58 | Obraz: `HEALTHCHECK` pyta port 8787 także po `--port`, baza, zależności
 Szczegóły, tabela podziałów i propozycje napraw: [05-strumien.md](05-strumien.md). `strumien` oznacza
 `.venv312/bin/python benchmarks/strumien_audytu.py`; próby są w wyniku oznaczone numerem znaleziska.
 
-A59 | Data urodzenia podana jako obiekt `date` lub `datetime` (typowy wynik z bazy) albo w liście wychodzi jawnie przez `mask_data(..., default=str)`, czyli drogą z README; ta sama data jako tekst jest maskowana | A | polanon/turn.py:484 | [odtworzone] | `strumien tura`, „Data urodzenia z bazy”
+A59 | Data urodzenia podana jako obiekt `date` lub `datetime` (typowy wynik z bazy) albo w liście wychodzi jawnie przez `mask_data(..., default=str)`, czyli drogą z README; ta sama data jako tekst jest maskowana | A | polanon/turn.py:484 | [odtworzone] | `strumien tura`, „Data urodzenia z bazy” | **naprawione w dc940eb** (R10)
 A60 | Token przekręcony przez model (`<osoba_1>`, `<OSOBA\_1>`, `&lt;OSOBA_1&gt;`, `[OSOBA_1]`, spacja w środku) nie wraca i nikt tego nie zgłasza: `unknown_tokens` puste, `sweep` czysty | B | polanon/stream_restore.py:150, polanon/output_sweep.py:148 | [odtworzone] | `strumien tokeny`: 20 zapisów z „NIE” i „-”
-A61 | PESEL, NIP i telefon zapisane jako liczby w JSON-ie wyniku narzędzia wychodzą jawnie, także przez bramkę i mimo że wartość ma już token; `leaked_tokens` nic nie zgłasza | A | polanon/turn.py:454, polanon/leaks.py:75 | [odtworzone] | `strumien tura`, „Liczby w wyniku”; `mask_chat_request` z tą samą wiadomością `tool`
+A61 | PESEL, NIP i telefon zapisane jako liczby w JSON-ie wyniku narzędzia wychodzą jawnie, także przez bramkę i mimo że wartość ma już token; `leaked_tokens` nic nie zgłasza | A | polanon/turn.py:454, polanon/leaks.py:75 | [odtworzone] | `strumien tura`, „Liczby w wyniku”; `mask_chat_request` z tą samą wiadomością `tool` | **naprawione w e834d68** (R10)
 A62 | `leaked_tokens` i `mask_known_values` przepuszczają samo nazwisko osoby z mapowania, które maskowanie ukrywa, wbrew THREAT_MODEL; dotyczy ostatniej kontroli bramki | B | polanon/pipeline.py:326, docs/THREAT_MODEL.md:50 | [odtworzone] | `strumien przecieki`: 4 z 4 nazwisk
 A63 | `leaked_tokens` nie widzi wartości pod powtórzonym kluczem JSON, w `bytes` i w zbiorach, a `{"name": "Kowalski"}` pomija jako nazwę z kodu | C | polanon/leaks.py:75, polanon/leaks.py:95 | [odtworzone] | `strumien przecieki`
 A64 | `sweep` zgłasza dane samej rozmowy jako nowe: „Panie Janie”, „J. Kowalski”, telefon bez `+48`, datę urodzenia w innym zapisie | B | polanon/output_sweep.py:151 | [odtworzone] | `strumien kontrola`: 11 z 15, także z `--ner`
@@ -109,7 +110,7 @@ A70 | `unknown_tokens` może nieść wartość (`<PESEL_02070803628>`), a prawdz
 Szczegóły, tabela miejsc i propozycje testów: [06-dokumenty.md](06-dokumenty.md). `dokumenty` oznacza
 `.venv312/bin/python benchmarks/dokumenty_audytu.py`.
 
-A71 | DOCX zapisany jako „Strict Open XML” wychodzi z `mask_file` w całości jawnie, bez błędu i z pustym mapowaniem | A | polanon/docs/_docx.py:28, polanon/docs/_docx.py:202 | [odtworzone] | `dokumenty docx`, „DOCX Strict”
+A71 | DOCX zapisany jako „Strict Open XML” wychodzi z `mask_file` w całości jawnie, bez błędu i z pustym mapowaniem | A | polanon/docs/_docx.py:28, polanon/docs/_docx.py:202 | [odtworzone] | `dokumenty docx`, „DOCX Strict” | **naprawione w 4d17335** (R10)
 A72 | Kopia DOCX zostawia jawne: listy i wartości domyślne formularzy, SmartArt, wykresy, równania, znak wodny, `altChunk`, teksty alternatywne tabel i VML, ustawienia (zmienne, korespondencja seryjna), atrybuty customXml, własności liczbowe; THREAT_MODEL obiecuje każdy tekst | A | polanon/docs/_docx.py:173, polanon/docs/_docx.py:202, docs/THREAT_MODEL.md:118 | [odtworzone] | `dokumenty docx`: 18 z 47 miejsc jawnych
 A73 | Kopia XLSX zostawia jawne: autofiltr, listy rozwijane, formatowanie warunkowe, nazwy zdefiniowane, scenariusze, nazwy kolumn tabel, arkusze wykresów, kopie komórek i ścieżki obcych skoroszytów, identyfikator i własności liczbowe | A | polanon/docs/_xlsx.py:42, polanon/docs/_xlsx.py:273 | [odtworzone] | `dokumenty xlsx`: 19 z 38 miejsc jawnych, w tym 2 zapowiedziane w README
 A74 | Kopia XLSM przenosi bez czytania moduły VBA, formanty i wstążkę, a README tego nie mówi | B | polanon/docs/_xlsx.py:39 | [odtworzone] | `dokumenty xlsx`, „XLSM”
@@ -175,7 +176,7 @@ A118 | Instalacja z `CONTRIBUTING.md` pomija testy DOCX, XLSX, PDF i serwera bra
 Pomiary, prototypy napraw i zyski: [09-wydajnosc.md](09-wydajnosc.md). `wydajnosc` oznacza
 `.venv312/bin/python benchmarks/wydajnosc_audytu.py`.
 
-A119 | Wykładnicze cofanie we wzorcu współrzędnych: `gps(geograficzn1` powtórzone 22 razy (352 znaki) maskuje się 5,4 s, 25 razy ponad 20 s, każde powtórzenie podwaja czas; bramka stoi wtedy cała, bo `re` nie oddaje GIL, a limitu czasu nie ma | A | polanon/guards/recognizers_pl.py:724, polanon/guards/recognizers_pl.py:984 | [odtworzone] | `wydajnosc bramka`; naprawa w `wydajnosc prototypy`
+A119 | Wykładnicze cofanie we wzorcu współrzędnych: `gps(geograficzn1` powtórzone 22 razy (352 znaki) maskuje się 5,4 s, 25 razy ponad 20 s, każde powtórzenie podwaja czas; bramka stoi wtedy cała, bo `re` nie oddaje GIL, a limitu czasu nie ma | A | polanon/guards/recognizers_pl.py:724, polanon/guards/recognizers_pl.py:984 | [odtworzone] | `wydajnosc bramka`; naprawa w `wydajnosc prototypy` | **naprawione w 95dad9f** (R10)
 A120 | Etykieta i długi ciąg spacji lub pustych wierszy to czas kwadratowy: `Contact`, `adres`, `MVA/ IVA` i 4 KB spacji po 4-5 s, a tabela 200 wierszy wyrównana 160 spacjami 1,6 s zamiast 0,01 s; 34 takie wejścia zajmują ponad 0,3 s przy 8 KB | B | polanon/guards/international.py:758, polanon/guards/recognizers_pl.py:323, polanon/guards/recognizers_pl.py:996 | [odtworzone] | `wydajnosc wzorce`, potem `wydajnosc ciagi`; tabela: `wydajnosc etykiety`
 A121 | Każdy tekst, nawet krótki i bez danych, płaci za całe mapowanie: 70 znaków to 0,5 ms bez mapowania, 25 ms przy 400 osobach i 103 ms przy 1600; `canonical()` nie ma pamięci podręcznej, a z nią czas spada o 75% | B | polanon/pipeline.py:200, polanon/_canonical.py:54 | [odtworzone] | `wydajnosc rozmowa`, `wydajnosc prototypy`
 A122 | README podaje 330 MB na proces roboczy i 340 MB na jeden proces i każe z tego dobrać limit pamięci, a tekst 100 KB podnosi szczyt do 636 MB; `CHUNK_CHARS` 25 000 daje 410 MB za ok. 9% czasu | B | README.md:686, README.pl.md:707, polanon/guards/ner.py:53 | [odtworzone] | `wydajnosc kawalek`

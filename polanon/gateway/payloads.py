@@ -9,6 +9,7 @@ mapping that restores the answer is the one the request was masked with.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Collection, Mapping
 from typing import Any, Literal
 
@@ -84,6 +85,14 @@ _MESSAGE_FIELDS = frozenset({
     "prefix", "reasoning", "reasoning_content", "reasoning_details", "refusal", "role",
     "tool_call_id", "tool_calls", "type",
 })  # fmt: skip
+
+#: Fields with the texts that end an answer, and those of them that only name a role in a chat,
+#: ``"\\n\\nHuman:"``: the Polish model reads that one as a company.
+_STOPS = frozenset({"stop", "stop_sequences"})
+_ROLE_MARK = re.compile(
+    r"(?i)[\W_]*(?:human|user|assistant|system|ai|bot|tool|function|observation|thought|action"
+    r"|question|answer|input|output|response|instruction)?[\W_]*"
+)
 
 _Text = Callable[[str], str]
 
@@ -735,7 +744,20 @@ def _masked_others(
         else {}
         for message in messages
     ]
-    return turn.mask_data(others), turn.mask_data(beside)
+    masked = {
+        key: _masked_stops(turn, value) if key in _STOPS else turn.mask_data({key: value})[key]
+        for key, value in others.items()
+    }
+    return masked, turn.mask_data(beside)
+
+
+def _masked_stops(turn: MaskedTurn, stops: Any) -> Any:
+    """The texts that end an answer, masked but for the names of a chat's roles."""
+    if isinstance(stops, list):
+        return [_masked_stops(turn, stop) for stop in stops]
+    if isinstance(stops, str) and _ROLE_MARK.fullmatch(stops):
+        return stops
+    return turn.mask_data(stops)
 
 
 def _messages_definitions(body: Mapping[str, Any], text: _Text) -> dict[str, Any]:
