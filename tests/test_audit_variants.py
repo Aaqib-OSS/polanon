@@ -318,6 +318,25 @@ def test_a178_a_birth_date_in_three_cells_of_a_sheet_is_masked(tmp_path):
     assert "1985" not in extract_text(tmp_path / "b.xlsx")
 
 
+# --- A179: a birth date a formula reads from a text ---
+
+
+@pytest.mark.parametrize(("text", "stays"), [("12.03.1985", False), ("31.02.1985", True)])
+def test_a179_a_birth_date_as_the_text_of_a_formula_is_masked(tmp_path, text, stays):
+    import datetime
+
+    openpyxl = pytest.importorskip("openpyxl")
+    from polanon.docs import mask_file
+
+    book = openpyxl.Workbook()
+    book.active.append(["Lp.", "Data urodzenia", "Wiek"])
+    book.active.append([1, datetime.date(1985, 3, 12), f'=DATEVALUE("{text}")'])
+    book.save(tmp_path / "a.xlsx")
+    mask_file(tmp_path / "a.xlsx", tmp_path / "b.xlsx", ANONYMIZER)
+    formula = openpyxl.load_workbook(tmp_path / "b.xlsx").active["C2"].value
+    assert (text in formula) is stays
+
+
 # --- findings of R19-R22 that had no test of their own ---
 
 

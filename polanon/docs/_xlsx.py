@@ -49,6 +49,7 @@ from polanon.docs._cells import (
     boxes_in,
     check_workbook,
     escaped,
+    may_hold_boxes,
     quiet,
     refuse_long_text,
     shown,
@@ -78,6 +79,7 @@ _IN_FORMULA = re.compile(
     r"""|(?<![\w.])(?P<date>(?i:DATE)\(\s*\d{4}\s*,\s*\d{1,2}\s*,\s*\d{1,2}\s*\))"""
     r"""|(?<![\w.$!:\]])(?:(?P<number>\d{8,15})|(?P<days>\d{5}))(?:\.0*)?(?![\w.(!:\[])"""
 )
+_DAY_FIRST = re.compile(r"([0-9]{1,2})[./-]([0-9]{1,2})[./-]([0-9]{4})")
 #: Cells of the areas array formulas fill that are looked through for one workbook.
 _MAX_FILLED = 5_000_000
 
@@ -629,7 +631,7 @@ def _rows(
 def _boxed(book: Book, row: list[Any], above: deque[str]) -> dict[int, Segment | None]:
     """The cells of a row that hold one character of a value each: the whole, at the first."""
     texts = [_character(cell) for cell in row]
-    if sum(len(text) == 1 for text in texts) < 3:
+    if not may_hold_boxes(texts):
         return {}
     boxed: dict[int, Segment | None] = {}
     for box in boxes_in(texts, above):
@@ -802,7 +804,15 @@ def _in_formula(match: re.Match[str], epoch: datetime.datetime | None) -> str | 
     from openpyxl.utils.datetime import from_excel
 
     if match["text"] is not None:
-        return match["text"].replace('""', '"')
+        text = match["text"].replace('""', '"')
+        # DATEVALUE("12.03.1985"): the date of a cell, written as no other cell writes it
+        day_first = _DAY_FIRST.fullmatch(text)
+        if day_first is None:
+            return text
+        try:
+            return datetime.date(*map(int, day_first.group(3, 2, 1))).isoformat()
+        except ValueError:
+            return text
     if match["number"] is not None:
         return shown(int(match["number"]), None)
     try:
