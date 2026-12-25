@@ -1273,19 +1273,27 @@ def _values(raw: bytes) -> int:
 
 
 def _key_pattern(key: str) -> re.Pattern[bytes]:
-    r"""What finds a key however an answer writes it: with ``\/``, ``\u002f`` or ``%2F`` in it."""
+    r"""What finds a key however an answer writes it.
+
+    With ``\/``, ``\u002f``, ``%2F`` or ``&#47;`` in it; JSON inside JSON doubles the backslashes.
+    """
     written = []
-    for char in key:
+    for position, char in enumerate(key):
+        # Before the key's first character a backslash may be the text's own.
+        slashes = r"\\{1,7}" if position else r"\\"
         escaped = "".join(
-            f"\\\\u(?i:{unit:04x})"
+            f"{slashes}u(?i:{unit:04x})"
             for unit in memoryview(char.encode("utf-16-le", "surrogatepass")).cast("H")
         )
         in_address = "".join(
             f"%(?:25)*(?i:{byte:02x})" for byte in char.encode("utf-8", "surrogatepass")
         )
         # JSON puts a backslash before these alone; taken before another, it left half an escape.
-        plain = ("\\\\?" if char in '/"\\' else "") + re.escape(char)
-        written.append(f"(?:{plain}|{escaped}|{in_address})")
+        plain = (f"(?:{slashes})?" if char in '/"\\' else "") + re.escape(char)
+        ways = [plain, escaped, in_address]
+        if not char.isalnum():  # a page of an error writes these as entities
+            ways.append(f"&#(?:0{{0,5}}{ord(char)}|(?i:x0{{0,5}}{ord(char):x}));")
+        written.append(f"(?:{'|'.join(ways)})")
     return re.compile("".join(written).encode())
 
 

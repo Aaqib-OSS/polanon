@@ -4,8 +4,10 @@ Each finding has cases that fail on the code before it, and texts of the same sh
 readable. Invented data only. The numbers are those of ``docs/audyt/ZNALEZISKA.md``.
 """
 
+import json
 import time
 
+import httpx
 import pytest
 
 from polanon import Anonymizer, default_guards, leaked_tokens
@@ -273,3 +275,27 @@ def test_a210_the_check_finds_a_known_phone_with_dots(held):
     text = "wersja 601.234.567"
     again = ANONYMIZER.anonymize_sync(text, mapping)
     assert leaked_tokens(again.anonymized, again.mapping) == []
+
+
+# --- A211: the operator's key as JSON in JSON and as a page of HTML write it ---
+
+KEY = "sk-op/erator+atrapa=0123456789"
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        KEY.replace("/", "\\/"),
+        KEY.replace("/", "\\\\\\/"),
+        KEY.replace("/", "&#47;").replace("+", "&#43;").replace("=", "&#x3D;"),
+        KEY.replace("/", "&#x2f;"),
+    ],
+)
+def test_a211_the_key_is_found_however_it_is_written(written):
+    from polanon.gateway.app import Gateway, GatewayConfig
+
+    transport = httpx.MockTransport(lambda _: httpx.Response(500))
+    config = GatewayConfig(upstream="https://dostawca.example/v1", upstream_key=KEY)
+    gateway = Gateway(ANONYMIZER, config, transport=transport)
+    body = json.dumps({"detail": f"zły {written}!"}, ensure_ascii=False).encode()
+    assert json.loads(gateway._without_key(body)) == {"detail": "zły ***!"}
