@@ -244,7 +244,8 @@ class MaskedTurn:
         Raises:
             TypeError: for an object that is not JSON-like when no `default` is given. Converted
                 to text after masking, it would reach the model unmasked.
-            MaskingUnavailableError: when masking fails.
+            MaskingUnavailableError: when masking fails, and for a number with more digits than
+                Python writes out, 4300 by default.
 
         A value recognised in one string is masked in every other one, also in a string that
         comes before it, such as a name in a list of tags ahead of the sentence that names it. A
@@ -375,9 +376,10 @@ class MaskedTurn:
 
         They are the ones the turn never handed out, which the model made up, and those of the
         turn it wrote in a way that is no token any more: ``<osoba_1>``, ``<OSOBA 1>``,
-        ``&lt;OSOBA_1&gt;``, ``OSOBA_1``. Those are reported, not restored: what looks like one may
-        be a tag or a name in code, where a person's data has no place. A long number in a token
-        the turn does not know may be an identifier, so it is left out: ``<PESEL_…>``.
+        ``<OSOBĄ_1>``, ``&lt;OSOBA_1&gt;``, ``OSOBA_1``. Those are reported, not
+        restored: what looks like one may be a tag or a name in code, where a person's data has no
+        place. A long number in a token the turn does not know may be an identifier, so it is left
+        out: ``<PESEL_…>``.
 
         It runs no detector, so it is cheap enough for every answer; :meth:`sweep` also looks for
         personal data the answer added.

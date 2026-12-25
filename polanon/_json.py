@@ -15,6 +15,8 @@ from typing import Any
 
 #: Halves of a character above U+FFFF on their own: Python holds one, UTF-8 does not.
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
+#: What may stand before a JSON text: its own white space and a byte order mark.
+_BLANK = " \t\r\n\ufeff"
 #: A string of a JSON text, its quotes with it.
 _STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
 
@@ -37,10 +39,13 @@ def _number(written: str) -> float:
 def json_container(text: str) -> Any:
     """Return the object or array `text` holds as JSON, or None for any other text.
 
+    A byte order mark before it is left out, as a tool that read a file saved by Windows keeps it.
+
     Raises:
         RecursionError: for one nested deeper than the parser goes.
     """
-    if text.lstrip()[:1] not in ("{", "["):
+    text = text.lstrip(_BLANK)
+    if text[:1] not in ("{", "["):
         return None
     try:
         parsed = json.loads(text, parse_float=_number)

@@ -69,12 +69,21 @@ def digits_of(number: float) -> str | None:
     """The digits of a whole number, or None for a fraction, a negative one and a boolean.
 
     A column of numbers with a gap in it comes from pandas as floats, 601234567.0.
+
+    Raises:
+        MaskingUnavailableError: for a number longer than Python writes out, 4300 digits unless
+            :func:`sys.set_int_max_str_digits` says otherwise: nothing can read what it holds.
     """
     if isinstance(number, bool) or number < 0:
         return None
     if isinstance(number, float) and not (number.is_integer() and number < 2**53):
         return None
-    return str(int(number))
+    try:
+        return str(int(number))
+    except ValueError:
+        raise MaskingUnavailableError(
+            "a number with too many digits to be read was not checked, so it may not be sent"
+        ) from None
 
 
 def leaked_tokens(payload: Any, mapping: Mapping[str, str]) -> list[str]:
@@ -99,10 +108,12 @@ def leaked_tokens(payload: Any, mapping: Mapping[str, str]) -> list[str]:
 
     Returns:
         The leaked tokens, sorted; an empty list when nothing leaks. A part of a value left on its
-        own, "Kowalski" of "Jan Kowalski", is reported as the token of the value.
+        own, "Kowalski" of "Jan Kowalski", is reported as the token of the value, and so is a number
+        written without its +48, its PL or the zeros in front of a PESEL.
 
     Raises:
-        MaskingUnavailableError: for a payload nested too deeply to be read, which nothing checked.
+        MaskingUnavailableError: for a payload nested too deeply to be read, or with a number too
+            long to be, which nothing checked.
     """
     try:
         return _leaked(payload, mapping)
