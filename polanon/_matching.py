@@ -106,6 +106,8 @@ _MAX_LENGTHS = 8
 #: tab, a run of spaces.
 _WHITESPACE_RUN = re.compile(r"\s{2,}|[^\S ]")
 
+_LINE_END = re.compile(r"[\n\r]")
+
 #: Spaces and hyphens between the groups of an identifier.
 _GROUP_SEPARATOR = re.compile(r"(?<=[^\W_])[ -]+(?=[^\W_])")
 
@@ -404,6 +406,7 @@ class Haystack:
         """Prepare `text`, whose detection view is `view`."""
         seen = text if view is None else view.text
         self._view = view
+        self._seen = seen
         self._squeezed = _Removal.of(seen, _WHITESPACE_RUN, " ")
         self.text = self._squeezed.text
         self.folded = skeleton(self.text)
@@ -447,6 +450,15 @@ class Haystack:
             cursor = last
         pieces.append(self.text[cursor:])
         return "".join(pieces)
+
+    def ends_a_line(self, end: int) -> bool:
+        """Whether only blanks stand between the position `end` of `text` and the end of a line."""
+        index = bisect_left(self._squeezed.gaps, end + 1)
+        if index == len(self._squeezed.gaps) or self._squeezed.gaps[index] != end + 1:
+            return False
+        last = end + 1 + self._squeezed.removed[index]
+        first = end + (self._squeezed.removed[index - 1] if index else 0)
+        return _LINE_END.search(self._seen, first, last) is not None
 
     def regrouped(self, start: int, end: int) -> tuple[int, int]:
         """Translate a range of `ungrouped` text to the same characters of `text`."""
@@ -688,6 +700,8 @@ def known_value_ranges(
     return ranges
 
 
+#: How much of a text before a form is looked at to tell whether it reads as a name.
+_LOOKED_AT = 256
 #: A word, as a surname's form is one.
 _WORD = re.compile(r"[^\W\d_]+")
 
@@ -731,7 +745,13 @@ def form_matches(
             continue
         if beside is None:
             beside = haystack.without(taken)
-        if reads_as_a_name(beside, start, end):
+        # The word that opens the next line is no neighbour: "Wróblem" at the end of a line went
+        # out before a line that starts with "Umowa", since the two read as a place's name.
+        around, first = beside, 0
+        if haystack.ends_a_line(end):
+            first = max(0, start - _LOOKED_AT)
+            around = beside[first:end]
+        if reads_as_a_name(around, start - first, end - first):
             found.append((*original, payload))
     return found
 
