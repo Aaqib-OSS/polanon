@@ -252,3 +252,43 @@ def test_a_long_run_of_jwt_starts_is_scanned_in_linear_time():
     started = time.perf_counter()
     _secrets(text)
     assert time.perf_counter() - started < 2
+
+
+@pytest.mark.parametrize(
+    ("text", "secret"),
+    [
+        ('{"password": "Zima2026!"}', "Zima2026!"),
+        ("{'haslo': 'Zima2026!'}", "Zima2026!"),
+        ('{"hasło_administratora":"zimowy wieczór w górach"}', "zimowy wieczór w górach"),
+        ('{"dbPassword" : "Zima2026!", "port": 5432}', "Zima2026!"),
+        ("'password' => 'Zima2026!'", "Zima2026!"),
+        ('{"password": 20262027}', "20262027"),
+        ('{"pin": 4321}', "4321"),
+        ('{"api_key": "abcd1234efgh"}', "abcd1234efgh"),
+        ('{"apiKey": "abcd1234efgh"}', "abcd1234efgh"),
+        ('{"client_secret":"abcd1234efgh"}', "abcd1234efgh"),
+        ('{"SecretAccessKey": "wJalrXUtnFEMI/K7MDENG"}', "wJalrXUtnFEMI/K7MDENG"),
+        ('{"access_token": "abcd1234efgh"}', "abcd1234efgh"),
+        ('{"login": "x", "password": "Zima2026!', "Zima2026!"),  # a log cut short
+    ],
+)
+def test_a_credential_under_a_quoted_key_is_masked(text, secret):
+    assert masked(text) == [secret]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"password": null, "token": true, "pin": false}',
+        '{"password": "string", "api_key": "********", "secret": ""}',
+        '{"password": "${DB_PASSWORD}", "token": "{{ token }}", "pwd": "<your-password>"}',
+        '{"password_changed_at": "2026-01-05T10:00", "password_min_length": 12, "has_pin": "tak"}',
+        '{"password_expires": "2026-05-31", "tokenType": "bearer-v2", "token_count": 4096}',
+        '{"next_page_token": "abcd1234efgh", "pad_token": "<|endoftext|>", "max_tokens": 4096}',
+        '{"primary_key": "user_id", "key": "abcd1234efgh", "keyboard": "layout-1234"}',
+        "{'password': os.environ['DB_PASSWORD'], 'token': token}",
+    ],
+)
+def test_what_only_looks_like_a_credential_under_a_quoted_key_stays(text):
+    """A word taken for a password is masked in the rest of the conversation as well."""
+    assert masked(text) == []

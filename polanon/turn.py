@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from polanon._matching import CASED_TOKEN_RE, held_type
 from polanon.guards.denylist import DenylistGuard
+from polanon.guards.secrets import credential_kind
 from polanon.output_sweep import SweepReport
 from polanon.stream_restore import StreamRestorer, restored, tokens_written
 from polanon.types import MaskingUnavailableError
@@ -478,39 +479,76 @@ _BIRTH_DATE_KEYS = frozenset(
 _BIRTH_DATE_LABEL = "data urodzenia: "
 
 
+#: How a value is read when its key says what it is: the text before it and the text after.
+_Label = Callable[[str], tuple[str, str]]
+
+
+def _as_birth_date(_: str) -> tuple[str, str]:
+    return _BIRTH_DATE_LABEL, ""
+
+
+def _as_credential(kind: str) -> _Label:
+    """Read a value as the JSON field a credential of `kind` stands in, quoted whole."""
+
+    def label(value: str) -> tuple[str, str]:
+        quote = "'" if '"' in value else '"'
+        return f'"{kind}": {quote}', quote
+
+    return label
+
+
+def _label_of(key: Any) -> _Label | None:
+    """The label the guards read a value under `key` after, or None for a key that says nothing."""
+    if not isinstance(key, str):
+        return None
+    if "".join(char for char in key if char not in " _-").lower() in _BIRTH_DATE_KEYS:
+        return _as_birth_date
+    kind = credential_kind(key)
+    return _as_credential(kind) if kind else None
+
+
 def _under_key(key: Any, item: Any, text: _Text, default: Callable[[Any], Any] | None) -> Any:
-    """Mask a dictionary's value, a key that names a birth date read as the label before it.
+    """Mask a dictionary's value, a key that names what it holds read as the label before it.
 
     A contact book an agent read held a birthday under the key "birthday", and the guards, shown
-    the value alone, let the date go out: a date is no birth date without its label.
+    the value alone, let the date go out: a date is no birth date without its label, and a
+    password is a word like any other.
     """
-    name = (
-        "".join(char for char in key if char not in " _-").lower() if isinstance(key, str) else ""
-    )
-    if name in _BIRTH_DATE_KEYS:
-        return _labelled(item, _BIRTH_DATE_LABEL, text, default)
-    return masked_strings(item, text, default)
+    label = _label_of(key)
+    if label is None:
+        return masked_strings(item, text, default)
+    return _labelled(item, label, text, default)
 
 
 def _labelled(
-    item: Any, label: str, text: _Text, default: Callable[[Any], Any] | None = None
+    item: Any, label: _Label, text: _Text, default: Callable[[Any], Any] | None = None
 ) -> Any:
-    """Mask a value read after `label`, and so every item of a list of them.
+    """Mask a value read after its label, and so every item of a list of them.
 
     An object goes through `default` first: a database returns a birth date as a ``date``, which
-    was turned into a text only after the label had been looked for, and went out. If the masking
-    ever touched the label, the value is masked alone.
+    was turned into a text only after the label had been looked for, and went out.
     """
     if isinstance(item, str):
-        masked = text(label + item)
-        return masked[len(label) :] if masked.startswith(label) else text(item)
+        return _read_after(item, label, text)
     if isinstance(item, list):
         return [_labelled(one, label, text, default) for one in item]
     if isinstance(item, tuple):
         return tuple(_labelled(one, label, text, default) for one in item)
+    if isinstance(item, int) and not isinstance(item, bool) and label is not _as_birth_date:
+        masked = _read_after(str(item), label, text)
+        return item if masked == str(item) else masked
     if default is None or item is None or isinstance(item, bool | int | float | Mapping):
         return masked_strings(item, text, default)
     return _labelled(default(item), label, text)
+
+
+def _read_after(value: str, label: _Label, text: _Text) -> str:
+    """Mask a value with its label around it, or alone if the masking ever touched the label."""
+    before, after = label(value)
+    masked = text(f"{before}{value}{after}")
+    if masked.startswith(before) and masked.endswith(after):
+        return masked[len(before) : len(masked) - len(after)]
+    return text(value)
 
 
 def _json_text(content: str, text: _Text) -> str:

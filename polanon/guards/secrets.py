@@ -131,6 +131,93 @@ def _looks_like_a_named_secret(value: str) -> bool:
     return _looks_like_a_secret(value) and _DATE_OR_TIME.fullmatch(value) is None
 
 
+#: A quoted key and its value, as JSON, a Python dictionary or a PHP array writes them:
+#: ``"password": "Zima2026!"``. The value may lack its closing quote in a log cut short, and only
+#: a number may stand without quotes, so ``null``, ``true`` and a variable's name are no value.
+#: Which keys name a credential is for :func:`credential_kind` to say.
+_KEYED = re.compile(
+    r"[\"'](?P<key>[^\W\d][\w .-]{1,60})[\"']\s{0,20}(?::|=>?)\s{0,20}"
+    r"(?:\"(?P<dq>[^\"\n]+)\"|'(?P<sq>[^'\n]+)'|[\"'](?P<cut>[^\s\"']+)"
+    r"|(?P<bare>\d{4,20})(?![\w.]))"
+)
+
+#: Words of a key that name a password.
+_PASSWORD_WORDS = frozenset(
+    {"password", "passwords", "passwd", "passphrase", "passcode", "pwd", "haslo", "hasla"}
+)
+#: The end of a key, its words written together, that names an API key or a secret.
+_KEY_NAMES = re.compile(
+    r"(?:api|access|secret|private|encryption|signing|master|auth|account|license|ssh)keys?$"
+    r"|secrets?$|klucz(?:api|dostepu)$|token$"
+)
+#: Words before "token" in a key that make it a place in a list or a mark in a model's vocabulary.
+_OTHER_TOKENS = frozenset(
+    {"next", "page", "continuation", "sync", "pad", "eos", "bos", "unk", "sep", "cls", "mask"}
+)
+#: Last words of a key that make it say something about a value rather than hold it:
+#: "password_changed_at", "token_type", "phone_verified_at".
+_ABOUT_A_VALUE = frozenset({
+    "algorithm", "at", "changed", "count", "date", "disabled", "enabled", "error", "expired",
+    "expires", "expiry", "field", "file", "help", "hint", "id", "label", "length", "link", "max",
+    "message", "min", "name", "path", "placeholder", "policy", "required", "rules", "state",
+    "status", "strength", "time", "type", "updated", "uri", "url",
+})  # fmt: skip
+
+#: What stands where a credential would: a type, an empty value's name, a value already starred
+#: out, a template's variable or a token.
+_NO_CREDENTIAL = re.compile(
+    r"(?i)string|str|null|none|nil|true|false|undefined|required|optional|password|has[łl]o"
+    r"|[*•·.x-]+|\$\{[^{}]*\}|\{\{[^{}]*\}\}|<[^<>]*>"
+)
+
+
+def key_words(key: str) -> list[str]:
+    """The words of a field's name, in lowercase and without Polish letters' marks on "ł".
+
+    ``"dbPassword"``, ``"DB_PASSWORD"`` and ``"db-password"`` are all "db", "password".
+    """
+    spaced = re.sub(r"(?<=[^\W\d_A-Z])(?=[A-Z])", " ", key)
+    return [word for word in re.split(r"[\W\d_]+", spaced.lower().replace("ł", "l")) if word]
+
+
+def says_about_a_value(words: list[str]) -> bool:
+    """Whether a key of these words describes a value, "password_changed_at", and holds none."""
+    return bool(words) and words[-1] in _ABOUT_A_VALUE
+
+
+def credential_kind(key: str) -> str | None:
+    """What a field named `key` holds: a ``"password"``, a ``"pin"``, an ``"api_key"`` or None.
+
+    Each kind is itself a key of its kind, so a value alone can be read as one under it.
+    """
+    words = key_words(key)
+    if says_about_a_value(words):
+        return None
+    name = "".join(words)
+    if not _PASSWORD_WORDS.isdisjoint(words) or "koddostepu" in name:
+        return "password"
+    if "pin" in words:
+        return "pin"
+    if _KEY_NAMES.search(name) and _OTHER_TOKENS.isdisjoint(words):
+        return "api_key"
+    return None
+
+
+def _is_the_credential(kind: str | None, value: str) -> bool:
+    """Whether the value under a key of this kind is the credential, not a stand-in for one.
+
+    Under "password" any value may be one, an ordinary word too; a key or a token is random, so
+    it has a digit, a symbol or a capital inside and no space.
+    """
+    if kind is None or _NO_CREDENTIAL.fullmatch(value) or _DATE_OR_TIME.fullmatch(value):
+        return False
+    if kind == "pin":
+        return value.isdigit() and 4 <= len(value) <= 12
+    if kind == "password":
+        return len(value) >= 4
+    return len(value) >= 8 and not re.search(r"\s", value) and _looks_like_a_token(value)
+
+
 def _looks_like_a_token(value: str) -> bool:
     """Return whether the word after "Bearer" is a token rather than English prose.
 
@@ -159,7 +246,7 @@ _VALUE_RULES: tuple[tuple[re.Pattern[str], float, Callable[[str], bool] | None],
 
 def _value_span(match: re.Match[str]) -> tuple[int, int]:
     """Return the extent of whichever value group took part in the match."""
-    for name in ("value", "dq", "sq", "bare"):
+    for name in ("value", "dq", "sq", "cut", "bare"):
         if name in match.re.groupindex and match.group(name) is not None:
             return match.span(name)
     return match.span()
@@ -186,4 +273,11 @@ class SecretsGuard(Guard):
                 start, end = _value_span(m)
                 if plausible is None or plausible(text[start:end]):
                     spans.append(Span(start, end, "SECRET", score, self.name))
+        for m in _KEYED.finditer(text):
+            start, end = _value_span(m)
+            kind = credential_kind(m["key"])
+            if m["bare"] is not None and kind == "api_key":
+                continue  # a number under "token" counts tokens or is one of a vocabulary
+            if _is_the_credential(kind, text[start:end]):
+                spans.append(Span(start, end, "SECRET", 0.9, self.name))
         return spans

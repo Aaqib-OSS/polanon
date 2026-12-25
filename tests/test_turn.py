@@ -750,3 +750,34 @@ def test_a_birth_date_a_database_returned_as_an_object_is_masked(born, default):
     assert "<DATA_URODZENIA_1>" in str(masked["data_urodzenia"])
     assert type(masked["data_urodzenia"]) is (type(born) if isinstance(born, list | tuple) else str)
     assert masked["utworzono"] == "2024-05-06"
+
+
+@pytest.mark.parametrize(
+    ("record", "secrets"),
+    [
+        ({"password": "Zima2026!"}, ["Zima2026!"]),
+        ({"haslo": "zimowy wieczór w górach"}, ["zimowy wieczór w górach"]),
+        ({"dane": {"dbPassword": 'Zi"ma2026'}}, ["ma2026"]),
+        ({"api_key": "abcd1234efgh", "clientSecret": "efgh5678ijkl"}, ["abcd1234", "efgh5678"]),
+        ({"passwords": ["Zima2026!", "Lato2026!"]}, ["Zima2026!", "Lato2026!"]),
+        ({"pin": 4321}, ["4321"]),
+    ],
+)
+def test_a_credential_in_a_tool_s_result_is_masked_by_the_key_it_stands_under(record, secrets):
+    """The turn masks a JSON value by value, and the guards never saw the key before it."""
+    turn = anonymizer.turn()
+    data = turn.mask_data(record)
+    message = {"role": "tool", "tool_call_id": "1", "content": json.dumps(record)}
+    sent = turn.mask_messages([message])[0]["content"]
+    for secret in secrets:
+        assert secret not in json.dumps(data, ensure_ascii=False)
+        assert secret not in sent
+    assert json.loads(sent) == data
+    assert turn.mask_data(data) == data, "a masked result sent back keeps its tokens"
+    if record != {"pin": 4321}:  # a number comes back as the text of it
+        assert turn.restore_data(data) == record
+
+
+def test_a_value_that_is_no_credential_stays_under_a_credential_s_key():
+    record = {"password": None, "token": "string", "password_policy": "strong", "pin": True}
+    assert anonymizer.turn().mask_data(record) == record

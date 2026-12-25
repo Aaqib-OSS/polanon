@@ -30,6 +30,11 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   way the README masks a tool's result, sent `{"data_urodzenia": date(1985, 3, 12)}` with the date
   in clear, though the same date as a text had a token: the key was read before `default` made the
   object a text. So was a list of birth dates.
+- **A password or an API key under a quoted key is masked.** `"password": "Zima2026!"`,
+  `{'haslo': '...'}`, `"api_key": "..."` and the same inside a JSON text went out in clear, since
+  the rule wanted the colon right after the word. In a turn and in the gateway, where a tool's JSON
+  is masked value by value, the key is now read with the value. `null`, `"string"`, `"****"`,
+  `"${VARIABLE}"` and keys such as `password_changed_at` or `next_page_token` stay.
 
 ## [0.5.2] - 2026-12-20
 
