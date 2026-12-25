@@ -42,6 +42,7 @@ def test_a190_a_value_a_formula_puts_together_is_masked(tmp_path, anonymizer, fo
         ('="601234567"&"50810112354"', '="<TELEFON_1>"&"<PESEL_1>"'),
         ('=IF(B1="tak","50810112354","508")', '=IF(B1="tak","<PESEL_1>","508")'),
         ('="Jan Kowalski"&"508"', '="<OSOBA_1>"&"508"'),
+        ('="00-950"&"Warszawa"', '="<KOD_POCZTOWY_1>"&"<MIEJSCE_1>"'),
         ('="601234567"&"12"', '="<TELEFON_1>"&"12"'),
         # What is not put together: arguments of another function, a cell between, a product.
         ('=IF(B1,"508101","12354")', None),
