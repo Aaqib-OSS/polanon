@@ -337,6 +337,30 @@ def test_a179_a_birth_date_as_the_text_of_a_formula_is_masked(tmp_path, text, st
     assert (text in formula) is stays
 
 
+# --- A180: an event stream that begins with a byte order mark ---
+
+
+@pytest.mark.parametrize("size", [1, 2, 4, 1000])
+async def test_a180_the_first_event_after_a_mark_is_read(size):
+    from polanon.gateway.app import _event_lines
+
+    async def chunks():
+        raw = "\ufeffdata: 1\r\n\r\ndata: ł\n".encode()
+        for at in range(0, len(raw), size):
+            yield raw[at : at + size]
+
+    assert [line async for line in _event_lines(chunks())] == ["data: 1", "", "data: ł"]
+
+
+async def test_a180_a_stream_of_two_bytes_is_not_lost():
+    from polanon.gateway.app import _event_lines
+
+    async def chunks():
+        yield b"\n:"
+
+    assert "".join([line async for line in _event_lines(chunks())]).strip() == ":"
+
+
 # --- findings of R19-R22 that had no test of their own ---
 
 

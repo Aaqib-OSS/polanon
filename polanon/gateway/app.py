@@ -25,6 +25,7 @@ processes of :mod:`polanon.gateway.workers`.
 from __future__ import annotations
 
 import asyncio
+import codecs
 import hmac
 import ipaddress
 import json
@@ -1360,12 +1361,22 @@ async def _event_lines(chunks: AsyncIterable[bytes]) -> AsyncIterator[str]:
     """
     held: list[bytes] = []
     after_return = False
+    begun = False
     async for chunk in chunks:
         if not chunk:
             continue
         if after_return and chunk.startswith(b"\n"):
             chunk = chunk[1:]  # the second half of a "\r\n" cut between two chunks
         after_return = chunk.endswith(b"\r")
+        if not begun and held:
+            chunk = b"".join([*held, chunk])  # the mark below may come in pieces
+            held.clear()
+        if not begun and len(chunk) < len(codecs.BOM_UTF8):
+            held.append(chunk)
+            continue
+        if not begun:
+            begun = True  # a stream may begin with a mark, which hid its first event
+            chunk = chunk.removeprefix(codecs.BOM_UTF8)
         *lines, rest = _LINE_END.split(chunk)
         for line in lines:
             yield b"".join([*held, line]).decode("utf-8", "replace")
