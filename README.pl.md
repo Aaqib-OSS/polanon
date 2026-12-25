@@ -253,7 +253,7 @@ polanon --file umowa.docx --file aneks.pdf --file klienci.xlsx --out zamaskowane
 | Plik | Jego zamaskowana kopia |
 |---|---|
 | DOCX | Plik DOCX z formatowaniem. Wartość rozpięta na kilku fragmentach (runach) trafia do pierwszego z nich, z jego formatowaniem, a pozostałe tracą ten tekst. Maskowane są treść, tabele, pola tekstowe, nagłówki, stopki, przypisy, komentarze i właściwości, a także to, co Word przechowuje, choć tego nie pokazuje: tekst usunięty przy śledzeniu zmian, kody pól, adresy linków. Plik zapisany jako „Dokument Strict Open XML” jest odrzucany jako `unreadable`: zapisz go najpierw jako zwykły DOCX. |
-| XLSX, XLSM | Skoroszyt maskowany komórka po komórce jednym mapowaniem, także PESEL zapisany jako liczba. Formuła zachowuje kod, a tekst w jej cudzysłowach jest maskowany; maskowane są też komentarze, nagłówki, stopki i linki. |
+| XLSX, XLSM | Skoroszyt maskowany komórka po komórce jednym mapowaniem, także PESEL zapisany jako liczba. Formuła zachowuje kod, a tekst w jej cudzysłowach jest maskowany; maskowane są też komentarze, nagłówki, stopki i linki. „Arkusz Strict Open XML” jest odrzucany jako `unreadable`. |
 | TXT, MD, LOG, JSON, CSV, TSV | Ten sam plik w UTF-8, zamaskowany jak tekst; CSV komórka po komórce, z jego separatorem. |
 | PDF oraz obrazy przez OCR | Tekst, `.txt` albo `.docx`: układ strony nie jest odtwarzany. |
 
@@ -657,9 +657,10 @@ Co robi z jednym wywołaniem:
   w opisach narzędzi i formatu odpowiedzi: opisy, tytuły i przykładowe wartości. Nazwy narzędzi,
   typy i nazwy parametrów zostają, więc narzędzia dalej działają. Pole `name` uczestnika pomija.
 - Każde inne pole wywołania maskuje jak dane, także takie, którego nie zna, na przykład
-  `documents` z RAG, `input_examples` narzędzia albo `stop`. Bez zmian przechodzą tylko ustawienia
-  modelu i jego narzędzi: `temperature`, `provider`, `tool_choice`, adres i nagłówki serwera MCP
-  i podobne.
+  `documents` z RAG, `input_examples` narzędzia, `stop` albo pole obok tekstu wiadomości. Bez zmian
+  przechodzą tylko ustawienia modelu i jego narzędzi: `temperature`, `provider`, `tool_choice`,
+  adres i nagłówki serwera MCP oraz wzorzec, do którego ma pasować odpowiedź (`guided_regex`,
+  `guided_grammar`, `pattern` w schemacie), więc nie wpisuj tam danych osobowych.
 - Obrazu, pliku ani dźwięku nie da się zamaskować, więc takie wywołanie jest odrzucane;
   `--drop-unsupported` pomija taką treść i wysyła resztę, a `--pass-unsupported` wysyła ją do
   dostawcy taką, jaka jest, bez maskowania, razem z nazwą pliku, gdy chcesz, żeby model ją widział.

@@ -235,7 +235,8 @@ calls, the keys or the logs. What it protects:
 - **What reaches the provider.** Every message, tool result and earlier tool call is masked, and
   so are the descriptions, titles and example values of the tools and of an answer format; a
   participant's `name` is left out, every field the gateway does not know is masked as data, and
-  only a listed setting of the model or of a tool passes as it came. Before a call leaves, its
+  only a listed setting of the model or of a tool passes as it came, the pattern an answer must
+  match among them. Before a call leaves, its
   whole payload is searched once more for every original value, by the rules the masking follows;
   a call that still holds one is not sent. It reads the payload as the masking does: a JSON text value by value, and names from
   code, which the masking leaves as they are, not at all: field names, ids, types, roles, models,

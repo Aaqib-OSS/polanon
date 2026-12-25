@@ -13,7 +13,8 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   names the elements of such a file in another namespace, so `mask_file` found no text in it and
   wrote a copy with everything in clear, an empty mapping and no error. It now raises
   `UnsupportedFileError` with `unreadable`, as `extract_text` did, also for a file with one such
-  part or with no body.
+  part or with no body. So does a file whose header, footer or notes are not marked as such, and a
+  workbook saved as a "Strict Open XML Spreadsheet", whose copy was empty.
 - **The label of coordinates is read in linear time.** `gps(geograficzn1` written 22 times, 352
   characters, took 5 s to mask and twice as long with every further repeat, and the gateway
   answered no one meanwhile. A pair glued to its label, "współrzędne geograficzne50,0413 21,9990",
@@ -31,10 +32,11 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   calls a third as long.
 - **An amount is no phone number.** Nine digits before a currency, "osób", "mieszkańców" or "sztuk",
   such as "123 456 789 zł", stay as written, unless a phone label or a country code stands before
-  them or a number after them.
+  them, a number after them or a tab, the next column of a table, between them and the currency.
 - **`password: None`, `token: string` and "Hasło: minimum 8 znaków" hold no password.** The word was
   masked as one, there and in the rest of the conversation. So was a read of the environment,
-  `password = os.environ["DB_PASSWORD"]`. In quotes, `password: "None"`, it still is.
+  `password = os.environ["DB_PASSWORD"]`. In quotes, `password: "None"`, it still is, and so is
+  the password such a read falls back on, `os.getenv("DB_PASSWORD", "Zima2026!")`.
 - **`enabled_entities` reads types in any letter case, by their tokens' labels and between
   semicolons,** and raises `ValueError` for a list that names no type. "person,pesel" gave an empty
   set, and an `Anonymizer` that masked nothing without a word.
@@ -43,24 +45,28 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - **The gateway masks the fields it does not know.** `documents` of a RAG call, a tool's
   `input_examples` or `user_location`, `stop`, `prompt_cache_key`, a custom tool's description and
   any field an API adds went to the provider as they came, with nothing in the log. They are now
-  masked as data, and only a listed setting of the model or of a tool passes, such as `provider`
-  or the address and headers of an MCP server. The citations (`annotations`) of an earlier chat
+  masked as data, also inside a message, a block of it, a tool call or `response_format`, and only
+  a listed setting of the model or of a tool passes, such as `provider`, the address and headers of
+  an MCP server or `guided_regex`. The citations (`annotations`) of an earlier chat
   answer are left out, as the Responses API's were.
 - **Every text of `reasoning_details` is masked,** not only `text` and `summary`, also by
   `mask_messages`.
 - **A birth date a database returned as an object is masked.** `mask_data(row, default=str)`, the
   way the README masks a tool's result, sent `{"data_urodzenia": date(1985, 3, 12)}` with the date
   in clear, though the same date as a text had a token: the key was read before `default` made the
-  object a text. So was a list of birth dates.
+  object a text. So was a list of birth dates, a date under a longer key,
+  `data_urodzenia_klienta` or `patientBirthDate`, and one kept as 19850312.
 - **A password or an API key under a quoted key is masked.** `"password": "Zima2026!"`,
   `{'haslo': '...'}`, `"api_key": "..."` and the same inside a JSON text went out in clear, since
   the rule wanted the colon right after the word. In a turn and in the gateway, where a tool's JSON
-  is masked value by value, the key is now read with the value. `null`, `"string"`, `"****"`,
+  is masked value by value, the key is now read with the value, however it is written: `"HASŁO"`,
+  `"db_pass"`, `"password": {"value": "..."}`, a list of passwords. `null`, `"string"`, `"****"`,
   `"${VARIABLE}"` and keys such as `password_changed_at` or `next_page_token` stay.
 - **A PESEL, a NIP or a phone kept as a number is masked.** `{"pesel": 44051401359}` in a tool's
   result left the turn and the gateway as it came, also when the same PESEL had a token already,
   and `leaked_tokens` reported nothing. A number is now masked when it is a PESEL, when its key
-  names an identifier or when the turn already hides it, and the last check reads numbers too. The
+  names an identifier or when the turn already hides it, in any spelling, "(+48) 601 234 567" or
+  "0048 601 234 567", and the last check reads numbers too. The
   token is a string, so the number comes back as one. Amounts, timestamps and ids stay numbers.
 
 ## [0.5.2] - 2026-12-20

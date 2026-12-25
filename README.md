@@ -243,7 +243,7 @@ polanon --file umowa.docx --file aneks.pdf --file klienci.xlsx --out zamaskowane
 | File | Its masked copy |
 |---|---|
 | DOCX | A DOCX file with its formatting. A value that runs across several runs goes into the first run's formatting, and the others lose that text. The body, tables, text boxes, headers, footers, footnotes, comments and properties are masked, and so is what Word keeps without showing it: text deleted with changes tracked, field codes, link targets. A file saved as a "Strict Open XML Document" is refused as `unreadable`: save it as an ordinary DOCX first. |
-| XLSX, XLSM | A workbook masked cell by cell with one mapping, a PESEL kept as a number too. A formula keeps its code and the text in its quotes is masked; comments, headers, footers and links are masked as well. |
+| XLSX, XLSM | A workbook masked cell by cell with one mapping, a PESEL kept as a number too. A formula keeps its code and the text in its quotes is masked; comments, headers, footers and links are masked as well. A "Strict Open XML Spreadsheet" is refused as `unreadable`. |
 | TXT, MD, LOG, JSON, CSV, TSV | The same file in UTF-8, masked as text; a CSV cell by cell, with its delimiter. |
 | PDF, and pictures by OCR | Text, `.txt` or `.docx`: the layout is not rebuilt. |
 
@@ -637,9 +637,11 @@ What it does with a call:
   of an answer format: descriptions, titles and example values. Tool names, types and parameter
   names stay, so the tools keep working. A participant's `name` is left out.
 - Every other field of a call is masked as data, also one the gateway does not know, such as the
-  `documents` of a RAG call, a tool's `input_examples` or `stop`. Only the settings of the model
-  and of its tools pass as they came: `temperature`, `provider`, `tool_choice`, the address and the
-  headers of an MCP server and the like.
+  `documents` of a RAG call, a tool's `input_examples`, `stop` or a field beside the text of a
+  message. Only the settings of the model and of its tools pass as they came: `temperature`,
+  `provider`, `tool_choice`, the address and the headers of an MCP server, and the pattern an
+  answer must match (`guided_regex`, `guided_grammar`, a schema's `pattern`), so keep personal data
+  out of those.
 - An image, a file or audio cannot be masked, so the call is refused; `--drop-unsupported` leaves
   such content out and sends the rest, and `--pass-unsupported` sends it to the provider as it is,
   unmasked, with a file's name, for an operator who wants the model to see it.
