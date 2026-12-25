@@ -244,7 +244,7 @@ polanon --file umowa.docx --file aneks.pdf --file klienci.xlsx --out zamaskowane
 |---|---|
 | DOCX | A DOCX file with its formatting. A value that runs across several runs goes into the first run's formatting, and the others lose that text. The body, tables, text boxes, headers, footers, footnotes, comments and properties are masked, and so is what Word keeps without showing it: text deleted with changes tracked, field codes, link targets. A file saved as a "Strict Open XML Document" is refused as `unreadable`: save it as an ordinary DOCX first. |
 | XLSX, XLSM | A workbook masked cell by cell with one mapping. A number and a date are read as Excel shows them, so a PESEL kept as a number is masked, also one that lost its zero, and so is a birth date beside its label or under its heading. A formula keeps its code and the text in its quotes is masked. Its last result stays for programs that read the copy, unless it was worked out from a masked cell: `=LEFT(A1,3)` would give away a piece of the name, so it is left out until Excel opens the copy and works it out again. Comments, headers, footers and links are masked as well. A "Strict Open XML Spreadsheet" is refused as `unreadable`. |
-| TXT, MD, LOG, JSON, CSV, TSV | The same file in UTF-8, masked as text; a CSV cell by cell, with its delimiter. |
+| TXT, MD, LOG, JSON, CSV, TSV | The same file in UTF-8, masked as text; a CSV cell by cell, with its delimiter. JSON stays valid: a number that is masked becomes a string, `"<PESEL_1>"`. |
 | PDF, and pictures by OCR | Text, `.txt` or `.docx`: the layout is not rebuilt. |
 
 Each file is masked as one text, so a value recognised anywhere in it is masked everywhere in it,

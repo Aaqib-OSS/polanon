@@ -1306,6 +1306,30 @@ def test_a_table_names_its_columns_as_the_masked_headings_do(tmp_path, anonymize
     assert PESEL not in archive_text(target)
 
 
+# --- JSON that stays JSON ---
+
+
+def test_a_number_masked_in_a_json_file_becomes_a_string(tmp_path, anonymizer):
+    source, target = tmp_path / "klient.json", tmp_path / "kopia.json"
+    source.write_text(
+        f'{{"pesel": {PESEL}, "tel" : [601234567],\n "kwota": -12.5e3, "ok": true}}\n',
+        encoding="utf-8",
+    )
+    result = mask_file(source, target, anonymizer)
+    written = target.read_text(encoding="utf-8")
+    assert json.loads(written)["pesel"] == "<PESEL_1>"
+    assert json.loads(written)["kwota"] == -12500
+    assert written == source.read_text(encoding="utf-8").replace(PESEL, '"<PESEL_1>"').replace(
+        "601234567", '"<TELEFON_1>"' if "<TELEFON_1>" in result.mapping else "601234567"
+    )
+    assert result.original == source.read_text(encoding="utf-8")
+    # Without a value there is nothing to quote, and what is no valid JSON is masked as text.
+    for text in ("{}", f'{{"pesel": {PESEL}', "[" * 100_000):
+        source.write_text(text, encoding="utf-8")
+        mask_file(source, target, anonymizer)
+        assert target.read_text(encoding="utf-8") == text.replace(PESEL, "<PESEL_1>")
+
+
 # --- hostile files ---
 
 

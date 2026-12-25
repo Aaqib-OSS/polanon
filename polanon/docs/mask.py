@@ -12,6 +12,7 @@ from __future__ import annotations
 import contextlib
 import csv
 import io
+import json
 import os
 import re
 import secrets
@@ -20,7 +21,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from polanon.docs import _docx, _xlsx
-from polanon.docs._segments import Segment, mask_segments, mask_text, single
+from polanon.docs._segments import Run, Segment, mask_segments, mask_text, single
 from polanon.docs.extract import (
     IMAGE_SUFFIXES,
     TEXT_SUFFIXES,
@@ -238,6 +239,8 @@ def _plan(source: Path, target: Path, anonymizer: Anonymizer) -> _Masker:
         return _mask_table
     if kind in _AS_TEXT:
         return _mask_as_text
+    if kind == ".json":
+        return _mask_json
     return _mask_text
 
 
@@ -274,6 +277,56 @@ def _mask_text(
     result = mask_text(anonymizer, decode(source.read_bytes(), strict=True), mapping)
     _write_atomically(target, lambda path: path.write_bytes(result.anonymized.encode("utf-8")))
     return result
+
+
+#: A string or a number of a JSON text, with the quotes of the string outside its group.
+_JSON_VALUE = re.compile(
+    r'"(?P<text>(?:[^"\\]|\\.)*)"|(?P<number>-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)', re.DOTALL
+)
+
+
+def _mask_json(
+    source: Path, target: Path, anonymizer: Anonymizer, mapping: dict[str, str]
+) -> AnonymizationResult:
+    """A JSON file, masked as its own text and still JSON after it.
+
+    Every string and number is masked where it stands and the marks between them stay, so the copy
+    is laid out as the file was. A number that is masked becomes a string: a token is no number.
+    A file that is no valid JSON is masked as text.
+    """
+    raw = decode(source.read_bytes(), strict=True)
+    try:
+        json.loads(raw)
+    except (ValueError, RecursionError):
+        return _mask_text(source, target, anonymizer, mapping)
+    pieces: list[str] = []
+    segments: list[Segment] = []
+    position = 0
+    for match in _JSON_VALUE.finditer(raw):
+        kind = match.lastgroup or "text"
+        start, end = match.span(kind)
+        before = raw[position:start]
+        if segments:
+            segments[-1].end = before
+        else:
+            segments.append(Segment(end=before))
+        pieces += [before, raw[start:end]]
+        segments.append(single(raw[start:end], _put(pieces, len(pieces) - 1, kind), ""))
+        position = end
+    pieces.append(raw[position:])
+    segments.append(Segment([Run(raw[position:])], ""))  # so the result holds the whole text
+    result = mask_segments(anonymizer, segments, mapping)
+    _write_atomically(target, lambda path: path.write_bytes("".join(pieces).encode("utf-8")))
+    return result
+
+
+def _put(pieces: list[str], index: int, kind: str) -> Callable[[str], None]:
+    """Write a masked JSON value into its place, a number as a string."""
+
+    def write(text: str) -> None:
+        pieces[index] = f'"{text}"' if kind == "number" else text
+
+    return write
 
 
 def _mask_table(
@@ -318,7 +371,8 @@ def _mask_as_text(
     source: Path, target: Path, anonymizer: Anonymizer, mapping: dict[str, str]
 ) -> AnonymizationResult:
     """A PDF or a picture: its text, by OCR where it has no text layer, masked into text."""
-    result = mask_text(anonymizer, extract_text(source, max_chars=None), mapping)
+    text = extract_text(source, max_chars=None)
+    result = mask_text(anonymizer, text, mapping)
     if target.suffix.lower() == ".docx":
         _write_atomically(target, lambda path: _write_docx(result.anonymized, path))
     else:

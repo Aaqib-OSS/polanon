@@ -124,6 +124,8 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   too, is still left out unless it is a token: `=RIGHT(A1,4)` holds a piece of what A1 no longer
   does. The name a table keeps of each column now follows the masked heading, where it kept the
   original in clear.
+- **A masked JSON file is still JSON.** `{"pesel": 44051401359}` became `{"pesel": <PESEL_1>}`, which
+  no program reads. The token of a number is now a string.
 
 ## [0.5.2] - 2026-12-20
 
