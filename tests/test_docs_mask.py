@@ -1333,6 +1333,22 @@ def test_a_number_masked_in_a_json_file_becomes_a_string(tmp_path, anonymizer):
 # --- hostile files ---
 
 
+@pytest.mark.parametrize("copy", ["kopia.txt", "kopia.docx"])
+def test_a_pdf_with_half_an_emoji_is_refused_without_quoting_it(
+    tmp_path, anonymizer, monkeypatch, copy
+):
+    pytest.importorskip("pypdf")
+    from polanon.docs import mask as mask_module
+
+    source = tmp_path / "pismo.pdf"
+    pdf_with_text(source, "x")
+    monkeypatch.setattr(mask_module, "extract_text", lambda *_, **__: f"\ud83d PESEL {PESEL}")
+    with pytest.raises(MaskingUnavailableError) as refused:
+        mask_file(source, tmp_path / copy, anonymizer)
+    assert PESEL not in str(refused.value)
+    assert [path.name for path in tmp_path.iterdir()] == ["pismo.pdf"]
+
+
 @pytest.mark.parametrize(
     "after",
     [

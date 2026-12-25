@@ -126,6 +126,8 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   original in clear.
 - **A masked JSON file is still JSON.** `{"pesel": 44051401359}` became `{"pesel": <PESEL_1>}`, which
   no program reads. The token of a number is now a string.
+- **A PDF with half an emoji in its text is refused with `MaskingUnavailableError`,** not with a bare
+  `UnicodeEncodeError` that carried the text.
 
 ## [0.5.2] - 2026-12-20
 

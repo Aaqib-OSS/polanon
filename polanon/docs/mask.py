@@ -38,6 +38,7 @@ from polanon.docs.extract import (
     require_extra,
 )
 from polanon.turn import settled
+from polanon.types import MaskingUnavailableError
 
 if TYPE_CHECKING:
     from polanon import Anonymizer
@@ -58,6 +59,10 @@ MASKABLE_SUFFIXES = _SAME_FORMAT | _AS_TEXT
 
 #: Characters XML cannot hold, which a PDF's text can: a form feed between pages, a stray control.
 _NOT_IN_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
+
+#: Half of a character outside the Basic Multilingual Plane, such as an emoji: a damaged font of a
+#: PDF gives one alone, and no encoding of a file has it.
+_HALF_A_PAIR = re.compile("[\ud800-\udfff]")
 
 
 def mask_file(
@@ -372,6 +377,11 @@ def _mask_as_text(
 ) -> AnonymizationResult:
     """A PDF or a picture: its text, by OCR where it has no text layer, masked into text."""
     text = extract_text(source, max_chars=None)
+    if _HALF_A_PAIR.search(text):
+        raise MaskingUnavailableError(
+            "the text of the file holds half of a character, a surrogate without its pair, which "
+            "no file can be written with, so nothing of it is written"
+        )
     result = mask_text(anonymizer, text, mapping)
     if target.suffix.lower() == ".docx":
         _write_atomically(target, lambda path: _write_docx(result.anonymized, path))
