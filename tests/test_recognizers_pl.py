@@ -2487,3 +2487,60 @@ def test_eight_digits_are_a_date_only_after_a_birth_label():
     text = "Data urodzenia: 19850312, partia 19850312"
     spans = RegexGuard().detect(text, {"BIRTH_DATE", "DATE"})
     assert [(s.start, s.entity_type) for s in spans] == [(16, "BIRTH_DATE")]
+
+
+# --- birth dates under a heading ---
+
+
+def _birth_dates(text):
+    spans = RegexGuard().detect(text, {"BIRTH_DATE"})
+    return [text[span.start : span.end] for span in sorted(spans)]
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "Data urodzenia",
+        "DATA URODZENIA (rrrr-mm-dd)",
+        "Data ur.",
+        "Urodzony",
+        "date_of_birth",
+        "DOB",
+    ],
+)
+def test_dates_under_a_heading_of_birth_dates_are_found(heading):
+    text = (
+        f"Klient\t{heading}\tData umowy\r\n"
+        "A\t1985-03-12\t2024-01-02\r\n"
+        "B\t12.03.86\t2024-01-03\r\n"
+        "Razem\r\n"
+        "C\tbrak\t2024-01-04\r\n"
+        "\t1987-03-12 00:00:00\t2024-01-05\r\n"
+        "D\t1988/03/12\r\n"
+    )
+    assert _birth_dates(text) == ["1985-03-12", "12.03.86", "1987-03-12", "1988/03/12"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Data urodzenia\tMiasto\n\nKlient\tMiasto\n1985-03-12\tRadom",
+        "Klient\tData urodzenia\nFaktura\tData wystawienia\n1/24\t2024-05-06",
+        "Klient\tData umowy\nA\t2024-05-06",
+        "Data urodzenia\n1985\n",
+    ],
+)
+def test_only_the_dates_under_the_heading_are_birth_dates(text):
+    assert _birth_dates(f"Data urodzenia\tKlient\n1979-11-05\tA\n\n{text}") == ["1979-11-05"]
+
+
+def test_a_long_table_is_read_in_linear_time():
+    import time
+
+    def took(rows):
+        text = "Klient\tData urodzenia\n" + "A\t1985-03-12\n" * rows
+        began = time.perf_counter()
+        assert len(_birth_dates(text)) == rows
+        return time.perf_counter() - began
+
+    assert min(took(8000) for _ in range(3)) < 10 * min(took(2000) for _ in range(3))

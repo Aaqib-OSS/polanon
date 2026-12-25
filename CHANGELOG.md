@@ -101,6 +101,10 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - **A provider's error that quotes the operator's key comes back without it.** `Incorrect API key
   provided: ...` gave a client of the gateway the key in `POLANON_UPSTREAM_KEY`. The gateway writes
   `***` in its place, in an error's body, its headers and an error inside a stream.
+- **A birth date under a heading is masked.** In a table whose cells are tabs apart, which is how
+  `extract_text` reads a workbook or a CSV file, "Data urodzenia" stands rows above its dates, and
+  they went out in clear. The dates of such a column are now birth dates, also as `12.03.85` and
+  `1985/03/12`, up to a blank line or a heading of other dates in the same column.
 
 ## [0.5.2] - 2026-12-20
 

@@ -1632,7 +1632,59 @@ class RegexGuard(Guard):
                 Span(start, end, entity_type, 1.0, self.name)
                 for start, end in _extents(text, entity_type, pattern, validator)
             )
+        if "BIRTH_DATE" in enabled:
+            spans.extend(
+                Span(start, end, "BIRTH_DATE", 1.0, self.name)
+                for start, end in _birth_date_columns(text)
+            )
         return spans
+
+
+#: A cell that heads a column of birth dates: "Data urodzenia", "Data ur.", "DOB (rrrr-mm-dd)".
+_BIRTH_COLUMN = re.compile(rf"{_BIRTH_LABEL}|(?i:\bdata[\s_]+ur(?:odz)?\b)")
+#: A cell that heads a column of some other dates, which ends a column of birth dates above it.
+_DATE_COLUMN = re.compile(r"(?i:\b(?:dat[ay]|date|termin)\b)")
+#: A cell that is one date, with the time a database or a spreadsheet adds to it.
+_DATE_CELL = re.compile(
+    rf"\s*({_DATE_VALUE}|\d{{4}}[./]\d{{2}}[./]\d{{2}}|\d{{1,2}}[.\-/]\d{{1,2}}[.\-/]\d{{2}})"
+    r"(?:[T ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?\s*"
+)
+#: The longest cell read as the heading of a column.
+_LONGEST_HEADING = 60
+
+
+def names_birth_dates(heading: str) -> bool:
+    """Whether a cell of a table heads a column of birth dates."""
+    return len(heading) <= _LONGEST_HEADING and _BIRTH_COLUMN.search(heading) is not None
+
+
+def _birth_date_columns(text: str) -> Iterator[tuple[int, int]]:
+    """Yield every date under a "Data urodzenia" heading in a table whose cells are tabs apart.
+
+    That is how the text of a workbook and of a CSV file reads. The label stands rows above its
+    dates there, where no rule that looks right before a value finds it. A blank line ends the
+    table, and another heading of dates in the same column ends the column.
+    """
+    if "\t" not in text or _BIRTH_COLUMN.search(text) is None:
+        return
+    columns: set[int] = set()
+    position = 0
+    for line in text.split("\n"):
+        start, position = position, position + len(line) + 1
+        if not line.strip("\r"):
+            columns.clear()
+            continue
+        if "\t" not in line:
+            continue
+        for column, cell in enumerate(line.split("\t")):
+            if column in columns and (date := _DATE_CELL.fullmatch(cell)) is not None:
+                yield start + date.start(1), start + date.end(1)
+            elif names_birth_dates(cell):
+                if not any(char.isdigit() for char in cell):  # "ur. 12.03.1985" is no heading
+                    columns.add(column)
+            elif column in columns and _DATE_COLUMN.search(cell[:_LONGEST_HEADING]):
+                columns.discard(column)
+            start += len(cell) + 1
 
 
 def _extents(
