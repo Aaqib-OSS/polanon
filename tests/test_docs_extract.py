@@ -554,19 +554,21 @@ def test_a_workbook_is_read_only_as_far_as_the_limit(tmp_path, monkeypatch):
 
 def test_a_document_is_read_only_as_far_as_the_limit(tmp_path, monkeypatch):
     _needs("docx")
-    from docx.text.paragraph import Paragraph
+    from polanon.docs import _docx_text
 
     path = tmp_path / "duzy.docx"
     _docx_with_paragraphs(path, ROWS)
     seen = []
-    real_text = Paragraph.text
+    real = _docx_text._pieces
 
-    def counting_text(self):
-        seen.append(1)
-        return real_text.fget(self)
+    def counting(element, inside):
+        if element.tag.endswith("}p"):
+            seen.append(1)
+        return real(element, inside)
 
-    monkeypatch.setattr(Paragraph, "text", property(counting_text))
+    monkeypatch.setattr(_docx_text, "_pieces", counting)
     extract_text(path, max_chars=300)
+    assert seen
     assert len(seen) < 100, f"read {len(seen)} paragraph texts for {ROWS} paragraphs"
 
 
