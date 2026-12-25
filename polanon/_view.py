@@ -79,14 +79,21 @@ _MARKED_LABEL = re.compile(
     r"(?<![\w*\\])(?P<mark>\*{1,3}|_{1,3})(?=[^\W_])[^*\n:]{1,60}?"
     r"(?::(?P<after>(?P=mark))|(?P<before>(?P=mark))(?=[ \t]?:))(?![*_])"
 )
+#: What reads as a value: one word, a few with a digit among them or a few with capitals. Of a
+#: sentence, "odrzuca: **host key mismatch**", the marks stay: the language model reads it by them.
+_MARKED = (
+    r"(?=[^\s*_`])(?:[^\s*`]{1,100}|(?=[^\d*`\n]{0,60}\d)[^*`\n]{1,60}?"
+    r"|(?:[A-ZĄĆĘŁŃÓŚŹŻ][\w-]{0,30}[ ]){1,3}[A-ZĄĆĘŁŃÓŚŹŻ][\w-]{0,30})"
+)
+#: After a key in quotes or in backticks, {`password`: `...`}, the marks are the quotes of code.
 _MARKED_VALUE = re.compile(
-    r"(?:[:=]|(?<!\w)(?i:to|jest|brzmi|is))[ \t]{0,9}"
-    r"(?P<open>(?P<mark>\*{1,3}|_{1,3}|`))(?=[^\s*_`])[^*`\n]{1,100}?(?<!\s)(?P<close>(?P=mark))(?![\w*`])"
+    r"(?:(?<![\"'`])[:=]|(?<!\w)(?i:to|jest|brzmi|is))[ \t]{0,9}"
+    rf"(?P<open>(?P<mark>\*{{1,3}}|_{{1,3}}|`)){_MARKED}(?<!\s)(?P<close>(?P=mark))(?![\w*`])"
 )
 #: The same marks around the two together, "**Hasło: Zima2026!**": the last ones are no part of it.
 _MARKED_WHOLE = re.compile(
-    r"(?<![\w*\\])(?P<mark>\*{2,3}|__)(?=[^\W_])[^*\n:]{1,60}:[ \t]{1,9}[^\s*][^*\n]{0,99}?"
-    r"(?<!\s)(?P<close>(?P=mark))(?![\w*])"
+    r"(?<![\w*\\])(?P<mark>\*{2,3}|__)(?=[^\W_])[^*\n:]{1,60}:[ \t]{1,9}"
+    rf"{_MARKED}(?<!\s)(?P<close>(?P=mark))(?![\w*])"
 )
 
 

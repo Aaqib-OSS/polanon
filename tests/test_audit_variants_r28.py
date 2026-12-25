@@ -73,10 +73,22 @@ def test_a203_the_marks_are_no_part_of_the_value(text):
         "2 ** 3: 4 ** 5",
         "`x`: `y`",
         "**Hasło:** `minimum 8 znaków`",
+        "Serwer odrzuca połączenie: **host key mismatch**.",
     ],
 )
 def test_a203_marks_around_anything_else_change_nothing(text):
     assert masked(text) == text
+
+
+def test_a203_a_key_and_a_value_in_backticks_are_still_read_as_quoted():
+    assert masked("{`password`: `Zima2026!`}") == "{`password`: `<SEKRET_1>`}"
+
+
+def test_a203_a_sentence_in_bold_is_read_by_the_model_as_written():
+    text = "Serwer odrzuca: **host key mismatch**. Data urodzenia: **12 maja 1985**"
+    view = detection_view(text)
+    assert view is not None
+    assert view.text == text.replace("**12 maja 1985**", "  12 maja 1985  ")
 
 
 def test_a203_every_character_keeps_its_place():
