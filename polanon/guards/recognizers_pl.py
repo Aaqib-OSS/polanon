@@ -9,7 +9,7 @@ import re
 from collections.abc import Callable, Iterator
 from itertools import takewhile
 
-from polanon.guards import _fields
+from polanon.guards import _beside_names, _fields
 from polanon.guards.base import Guard, not_found_yet
 from polanon.types import Span
 
@@ -429,6 +429,30 @@ TOWN_FIELD_PATTERN = re.compile(
     r"|place[ \t]+of[ \t]+birth|birthplace)"
     rf"{_WHOSE}[ \t]*:[ \t]*(?P<value>{_TOWN})"
 )
+#: The same field without its colon, "Miasto Radom", from the start of a line or after a comma to
+#: the end of the line or the next comma: "Miasto Radom ogłosiło przetarg" is an office. What the
+#: line holds may still be one, so :func:`_town_of_a_form` looks at the town and the lines beside.
+#: "City Hall" over a phone number is no town, so the English "city" needs its colon.
+TOWN_WITHOUT_COLON_PATTERN = re.compile(
+    r"(?m)(?:^|(?<=[,;|]))[ \t]*(?i:miejscowo[śs][ćc]|miasto|miejsce[ \t]+urodzenia"
+    rf"|place[ \t]+of[ \t]+birth|birthplace)[ \t]+(?P<value>{_TOWN})(?=[ \t]*(?:[,;|\r]|$))"
+)
+#: The towns of the list beside first names, by their first word and folded.
+_LISTED_TOWNS = frozenset(_words(_beside_names.TOWNS))
+_WITHOUT_POLISH_LETTERS = str.maketrans("ąćęłńóśźż", "acelnoszz")
+#: What a person's form has beside the town, and what the letterhead or the contract of a town
+#: council has: "Miasto Radom, reprezentowane przez Prezydenta", "Miasto Radom" over its NIP.
+_FIELD_OF_A_PERSON = re.compile(
+    r"(?i)(?:ulica|adres|kod(?:[ \t]+pocztowy)?|(?:nr|numer)[ \t]+(?:domu|lokalu|mieszkania)|kraj"
+    r"|wojew[óo]dztwo|imi[ęe]|imiona|nazwisko|pesel|data[ \t]+urodzenia|tel(?:efon)?|e-?mail"
+    r"|obywatelstwo|street|address|postcode|zip|country|name|surname|phone|\d{2}-\d{3})(?!\w)"
+)
+_BESIDE_AN_OFFICE = re.compile(
+    r"(?i)(?:nip|regon|krs|urz[ąa]d|prezydent|burmistrz|rada|reprezentowan\w*|zwan\w*"
+    r"|z[ \t]+siedzib|zamawiaj|wykonawc|sprzeda|nabywc|kupuj|wynajmuj|umow|zarz[ąa]dzeni|uchwa[łl])"
+)
+#: How much of the text on either side of such a field is looked at.
+_BESIDE_A_TOWN = 120
 #: Words that start no town: units after a number range, "10-200 PLN", "50-100 MB", and the
 #: pronouns a form capitalises to address its reader, "kod pocztowy 50-223 Twojego miejsca".
 _NEVER_A_TOWN = frozenset(
@@ -1133,6 +1157,7 @@ PATTERNS: list[Rule] = [
     ("ADDRESS", ADDRESS_NUMBER_FIELD_PATTERN, None),
     ("LOCATION", TOWN_AFTER_POSTCODE_PATTERN, None),
     ("LOCATION", TOWN_FIELD_PATTERN, None),
+    ("LOCATION", TOWN_WITHOUT_COLON_PATTERN, None),
     ("VIN", re.compile(r"\b[A-HJ-NPR-Z0-9]{17}\b"), is_valid_vin),
     # A lowercase VIN only after its label: seventeen lowercase letters and digits are a request
     # id, a session key or a hash far more often, and a European VIN carries no check digit.
@@ -1572,6 +1597,8 @@ def _locate_town(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     "RADOM", so the label after it stays readable, and in "20-204 Miasto: Łódź" the word after
     the postcode is the label of the next field.
     """
+    if match.re is TOWN_WITHOUT_COLON_PATTERN and not _town_of_a_form(text, match):
+        return []
     start, end = match.span("value")
     words = list(re.finditer(r"\S+", text[start:end]))
     if text[end:].lstrip(" \t").startswith(":"):
@@ -1584,6 +1611,27 @@ def _locate_town(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
             break
         kept.append(word)
     return [(start, start + kept[-1].end())]
+
+
+def _town_of_a_form(text: str, match: re.Match[str]) -> bool:
+    """Whether "Miasto Radom" with no colon is a field of a form, not an office or a title.
+
+    It is one beside another field of a person's form, "Ulica Lipowa 5, Miasto Karlino", and on a
+    line of its own where the town is a known one, so "Miasto Kobiet" stays. Neither counts beside
+    what an office's name stands with.
+    """
+    start, end = match.start(), match.end()
+    before = re.split(r"[\n,;|]", text[max(0, start - _BESIDE_A_TOWN) : start])
+    after = re.split(r"[\n,;|]", text[end : end + _BESIDE_A_TOWN])
+    above = next((piece.strip() for piece in reversed(before) if piece.strip()), "")
+    below = next((piece.strip() for piece in after if piece.strip()), "")
+    if _BESIDE_AN_OFFICE.match(above) or _BESIDE_AN_OFFICE.match(below):
+        return False
+    if _FIELD_OF_A_PERSON.match(above) or _FIELD_OF_A_PERSON.match(below):
+        return True
+    first = match["value"].split()[0].lower().translate(_WITHOUT_POLISH_LETTERS)
+    alone = text[start - 1 : start] in ("", "\n") and not after[0].strip()
+    return alone and text[end:].lstrip(" \t")[:1] in ("", "\r", "\n") and first in _LISTED_TOWNS
 
 
 def _locate_profile_link(text: str, match: re.Match[str]) -> list[tuple[int, int]]:

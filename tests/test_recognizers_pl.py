@@ -2544,3 +2544,38 @@ def test_a_long_table_is_read_in_linear_time():
         return time.perf_counter() - began
 
     assert min(took(8000) for _ in range(3)) < 10 * min(took(2000) for _ in range(3))
+
+
+@pytest.mark.parametrize(
+    ("text", "towns"),
+    [
+        ("Miasto Radom", ["Radom"]),
+        ("MIASTO RADOM\n", ["RADOM"]),
+        ("Miejscowość Kędzierzyn-Koźle\r\nKraj Polska", ["Kędzierzyn-Koźle"]),
+        ("Miejsce urodzenia Łódź", ["Łódź"]),
+        ("Imię Szczepan\nMiasto Karlino\nTelefon 601 234 567", ["Karlino"]),
+        ("Ulica Lipowa 5, Miasto Nowy Sącz, Kod pocztowy 33-300", ["Nowy Sącz"]),
+        ("Miasto Karlino; Nr domu 5", ["Karlino"]),
+    ],
+)
+def test_a158_a_town_in_a_field_without_its_colon_is_masked(text, towns):
+    assert _found(text, "LOCATION") == towns
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Miasto Radom ogłosiło przetarg na remont ulic.",
+        "Wczoraj miasto Radom, jak co roku, ogłosiło przetarg.",
+        "Zamawiający: Miasto Radom",
+        "Zamawiający\nMiasto Radom\nul. Lipowa 5",
+        "Miasto Radom\nNIP 1234563218",
+        "Miasto Radom, reprezentowane przez Prezydenta Miasta",
+        "Partnerzy: Gmina Karlino, Miasto Radom, Powiat Lipski",
+        "Miasto Kobiet",
+        "Miasto Kobiet\nFilm trwa dwie godziny.",
+        "City Hall\nPhone 601 234 567",
+    ],
+)
+def test_a158_an_office_a_title_and_a_sentence_are_no_field(text):
+    assert _found(text, "LOCATION") == []
