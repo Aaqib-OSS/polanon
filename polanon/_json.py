@@ -1,0 +1,88 @@
+r"""Reading and writing JSON a masked value goes back into, without breaking it.
+
+A tool's result is masked value by value and written as JSON again. The standard module reads the
+half of an emoji a tool cut, ``"\ud83d"``, as a character no request can carry, a number past a
+float's range, ``1e999``, as infinity, which is no JSON, and rounds a long fraction. Here a number
+is written back as it was read, and half a character as the escape it came as.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Callable
+from typing import Any
+
+#: Halves of a character above U+FFFF on their own: Python holds one, UTF-8 does not.
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
+#: A string of a JSON text, its quotes with it.
+_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+
+
+class _Number(float):
+    """A number of a JSON text a float does not write back the same, with how it was written."""
+
+    written: str
+
+
+def _number(written: str) -> float:
+    value = float(written)
+    if repr(value) == written:
+        return value
+    number = _Number(value)
+    number.written = written
+    return number
+
+
+def json_container(text: str) -> Any:
+    """Return the object or array `text` holds as JSON, or None for any other text.
+
+    Raises:
+        RecursionError: for one nested deeper than the parser goes.
+    """
+    if text.lstrip()[:1] not in ("{", "["):
+        return None
+    try:
+        parsed = json.loads(text, parse_float=_number)
+    except ValueError:
+        return None
+    return parsed if isinstance(parsed, dict | list) else None
+
+
+def json_written(value: Any) -> str:
+    """Write a value :func:`json_container` read, as :func:`json.dumps` does but for its numbers."""
+    return sendable(_written(value))
+
+
+def _written(value: Any) -> str:
+    if isinstance(value, _Number):
+        return value.written
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{_written(k)}: {_written(v)}" for k, v in value.items()) + "}"
+    if isinstance(value, list):
+        return "[" + ", ".join(map(_written, value)) + "]"
+    return json.dumps(value, ensure_ascii=False)
+
+
+def sendable(written: str) -> str:
+    r"""Return a JSON text with each half of a character as its escape, ``\ud83d``."""
+    return _LONE_SURROGATE.sub(lambda half: f"\\u{ord(half[0]):04x}", written)
+
+
+def encodable(text: str) -> str:
+    """Return `text` with each half of a character read as U+FFFD, character for character."""
+    return _LONE_SURROGATE.sub("\ufffd", text)
+
+
+def json_strings(text: str, change: Callable[[str], str]) -> str:
+    """Return a JSON text with `change` applied to what each of its strings holds.
+
+    A string `change` leaves alone, and all between the strings, stays as written.
+    """
+
+    def changed(match: re.Match[str]) -> str:
+        held = json.loads(match[0])
+        new = change(held)
+        return match[0] if new == held else sendable(json.dumps(new, ensure_ascii=False))
+
+    return _STRING.sub(changed, text)

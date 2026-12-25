@@ -428,6 +428,26 @@ class Haystack:
             return first, last + 1
         return self._view.starts[first], self._view.ends[last]
 
+    def without(self, ranges: Iterable[tuple[int, int]]) -> str:
+        """Return `text` with ranges of the original written over, position for position.
+
+        They are what is masked, and a token stands there in the masked text: the ">" it ends with
+        is written over each of their characters, so a word beside one is read as it is there.
+        """
+        pieces: list[str] = []
+        cursor = 0
+        positions = range(len(self.text))
+        for start, end in _union(ranges):
+            if self._view is not None:
+                start = bisect_right(self._view.ends, start)
+                end = bisect_left(self._view.starts, end)
+            first = bisect_left(positions, start, key=self._squeezed.back)
+            last = bisect_left(positions, end, key=self._squeezed.back)
+            pieces += [self.text[cursor:first], ">" * (last - first)]
+            cursor = last
+        pieces.append(self.text[cursor:])
+        return "".join(pieces)
+
     def regrouped(self, start: int, end: int) -> tuple[int, int]:
         """Translate a range of `ungrouped` text to the same characters of `text`."""
         return self.ungrouped.back(start), self.ungrouped.back(end - 1) + 1
@@ -687,22 +707,29 @@ def form_matches(
     Args:
         haystack: the text, prepared.
         forms: each form, as :func:`skeleton` reads it, with its payload.
-        taken: ranges of the original text already masked or detected; a form there is left.
+        taken: ranges of the original text already masked or detected; a form there is left, and
+            one beside them is read as beside a token.
         reads_as_a_name: whether the word at a range of the guards' reading reads as a name.
     """
     if not forms:
         return []
+    taken = list(taken)
     blocked = Ranges.joined(taken)
+    # A masked value beside a form is no name of another kind: "Wróbla" after a masked "Pawłowi
+    # Wróblowi" went out, since two capitals in a row read as a place's name.
+    beside: str | None = None
     found: list[tuple[int, int, str]] = []
     for word in _WORD.finditer(haystack.text):
         start, end = word.span()
         payload = forms.get(haystack.folded[start:end])
         if payload is None or not word[0][0].isupper():
             continue
-        if not reads_as_a_name(haystack.text, start, end):
-            continue
         original = haystack.to_original(start, end)
-        if not blocked.overlaps(*original):
+        if blocked.overlaps(*original):
+            continue
+        if beside is None:
+            beside = haystack.without(taken)
+        if reads_as_a_name(beside, start, end):
             found.append((*original, payload))
     return found
 

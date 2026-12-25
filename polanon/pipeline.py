@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from polanon._canonical import canonical
 from polanon._detection import detect
 from polanon._inflection import CASE_NAMES, case_of, inflected, surname_cases
-from polanon._known_parts import form_keys, known_parts, logins_of, person_parts
+from polanon._known_parts import form_keys, is_login_of, known_parts, logins_of, person_parts
 from polanon._matching import (
     CASED_TOKEN_RE,
     TOKEN_RE,
@@ -57,6 +57,10 @@ from polanon.types import (
     _trim,
     merge_spans,
 )
+
+#: A token's number longer than this is not counted from: it may be an identifier somebody typed,
+#: and a stable token's number is longer.
+_COUNTED_DIGITS = 6
 
 
 class _TokenAllocator:
@@ -147,7 +151,7 @@ class _TokenAllocator:
         """
         match = TOKEN_RE.fullmatch(token)
         # Long input numbers may be identifiers, and int() rejects very long digit strings.
-        if match is not None and len(match.group("n")) <= 6:
+        if match is not None and len(match.group("n")) <= _COUNTED_DIGITS:
             label, number = match.group("label"), int(match.group("n"))
             self._counters[label] = max(self._counters.get(label, 0), number)
 
@@ -239,9 +243,7 @@ class _TokenAllocator:
         token, cases = next(iter(holders.items()))
         if not cases:
             return None  # a person whose kept form, unlike the name in the text, gives no such form
-        case_name = min(cases, key=_CASE_ORDER.index)
-        part = SURNAME if case_name is None else f"{SURNAME}:{case_name}"
-        return f"{token[:-1]}:{part}>"
+        return _surname_token(token, cases)
 
     def _holders(self, keys: list[tuple[str, str]]) -> dict[str, list[str | None]]:
         """Return the people known so far whose surname gives a form with one of `keys`."""
@@ -316,6 +318,11 @@ def mask_known_values(text: str, mapping: dict[str, str]) -> str:
     that names no case, "<OSOBA_1:Kowalski>", is text as well. A surname the mapping holds under
     its person's token, ``<OSOBA_1:nazwisko:celownik>``, is replaced with that token.
 
+    The parts of a value :func:`anonymize` masks on their own are masked here too: "Kowalski" after
+    "Jan Kowalski" becomes ``<OSOBA_1:nazwisko>``, and so do its cases, a login made of the surname
+    and the handle of a profile's link, under the token of the value they are of. A surname two
+    people of the mapping share takes the token of the first of them, since none is allocated.
+
     Args:
         text: previously masked text.
         mapping: token -> original value, normally the conversation's whole mapping.
@@ -323,29 +330,111 @@ def mask_known_values(text: str, mapping: dict[str, str]) -> str:
     Returns:
         The text with every known value replaced by its token.
     """
-    values = [
-        (value, token)
-        for token, value in mapping.items()
-        if value != token and held_type(token) is not None
-    ]
-    # A surname that became two people's keeps a token of its own too, which is the one to write.
-    values.sort(key=lambda pair: surname_holder(pair[1]) is not None)
+    parts: list[str] = []
+    cursor = 0
+    for start, end, token in known_values_in(text, mapping):
+        parts.append(text[cursor:start])
+        parts.append(_token_of_a_part(token, text[start:end], mapping))
+        cursor = end
+    parts.append(text[cursor:])
+    return "".join(parts)
+
+
+def known_values_in(
+    text: str, mapping: dict[str, str], *, parts: bool = True
+) -> list[tuple[int, int, str]]:
+    """Return where `text` holds a value of `mapping`, as ``(start, end, token)`` in order.
+
+    A part of a value and a form of a surname come with the token of the value. With `parts` off,
+    only the whole values are looked for.
+    """
+    values, forms, opening = _values_with_parts(text, mapping, parts=parts)
     haystack = Haystack.of(text, detection_view(text))
-    hidden = {value.strip() for value, _ in values}
+    hidden = {value.strip() for token, value in mapping.items() if value != token}
     occupied = [
         part
         for match in CASED_TOKEN_RE.finditer(text)
         if mapping.get(base_token(match)) != base_token(match) and match[0] not in hidden
         for part in _sheltered(match)
     ]
-    parts: list[str] = []
-    cursor = 0
-    for start, end, token in sorted(known_value_matches(text, haystack, values, occupied)):
-        parts.append(text[cursor:start])
-        parts.append(token)
-        cursor = end
-    parts.append(text[cursor:])
-    return "".join(parts)
+    matches = known_value_matches(text, haystack, values, occupied)
+    for found, reads_as_a_name in (
+        (forms, capital_tells_a_name),
+        (opening, capital_opens_a_sentence),
+    ):
+        taken = occupied + [(start, end) for start, end, _ in matches]
+        matches += form_matches(haystack, found, taken, reads_as_a_name)
+    return sorted(matches)
+
+
+def _values_with_parts(
+    text: str, mapping: dict[str, str], *, parts: bool
+) -> tuple[list[tuple[str, str]], dict[str, str], dict[str, str]]:
+    """Return what hides the values of a mapping in `text`: them, their parts and the forms.
+
+    They are the known values :func:`_mask_stage1` masks, each with the token to write in its
+    place: the values with their tokens, then the parts that identify on their own, "Kowalski" of
+    "Jan Kowalski", the handle of a profile's link and the logins `text` holds, with the token of
+    the value they are of. The forms, "Wróbla" of "Paweł Wróbel", come as
+    :func:`~polanon._known_parts.form_keys` gives them, those that open a sentence last.
+    """
+    held = [
+        (value, token)
+        for token, value in mapping.items()
+        if value != token and held_type(token) is not None
+    ]
+    # A surname that became two people's keeps a token of its own too, which is the one to write.
+    held.sort(key=lambda pair: surname_holder(pair[1]) is not None)
+    if not parts:
+        return held, {}, {}
+    values = list(held)
+    forms: dict[str, str] = {}
+    opening: dict[str, str] = {}
+    people: dict[str, str] = {}  # a person's name or a part of one -> the token
+    for value, token in held:
+        entity_type = held_type(token) or token
+        whose = surname_holder(token) or token
+        own = known_parts(value, entity_type, trusted=False) + person_parts(value, entity_type)
+        values += [(part, whose) for part in own]
+        if entity_type == "PERSON":
+            people.setdefault(value.strip(), whose)
+        if entity_type in ("PERSON", "EMAIL"):
+            for part in own:
+                people.setdefault(part, whose)
+        inside, opening_keys = form_keys(value, entity_type, trusted=False)
+        for key in inside:
+            forms.setdefault(key, whose)
+        for key in opening_keys:
+            opening.setdefault(key, whose)
+    for login in logins_of(text, [(name, "PERSON") for name in people]):
+        values += [(login, whose) for name, whose in people.items() if is_login_of(login, name)][:1]
+    return values, forms, opening
+
+
+def _token_of_a_part(token: str, written: str, mapping: dict[str, str]) -> str:
+    """Return the token to write for `written`, a value of `token` or a part of that value.
+
+    A person's surname alone is ``<OSOBA_1:nazwisko:celownik>``, as :class:`_TokenAllocator` writes
+    it, where the name kept for the person tells its case, and the person's own token elsewhere. A
+    stable token, told by a number longer than the counter gives, carries no case.
+    """
+    match = TOKEN_RE.fullmatch(token)
+    if match is None or type_of(token) != "PERSON" or len(match["n"]) > _COUNTED_DIGITS:
+        return token
+    keys = token_keys(written, "PERSON")
+    value = mapping.get(token, token)
+    if not set(keys).isdisjoint(token_keys(value, "PERSON")):
+        return token
+    forms = surname_cases(value)
+    cases = [case for key in keys for case in forms.get(key, ())]
+    return _surname_token(token, cases) if cases else token
+
+
+def _surname_token(token: str, cases: Iterable[str | None]) -> str:
+    """Return the token of the surname of the person `token` stands for, in the first of `cases`."""
+    case_name = min(cases, key=_CASE_ORDER.index)
+    part = SURNAME if case_name is None else f"{SURNAME}:{case_name}"
+    return f"{token[:-1]}:{part}>"
 
 
 def _token_ranges(text: str) -> list[tuple[int, int]]:
@@ -652,6 +741,50 @@ def _mask_stage1(
         value = text[span.start : span.end]
         trusted = span.score >= _TRUSTED_SCORE
         _remember(known, forms, value, span.entity_type, trusted=trusted, opening=opening)
+    # What the forms and the towns add is a value of its own, masked in the next message wherever it
+    # stands, and so it is here: "Wróbla", told a name in "aneks dla Wróbla", went out in the
+    # "Oferta Wróbla" of the line below.
+    for _ in range(_PLACING_PASSES):
+        spans = _placed(text, merged, tokens, known, forms, opening, haystack, view, institutions)
+        found = [(text[span.start : span.end], span.entity_type) for span in spans]
+        fresh = [
+            (value, entity_type)
+            for value, entity_type in found
+            if (value.strip(), folds(entity_type)) not in known
+        ]
+        if not fresh:
+            break
+        for value, entity_type in fresh:
+            _remember(known, forms, value, entity_type, trusted=False, opening=opening)
+
+    reserved = (base_token(match) for match in CASED_TOKEN_RE.finditer(text))
+    masking = _substitute(text, spans, _TokenAllocator(existing_mapping, reserved, pseudonyms))
+    for span in absorbed:
+        masking.allocator.allocate(text[span.start : span.end], span.entity_type)
+    return masking
+
+
+#: How many times, at most, the known values are placed in one text. A value first told by its form
+#: is placed once more, and can bring one more in turn: a piece where two values cross.
+_PLACING_PASSES = 4
+
+
+def _placed(
+    text: str,
+    merged: list[Span],
+    tokens: list[tuple[int, int]],
+    known: dict[tuple[str, bool], tuple[str, str]],
+    forms: dict[str, str],
+    opening: dict[str, str],
+    haystack: Haystack,
+    view: View | None,
+    institutions: Institutions,
+) -> list[Span]:
+    """Return what to mask: the detections `merged` and every occurrence of the known values.
+
+    The logins `text` makes of the known surnames join `known`, and the forms that are known values
+    leave `forms` and `opening`.
+    """
     for login in logins_of(text, known.values()):
         known.setdefault((login, folds("PERSON")), (login, "PERSON"))
     occupied = [(span.start, span.end) for span in merged] + tokens
@@ -683,13 +816,7 @@ def _mask_stage1(
     # or two became a value: "nNowak", a surname glued to the "n" of a "\n" written out in a tool's
     # JSON, lost to a company and left "n", masked from then on in every "\n" of the call.
     stray = _stray_pieces(spans, found, text)
-    spans = [span for span in spans if (span.start, span.end) not in stray]
-
-    reserved = (base_token(match) for match in CASED_TOKEN_RE.finditer(text))
-    masking = _substitute(text, spans, _TokenAllocator(existing_mapping, reserved, pseudonyms))
-    for span in absorbed:
-        masking.allocator.allocate(text[span.start : span.end], span.entity_type)
-    return masking
+    return [span for span in spans if (span.start, span.end) not in stray]
 
 
 def _resolved(detected: list[Span], text: str) -> list[Span]:

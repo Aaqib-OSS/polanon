@@ -226,26 +226,39 @@ def logins_of(text: str, values: Iterable[tuple[str, str]]) -> list[str]:
     surnames = {
         fold(value.lower())
         for value, entity_type in values
-        if entity_type == "PERSON" and value.isalpha() and len(value) >= MIN_SEPARATED_LOGIN_SURNAME
+        if entity_type == "PERSON" and _gives_logins(value)
     }
     if not surnames:
         return []
     found: list[str] = []
     for match in _LOGIN.finditer(text):
         word = fold(match[0])
-        for surname in surnames:
-            at = word.find(surname)
-            if at < 0:
-                continue
-            before, after = word[:at], word[at + len(surname) :]
-            separated = before.endswith(_SEPARATORS) or after.startswith(_SEPARATORS)
-            if len(surname) < MIN_LOGIN_SURNAME and not separated:
-                continue
-            if (
-                (before or after)
-                and _LOGIN_BEFORE.fullmatch(before)
-                and _LOGIN_AFTER.fullmatch(after)
-            ):
-                found.append(match[0])
-                break
+        # Every word meets every surname, so the few that hold one are told apart before any call.
+        if any(_made_of(word, surname) for surname in surnames if surname in word):
+            found.append(match[0])
     return found
+
+
+def is_login_of(login: str, surname: str) -> bool:
+    """Return whether `login`, one of :func:`logins_of`, is made of the known value `surname`."""
+    return _gives_logins(surname) and _made_of(fold(login), fold(surname.lower()))
+
+
+def _gives_logins(value: str) -> bool:
+    return value.isalpha() and len(value) >= MIN_SEPARATED_LOGIN_SURNAME
+
+
+def _made_of(word: str, surname: str) -> bool:
+    """Whether a login is a surname with an initial, a separator or digits; both folded."""
+    at = word.find(surname)
+    if at < 0:
+        return False
+    before, after = word[:at], word[at + len(surname) :]
+    separated = before.endswith(_SEPARATORS) or after.startswith(_SEPARATORS)
+    if len(surname) < MIN_LOGIN_SURNAME and not separated:
+        return False
+    return (
+        bool(before or after)
+        and _LOGIN_BEFORE.fullmatch(before) is not None
+        and _LOGIN_AFTER.fullmatch(after) is not None
+    )

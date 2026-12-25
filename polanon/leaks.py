@@ -7,13 +7,14 @@ runs it on every request.
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from polanon._json import json_container
 from polanon._matching import SHORT_NUMBER, type_of
-from polanon.pipeline import mask_known_values
+from polanon.pipeline import known_values_in
+from polanon.types import MaskingUnavailableError
 
 #: Fields whose value names something in the API or in code rather than saying anything: an id, a
 #: type, a role, a model, a tool's name, the parameters a tool requires. The masking leaves them
@@ -97,8 +98,21 @@ def leaked_tokens(payload: Any, mapping: Mapping[str, str]) -> list[str]:
         mapping: token -> original value, the whole mapping the payload was masked with.
 
     Returns:
-        The leaked tokens, sorted; an empty list when nothing leaks.
+        The leaked tokens, sorted; an empty list when nothing leaks. A part of a value left on its
+        own, "Kowalski" of "Jan Kowalski", is reported as the token of the value.
+
+    Raises:
+        MaskingUnavailableError: for a payload nested too deeply to be read, which nothing checked.
     """
+    try:
+        return _leaked(payload, mapping)
+    except RecursionError:
+        raise MaskingUnavailableError(
+            "the payload is nested too deeply to be checked, so it may not be sent"
+        ) from None
+
+
+def _leaked(payload: Any, mapping: Mapping[str, str]) -> list[str]:
     values = {token: value for token, value in mapping.items() if value != token}
     if not values:
         return []
@@ -108,7 +122,9 @@ def leaked_tokens(payload: Any, mapping: Mapping[str, str]) -> list[str]:
     standing = {token: value for token, value in mapping.items() if value == token}
     leaked: set[str] = set()
     for text in _texts(payload):
-        if text and mask_known_values(text, {**standing, **values}) != text:
+        found = known_values_in(text, {**standing, **values}) if text else []
+        if found:
+            leaked.update(token for _, _, token in found)
             leaked.update(_tokens_that_mask(text, values, standing))
     numbers = known_numbers(values)
     leaked.update(numbers[digits][0] for digits in _numbers(payload) if digits in numbers)
@@ -120,7 +136,7 @@ def _texts(value: Any, field: Any = None) -> Iterable[str]:
     if isinstance(value, str):
         if field in _NAMING_FIELDS and _CODE_NAME.fullmatch(value):
             return
-        parsed = _json_container(value)
+        parsed = json_container(value)
         if parsed is None:
             yield value
         else:
@@ -138,7 +154,7 @@ def _texts(value: Any, field: Any = None) -> Iterable[str]:
 def _numbers(value: Any) -> Iterable[str]:
     """The digits of every whole number of a JSON-like value, in its JSON texts too."""
     if isinstance(value, str):
-        parsed = _json_container(value)
+        parsed = json_container(value)
         if parsed is not None:
             yield from _numbers(parsed)
     elif isinstance(value, dict):
@@ -153,23 +169,12 @@ def _numbers(value: Any) -> Iterable[str]:
             yield digits
 
 
-def _json_container(text: str) -> Any:
-    """The object or array a text holds as JSON, or None for any other text."""
-    if text.lstrip()[:1] not in ("{", "["):
-        return None
-    try:
-        parsed = json.loads(text)
-    except ValueError:
-        return None
-    return parsed if isinstance(parsed, dict | list) else None
-
-
 def _tokens_that_mask(
     text: str, values: Mapping[str, str], standing: Mapping[str, str]
 ) -> list[str]:
-    """The tokens whose values the masking rules would still find in `text`."""
+    """The tokens whose whole values the masking rules would still find in `text`."""
     return [
         token
         for token, value in values.items()
-        if mask_known_values(text, {**standing, token: value}) != text
+        if known_values_in(text, {**standing, token: value}, parts=False)
     ]
