@@ -518,11 +518,13 @@ def forget() -> None:
     from polanon._inflection import forget as forget_surnames
     from polanon._known_parts import forget as forget_parts
     from polanon._places import forget as forget_towns
+    from polanon.output_sweep import forget as forget_answers
 
     _prepared_needles.cache_clear()
     _prepared_tables.cache_clear()
     _value_keys.cache_clear()
     _token_keys.cache_clear()
+    forget_answers()
     forget_canonical()
     forget_parts()
     forget_surnames()

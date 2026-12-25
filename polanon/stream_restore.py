@@ -27,9 +27,11 @@ _PARTIAL_RE = re.compile(r"<[A-Z_]*\d*(?::[^\W\d_]*){0,2}$")
 #: Longest fragment held back for the built-in labels; beyond this it cannot be a token any more.
 #: A custom entity type can have a longer label, so a mapping with longer tokens raises the limit.
 _MAX_PARTIAL = 32
-#: What a case adds to a token, a surname's with it: ":nazwisko:" and the longest name of a case,
-#: "miejscownik".
-_CASE_ROOM = len(f":{SURNAME}:") + max(len(name) for name in CASE_NAMES)
+#: The longest a token's colon and what follows it may be. The longest a case adds is
+#: ":nazwisko:miejscownik"; a model may write a longer word there, "dopełniaczliczbypojedynczej",
+#: and up to this length its token is restored without a case. A longer one stays as written, in a
+#: whole text as in a stream, which cannot hold a fragment back for ever.
+_CASE_ROOM = 64
 #: The Polish name of a case, as a mapping's key writes it, by the case.
 _CASE_NAMED = {case: name for name, case in CASE_NAMES.items()}
 
@@ -67,12 +69,19 @@ def restored(
     """
 
     def value(match: re.Match[str]) -> str:
+        if not within_room(match):
+            return match[0]
         original = _original(match, mapping, as_held=as_held)
         if original is None:
             return match[0]  # unknown, or a placeholder typed as it is: it stays as written
         return original if escape is None else escape(original)
 
     return _TOKEN_RE.sub(value, text)
+
+
+def within_room(match: re.Match[str]) -> bool:
+    """Return whether what follows the colon of a token is short enough to be restored."""
+    return match.end() - 1 - match.end("n") <= _CASE_ROOM
 
 
 def restoring_key(match: re.Match[str], mapping: _Values, *, as_held: bool = False) -> str | None:
@@ -158,9 +167,14 @@ class StreamRestorer:
     ) -> None:
         """Create a restorer for one conversation's token mapping.
 
+        An answer cut short by a limit of tokens and carried on by another call is one stream: feed
+        the rest to the same restorer and call :meth:`flush` only at the end. A new one for the
+        rest leaves a token cut between the two calls in both of its halves.
+
         Args:
             mapping: token -> original value.
-            escape: applied to every value put back, such as escaping it for a JSON string.
+            escape: applied to every value put back. For a stream of JSON, such as a tool's
+                arguments, ``lambda value: json.dumps(value)[1:-1]``.
         """
         self.mapping = mapping
         self.buffer = ""
@@ -183,6 +197,8 @@ class StreamRestorer:
     def _too_long(self, fragment: str) -> bool:
         """Whether a fragment held back has grown past any token, with a case or without."""
         token, colon, case = fragment.partition(":")
+        if len(token) > self._max_partial:  # the mapping may have grown a longer token since
+            self._max_partial = max([self._max_partial, *map(len, list(self.mapping))])
         return len(token) > self._max_partial or len(colon + case) > _CASE_ROOM
 
     def flush(self) -> str:
