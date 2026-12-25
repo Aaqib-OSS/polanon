@@ -71,7 +71,10 @@ of the box:
   pattern-matched: the checksum rejects most random digit strings (for a PESEL, together with the
   birth date, about 98% of them), while a valid number always passes. KRS numbers, which have no
   public checksum, and passports are recognised next to their label as well. Eleven digits right
-  after the word PESEL are masked even with a typo in them.
+  after the word PESEL are masked even with a typo in them. A PESEL that lost the zeros in front, as
+  Excel leaves it, is masked after that word and under it in a table; ten digits with no such word
+  are masked where they give a birth in 2000-2009, are no NIP and nothing says they number something
+  else, "nr zamówienia" or "zł".
 - **Seven grammatical cases.** "Jan Kowalski", "Jana Kowalskiego" and "z Janem Kowalskim" are the
   same person. Polish first names are recognised in every case, in lowercase and typed without
   Polish letters, together with the surname that agrees with them, without any language model.
@@ -248,7 +251,7 @@ polanon --file umowa.docx --file aneks.pdf --file klienci.xlsx --out zamaskowane
 |---|---|
 | DOCX | A DOCX file with its formatting. A value that runs across several runs goes into the first run's formatting, and the others lose that text. Every text in the file is masked, also what Word keeps without showing it: text deleted with changes tracked, field codes, link targets, the lists of a form, SmartArt, charts, watermarks, properties. Embedded files, controls, signatures, the thumbnail and the mail merge source are left out. A file with a part that Word shows and this library cannot read (`altChunk`), or with a DTD, is refused with `MaskingUnavailableError`; a "Strict Open XML Document" as `unreadable`: save it as an ordinary DOCX first. |
 | XLSX, XLSM | A workbook masked cell by cell with one mapping. A number and a date are read as Excel shows them, so a PESEL kept as a number is masked, also one that lost its zero, and so is a birth date beside its label or under its heading. A formula keeps its code; the text in its quotes, its numbers of eight digits or more and a birth date in it are masked. Its last result stays for programs that read the copy, unless it was worked out from a masked cell: `=LEFT(A1,3)` would give away a piece of the name, so it is left out, in every cell an array formula fills, until Excel opens the copy and works it out again. Filters, drop-down lists, conditional formatting, scenarios, chart sheets, comments and links are masked as well, and so are the names of sheets, tables, columns and cells, which the formulas follow. **The copy of an .xlsm has no macros, controls or ribbon, and no copy has shapes or text boxes;** a warning in the log says so. A "Strict Open XML Spreadsheet" is refused as `unreadable`. |
-| TXT, MD, LOG, JSON, CSV, TSV | The same file in UTF-8, masked as text; a CSV cell by cell, with its delimiter. JSON stays valid: a number that is masked becomes a string, `"<PESEL_1>"`, also in a file with a record in every line. A PESEL that lost its zero is masked in CSV and JSON as it is in a workbook. |
+| TXT, MD, LOG, JSON, CSV, TSV | The same file in UTF-8, masked as text; a CSV cell by cell, with its delimiter. JSON stays valid: a number that is masked becomes a string, `"<PESEL_1>"`, also in a file with a record in every line. A PESEL that lost its zero is masked in CSV and JSON as it is in a workbook, and in the other files as in any text. |
 | PDF, and pictures by OCR | Text, `.txt` or `.docx`: the layout is not rebuilt. Words broken at the end of a line are joined, and two columns are read one after the other. The fields of a form and the notes on a page follow its text. |
 
 Each file is masked as one text, so a value recognised anywhere in it is masked everywhere in it,
@@ -425,7 +428,7 @@ masked: `<OSOBA_4:Kubiak>` goes out as `[OSOBA_4:<OSOBA_1>]`.
 nothing half masked comes back. `default_guards()` raises `NerModelUnavailableError`, which is one,
 when spaCy or the model is missing, and `ner_available()` tells a settings page whether they are
 installed. Once the answer is in, `turn.unknown_tokens(answer)` lists the tokens the model made up
-and those it wrote so that nothing restores them, such as `<osoba_1>` or `OSOBA_1`, and
+and those it wrote so that nothing restores them, such as `<osoba_1>`, `<OSOBĄ_1>` or `OSOBA_1`, and
 `turn.sweep(restored)` also looks for personal data the answer added. A value of the conversation
 is no news to `sweep`; `leaked_tokens(answer, turn.mapping)`, on the answer before it is restored,
 tells whether the model wrote one without its token.
@@ -1030,7 +1033,8 @@ it. Store the mapping the way you would store the original document; a
 holds in text that was masked earlier, such as history sent again after a new value got its token.
 The surname of a person it holds is masked on its own as well, as `<OSOBA_1:nazwisko>`.
 The same call checks a payload before it leaves: `mask_known_values(payload, mapping) == payload`
-means no value the mapping holds is left where the library would mask it. For a whole request
+means no value the mapping holds is left where the library would mask it. A phone number held with
+its +48 is found without it, and so is a Polish account or NIP without its PL. For a whole request
 body, `leaked_tokens(body, mapping)` names the tokens whose values would still go out, never the
 values, so the result may be logged; the gateway runs it on every call.
 

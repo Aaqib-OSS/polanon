@@ -73,6 +73,19 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Fixed
 
+- **A PESEL that lost the zeros in front is masked in any text,** a text file, a DOCX and a PDF
+  included: "PESEL 2270803624", under "PESEL" in a pasted table, and without the word where ten digits
+  give a birth in 2000-2009, are no NIP and nothing names them otherwise. **About one other ten-digit
+  number in 350 is masked with them.** A stable token is one with the zeros and without.
+- **`leaked_tokens` and `mask_known_values` find a known number written shorter:** a phone without its
+  +48, an account or a NIP without its PL, a PESEL without its zeros, and the login "jan.kowalski" of a
+  known Jan Kowalski. The masking finds the same, so the gateway refuses nothing it would have sent.
+- **`<OSOBA1>`, `<OSOBĄ_1>` and `<Osoba nr 1>` are reported** by `unknown_tokens` and `sweep`, and "Panie
+  Janku" is no news to `sweep` where the conversation holds Jan Kowalski.
+- **A number of more than 4300 digits raises `MaskingUnavailableError`,** not `ValueError`, in `mask_data`,
+  `mask_messages` and `leaked_tokens`.
+- **A tool's JSON after a byte order mark stays JSON.** It was masked as plain text, and a masked number
+  in it had no quotes. The mark is left out.
 - **A value named by XML, HTML or SQL is masked:** `<nazwisko>Lis</nazwisko>`,
   `<pole nazwa="nazwisko">Lis</pole>`, `<td>KRS</td><td>0000123456</td>`, `<b>Nazwisko:</b> Lis`,
   `INSERT INTO k (nazwisko) VALUES ('Lis')` and `nazwisko LIKE 'Lis%'`. So is one under an attribute

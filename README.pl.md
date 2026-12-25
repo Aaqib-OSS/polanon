@@ -73,7 +73,10 @@ rzeczy, których te narzędzia nie zapewniają od razu po instalacji:
   ciągów cyfr (w przypadku PESEL-u, razem z datą urodzenia, około 98% z nich), a prawidłowy numer
   jest zawsze akceptowany. Numery KRS, które nie mają publicznej sumy kontrolnej, oraz paszporty też
   są rozpoznawane, gdy występują obok swojej etykiety. Jedenaście cyfr tuż po słowie PESEL jest
-  maskowanych nawet z literówką.
+  maskowanych nawet z literówką. PESEL, który stracił zera na początku, tak jak zostawia go Excel,
+  jest maskowany po tym słowie i pod nim w tabeli; dziesięć cyfr bez takiego słowa jest maskowanych,
+  gdy dają datę urodzenia z lat 2000-2009, nie są NIP-em i nic nie mówi, że numerują coś innego,
+  na przykład „nr zamówienia” albo „zł”.
 - **Siedem przypadków gramatycznych.** „Jan Kowalski”, „Jana Kowalskiego” i „z Janem Kowalskim” to
   ta sama osoba. Polskie imiona są rozpoznawane w każdym z nich, także pisane małymi literami i bez
   polskich znaków, razem z nazwiskiem, które się z nimi zgadza, bez żadnego modelu językowego.
@@ -258,7 +261,7 @@ polanon --file umowa.docx --file aneks.pdf --file klienci.xlsx --out zamaskowane
 |---|---|
 | DOCX | Plik DOCX z formatowaniem. Wartość rozpięta na kilku fragmentach (runach) trafia do pierwszego z nich, z jego formatowaniem, a pozostałe tracą ten tekst. Maskowany jest każdy tekst w pliku, także to, co Word przechowuje, choć tego nie pokazuje: tekst usunięty przy śledzeniu zmian, kody pól, adresy linków, listy formularza, SmartArt, wykresy, znaki wodne, właściwości. Osadzone pliki, formanty, podpisy, miniatura i źródło korespondencji seryjnej są pomijane. Plik z częścią, którą Word pokazuje, a biblioteka nie umie jej przeczytać (`altChunk`), albo z DTD jest odrzucany z `MaskingUnavailableError`, a „Dokument Strict Open XML” jako `unreadable`: zapisz go najpierw jako zwykły DOCX. |
 | XLSX, XLSM | Skoroszyt maskowany komórka po komórce jednym mapowaniem. Liczba i data są czytane tak, jak pokazuje je Excel, więc maskowany jest PESEL zapisany jako liczba, także bez zgubionego zera, i data urodzenia obok etykiety albo pod nagłówkiem. Formuła zachowuje kod; maskowany jest tekst w jej cudzysłowach, liczby od ośmiu cyfr i data urodzenia. Jej ostatni wynik zostaje dla programów, które czytają kopię, chyba że policzono go z zamaskowanej komórki: `=LEWY(A1;3)` zdradziłby kawałek nazwiska, więc taki wynik znika, i to z każdej komórki, którą wypełnia formuła tablicowa, aż Excel otworzy kopię i policzy go od nowa. Maskowane są też filtry, listy rozwijane, formatowanie warunkowe, scenariusze, arkusze wykresów, komentarze i linki, a także nazwy arkuszy, tabel, kolumn i komórek, za którymi idą formuły. **Kopia pliku .xlsm nie ma makr, formantów ani wstążki, a żadna kopia nie ma kształtów i pól tekstowych;** mówi o tym ostrzeżenie w logu. „Arkusz Strict Open XML” jest odrzucany jako `unreadable`. |
-| TXT, MD, LOG, JSON, CSV, TSV | Ten sam plik w UTF-8, zamaskowany jak tekst; CSV komórka po komórce, z jego separatorem. JSON zostaje poprawny: zamaskowana liczba staje się tekstem, `"<PESEL_1>"`, także w pliku z osobnym rekordem w każdym wierszu. PESEL, który stracił zero, jest maskowany w CSV i JSON tak samo jak w skoroszycie. |
+| TXT, MD, LOG, JSON, CSV, TSV | Ten sam plik w UTF-8, zamaskowany jak tekst; CSV komórka po komórce, z jego separatorem. JSON zostaje poprawny: zamaskowana liczba staje się tekstem, `"<PESEL_1>"`, także w pliku z osobnym rekordem w każdym wierszu. PESEL, który stracił zero, jest maskowany w CSV i JSON tak samo jak w skoroszycie, a w pozostałych plikach tak jak w każdym tekście. |
 | PDF oraz obrazy przez OCR | Tekst, `.txt` albo `.docx`: układ strony nie jest odtwarzany. Wyrazy podzielone na końcu wiersza są łączone, a dwie kolumny czytane jedna po drugiej. Pola formularza i notatki na stronie stoją po jej tekście. |
 
 Każdy plik jest maskowany jako jeden tekst, więc wartość rozpoznana w dowolnym miejscu jest
@@ -441,8 +444,8 @@ wpisane po dwukropku takiego tokenu jest i tak maskowane: `<OSOBA_4:Kubiak>` wyc
 zamaskowanego tylko w części nie wraca. `default_guards()` zgłasza `NerModelUnavailableError`, który
 też nim jest, gdy brakuje spaCy albo modelu, a `ner_available()` pozwala stronie ustawień sprawdzić,
 czy są zainstalowane. Gdy przyjdzie odpowiedź, `turn.unknown_tokens(answer)` wypisuje tokeny
-wymyślone przez model i te, które zapisał tak, że nic ich nie przywróci, na przykład `<osoba_1>`
-albo `OSOBA_1`, a `turn.sweep(restored)` szuka też danych osobowych, które dodała odpowiedź. Wartość
+wymyślone przez model i te, które zapisał tak, że nic ich nie przywróci, na przykład `<osoba_1>`,
+`<OSOBĄ_1>` albo `OSOBA_1`, a `turn.sweep(restored)` szuka też danych osobowych, które dodała odpowiedź. Wartość
 z rozmowy nie jest dla `sweep` niczym nowym; czy model podał ją bez tokenu, mówi
 `leaked_tokens(answer, turn.mapping)` na odpowiedzi sprzed przywrócenia.
 
@@ -1064,7 +1067,8 @@ wcześniej każdą wartość, którą mapowanie już zawiera, na przykład w his
 tym, jak nowa wartość dostała swój token. Samo nazwisko osoby z mapowania też jest maskowane, jako
 `<OSOBA_1:nazwisko>`. To samo wywołanie sprawdza treść przed wysłaniem:
 `mask_known_values(payload, mapping) == payload` oznacza, że żadna wartość z mapowania nie została
-w miejscu, w którym biblioteka by ją zamaskowała. Dla całego ciała żądania
+w miejscu, w którym biblioteka by ją zamaskowała. Telefon zapisany w mapowaniu z +48 jest znajdowany
+także bez niego, a polski rachunek i NIP także bez PL. Dla całego ciała żądania
 `leaked_tokens(body, mapping)` podaje tokeny, których wartości nadal by wyszły, nigdy same
 wartości, więc wynik można zapisać w logu; bramka sprawdza tak każde wywołanie.
 

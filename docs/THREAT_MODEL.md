@@ -140,10 +140,12 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   [Masked copies of Office files](#masked-copies-of-office-files), which also names what stays. A
   scan is masked as well as OCR reads it: a PESEL it misreads fails its checksum and goes out as
   read, unless its label stands right before it.
-- **A PESEL that lost its zero in running text.** Excel drops the first zero of a PESEL it reads as a
-  number. `polanon.docs` puts it back in a cell of a workbook or a CSV file and in a value of a JSON
-  file, and the Haystack masker in `meta`. In pasted text, a text file, a DOCX or a PDF the ten
-  digits it leaves are no PESEL to any rule and go out as they are, after the word "PESEL" too.
+- **A PESEL that lost its zero, with no label beside it.** Excel drops the zeros in front of a PESEL it
+  reads as a number. After the word "PESEL" or under it in a table such a number is masked. Without
+  the word ten digits are masked only when they give a birth in 2000-2009, are no NIP and do not
+  follow a word for another number, "nr zamówienia", or a sign such as "=" or "/": after those the
+  PESEL goes out. About one ten-digit number in 350 that is no PESEL is masked as one. A number of a
+  tool's result, not a text, needs a key that says "pesel".
 - **A value the layout of a PDF takes apart in other ways.** Two columns, words broken at the end of a
   line and digits set apart are put together. Three columns, and a word broken at the end of a page,
   are not.
