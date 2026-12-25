@@ -33,6 +33,7 @@ def unknown(answer):
         "&lt;OSOBA1&gt;",
         "OSOBĄ_1",
         "<telefonem 1>",
+        "<telefonami 1>",
         "<Data urodzenia nr 1>",
         "<nip1>",
     ],
@@ -48,6 +49,7 @@ def test_a186_a_bent_token_is_reported_as_written(token):
         "<OSOBA2>",
         "<Osobowość 1>",
         "<nipel 1>",
+        "<telefoniczny 1>",
         "<Osoba mr 1>",
         "<b1>",
         "<Data 1>",
@@ -58,7 +60,9 @@ def test_a186_what_is_no_token_of_the_mapping_is_not_reported(text):
     assert unknown(f"Tu {text} jest.") == []
 
 
-@pytest.mark.parametrize("held", ["Jan Kowalski", "Jana Kowalskiego", "Jan Wichura"])
+@pytest.mark.parametrize(
+    "held", ["Jan Kowalski", "Jana Kowalskiego", "Jan Wichura", "Janem Wichurą"]
+)
 @pytest.mark.parametrize("answer", ["Panie Janku, proszę o kontakt", "Rozmawiałem z Jankiem"])
 def test_a188_the_short_form_of_a_known_name_is_no_news(held, answer):
     assert ANONYMIZER.sweep(answer, {"<OSOBA_1>": held}).is_clean

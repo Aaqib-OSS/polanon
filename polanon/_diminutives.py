@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections import defaultdict
 from functools import cache
 
-from polanon.guards.names_pl import decline_feminine, decline_masculine, fold
+from polanon.guards.names_pl import decline_masculine, fold
 
 _MALE = """
     Adam: Adaś Adamek
@@ -190,8 +190,8 @@ def _short_forms() -> dict[tuple[str, str], tuple[str, ...]]:
 @cache
 def _declined_short_forms(name: str, gender: str) -> tuple[str, ...]:
     forms = [form.lower() for form in _short_forms().get((gender, name), ())]
-    decline = decline_feminine if gender == "f" else decline_masculine
-    return tuple(dict.fromkeys(case for form in forms for case in (form, *decline(form))))
+    # A form that ends in "-a", "Kasia" as "Kuba", declines as a woman's name in this too.
+    return tuple(dict.fromkeys(case for form in forms for case in decline_masculine(form)))
 
 
 def short_forms(name: str, gender: str) -> tuple[str, ...]:
