@@ -2444,3 +2444,23 @@ def test_a_label_before_a_long_run_of_spaces_is_read_in_linear_time(text):
     started = time.perf_counter()
     Anonymizer(default_guards(with_ner=False)).anonymize_sync(text)
     assert time.perf_counter() - started < 1.0
+
+
+@pytest.mark.parametrize(
+    ("text", "phones"),
+    [
+        ("Budżet wynosi 123 456 789 zł, tel. 601 234 567.", ["601 234 567"]),
+        ("Kwota: 123456789 EUR; Jan 601234567 PLN 1500", ["601234567"]),
+        ("Populacja: 123 456 789 osób, 601 234 567 osoba kontaktowa", ["601 234 567"]),
+        ("Obrót 123 456 789 PLN, tel.: 601 234 567 zł 50", ["601 234 567"]),
+        (
+            "Dług 123 456 789 €, 601-234-567 zł, +48 602 234 567 zł",
+            ["601-234-567", "+48 602 234 567"],
+        ),
+        ("Kapitał 123 456 789 złotych, 601 234 567 złożył wniosek", ["601 234 567"]),
+    ],
+)
+def test_an_amount_or_a_count_is_no_phone_and_a_phone_beside_it_still_is(text, phones):
+    """Any nine digits were a phone, so a report lost its amounts to <TELEFON_1>."""
+    spans = RegexGuard().detect(text, {"PHONE"})
+    assert [text[s.start : s.end] for s in spans] == phones

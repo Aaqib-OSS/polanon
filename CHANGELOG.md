@@ -29,6 +29,9 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   JSON and a token in place of the value. The gateway now sends the three as escapes.
 - **The gateway's last check runs in a thread,** so a long request holds up the streams of other
   calls a third as long.
+- **An amount is no phone number.** Nine digits before a currency, "osób", "mieszkańców" or "sztuk",
+  such as "123 456 789 zł", stay as written, unless a phone label or a country code stands before
+  them or a number after them.
 - **The gateway masks the fields it does not know.** `documents` of a RAG call, a tool's
   `input_examples` or `user_location`, `stop`, `prompt_cache_key`, a custom tool's description and
   any field an API adds went to the provider as they came, with nothing in the log. They are now
