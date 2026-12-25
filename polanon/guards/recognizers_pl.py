@@ -990,6 +990,8 @@ PATTERNS: list[Rule] = [
     # number ("202410-00106") has that shape and passes the checksum one time in ten. See
     # _LOCATORS. Neither neighbour may be another grouped digit, so a longer number is no PESEL.
     ("PESEL", re.compile(r"(?<!\d)(?<!\d[ -])(?=\d{1,10}[ -])\d(?:[ -]?\d){10}(?![ -]?\d)"), None),
+    # Without the zeros in front, as a spreadsheet or a program that read it as a number leaves it.
+    ("PESEL", re.compile(r"(?<!\d)[1-9]\d{7,9}(?!\d)"), None),
     (
         "NIP",
         re.compile(
@@ -1426,10 +1428,46 @@ def _locate_pesel(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     Eleven digits right after "PESEL" are someone's number even with a typo in them, a wrong check
     digit or day 99, and such a number went out in clear. Without the label the checksum decides,
     and a PESEL in parts needs the label, since a date-prefixed order number has that shape.
+
+    One without the zeros in front has to pass the checksum with them, after the label too.
     """
+    if len(match.group()) < 11:
+        return [match.span()] if _lost_its_zeros(text, match) else []
     if _follows(_PESEL_LABEL, text, match):
         return [match.span()]
     return [match.span()] if match.group().isdigit() and is_valid_pesel(match.group()) else []
+
+
+#: What ends right before a number that is something else than a PESEL, or before a part of one:
+#: "nr zamówienia: ", "order_id=", "faktura nr ", "#", "/offers/", "+". One ten-digit number in 250
+#: passes for a PESEL that lost its zero, and shops, couriers and logs number things with ten.
+_OTHER_NUMBER = re.compile(
+    r"(?i)(?:[\w.,/#=+-]"
+    r"|(?:zam[oó]wieni|faktur|ofert|aukcj|przesył|paczk|zgłosze|umow|polis|transakcj|reklamacj"
+    r"|produkt|towar|licznik|identyfikator|order|invoice|ticket|tracking|offer"
+    r"|timestamp|parcel|shipment|transaction|serial|(?:nr|numer)\s+[^\W\d_])\w*"
+    r"[\"']?(?:\s+(?:nr|numer\w*|no|number|id)\.?)?\s*(?:[:(-]\s*)?[\"']?"
+    r"|(?:\b|_)(?:id|ean|isbn|sku|krs|regon|nip|ref)\.?[\"']?\s*(?:[:(-]\s*)?[\"']?)\Z"
+)
+#: What follows a number that goes on, or that counts something: "/2024", ",50", " zł", " szt.".
+_GOES_ON = re.compile(r"(?i)[\w/=-]|[.,]\d|\s?(?:zł|pln|eur|usd|gbp|[€$£%]|szt|kwh|km|kg|ms)\b")
+
+
+def _lost_its_zeros(text: str, match: re.Match[str]) -> bool:
+    """Whether eight to ten digits are a PESEL that lost the zeros in front.
+
+    After "PESEL" they are when they pass its checksum and give a date. Without the label they
+    also have to be ten, no NIP, stand on their own, and give a birth in the years 2000-2009:
+    nobody born in 1900-1909 is left, and read so, "2023051201", a date and a number, would be one.
+    """
+    digits = match.group()
+    if _follows(_PESEL_LABEL, text, match):
+        return pesel_with_its_zeros(digits, labelled=True) != digits
+    if pesel_with_its_zeros(digits, labelled=False) == digits or int(digits[1:3]) <= 12:
+        return False
+    if _follows(_OTHER_NUMBER, text, match):
+        return False
+    return _GOES_ON.match(text, match.end()) is None
 
 
 #: Words that introduce a bank account: "konto", "nr konta", "rachunek bankowy", "IBAN".
@@ -1858,7 +1896,7 @@ class RegexGuard(Guard):
 #: check digit is not asked for, as it is not after the same label in a sentence.
 _FIELD_VALUES: dict[str, re.Pattern[str]] = {
     "BIRTH_DATE": re.compile(rf"({_BIRTH_DATE_VALUE}|(?:19|20)\d{{6}})(?!\d)"),
-    "PESEL": re.compile(r"(\d(?:[ -]?\d){10})(?![ -]?\d)"),
+    "PESEL": re.compile(r"(\d(?:[ -]?\d){10}|[1-9]\d{7,9})(?![ -]?\d)"),
     "NIP": re.compile(r"((?:PL ?)?\d(?:[ -]?\d){9})(?![ -]?\d)"),
     "KRS": re.compile(r"(\d{5,10})(?!\d)"),
     "IBAN": re.compile(r"((?:[A-Z]{2} ?)?\d(?:[ -]?\d){25})(?![ -]?\d)", re.IGNORECASE),
@@ -1894,6 +1932,8 @@ def _values_of_fields(text: str) -> Iterator[tuple[str, int, int]]:
 
 def _may_fill_a_field(kind: str, found: str, value: str) -> bool:
     """Whether what a field holds is a value of its kind, not a type's name or another heading."""
+    if kind == "PESEL" and len(found) < 11:
+        return pesel_with_its_zeros(found, labelled=True) != found
     if kind == "PLATE":
         return _is_plate_value(found)
     if kind == "LOCATION" or (kind == "ADDRESS" and not any(map(str.isdigit, found))):

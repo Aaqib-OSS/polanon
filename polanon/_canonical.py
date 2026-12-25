@@ -83,7 +83,9 @@ def _worked_out(value: str, entity_type: str) -> str:
         return _person(read)
     folded = lowercase(read)
     if entity_type in _DIGITS_ONLY:
-        return _NON_DIGIT.sub("", folded)
+        digits = _NON_DIGIT.sub("", folded)
+        # Eleven digits, also where a program that read them as a number dropped the zeros in front.
+        return digits.zfill(11) if entity_type == "PESEL" else digits
     if entity_type == "IBAN":
         compact = _SEPARATOR.sub("", folded)
         return "pl" + compact if compact.isdigit() and len(compact) == 26 else compact
@@ -111,9 +113,12 @@ def base_form(value: str, entity_type: str) -> str:
     For a person whose name the rules can read, that is the name in the nominative without a title,
     written with capitals where it was written all in capitals or all in lowercase: "Jan Kowalski"
     for "JANA KOWALSKIEGO". A model's answer puts the token in a sentence of its own, where the
-    nominative reads best, and it is the same whichever document named the person first. Any
+    nominative reads best, and it is the same whichever document named the person first. A PESEL
+    that lost the zeros in front is given them back. Any
     other value is returned as written.
     """
+    if entity_type == "PESEL" and value.strip().isdigit():
+        return value.strip().zfill(11)  # as it was before a program read it as a number
     if entity_type != "PERSON":
         return value.strip()
     written = reading(value).split(" ")

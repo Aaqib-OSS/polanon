@@ -314,6 +314,10 @@ def _token_keys(value: str, entity_type: str) -> tuple[tuple[str, str], ...]:
     lookalike = tuple((f"{kind}, lookalike", skeleton(key)) for kind, key in keys)
     if entity_type == "PERSON":
         return keys + lookalike
+    if entity_type == "PESEL":
+        # Two tokens with its zero and without: under one, a contract got its PESEL back a digit
+        # short, as a table earlier in the text wrote it. A stable token is one for both.
+        return (*keys, *lookalike, ("canonical", re.sub(r"\D", "", keys[0][1])))
     return (*keys, *lookalike, ("canonical", canonical(value, entity_type)))
 
 
