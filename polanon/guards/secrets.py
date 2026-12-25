@@ -10,7 +10,7 @@ import re
 import unicodedata
 from collections.abc import Callable, Iterator
 
-from polanon.guards import _tables
+from polanon.guards import _markup, _tables
 from polanon.guards.base import Guard, not_found_yet
 from polanon.types import Span
 
@@ -73,6 +73,10 @@ _CURL_USER = re.compile(
 #: The words that name a password-like value. They may name what it opens, "hasło do Wi-Fi:".
 _CREDENTIAL_LABELS = r"password|passwd|has[łl]o|has[łl]a|pin|kod\s+dost[ęe]pu"
 
+#: A tag that closes an element or breaks a line, which ends a bare value: in "<b>Hasło:</b>
+#: Zima2026!" it was taken for the password, which went out in clear.
+_TAG = r"(?:</[A-Za-z][\w:.-]{{0,60}}[ \t]{{0,9}}>|<br[ \t]{{0,9}}/?>)"
+
 #: The value after a label. A quoted value is taken whole, spaces included, because passphrases
 #: are what password policies now ask for. A bare one ends at whitespace or at one of the `stop`
 #: characters, and leaves out one ".", ",", ";", ")" or "]" that closes the sentence: "hasło:
@@ -80,7 +84,8 @@ _CREDENTIAL_LABELS = r"password|passwd|has[łl]o|has[łl]a|pin|kod\s+dost[ęe]pu
 #: repeat went out in clear.
 _VALUE = (
     r"(?:\"(?P<dq>[^\"\n]{{1,200}})\"|'(?P<sq>[^'\n]{{1,200}})'"
-    r"|[\"']?(?P<bare>[^\s\"'{stop}]{{{shortest},}}?)[.,;)\]]?(?![^\s\"'{stop}]))"
+    rf"|[\"']?(?P<bare>(?:(?!{_TAG})[^\s\"'{{stop}}]){{{{{{shortest}},}}}}?)[.,;)\]]?"
+    rf"(?:(?={_TAG})|(?![^\s\"'{{stop}}])))"
 )
 
 #: Assignments such as `password: hunter2` or `DB_PASSWORD="abc"`. The value is a named group.
@@ -425,8 +430,31 @@ def _credentials_in_cells(text: str) -> Iterator[tuple[int, int]]:
             yield start, end
 
 
+def _credentials_in_markup_and_sql(text: str) -> Iterator[tuple[int, int]]:
+    """The extent of every credential an element or a column names: "<haslo>Zima2026!</haslo>"."""
+    if _PASSWORD_HEADING.search(text) is None:
+        return
+    in_sql = ((named, False) for named in _tables.in_sql(text))
+    for (name, start, end), loose in (
+        *in_sql,
+        *_markup.named(text, _heads_a_credential_table),
+    ):
+        value = text[start:end]
+        kind = credential_kind(name) if len(name) <= 60 else None
+        if not _is_the_credential(kind, value) or _PLACEHOLDER.fullmatch(value):
+            continue
+        if kind == "api_key" and value.isdigit():
+            continue  # as under a quoted key, it counts tokens
+        if not loose or kind == "pin" or _looks_like_a_cell_secret(value):
+            yield start, end
+
+
+#: What a program puts a value in the place of: "{haslo}", "%(haslo)s", ":haslo".
+_PLACEHOLDER = re.compile(r"\{[^{}]*\}|%\(\w+\)s|:[a-z_]+")
 #: What a text with a password in a table holds.
-_PASSWORD_HEADING = re.compile(r"(?i)has[łl]|passw|pwd|\bpin\b|token|secret|key|klucz")
+_PASSWORD_HEADING = re.compile(
+    r"(?i)has[łl]|pass|pwd|(?<![^\W_])pin(?![^\W_])|token|secret|key|klucz|kod[\s_-]?dost"
+)
 
 
 def _heads_a_credential_table(cell: str) -> bool:
@@ -464,6 +492,8 @@ class SecretsGuard(Guard):
             Span(start, end, "SECRET", 0.9, self.name) for start, end in _keyed_credentials(text)
         )
         in_cells = [
-            Span(start, end, "SECRET", 0.9, self.name) for start, end in _credentials_in_cells(text)
+            Span(start, end, "SECRET", 0.9, self.name)
+            for found_in in (_credentials_in_cells, _credentials_in_markup_and_sql)
+            for start, end in found_in(text)
         ]
         return spans + not_found_yet(in_cells, spans)

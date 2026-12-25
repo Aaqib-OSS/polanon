@@ -1,9 +1,10 @@
 """What the name of a field says about its value: "nr_rej" holds a registration, "lastName" a name.
 
-One reading of the names for every place a value stands under one: JSON, code and tables, which
-:mod:`polanon.guards._tables` finds in a text, and the values a :class:`~polanon.MaskedTurn` walks
-one by one. A name only says what to look for: whether the value has the shape of it is for the
-rules of the type to tell, so ``"city": null`` and ``pesel=user.pesel`` hold nothing.
+One reading of the names for every place a value stands under one: JSON, code, tables and markup,
+which :mod:`polanon.guards._tables` and :mod:`polanon.guards._markup` find in a text, and the values
+a :class:`~polanon.MaskedTurn` walks one by one. A name only says what to look for: whether the
+value has the shape of it is for the rules of the type to tell, so ``"city": null`` and
+``pesel=user.pesel`` hold nothing.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 
-from polanon.guards import _tables
+from polanon.guards import _markup, _tables
 from polanon.guards.secrets import key_words, says_about_a_value
 
 
@@ -111,7 +112,12 @@ def fields(text: str) -> Iterator[tuple[str, _tables.Named]]:
     """Yield the entity type and the place of every value of a text that stands under its name."""
     if _ANY_NAME.search(text) is None:
         return
-    for named in (*_tables.keyed(text), *_tables.in_cells(text, names_a_field)):
+    for named in (
+        *_tables.keyed(text),
+        *_tables.in_sql(text),
+        *_tables.in_cells(text, names_a_field),
+        *(one for one, _ in _markup.named(text, names_a_field)),
+    ):
         kind = kind_of(named.name)
         if kind is not None:
             yield kind, named
@@ -158,7 +164,9 @@ _REST_OF_LINE = re.compile(r"[ \t]*(?=[\r\n]|\Z)")
 def surnames(text: str) -> Iterator[tuple[int, int]]:
     """Yield every surname that stands in a field for one, in data or in a form."""
     for kind, named in fields(text):
-        if kind == "PERSON" and is_a_surname(text[named.start : named.end]):
+        if kind == "PERSON" and is_a_surname(
+            text[named.start : named.end].replace("''", "'")  # an apostrophe in SQL
+        ):
             yield named.start, named.end
     for match in _SURNAME_FIELD.finditer(text):
         start, end = match.span("value")

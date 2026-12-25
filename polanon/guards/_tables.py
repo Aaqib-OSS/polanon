@@ -45,6 +45,26 @@ _ASSIGNED = re.compile(
     r"(?=[ \t]*(?:[,;&|<>)}\]\n\t\r]|$)|[ \t]+[^\W\d][\w.-]*=))"
     r"|:[ \t]{0,20}(?:\"(?P<cdq>[^\"\n]{1,200})\"|'(?P<csq>[^'\n]{1,200})'))"
 )
+#: The columns of an INSERT, up to its first row: ``INSERT INTO k (imie, nazwisko) VALUES``.
+_INSERT = re.compile(
+    r"(?i)\bINTO\s{1,20}[^();]{1,200}\((?P<columns>[^()]{1,4000})\)\s{0,20}"
+    r"(?:OVERRIDING\s{1,9}\w{1,9}\s{1,9}VALUE\s{1,20})?VALUES\s{0,20}(?=\()"
+)
+#: A column compared in a query, where ``=`` alone does not name it: ``nazwisko LIKE 'Żó%'``.
+_COMPARED = re.compile(
+    r"(?<![\w.])(?P<key>[^\W\d][\w.]{1,59})[\"`\]]?\)?\s{0,9}"
+    r"(?:(?:<>|!=|=)\s{0,9}(?=N?')|(?i:(?<=[\s)])(?:NOT\s{1,9})?(?:I?LIKE\s{0,9}|(?P<many>IN\s{0,9}\())))"
+    r"(?=\s{0,9}[NE]?')"
+)
+#: One value of SQL and what ends it. Without quotes only a number is a value; a call is read over.
+_SQL_VALUE = re.compile(
+    r"\s{0,200}(?:[NnEe]?'(?P<sq>(?:[^'\\]|''|\\.)*+)'"
+    r"|\"(?P<dq>[^\"\n]*+)\"|(?P<number>\d(?:[ -]?\d){3,33})(?=\s{0,9}[,)])"
+    r"|(?:[^,()'\"]|\((?:[^()']|'[^']*+')*+\))*+)"
+)
+_NEXT_VALUE = re.compile(r"\s{0,200}(?:::\w{1,30}\s{0,9})?,")
+_END_OF_ROW = re.compile(r"\s{0,200}(?:::\w{1,30}\s{0,9})?\)")
+_NEXT_ROW = re.compile(r"\s{0,200},\s{0,200}(?=\()")
 #: The line under the headings of a Markdown table.
 _RULE = re.compile(r"[ \t|:]*--[ \t|:-]*")
 _CELL = {
@@ -70,6 +90,46 @@ def keyed(text: str) -> Iterator[Named]:
             yield _named(match, match["key"], ("dq", "sq", "bare", "cdq", "csq"))
 
 
+def in_sql(text: str) -> Iterator[Named]:
+    """Yield every value of a query with its column: ``INSERT INTO k (krs) VALUES (123456)``."""
+    for match in _INSERT.finditer(text):
+        columns = match["columns"].split(",")
+        position: int | None = match.end()
+        while position is not None:
+            position, values = _sql_values(text, position + 1)
+            for column, value in zip(columns, values, strict=False):
+                if value is not None:
+                    yield Named(column.strip(), *value)
+            following = None if position is None else _NEXT_ROW.match(text, position)
+            position = None if following is None else following.end()
+    for match in _COMPARED.finditer(text):
+        if match["many"]:
+            values = _sql_values(text, match.end())[1]
+        else:
+            one = _SQL_VALUE.match(text, match.end())
+            values = [] if one is None or one["sq"] is None else [one.span("sq")]
+        for start, end in filter(None, values):
+            while start < end and text[start] == "%":
+                start += 1
+            while start < end and text[end - 1] == "%":
+                end -= 1
+            yield Named(match["key"], start, end)
+
+
+def _sql_values(text: str, position: int) -> tuple[int | None, list[tuple[int, int] | None]]:
+    """Read values up to the closing bracket: where the row ends, if it does, and each value."""
+    values: list[tuple[int, int] | None] = []
+    while (match := _SQL_VALUE.match(text, position)) is not None:
+        group = next((name for name in ("sq", "dq", "number") if match[name]), None)
+        values.append(None if group is None else match.span(group))
+        after = _NEXT_VALUE.match(text, match.end())
+        if after is None:
+            end = _END_OF_ROW.match(text, match.end())
+            return (None if end is None else end.end()), values
+        position = after.end()
+    return None, values
+
+
 def _named(match: re.Match[str], key: str, groups: tuple[str, ...]) -> Named:
     group = next(group for group in groups if match[group] is not None)
     return Named(key, *match.span(group))
@@ -88,7 +148,7 @@ def in_cells(text: str, names_a_field: Callable[[str], bool]) -> Iterator[Named]
         names_a_field: whether a cell is the name of a field, any field a table may have.
     """
     for table in tables(text):
-        yield from _table(text, table.rows, table.separator, table.ruled, names_a_field)
+        yield from named_in(text, table, names_a_field)
 
 
 class Table(NamedTuple):
@@ -151,13 +211,9 @@ def _cells(line: str, start: int, separator: str) -> list[tuple[int, int]]:
     return cells
 
 
-def _table(
-    text: str,
-    rows: list[list[tuple[int, int]]],
-    separator: str,
-    ruled: bool,
-    names_a_field: Callable[[str], bool],
-) -> Iterator[Named]:
+def named_in(text: str, table: Table, names_a_field: Callable[[str], bool]) -> Iterator[Named]:
+    """Yield every cell of one table with the name of its field, as :func:`in_cells` does."""
+    rows, separator, ruled = table
     heading = [text[start:end] for start, end in rows[0]]
     if len(rows) > 1 and _heads_columns(
         text, heading, rows[0], rows[1], separator, ruled, names_a_field
