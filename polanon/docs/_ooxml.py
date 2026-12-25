@@ -15,7 +15,9 @@ from enum import Enum
 from functools import lru_cache
 from typing import Any
 
+from polanon.docs._cells import with_lost_zeros
 from polanon.docs._segments import Run, Segment, single
+from polanon.turn import _Label, _label_of, _only_holds
 
 #: The attributes that refer to a relationship of the part, such as ``r:id`` and ``r:embed``.
 RELATIONSHIP_ATTRIBUTES = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
@@ -142,7 +144,7 @@ _FLAG = re.compile(
 #: A number with its unit, a colour or an id in hexadecimal, bits, a word of the markup's own such
 #: as ``lowerRoman``, a language, a moment, the numbers of a list, a bookmark Word makes.
 _MARKUP = re.compile(
-    r"[+-]?\d{1,10}(?:\.\d+)?(?:%|pt|in|cm|mm|pc|px|em|f|fd)?|#?[0-9A-Fa-f]{2,8}|[01]{12}"
+    r"[+-]?\d{1,8}(?:\.\d+)?(?:%|pt|in|cm|mm|pc|px|em|f|fd)?|#?[0-9A-Fa-f]{2,8}|[01]{12}"
     r"|[a-z][A-Za-z0-9]*|[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})+"
     r"|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?"
     r"|(?:%\d[.)]?)+|dcterms:W3CDTF"
@@ -150,7 +152,16 @@ _MARKUP = re.compile(
 )
 _LETTER_OR_DIGIT = re.compile(r"[^\W_]")
 #: What no name of a style, a font or a shape has: the digits of an identifier, an address.
-_IDENTIFIER = re.compile(r"\d{9}|\w@\w")
+_IDENTIFIER = re.compile(r"\d(?:[ .-]?\d){8}|\w@\w")
+
+#: Where Office itself writes numbers of nine and ten digits: ids it draws at random, and the order
+#: of shapes. No size it writes is that long, so anywhere else such a number is read.
+_LONG_NUMBER = re.compile(r"[+-]?\d{9,10}")
+_ID_ATTRIBUTES = frozenset({
+    "id", "spid", "relativeHeight", "durableId", "paraId", "textId", "modelId", "idx", "lid",
+    "srcId", "destId", "parTransId", "sibTransId", "presId", "anchorId", "editId",
+})  # fmt: skip
+_ID_ELEMENTS = frozenset({"id", "axId", "crossAx", "colId", "rowId", "creationId", "docId"})
 
 
 def _split(tag: str) -> tuple[str, str]:
@@ -179,6 +190,13 @@ def _place(tag: str, name: str) -> str:
     ):
         return "names"
     return "known"
+
+
+@lru_cache(maxsize=4096)
+def _holds_an_id(tag: str, name: str) -> bool:
+    """Whether an attribute is one Office writes a random number of nine or ten digits in."""
+    local = _split(name)[1]
+    return local in _ID_ATTRIBUTES or (local == "val" and _split(tag)[1] in _ID_ELEMENTS)
 
 
 def _says_nothing(place: str, value: str) -> bool:
@@ -217,6 +235,31 @@ _PARAGRAPHS = {
 _CHART = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
 
 
+def _named(element: Any, name: str | None = None) -> _Label | None:
+    """What the name of an attribute, or of an element, of somebody's own XML says of its value.
+
+    ``<nazwisko>Wichrowska</nazwisko>`` names its value as a field of JSON does. An element that
+    only holds one, ``<urodzona><data>``, leaves it to the element it is in.
+    """
+    key = _split(element.tag if name is None else name)[1]
+    label = _label_of(key)
+    if label is not None or not _only_holds(key):
+        return label
+    above = element if name is not None else element.getparent()
+    return None if above is None else _label_of(_split(above.tag)[1])
+
+
+def _under(label: _Label | None, value: str, write: Callable[[str], None]) -> Segment:
+    """A value read after the label its name gives it; the label is written nowhere."""
+    text = with_lost_zeros(value, labelled=label is not None and label.before == "PESEL: ")
+    if label is None or not (label.texts or text.strip().isdigit()):
+        return single(text, write)
+    if text.isdigit() and len(text) in label.digits:
+        text = text.zfill(next((width for width in label.widths if len(text) <= width), 0))
+    quote = ("'" if '"' in text else '"') if label.quoted and not text.isdigit() else ""
+    return Segment([Run(label.before + quote), Run(text, write), Run(quote)])
+
+
 def drop_notes(root: Any, touch: Callable[[], None]) -> None:
     """Take the comments and the processing instructions out of a part: no program shows them."""
     from lxml import etree
@@ -238,7 +281,7 @@ def sweep(
         touch: called when something in it is written.
         done: the elements and the (element, attribute) pairs read already, or known to say nothing.
         foreign: read the part as data of the document's own, whatever its namespace: there a
-            number is not a size.
+            number is not a size, and an element's name tells what its text is.
     """
     for element in root.iter():
         tag = element.tag
@@ -247,8 +290,16 @@ def sweep(
         for name, value in element.items():
             if (element, name) in done:
                 continue
-            if not _says_nothing("foreign" if foreign else _place(tag, name), value):
-                yield single(value, attribute(element, name, touch))
+            write = attribute(element, name, touch)
+            if foreign:
+                if not _says_nothing("foreign", value):
+                    yield _under(_named(element, name), value, write)
+            elif _LONG_NUMBER.fullmatch(value) and _place(tag, name) in ("known", "names"):
+                if not _holds_an_id(tag, name):
+                    # A token is no size, and Word opens no file that has one for it.
+                    yield single(value, lambda _, write=write: write("0"))  # type: ignore[misc]
+            elif not _says_nothing(_place(tag, name), value):
+                yield single(value, write)
         if tag in _PARAGRAPHS:
             runs = []
             for piece in element.iter(_PARAGRAPHS[tag]):
@@ -260,7 +311,11 @@ def sweep(
         if element.text and element not in done and element.text.strip():
             place = "foreign" if foreign else _place_of_text(tag)
             if not _says_nothing(place, element.text.strip()):
-                yield single(element.text, _text(element, touch))
+                write = _text(element, touch)
+                if foreign:
+                    yield _under(_named(element), element.text, write)
+                else:
+                    yield single(element.text, write)
         if element.tail and element is not root and element.tail.strip():
             yield single(element.tail, _tail(element, touch))
 

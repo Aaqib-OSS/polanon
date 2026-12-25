@@ -17,6 +17,7 @@ name, and the document reads no worse without them.
 from __future__ import annotations
 
 import posixpath
+import re
 import shutil
 import zipfile
 from collections.abc import Callable, Iterator
@@ -24,7 +25,13 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
 
-from polanon.docs._cells import check_document, refuse_long_text
+from polanon.docs._cells import (
+    NEARBY,
+    boxes_in,
+    check_document,
+    refuse_doctype,
+    refuse_long_text,
+)
 from polanon.docs._ooxml import (
     DROPPED_LINKS,
     REFUSED_LINKS,
@@ -102,6 +109,9 @@ _STYLE_REFERENCES = frozenset(
     )
 )  # fmt: skip
 
+#: The name Word gives a picture or a font: ``image12``, ``font1``.
+_NUMBERED = re.compile(r"[A-Za-z]{1,20}\d{0,5}")
+
 #: The elements that hold the text of a run.
 _RUN_TEXTS = frozenset({_W + "t", _W + "delText", _W + "instrText", _W + "delInstrText"})
 #: What a run's elements read as, for the ones that are not text of their own.
@@ -119,7 +129,8 @@ class Package:
                 caller turns them into :data:`~polanon.docs.extract.UNREADABLE`.
             ValueError: for a file whose text this module would not see; turned into the same.
             TooMuchError: for one that would fill the memory; it is not parsed then.
-            MaskingUnavailableError: for a part that is neither read nor safe to leave out.
+            MaskingUnavailableError: for a part that is neither read nor safe to leave out, and for
+                one that declares a DTD.
         """
         from lxml import etree
 
@@ -130,6 +141,8 @@ class Package:
         self.changed: set[str] = set()
         self.dropped: set[str] = set()
         self._styles: dict[str, str] = {}
+        #: The new name of each picture whose own name was masked, by its old one.
+        self._pictures: dict[str, str] = {}
         with zipfile.ZipFile(path) as archive:
             self.members = [member for member in archive.infolist() if not member.is_dir()]
             names = {member.filename for member in self.members}
@@ -152,14 +165,21 @@ class Package:
             self._drop({name for name, fate in fates.items() if fate is Fate.DROP})
             for name in sorted(names - self.dropped, key=_reading_order(types)):
                 if fates[name] is Fate.READ and name not in self.trees:
-                    self.trees[name] = etree.fromstring(archive.read(name), self._parser)
+                    self.trees[name] = self._parsed(archive.read(name))
         self._forget_dropped()
         self._refuse_unread_stories()
 
-    def _links(self, archive: zipfile.ZipFile, names: set[str]) -> dict[str, set[str]]:
-        """Parse every ``.rels`` part; return the kinds of the relationships to each part."""
+    def _parsed(self, data: bytes) -> Any:
+        """Parse a part, refusing one with a DTD, whatever its name and its encoding."""
         from lxml import etree
 
+        root = etree.fromstring(data, self._parser)
+        if root.getroottree().docinfo.internalDTD is not None:
+            refuse_doctype()
+        return root
+
+    def _links(self, archive: zipfile.ZipFile, names: set[str]) -> dict[str, set[str]]:
+        """Parse every ``.rels`` part; return the kinds of the relationships to each part."""
         links: dict[str, set[str]] = {name: set() for name in names}
         by_lowercase = {name.lower(): name for name in names}
         #: The parts each part refers to.
@@ -167,7 +187,7 @@ class Package:
         for name in names:
             if not name.lower().endswith(".rels"):
                 continue
-            root = self.trees[name] = etree.fromstring(archive.read(name), self._parser)
+            root = self.trees[name] = self._parsed(archive.read(name))
             leads_to = self._leads_to.setdefault(_owner(name).lower(), set())
             for link in root.iter(_RELATIONSHIPS + "Relationship"):
                 target = by_lowercase.get(_target(name, link))
@@ -251,9 +271,7 @@ class Package:
 
     def _content_types(self, archive: zipfile.ZipFile) -> dict[str, str]:
         """Return the content type of every part, by its name in lowercase."""
-        from lxml import etree
-
-        root = etree.fromstring(archive.read("[Content_Types].xml"), self._parser)
+        root = self._parsed(archive.read("[Content_Types].xml"))
         defaults = {
             element.get("Extension", "").lower(): element.get("ContentType", "")
             for element in root.iter(_CONTENT_TYPES + "Default")
@@ -294,9 +312,54 @@ class Package:
             elif kind.endswith((".styles+xml", ".styleswitheffects+xml")):
                 rest.extend(self._style_names(root, touch, done))
             rest.extend(sweep(root, touch, done, foreign=_is_data(name)))
+        rest.extend(self._picture_names())
         found.extend(rest)
         refuse_long_text(len(segment.text) + len(segment.end) for segment in found)
         return found
+
+    def _picture_names(self) -> Iterator[Segment]:
+        """The names of the pictures somebody named, "skan Jan Kowalski.png"; Word numbers them."""
+        for member in self.members:
+            folder, base = posixpath.split(member.filename)
+            stem, extension = posixpath.splitext(base)
+            if (
+                member.filename in self.dropped
+                or member.filename in self.trees
+                or _NUMBERED.fullmatch(stem)
+            ):
+                continue
+
+            def write(
+                _: str, old: str = member.filename, folder: str = folder, extension: str = extension
+            ) -> None:
+                taken = {name.filename.lower() for name in self.members} | {
+                    name.lower() for name in self._pictures.values()
+                }
+                number = 1
+                while (new := f"{folder}/obraz{number}{extension}".lstrip("/")).lower() in taken:
+                    number += 1
+                self._pictures[old] = new
+
+            yield single(stem, write)
+
+    def _rename_pictures(self) -> None:
+        """Write the new names of pictures where the file refers to them."""
+        if not self._pictures:
+            return
+        new = {old.lower(): name for old, name in self._pictures.items()}
+        for part, root in self.trees.items():
+            if part.lower().endswith(".rels"):
+                for link in root.iter(_RELATIONSHIPS + "Relationship"):
+                    name = new.get(_target(part, link))
+                    if name is not None and link.get("TargetMode") != "External":
+                        link.set("Target", "/" + quote(name))
+                        self.changed.add(part)
+            elif part.lower() == "[content_types].xml":
+                for element in root.iter(_CONTENT_TYPES + "Override"):
+                    name = new.get(unquote(element.get("PartName", "")).lstrip("/").lower())
+                    if name is not None:
+                        element.set("PartName", "/" + quote(name))
+                        self.changed.add(part)
 
     def _style_names(
         self, root: Any, touch: Callable[[], None], done: set[Any]
@@ -351,6 +414,7 @@ class Package:
         from lxml import etree
 
         self._rename_styles()
+        self._rename_pictures()
         with (
             zipfile.ZipFile(self.path) as source,
             zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive,
@@ -358,7 +422,8 @@ class Package:
             for member in self.members:
                 if member.filename in self.dropped:
                     continue
-                info = zipfile.ZipInfo(member.filename, member.date_time)
+                name = self._pictures.get(member.filename, member.filename)
+                info = zipfile.ZipInfo(name, member.date_time)
                 info.compress_type = zipfile.ZIP_DEFLATED
                 info.external_attr = member.external_attr
                 if member.filename in self.changed:
@@ -434,8 +499,49 @@ def _story(root: Any, touch: Callable[[], None], done: set[Any]) -> Iterator[Seg
     """The segments of a story part: every paragraph, its deleted text, codes and link tips.
 
     A paragraph is its own runs only: a text box anchored in one of them holds paragraphs of its
-    own, which come after it.
+    own, which come after it. A value written one character in a cell, as in the boxes of a form, is
+    one segment, in the paragraph of its first box.
     """
+    segments: list[Segment] = []
+    #: The place of each paragraph's own text among them.
+    places: dict[Any, int] = {}
+    for paragraph, segment in _paragraphs(root, touch, done):
+        if paragraph is not None:
+            places[paragraph] = len(segments)
+        segments.append(segment)
+    for row in root.iter(_W + "tr"):
+        _join_boxes(row, segments, places)
+    yield from segments
+
+
+def _join_boxes(row: Any, segments: list[Segment], places: dict[Any, int]) -> None:
+    """Move the characters a table row holds one in a cell into the segment of the first."""
+    cells = [tc for tc in row.iter(_W + "tc") if next(tc.iterancestors(_W + "tr")) is row]
+    if len(cells) < 3:
+        return
+    held = [[places[p] for p in cell.iter(_W + "p") if segments[places[p]].text] for cell in cells]
+    texts = ["\n".join(segments[place].text for place in cell) for cell in held]
+    if sum(len(text.strip()) == 1 for text in texts) < 3:
+        return
+    first = next(place for cell in held for place in cell)
+    last = max(place for cell in held for place in cell)
+    before = [s.text for s in segments[max(0, first - 40) : first] if s.text.strip()][-NEARBY:]
+    after = [s.text for s in segments[last + 1 : last + 10] if s.text.strip()][:2]
+    for box in boxes_in(texts, [*before, *after]):
+        whole = segments[held[box.cells[0]][0]]
+        for index, cell in enumerate(box.cells):
+            for place in held[cell]:
+                part = segments[place]
+                # The blanks beside a character in its box would keep the number in pieces.
+                runs = [run for run in part.runs if run.text.strip()]
+                part.runs = []
+                whole.runs += [Run(".")] * (index in box.breaks) + runs
+
+
+def _paragraphs(
+    root: Any, touch: Callable[[], None], done: set[Any]
+) -> Iterator[tuple[Any, Segment]]:
+    """Every paragraph with its own text, then with None what else it keeps."""
     runs_of: dict[Any, list[tuple[Any, bool]]] = {}
     for run in root.iter(_W + "r"):
         paragraph, deleted = _place_of(run)
@@ -461,18 +567,18 @@ def _story(root: Any, touch: Callable[[], None], done: set[Any]) -> Iterator[Seg
                         (removed if deleted else shown).runs.append(Run("\n"))
                 elif tag in _SEPARATORS:
                     (removed if deleted else shown).runs.append(Run(_SEPARATORS[tag]))
-        yield shown
+        yield paragraph, shown
         if removed.text.strip():
-            yield removed
+            yield None, removed
         if codes.text.strip():
-            yield codes
+            yield None, codes
         for element in paragraph.iter(_W + "fldSimple", _W + "hyperlink"):
             if _place_of(element)[0] is not paragraph:
                 continue
             name = _W + "instr" if element.tag == _W + "fldSimple" else _W + "tooltip"
             if element.get(name):
                 done.add((element, name))
-                yield single(element.get(name), attribute(element, name, touch))
+                yield None, single(element.get(name), attribute(element, name, touch))
 
 
 def _place_of(element: Any) -> tuple[Any, bool]:

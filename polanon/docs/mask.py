@@ -12,15 +12,16 @@ from __future__ import annotations
 import contextlib
 import csv
 import io
-import json
 import os
 import re
 import secrets
+from collections import deque
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from polanon.docs import _docx, _xlsx
+from polanon.docs import _docx, _json, _xlsx
+from polanon.docs._cells import NEARBY, Labels, boxes_in
 from polanon.docs._segments import Run, Segment, mask_segments, mask_text, single
 from polanon.docs.extract import (
     IMAGE_SUFFIXES,
@@ -285,12 +286,6 @@ def _mask_text(
     return result
 
 
-#: A string or a number of a JSON text, with the quotes of the string outside its group.
-_JSON_VALUE = re.compile(
-    r'"(?P<text>(?:[^"\\]|\\.)*)"|(?P<number>-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)', re.DOTALL
-)
-
-
 def _mask_json(
     source: Path, target: Path, anonymizer: Anonymizer, mapping: dict[str, str]
 ) -> AnonymizationResult:
@@ -298,27 +293,23 @@ def _mask_json(
 
     Every string and number is masked where it stands and the marks between them stay, so the copy
     is laid out as the file was. A number that is masked becomes a string: a token is no number.
-    A file that is no valid JSON is masked as text.
+    A file with a record in every line is JSON too; one that is none is masked as text.
     """
     raw = decode(source.read_bytes(), strict=True)
-    try:
-        json.loads(raw)
-    except (ValueError, RecursionError):
+    if not _json.is_json(raw):
         return _mask_text(source, target, anonymizer, mapping)
     pieces: list[str] = []
     segments: list[Segment] = []
     position = 0
-    for match in _JSON_VALUE.finditer(raw):
-        kind = match.lastgroup or "text"
-        start, end = match.span(kind)
-        before = raw[position:start]
+    for value in _json.values_in(raw):
+        before = raw[position : value.start]
         if segments:
             segments[-1].end = before
         else:
             segments.append(Segment(end=before))
-        pieces += [before, raw[start:end]]
-        segments.append(single(raw[start:end], _put(pieces, len(pieces) - 1, kind), ""))
-        position = end
+        pieces += [before, raw[value.start : value.end]]
+        segments.append(single(value.text, _put(pieces, len(pieces) - 1, value.number), ""))
+        position = value.end
     pieces.append(raw[position:])
     segments.append(Segment([Run(raw[position:])], ""))  # so the result holds the whole text
     result = mask_segments(anonymizer, segments, mapping)
@@ -326,11 +317,11 @@ def _mask_json(
     return result
 
 
-def _put(pieces: list[str], index: int, kind: str) -> Callable[[str], None]:
+def _put(pieces: list[str], index: int, number: bool) -> Callable[[str], None]:
     """Write a masked JSON value into its place, a number as a string."""
 
     def write(text: str) -> None:
-        pieces[index] = f'"{text}"' if kind == "number" else text
+        pieces[index] = f'"{text}"' if number else text
 
     return write
 
@@ -341,20 +332,39 @@ def _mask_table(
     """A CSV file masked as the text of its rows, and written back cell for cell.
 
     Written back by the csv module, with the delimiter and the quote the file uses, so a token
-    never splits a cell or joins two, whatever the value it replaced held.
+    never splits a cell or joins two, whatever the value it replaced held. A number is read as in a
+    workbook: a spreadsheet that saved the file took the first zero of a PESEL.
     """
     raw = decode(source.read_bytes(), strict=True)
     dialect = dialect_for(raw)
     with parsing(source):
         rows = list(csv_rows(raw, dialect))
     segments: list[Segment] = []
-    for row in rows:
-        for index, value in enumerate(row):
+    labels = Labels()
+    above: deque[str] = deque(maxlen=NEARBY)
+    for number, row in enumerate(rows, 1):
 
-            def write(text: str, row: list[str] = row, index: int = index) -> None:
+        def put(index: int, row: list[str] = row) -> Callable[[str], None]:
+            def write(text: str) -> None:
                 row[index] = text
 
-            segments.append(single(value, write, "\t" if index < len(row) - 1 else "\n"))
+            return write
+
+        cells = [
+            single(labels.text(number, index + 1, value, None), put(index), "\t")
+            for index, value in enumerate(row)
+        ]
+        for box in boxes_in(row, above):
+            runs = [run for place in box.cells for run in cells[place].runs]
+            for place in box.cells:
+                cells[place].runs = []
+            for index in sorted(box.breaks, reverse=True):
+                runs.insert(index, Run("."))
+            cells[box.cells[0]].runs = runs
+        above.extend([value for value in row if value.strip()][:NEARBY])
+        if cells:
+            cells[-1].end = "\n"
+        segments.extend(cells)
     result = mask_segments(anonymizer, segments, mapping)
     line_end = "\r\n" if "\r\n" in raw else "\n"
     buffer = io.StringIO(newline="")

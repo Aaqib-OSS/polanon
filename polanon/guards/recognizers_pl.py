@@ -40,6 +40,27 @@ def is_valid_pesel(s: str) -> bool:
     return 1 <= month <= 12 and 1 <= day <= 31
 
 
+def pesel_with_its_zeros(digits: str, *, labelled: bool) -> str:
+    """Give a PESEL back the zeros a spreadsheet took from it, or return the digits as they are.
+
+    Everybody born in the years 2000-2009 has a PESEL that starts with a zero, and a program that
+    reads it as a number keeps ten digits. Ten are such a PESEL when they pass its checksum, are no
+    NIP and give a birth date before 2100: a moment counted in seconds, 1701234567, has a month of
+    the years 2200. Eight or nine digits, and any that could be something else, need the word
+    "PESEL" beside them.
+
+    Args:
+        digits: the number as it was found, without its zeros.
+        labelled: whether the word "PESEL" names it.
+    """
+    whole = digits.zfill(11)
+    if not 8 <= len(digits) <= 10 or not is_valid_pesel(whole):
+        return digits
+    if labelled or (len(digits) == 10 and int(whole[2:4]) <= 32 and not is_valid_nip(digits)):
+        return whole
+    return digits
+
+
 def is_valid_nip(s: str) -> bool:
     """Return True for a 10-digit Polish tax identifier with a valid checksum.
 

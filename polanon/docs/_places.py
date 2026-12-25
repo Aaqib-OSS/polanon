@@ -221,20 +221,35 @@ def as_title(text: str) -> str:
     return re.sub(r"[\\*?:/\[\]]", "_", without_case(text))
 
 
-_QUOTED = re.compile(r'"([^"]*)"')
+#: What a number format shows as it is written: a text in quotes, a character after a backslash, a
+#: digit that is no placeholder and the marks between digits. A colour or a condition stands in
+#: brackets, and "_" and "*" take the character after them.
+_LITERAL = re.compile(
+    r'"(?P<text>[^"]*)"|\\(?P<escaped>.)|(?P<plain>[1-9 ()+/:-])|\[[^\]]*\]|[_*].|.', re.S
+)
 
 
 def quoted(value: str, write: Writer) -> Iterator[Segment]:
-    """The texts in the quotes of a number format."""
-    parts = _QUOTED.split(value)
-    for index in range(1, len(parts), 2):
-        if parts[index].strip():
+    """The texts a number format shows, in quotes or written character by character."""
+    #: The format in pieces: the code of each, and what it shows if it is a text.
+    codes: list[str] = []
+    texts: list[str | None] = []
+    for match in _LITERAL.finditer(value):
+        shown = None if match.lastgroup is None else match[match.lastgroup]
+        if shown is not None and texts and texts[-1] is not None:
+            codes[-1] += match[0]
+            texts[-1] += shown
+        else:
+            codes.append(match[0])
+            texts.append(shown)
+    for index, text in enumerate(texts):
+        if text is not None and _LETTER_OR_DIGIT.search(text):
 
-            def put(text: str, index: int = index) -> None:
-                parts[index] = text.replace('"', "")
-                write("".join(f'"{part}"' if at % 2 else part for at, part in enumerate(parts)))
+            def put(new: str, index: int = index) -> None:
+                codes[index] = '"' + new.replace('"', "") + '"'
+                write("".join(codes))
 
-            yield single(parts[index], put)
+            yield single(text, put)
 
 
 def _attributes(node: Any) -> Iterator[tuple[str, Any]]:

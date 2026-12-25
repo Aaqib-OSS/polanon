@@ -17,14 +17,18 @@ import re
 import threading
 import warnings
 import zipfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 from xml.parsers import expat
 
-from polanon.guards.recognizers_pl import is_valid_nip, is_valid_pesel
+from polanon.guards.recognizers_pl import (
+    is_valid_pesel,
+    names_birth_dates,
+    pesel_with_its_zeros,
+)
 from polanon.types import MaskingUnavailableError
 
 #: Characters an Office file may come to once every cell has its text. Masking that many takes
@@ -37,6 +41,9 @@ MAX_HELD_CELLS = 1_000_000
 MAX_COVERED_CELLS = 250_000
 #: Columns one cell of a DOCX table may span. Word itself makes no more than 63.
 MAX_SPANNED_COLUMNS = 16_384
+#: Characters the formulas that cells share may come to: openpyxl writes the whole formula anew for
+#: every cell that shares it, at about a second for two million.
+MAX_SHARED_FORMULA_CHARS = 10_000_000
 #: Elements of XML a DOCX may hold: each takes about half a kilobyte of memory.
 MAX_XML_ELEMENTS = 2_000_000
 
@@ -117,20 +124,42 @@ def shown(value: Any, number_format: str | None, *, pesel: bool = False) -> str:
     formatted = _formatted(digits, number_format or "")
     if formatted != digits:
         return formatted
-    return _with_lost_zeros(digits, pesel)
+    return pesel_with_its_zeros(digits, labelled=pesel)
 
 
-def _with_lost_zeros(digits: str, labelled: bool) -> str:
-    """Give a PESEL back the zeros a number loses, where nothing but its digits tells of them.
+#: A number written as text: with the apostrophe that keeps it text in Excel, or with the fraction
+#: pandas gives a column of numbers that has a gap.
+_NUMBER_AS_TEXT = re.compile(r"\s*'?(\d{8,10})(?:\.0+)?\s*")
 
-    Ten digits are a PESEL without its zero when they pass its checksum and its date and are no NIP.
-    Eight or nine, and a number that could be a NIP as well, need the word "PESEL" beside them.
-    """
-    if not 8 <= len(digits) <= 10 or not is_valid_pesel(digits.zfill(11)):
-        return digits
-    if labelled or (len(digits) == 10 and not is_valid_nip(digits)):
-        return digits.zfill(11)
-    return digits
+
+def with_lost_zeros(text: str, *, labelled: bool) -> str:
+    """Return a text that is a PESEL without its zeros with them, and any other as it is."""
+    match = _NUMBER_AS_TEXT.fullmatch(text)
+    if match is None:
+        return text
+    whole = pesel_with_its_zeros(match[1], labelled=labelled)
+    return text if whole == match[1] else whole
+
+
+#: A character of a cell that XML cannot hold, or that somebody wrote this way: ``_x000D_``.
+_ESCAPED = re.compile(r"_x([0-9A-Fa-f]{4})_")
+_TO_ESCAPE = re.compile(r"_(?=x[0-9A-Fa-f]{4}_)|[\x00-\x08\x0b-\x1f]")
+
+
+def unescaped(text: str) -> str:
+    """Read the characters a cell keeps escaped, as Excel shows them: ``_x0035_`` is "5"."""
+
+    def character(match: re.Match[str]) -> str:
+        code = int(match[1], 16)
+        # Half of a character, and what is none, stay as they are written: no text can hold them.
+        return match[0] if code == 0 or 0xD800 <= code <= 0xDFFF or code > 0xFFFD else chr(code)
+
+    return _ESCAPED.sub(character, text) if "_x" in text else text
+
+
+def escaped(text: str) -> str:
+    """Write a text the way a cell keeps it, so that :func:`unescaped` reads the same."""
+    return _TO_ESCAPE.sub(lambda match: f"_x{ord(match[0]):04X}_", text)
 
 
 #: The longest cell read as a label of the cells under and after it.
@@ -143,16 +172,104 @@ class Labels:
 
     columns: set[int] = field(default_factory=set)
     after: tuple[int, int] = (0, 0)
+    #: Whether the cells are a workbook's, which keeps some characters escaped.
+    escapes: bool = False
 
     def text(self, row: int, column: int, value: Any, number_format: str | None) -> str:
         """Return a cell as :func:`shown` does, with what the cells before it said."""
+        near = column in self.columns or self.after == (row, column)
         if isinstance(value, str):
+            value = unescaped(value) if self.escapes else value
             if len(value) <= _LONGEST_LABEL and "pesel" in value.lower():
                 self.columns.add(column)
                 self.after = (row, column + 1)
-            return value
-        near = column in self.columns or self.after == (row, column)
+            return with_lost_zeros(value, labelled=near)
         return shown(value, number_format, pesel=near)
+
+
+# --- a value written one character in a box ---
+
+
+#: Words beside a row of boxes that say an identifier is written in them.
+_NAMES_A_NUMBER = re.compile(
+    r"(?i)pesel|\bnip\b|regon|\bkrs\b|kont[aou]\b|rachun|iban|\bnrb\b|\btel|\bkom\b|kart[ayęą]\b"
+    r"|dow[oó]d|paszport|urodz|\bur\b"
+)
+_FEWEST_DIGITS = 8
+_FEWEST_LETTERS = 3
+#: How many texts before a row of boxes, and characters of each, are looked through for a label.
+NEARBY = 6
+
+
+@dataclass
+class Boxes:
+    """A value written one character in a cell: which cells hold it, and how it reads.
+
+    Attributes:
+        cells: the places of the cells in their row, in order, each with one character.
+        breaks: before which of those cells a dot belongs, in a date written as eight digits.
+    """
+
+    cells: list[int]
+    breaks: frozenset[int] = frozenset()
+
+
+def boxes_in(texts: Sequence[str], near: Iterable[str] = ()) -> list[Boxes]:
+    """Find the values a row of cells holds one character in each, as the boxes of a form do.
+
+    Each such cell says nothing alone. Digits are one value when they are a PESEL, or when a text
+    near them names a number: the marks of a pupil, nine of them, would read as a phone.
+
+    Args:
+        texts: the cells of a row; an empty one between two boxes is passed over.
+        near: the texts before and after the row, such as the cell of a heading above it.
+    """
+    found: list[Boxes] = []
+    current: list[int] = []
+    stripped = [text.strip() for text in texts]
+    if sum(len(text) == 1 for text in stripped) < _FEWEST_LETTERS:
+        return found
+    around = [text[: _LONGEST_LABEL * 2] for text in (*near, *stripped) if len(text) > 1]
+    for place, text in enumerate([*stripped, "end"]):
+        if len(text) == 1 and (text.isalnum() or text in "-/."):
+            current.append(place)
+        elif text:
+            box = _boxes([stripped[index] for index in current], current, around)
+            if box is not None:
+                found.append(box)
+            current = []
+    return found
+
+
+def _boxes(characters: list[str], cells: list[int], near: list[str]) -> Boxes | None:
+    joined = "".join(characters)
+    digits = re.sub(r"[-/.]", "", joined)
+    if not digits.isdigit():
+        letters = sum(map(str.isalpha, joined))
+        return Boxes(cells) if letters >= 1 and len(digits) >= _FEWEST_LETTERS else None
+    if len(digits) < _FEWEST_DIGITS:
+        return None
+    if len(digits) == _FEWEST_DIGITS == len(joined) and any(map(names_birth_dates, near)):
+        day_first = int(digits[:2]) <= 31 and 1 <= int(digits[2:4]) <= 12
+        return Boxes(cells, frozenset({2, 4} if day_first else {4, 6}))
+    if is_valid_pesel(digits) or any(map(_NAMES_A_NUMBER.search, near)):
+        return Boxes(cells)
+    return None
+
+
+def with_joined_boxes(texts: list[str], near: Iterable[str] = ()) -> list[str]:
+    """Return a row's texts with each value written in boxes whole, in the first of its cells."""
+    found = boxes_in(texts, near)
+    if not found:
+        return texts
+    joined = list(texts)
+    for box in found:
+        whole = ""
+        for index, place in enumerate(box.cells):
+            whole += ("." if index in box.breaks else "") + texts[place].strip()
+            joined[place] = ""
+        joined[box.cells[0]] = whole
+    return joined
 
 
 def refuse_long_text(lengths: Iterable[int]) -> None:
@@ -200,6 +317,8 @@ class _Counts:
     widest: int = 0
     formulas: bool = False
     doctype: bool = False
+    shapes: bool = False
+    shared: int = 0
 
 
 _RANGE = re.compile(r"\$?([A-Za-z]{1,3})\$?(\d+):\$?([A-Za-z]{1,3})\$?(\d+)")
@@ -222,40 +341,68 @@ def column_number(letters: str) -> int:
     return number
 
 
-def _count(path: Path, media: str) -> _Counts:
-    """Count what every part of an Office file but its media asks a reader to build.
+def _count(path: Path) -> _Counts:
+    """Count what every part of an Office file asks a reader to build.
 
     The parts are read by expat, the parser openpyxl reads a worksheet with, whatever a part is
-    called: a workbook names its worksheets as it likes. A part expat cannot read is left to the
-    reader of the file, which fails on it or never looks at it.
+    called: a workbook names its worksheets as it likes, "xl/media/sheet.xml" too. A part expat
+    cannot read is left to the reader of the file, which fails on it or never looks at it; a picture
+    is one from its first bytes.
 
     Raises:
         TooMuchError: as soon as one of the limits is passed.
     """
     counts = _Counts()
+    #: The length of each formula cells of a part share, and the one being read.
+    shared: dict[str, int] = {}
+    reading = ""
+    declared = False
+
+    def length(data: str) -> None:
+        shared[reading] += len(data)
 
     def start(tag: str, attributes: dict[str, str]) -> None:
+        nonlocal reading, declared
         counts.elements += 1
         name = tag.rsplit(":", 1)[-1]
+        if declared:
+            # A drawing program declares the document type of SVG, and no copy holds an SVG picture.
+            counts.doctype, declared = counts.doctype or name != "svg", False
+        if reading:
+            reading, parser.CharacterDataHandler = "", None
         if name == "c":
             counts.cells += 1
         elif name == "f":
             counts.formulas = True
+            if attributes.get("t") == "shared":
+                index = attributes.get("si", "")
+                if index in shared:
+                    counts.shared += shared[index]
+                elif index:
+                    shared[index] = 0
+                    reading, parser.CharacterDataHandler = index, length
+        elif name in ("sp", "cxnSp"):
+            counts.shapes = True
         elif name in ("mergeCell", "hyperlink"):
             counts.covered += _area(attributes.get("ref", ""))
         elif name == "gridSpan":
             width = next((v for k, v in attributes.items() if k.rsplit(":", 1)[-1] == "val"), "")
             counts.widest = max(counts.widest, int(width) if width.strip().isdigit() else 0)
-        if counts.covered > MAX_COVERED_CELLS or counts.cells > MAX_HELD_CELLS:
+        if (
+            counts.covered > MAX_COVERED_CELLS
+            or counts.cells > MAX_HELD_CELLS
+            or counts.shared > MAX_SHARED_FORMULA_CHARS
+        ):
             raise TooMuchError
 
     def doctype(*_: Any) -> None:
-        counts.doctype = True
+        nonlocal declared
+        declared = True
 
     with zipfile.ZipFile(path) as archive:
         for member in archive.infolist():
-            if member.filename.startswith(media):
-                continue
+            shared.clear()
+            reading, declared = "", False
             parser = expat.ParserCreate()
             parser.StartElementHandler = start
             parser.StartDoctypeDeclHandler = doctype
@@ -264,28 +411,32 @@ def _count(path: Path, media: str) -> _Counts:
     return counts
 
 
-def _refuse_doctype(counts: _Counts) -> None:
+def refuse_doctype() -> None:
     """Refuse a file that declares a DTD, whose entities can hold text that no part shows.
 
     Neither Word nor Excel writes one, and the standard forbids it.
     """
-    if counts.doctype:
-        raise MaskingUnavailableError(
-            "a part of the file declares a document type (DTD), which no Office program writes and "
-            "which can hide text from the masking; nothing of it is written"
-        )
+    raise MaskingUnavailableError(
+        "a part of the file declares a document type (DTD), which no Office program writes and "
+        "which can hide text from the masking; nothing of it is written"
+    )
 
 
-def check_workbook(path: Path) -> bool:
-    """Refuse a workbook that would fill the memory; return whether it holds a formula.
+def check_workbook(path: Path) -> tuple[bool, bool]:
+    """Refuse a workbook that would fill the memory.
+
+    Returns:
+        Whether it holds a formula, and whether it holds a shape or a text box.
 
     Raises:
-        TooMuchError: for one with too many cells, or merged ranges or links over too many.
+        TooMuchError: for one with too many cells, merged ranges or links over too many, or a long
+            formula that many cells share.
         MaskingUnavailableError: for one that declares a DTD.
     """
-    counts = _count(path, "xl/media/")
-    _refuse_doctype(counts)
-    return counts.formulas
+    counts = _count(path)
+    if counts.doctype:
+        refuse_doctype()
+    return counts.formulas, counts.shapes
 
 
 def check_document(path: Path, *, tables: bool = False) -> None:
@@ -298,10 +449,7 @@ def check_document(path: Path, *, tables: bool = False) -> None:
 
     Raises:
         TooMuchError: for one with too many elements, or a table cell that spans too many columns.
-        MaskingUnavailableError: for one to mask that declares a DTD.
     """
-    counts = _count(path, "word/media/")
+    counts = _count(path)
     if counts.elements > MAX_XML_ELEMENTS or (tables and counts.widest > MAX_SPANNED_COLUMNS):
         raise TooMuchError
-    if not tables:
-        _refuse_doctype(counts)
