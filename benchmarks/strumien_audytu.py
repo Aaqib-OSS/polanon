@@ -290,13 +290,15 @@ def tura() -> None:
         wyslane = t.mask_messages(wiadomosci)
         jawne = leaked_tokens(wyslane, t.mapping)
         print(f"  rola {rola}: {wyslane[1]['content']}; kontrola: {jawne}")
-    print("Dwa wyniki narzędzi maskowane po kolei, jak w README (A65):")
+    print("Dwa wyniki narzędzi maskowane po kolei, jak w README do R19 (A65):")
     t = silnik.turn()
     wyniki = [t.mask_data({"notatka": "Wichrowski prosi o fakturę"})]
     wyniki.append(t.mask_data({"klient": "Jan Wichrowski"}))
     print(f"  {wyniki}; kontrola: {leaked_tokens(wyniki, t.mapping)}")
     razem = [{"notatka": "Wichrowski prosi o fakturę"}, {"klient": "Jan Wichrowski"}]
     print(f"  razem w jednym mask_data: {silnik.turn().mask_data(razem)}")
+    wiadomosci = [{"role": "tool", "content": json.dumps(r, ensure_ascii=False)} for r in razem]
+    print(f"  razem w mask_messages, jak w README: {silnik.turn().mask_messages(wiadomosci)}")
     print("Wartość z cudzysłowem w tekście JSON (A66):")
     t = silnik.turn(mapping=MAPOWANIE)
     surowe = '{"firma": "<FIRMA_1>"}'

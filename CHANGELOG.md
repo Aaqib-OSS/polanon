@@ -26,6 +26,38 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Fixed
 
+- **A surname's case masked once is masked in the whole text.** "Wróbla" in "aneks dla Wróbla" was
+  masked and went out in "Temat: Oferta Wróbla" two lines below, though the mapping held it, and so
+  did "Wróbla" right after a masked name. `anonymize`, `turn.mask` and `mask_chunks` place what a
+  form added once more, as `mask_messages` did.
+- **`leaked_tokens` and `mask_known_values` find a known person's surname alone,** its cases, a login
+  made of it and a profile's handle, as the masking does. "Dzwonił pan Kowalski" passed the
+  gateway's last check after "Jan Kowalski" was masked.
+- **The tool loop of the README masks the results of one request together.** Masked one by one, a
+  surname in the first result went out when only the second told it was a name.
+- **A tool's odd JSON is sent as it was or refused.** Half an emoji, `"\ud83d"`, gave text no request
+  could carry, and an unhandled error in the gateway; `1e999` became `Infinity`, `1.50` became `1.5`,
+  and JSON nested thousands of levels deep raised `RecursionError`, now `MaskingUnavailableError`.
+- **A value with a quotation mark no longer breaks the JSON it is restored into.** `turn.restore` and
+  `turn.restore_data` escape it in a text that is JSON, also in a JSON text inside another, and
+  `stream_restorer` of a turn and of `Anonymizer` takes `escape`.
+- **`sweep` no longer reports the conversation's own data:** "Panie Janie", "J. Kowalski", a phone
+  without its +48, an account without its PL, a birth date written another way.
+- **A token the model bent is reported.** `<osoba_1>`, `<OSOBA 1>`, `&lt;OSOBA_1&gt;` or `OSOBA_1` stayed
+  in the answer and nothing said so; `unknown_tokens` and `sweep` list it. A long number in a token
+  nobody handed out, `<PESEL_44051401359>`, is left out of the report.
+- **Threads that share a turn give two people two tokens.** The README and `Anonymizer` now say that
+  the calls of one conversation go one after another.
+- **`unknown_blocks="drop"` leaves out a message with nothing left in it,** which the APIs refuse, and
+  what `default` returns goes through `default` again.
+- **A stream restores what the whole text does.** A token with more than 21 characters after its
+  number came back in one and not in the other, and a restorer taken before the masking left a
+  token longer than 32 characters.
+- **A field the gateway does not know in a block of a chat message is masked with the note about
+  tokens on too.** The note was added to the messages from before it was masked, and the last check
+  refused the call.
+- **"Aa-Aa-Aa-..." is read in linear time,** 16 KB of it in under 0.2 s instead of 2.3 s.
+- **Passages of 16 to 39 characters cut by length leave no piece of a number in the index.**
 - **A value is read under the name of its field.** A rule looked for its label right before the
   value, so `{"lastName": "Lis"}`, `krs=0000123456`, "| Ulica | Lipowa 5 |" and the columns of a CSV
   file sent surnames, towns, streets, KRS numbers, registrations, ID cards and numbers with a typo
