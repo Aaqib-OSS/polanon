@@ -45,28 +45,32 @@ _ASSIGNED = re.compile(
     r"(?=[ \t]*(?:[,;&|<>)}\]\n\t\r]|$)|[ \t]+[^\W\d][\w.-]*=))"
     r"|:[ \t]{0,20}(?:\"(?P<cdq>[^\"\n]{1,200})\"|'(?P<csq>[^'\n]{1,200})'))"
 )
-#: The columns of an INSERT, up to its first row: ``INSERT INTO k (imie, nazwisko) VALUES``.
+#: Spaces between the parts of a query, with the comments among them.
+_GAP = r"(?:\s|--[^\n]{0,200}\n|/\*[^*]{0,200}\*/){0,200}+"
+#: The columns of an INSERT, up to its first row: ``INSERT INTO k (imie, nazwisko) VALUES``. MySQL
+#: also takes ``VALUE``, and it and SQL Server an ``INSERT k (...)`` without "INTO".
 _INSERT = re.compile(
-    r"(?i)\bINTO\s{1,20}[^();]{1,200}\((?P<columns>[^()]{1,4000})\)\s{0,20}"
-    r"(?:OVERRIDING\s{1,9}\w{1,9}\s{1,9}VALUE\s{1,20})?VALUES\s{0,20}(?=\()"
+    r"(?i)\b(?:INTO|INSERT(?!\s{1,20}INTO\b))\s{1,20}[^();]{1,200}\((?P<columns>[^()]{1,4000})\)"
+    rf"{_GAP}(?:OVERRIDING\s{{1,9}}\w{{1,9}}\s{{1,9}}VALUE\s{{1,20}})?VALUES?{_GAP}(?=\()"
 )
 #: A column compared in a query, where ``=`` alone does not name it: ``nazwisko LIKE 'Żó%'``.
 _COMPARED = re.compile(
     r"(?<![\w.])(?P<key>[^\W\d][\w.]{1,59})[\"`\]]?\)?\s{0,9}"
-    r"(?:(?:<>|!=|=)\s{0,9}(?=N?')|(?i:(?<=[\s)])(?:NOT\s{1,9})?(?:I?LIKE\s{0,9}|(?P<many>IN\s{0,9}\())))"
+    r"(?:(?:<>|!=|=)\s{0,9}(?:(?i:upper|lower|trim)\s{0,9}\(|(?=N?'))|(?i:(?<=[\s)])(?:NOT\s{1,9})?(?:I?LIKE\s{0,9}|(?P<many>IN\s{0,9}\())))"
     r"(?=\s{0,9}[NE]?')"
 )
 #: What stands in every such comparison. Looking for the column first reads every word of a text.
-_COMPARES = re.compile(r"(?i)(?:[=>]|like|in\s{0,9}\()\s{0,9}[ne]?'")
+_COMPARES = re.compile(r"(?i)(?:[=>]|like|in\s{0,9}\(|(?:upper|lower|trim)\s{0,9}\()\s{0,9}[ne]?'")
 #: One value of SQL and what ends it. Without quotes only a number is a value; a call is read over.
 _SQL_VALUE = re.compile(
-    r"\s{0,200}(?:[NnEe]?'(?P<sq>(?:[^'\\]|''|\\.)*+)'"
+    rf"{_GAP}"
+    r"(?:[NnEe]?'(?P<sq>(?:[^'\\]|''|\\.)*+)'"
     r"|\"(?P<dq>[^\"\n]*+)\"|(?P<number>\d(?:[ -]?\d){3,33})(?=\s{0,9}[,)])"
     r"|(?:[^,()'\"]|\((?:[^()']|'[^']*+')*+\))*+)"
 )
-_NEXT_VALUE = re.compile(r"\s{0,200}(?:::\w{1,30}\s{0,9})?,")
-_END_OF_ROW = re.compile(r"\s{0,200}(?:::\w{1,30}\s{0,9})?\)")
-_NEXT_ROW = re.compile(r"\s{0,200},\s{0,200}(?=\()")
+_NEXT_VALUE = re.compile(rf"{_GAP}" r"(?:::\w{1,30}\s{0,9})?,")
+_END_OF_ROW = re.compile(rf"{_GAP}" r"(?:::\w{1,30}\s{0,9})?\)")
+_NEXT_ROW = re.compile(rf"{_GAP},{_GAP}(?=\()")
 #: The line under the headings of a Markdown table.
 _RULE = re.compile(r"[ \t|:]*--[ \t|:-]*")
 _CELL = {
@@ -94,7 +98,7 @@ def keyed(text: str) -> Iterator[Named]:
 
 def in_sql(text: str) -> Iterator[Named]:
     """Yield every value of a query with its column: ``INSERT INTO k (krs) VALUES (123456)``."""
-    for match in _INSERT.finditer(text) if "VALUES" in text or "alues" in text else ():
+    for match in _INSERT.finditer(text) if "VALUE" in text or "alue" in text else ():
         columns = match["columns"].split(",")
         position: int | None = match.end()
         while position is not None:

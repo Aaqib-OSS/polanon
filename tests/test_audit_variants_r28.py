@@ -150,6 +150,49 @@ def test_a205_another_date_stays(text):
     assert "2024" in masked(text)
 
 
+# --- A206: other ways of an INSERT, and a tag with attributes written with entities ---
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "INSERT INTO k (id, nazwisko) VALUE (1, 'Żółw')",
+        "INSERT k (id, nazwisko) VALUES (1, 'Żółw')",
+        "INSERT INTO k (id, nazwisko) VALUES\n-- wiersz 1\n(1, 'Żółw')",
+        "INSERT INTO k (id, nazwisko) VALUES (1, 'Lis'),\n-- drugi\n(2, 'Żółw')",
+        "INSERT INTO k (id, nazwisko) VALUES (1, /* rodowe */ 'Żółw')",
+        "WHERE lower(k.nazwisko) = lower('Żółw')",
+        '&lt;pole nazwa="nazwisko"&gt;Żółw&lt;/pole&gt;',
+        '&lt;pole nazwa="nazwisko" wartosc="Żółw"/&gt;',
+    ],
+)
+def test_a206_a_column_or_a_tag_names_its_value(text):
+    assert "Żółw" not in masked(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "INSERT INTO towary (nazwa) VALUE ('Krzesło')",
+        "SELECT value FROM k WHERE typ = lower('Nowy')",
+        '&lt;pole nazwa="dzial"&gt;Kadry&lt;/pole&gt;',
+        "a &lt;b i c&gt; d",
+    ],
+)
+def test_a206_a_value_of_nobody_s_stays(text):
+    assert masked(text) == text
+
+
+@pytest.mark.parametrize(
+    "piece", ["/* ", "--\n", "/**/", "INSERT k (a) VALUE (", "&lt;a b", "= lower("]
+)
+def test_a206_queries_and_tags_are_read_in_linear_time(piece):
+    masked("warm up")
+    started = time.perf_counter()
+    masked("INSERT INTO k (nazwisko) VALUES " + piece * (20_000 // len(piece)))
+    assert time.perf_counter() - started < 5
+
+
 # --- A208: a town in a list of fields, and "miejsce ur." ---
 
 

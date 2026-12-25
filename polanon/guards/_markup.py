@@ -20,7 +20,8 @@ from polanon.guards._tables import Named
 _TAG = re.compile(
     r"<(?P<close>/?)(?P<name>[^\W\d][\w.:-]{0,99})(?![\w.:-])"
     r"(?P<attributes>(?:[^<>\"']++|\"[^\"<]*+\"|'[^'<]*+')*+)>"
-    r"|&lt;(?P<escaped_close>/?)(?P<escaped>[^\W\d][\w.:-]{0,99})[ \t]{0,9}/?&gt;"
+    r"|&lt;(?P<escaped_close>/?)(?P<escaped>[^\W\d][\w.:-]{0,99})"
+    r"(?P<escaped_attributes>(?:[ \t]{1,9}[^&<>]{0,300})?)/?&gt;"
     r"|<!--|-->|<!\[CDATA\[|\]\]>|<[!?][^<>]*+>"
 )
 _ATTRIBUTE = re.compile(
@@ -77,6 +78,11 @@ _BUTTONS = frozenset({"button", "image", "reset", "submit"})
 #: A value with its name, and whether the text may as well be the page's own words: ``<haslo>``
 #: holds a password whatever it looks like, but beside "Hasło" may stand a remark about one.
 Found = tuple[Named, bool]
+
+
+def _attributes_of(match: re.Match[str]) -> str:
+    """The group that holds the attributes of a tag, ``<pole ...>`` or ``&lt;pole ...&gt;``."""
+    return "attributes" if match["attributes"] is not None else "escaped_attributes"
 
 
 @dataclass
@@ -226,7 +232,7 @@ class _Reader:
         tag = name.lower()
         attributes = {
             one["name"].lower(): one["dq"] or one["sq"]
-            for one in _ATTRIBUTE.finditer(match["attributes"] or "")
+            for one in _ATTRIBUTE.finditer(match[_attributes_of(match)])
         }
         given = next((attributes[key] for key in NAMING_ATTRIBUTES if key in attributes), None)
         held = self._held_by_an_attribute(match)
@@ -236,7 +242,7 @@ class _Reader:
                     yield Named(key, *held), False
         if tag in _CONTROLS:
             self.waits = False
-        closed = (match["attributes"] or "").endswith("/") or match[0].endswith("/&gt;")
+        closed = match[_attributes_of(match)].endswith("/") or match[0].endswith("/&gt;")
         if tag not in _VOID and not closed:
             self.open.append(_Element(name, given))
             del self.open[: max(0, len(self.open) - _DEEPEST)]
@@ -244,10 +250,11 @@ class _Reader:
     @staticmethod
     def _held_by_an_attribute(match: re.Match[str]) -> tuple[int, int] | None:
         """Where the value of ``<pole nazwa="nazwisko" wartosc="Żółw"/>`` stands in the text."""
-        for one in _ATTRIBUTE.finditer(match["attributes"] or ""):
+        group = _attributes_of(match)
+        for one in _ATTRIBUTE.finditer(match[group]):
             if one["name"].lower() in _HOLDING:
                 start, end = one.span("sq" if one["dq"] is None else "dq")
-                return match.start("attributes") + start, match.start("attributes") + end
+                return match.start(group) + start, match.start(group) + end
         return None
 
     def _close(self, tag: str) -> Iterator[Found]:
