@@ -85,3 +85,21 @@ A55 | Zerwany strumień kończy się bez śladu błędu, a zwykły JSON zamiast 
 A56 | Parametry adresu (`?api-version=`, `?limit=`) są po cichu gubione | C | polanon/gateway/app.py:423, polanon/gateway/app.py:485 | [odtworzone] | `bramka sciezki`
 A57 | Błąd dostawcy, który cytuje klucz operatora, wraca do klienta dosłownie | C | polanon/gateway/app.py:1021 | [odtworzone] | `bramka naglowki`, ostatnia próba
 A58 | Obraz: `HEALTHCHECK` pyta port 8787 także po `--port`, baza, zależności i model nie są przypięte; Compose bez `read_only`, `cap_drop` i limitu pamięci | C | Dockerfile:18, Dockerfile:23, Dockerfile:29, deploy/open-webui/docker-compose.yml:12 | [z kodu] | przeczytać pliki; `--port 9000` nadpisuje 8787 z `ENTRYPOINT`
+
+## R05 - strumień, odtwarzanie i tura
+
+Szczegóły, tabela podziałów i propozycje napraw: [05-strumien.md](05-strumien.md). `strumien` oznacza
+`.venv312/bin/python benchmarks/strumien_audytu.py`; próby są w wyniku oznaczone numerem znaleziska.
+
+A59 | Data urodzenia podana jako obiekt `date` lub `datetime` (typowy wynik z bazy) albo w liście wychodzi jawnie przez `mask_data(..., default=str)`, czyli drogą z README; ta sama data jako tekst jest maskowana | A | polanon/turn.py:484 | [odtworzone] | `strumien tura`, „Data urodzenia z bazy”
+A60 | Token przekręcony przez model (`<osoba_1>`, `<OSOBA\_1>`, `&lt;OSOBA_1&gt;`, `[OSOBA_1]`, spacja w środku) nie wraca i nikt tego nie zgłasza: `unknown_tokens` puste, `sweep` czysty | B | polanon/stream_restore.py:150, polanon/output_sweep.py:148 | [odtworzone] | `strumien tokeny`: 20 zapisów z „NIE” i „-”
+A61 | PESEL, NIP i telefon zapisane jako liczby w JSON-ie wyniku narzędzia wychodzą jawnie, także przez bramkę i mimo że wartość ma już token; `leaked_tokens` nic nie zgłasza | A | polanon/turn.py:454, polanon/leaks.py:75 | [odtworzone] | `strumien tura`, „Liczby w wyniku”; `mask_chat_request` z tą samą wiadomością `tool`
+A62 | `leaked_tokens` i `mask_known_values` przepuszczają samo nazwisko osoby z mapowania, które maskowanie ukrywa, wbrew THREAT_MODEL; dotyczy ostatniej kontroli bramki | B | polanon/pipeline.py:326, docs/THREAT_MODEL.md:50 | [odtworzone] | `strumien przecieki`: 4 z 4 nazwisk
+A63 | `leaked_tokens` nie widzi wartości pod powtórzonym kluczem JSON, w `bytes` i w zbiorach, a `{"name": "Kowalski"}` pomija jako nazwę z kodu | C | polanon/leaks.py:75, polanon/leaks.py:95 | [odtworzone] | `strumien przecieki`
+A64 | `sweep` zgłasza dane samej rozmowy jako nowe: „Panie Janie”, „J. Kowalski”, telefon bez `+48`, datę urodzenia w innym zapisie | B | polanon/output_sweep.py:151 | [odtworzone] | `strumien kontrola`: 11 z 15, także z `--ner`
+A65 | Pętla narzędzi z README maskuje wyniki po kolei: nazwisko z pierwszego wyniku wychodzi jawnie, gdy rozpoznaje je dopiero drugi, wysyłany w tym samym żądaniu | B | README.md:344, polanon/turn.py:234 | [odtworzone] | `strumien tura`, „Dwa wyniki narzędzi”
+A66 | `turn.restore` w tekście JSON oraz `restore_data` w argumencie, który sam jest JSON-em, psują JSON przy wartości z cudzysłowem; `turn.stream_restorer()` nie ma `escape` | B | polanon/turn.py:281, polanon/turn.py:299, polanon/turn.py:314 | [odtworzone] | `strumien tura`, „Wartość z cudzysłowem”
+A67 | Odpowiedź ucięta w środku tokenu i dokończona nowym wywołaniem zostaje z rozciętym tokenem; dokumentacja każe brać nowy odtwarzacz i nie wspomina o wznowieniu | C | polanon/turn.py:309 | [odtworzone] | `strumien tura`, „Przerwanie i wznowienie”
+A68 | `unknown_blocks="drop"` zostawia wiadomość z `content: []`, a `default` zwracający słownik z datą daje `TypeError`, bo nie jest stosowany w głąb | C | polanon/turn.py:380, polanon/turn.py:466 | [odtworzone] | `strumien tura`
+A69 | Token z dopiskiem dłuższym niż 21 znaków wraca przy odtworzeniu całości, a w strumieniu nie | C | polanon/stream_restore.py:186 | [odtworzone] | `strumien podzialy`: 853 różnice z 13 839, wszystkie w dwóch takich odpowiedziach
+A70 | `unknown_tokens` może nieść wartość (`<PESEL_02070803628>`), a prawdziwa wartość podana przez model bez tokenu jest dla `sweep` „znana” i niczego nie sygnalizuje | C | polanon/output_sweep.py:150, polanon/output_sweep.py:152 | [odtworzone] | `strumien kontrola`, dwie ostatnie próby
