@@ -120,8 +120,8 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   A copy still holds, unmasked: in a DOCX the lists and default values of forms, SmartArt, charts,
   equations, WordArt and watermarks, embedded HTML, the alternative text of tables and the settings,
   mail merge among them; in a workbook filters, drop-down lists, conditional formatting, defined
-  names, scenarios, chart sheets, a number in a formula's code and the cells kept of a linked
-  workbook; in an .xlsm its macros and controls. Print such a file to PDF, or mask its text
+  names, scenarios, chart sheets, a number or a table's column name in a formula's code, as in
+  `=SUM(T[Jan Kowalski])`, and the cells kept of a linked workbook; in an .xlsm its macros and controls. Print such a file to PDF, or mask its text
   alone, where those may name somebody. Pictures stay too: a photographed
   ID card stays a photograph, and so does an embedded object. A formula's result is left out when it
   was worked out from a masked cell, but the cells an array formula fills beside its own are kept as
@@ -129,6 +129,10 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   refer to, and the names of files stay as they are. A masked workbook leaves its pivot tables out,
   since they keep a copy of their source rows. A scan is masked as well as OCR reads it: a PESEL
   it misreads fails its checksum and goes out as read.
+- **A PESEL that lost its zero outside a workbook.** Excel drops the first zero of a PESEL it reads as
+  a number. `polanon.docs` puts it back in an XLSX or XLSM file only: the ten digits it leaves in a CSV
+  or JSON file, or in pasted text, are no PESEL to any rule and go out as they are, under a heading
+  "PESEL" too.
 - **An allowlist that is too generous.** A name on the allowlist reaches the provider whenever a
   model or the judge takes it for a name. The list cannot release an identifier, an e-mail address,
   a denylisted word or a value that already has a token; a client's name added to it is sent.
