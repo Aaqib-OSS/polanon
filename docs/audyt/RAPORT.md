@@ -440,19 +440,21 @@ Sha napraw z R24-R27 i R35 stoją przy pozycjach w [ZNALEZISKA.md](ZNALEZISKA.md
 | R28, waga A | A203 `7e02ca2`, `d57d6e8` | `**Hasło:** Zima2026!` w Markdownie nie wychodzi jawnie |
 | R28, waga B | A204 `bfe13ad`, A205 `7cadbb7`, A206 `dbf14b9`, A207 `3285702`, A212 `b30c9b7` i `2cda0c0` | „Marek Żółw”, daty, SQL, hasła; wynik narzędzia zostaje poprawnym JSON-em |
 | R28, waga C | A208 `7cadbb7`, A209 i A210 `e9df9f4`, A211 `f4513b3` | miasto w liście pól, `<OSOBA:1>`, telefon z kropkami, klucz operatora |
+| R30, waga B i C | A222-A227 `e85c5d2` | numery umów, klientów i dokumentów, adresy zagraniczne, SSN, KRS po nazwie rejestru; `run.py` 177 -> 182, ze spaCy 188 -> 189 ze 190 |
 
 ### Co zostaje
 
 - **Waga A:** z pozycji sprawdzonych w R23 i R28 żadna nie jest otwarta w opisanym zapisie.
 - **Waga B:** A213 (imię, które jest też słowem, przed nietypowym nazwiskiem, tylko bez modelu), A197 (rzadsze zapisy w znacznikach i SQL),
-  A110 (publikacja nie czeka na testy). A168 (słownik spaCy w pamięci) naprawiono w [R29](29-ulepszenia-wydajnosc.md).
-- **Waga C:** A198-A202, A214-A217 oraz A218-A221 z R29.
+  A110 (publikacja nie czeka na testy), A228 (numer klienta pod kluczem w JSON-ie i w tabeli). A168 (słownik spaCy w pamięci) naprawiono w [R29](29-ulepszenia-wydajnosc.md).
+- **Waga C:** A198-A202, A214-A217 A218-A221 z R29 oraz A229-A231 z R30.
 - Pozycje pierwszej i drugiej partii bez dopisku „naprawione” w ZNALEZISKA.md pozostają otwarte. A166 i A167 odrzucono z uzasadnieniem.
 - **Wydajność:** umowa 50 KB zajmuje ok. 405 ms wobec 363 ms w R09 (ok. 11% dłużej), z czego ok. 4 punkty przybyły od R24. Po R29: 403 -> 369 ms.
 
 ### Poprzeczka
 
-5934 testy przeszły, 1 pominięty, pokrycie 98%, `ruff` i `mypy` czyste (kod `d57d6e8`).
+Po R28: 5934 testy przeszły, 1 pominięty, pokrycie 98%, `ruff` i `mypy` czyste (kod `d57d6e8`).
+Po R30: 6095 testów przeszło, 1 pominięty, pokrycie 98%, `ruff` i `mypy` czyste.
 
 ### Czego nie sprawdziłem w tej partii
 

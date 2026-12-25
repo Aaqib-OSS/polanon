@@ -9,6 +9,9 @@ Narzędzia tej rundy, bez sieci i na zmyślonych danych:
   wykonują zepsutą linię. Mutant „przeżył”, gdy żaden test nie zareagował.
 - `benchmarks/dokumentacja_audytu.py python|cli|api|nazwy`: uruchamia przykłady z dokumentacji.
 
+**Stan po R30** ([30-ulepszenia-jakosc.md](30-ulepszenia-jakosc.md)): `run.py` 182 ze 190, 0 nadmiarowych; `run.py --ner` 189 ze 190, 6 nadmiarowych;
+`run_agent.py` 26 wycieków; `run_agent.py --ner` bez zmian. Reszta dokumentu opisuje `v0.5.2`.
+
 ## 1. Najważniejsze
 
 1. **Pokrycie 98% zawyża obraz: ok. 16% zepsutych warunków nie zauważa żaden test, w `polanon/docs` ok. 31% (A108).**
