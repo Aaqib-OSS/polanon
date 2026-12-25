@@ -7,6 +7,32 @@ Narzędzie: `.venv312/bin/python benchmarks/wydajnosc_audytu.py CZĘŚĆ [--ner]
 zmyślone, ze stałego ziarna (PESEL-e z datami z XXIII wieku), korpusy trafiają do `/tmp/korpusy/`. Biblioteka zostaje
 bez zmian: etapy i prototypy to nakładki w pamięci procesu.
 
+## 0. Stan po R29
+
+Rozdziały 1-11 opisują kod `v0.5.2` i zostają bez zmian. Część pozycji zamknęła runda R29
+([29-ulepszenia-wydajnosc.md](29-ulepszenia-wydajnosc.md)); „przed” to `e4f334f`, „po” to `1c05903`.
+
+| Korpus | Reguły: przed | po | zmiana | Ze spaCy: przed | po | zmiana |
+|---|---|---|---|---|---|---|
+| czat | 11 ms | 10 ms | -9% | 30 ms | 31 ms | +3% |
+| email | 41 ms | 38 ms | -7% | 105 ms | 106 ms | +1% |
+| umowa | 403 ms | 369 ms | -8% | 1025 ms | 1028 ms | +0% |
+| cv+zalacznik | 1602 ms | 1455 ms | -9% | 4182 ms | 4171 ms | -0% |
+| 500 PESEL | 92 ms | 88 ms | -4% | 290 ms | 311 ms | +7% |
+| 500 nazwisk | 236 ms | 226 ms | -4% | 501 ms | 464 ms | -7% |
+| 2000 nazwisk | 978 ms | 967 ms | -1% | 2207 ms | 2037 ms | -8% |
+| proza bez danych | 330 ms | 299 ms | -9% | 878 ms | 854 ms | -3% |
+
+| Inne | Przed | Po |
+|---|---|---|
+| szczyt RSS, 200 KB ze spaCy (A122) | 653 MB | 411 MB |
+| `leaked_tokens`, 50 KB, 200 osób, wyciek (A123) | 3,39 s | 0,09 s |
+| dwie reguły ORG, umowa 50 KB (A124) | 34 ms | 1,4 ms |
+| słowa 1500 tekstów w słowniku spaCy (A168) | 59 892 | 0 |
+
+Kolejność z rozdziału 9: pozycje 4, 5 i 6 są wdrożone, a filtr ML liczy wektory przez numpy, wbrew radzie z rozdziału 10: ten zysk
+pokrywa koszt A168.
+
 ## 1. Najważniejsze
 
 1. **400 znaków zawiesza maskowanie (A119).** Wzorzec współrzędnych po etykiecie „GPS” cofa się wykładniczo: każde

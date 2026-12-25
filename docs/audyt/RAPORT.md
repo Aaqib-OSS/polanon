@@ -445,10 +445,10 @@ Sha napraw z R24-R27 i R35 stoją przy pozycjach w [ZNALEZISKA.md](ZNALEZISKA.md
 
 - **Waga A:** z pozycji sprawdzonych w R23 i R28 żadna nie jest otwarta w opisanym zapisie.
 - **Waga B:** A213 (imię, które jest też słowem, przed nietypowym nazwiskiem, tylko bez modelu), A197 (rzadsze zapisy w znacznikach i SQL),
-  A110 (publikacja nie czeka na testy), A168 (słownik spaCy w pamięci).
-- **Waga C:** A198-A202 i A214-A217.
+  A110 (publikacja nie czeka na testy). A168 (słownik spaCy w pamięci) naprawiono w [R29](29-ulepszenia-wydajnosc.md).
+- **Waga C:** A198-A202, A214-A217 oraz A218-A221 z R29.
 - Pozycje pierwszej i drugiej partii bez dopisku „naprawione” w ZNALEZISKA.md pozostają otwarte. A166 i A167 odrzucono z uzasadnieniem.
-- **Wydajność:** umowa 50 KB zajmuje ok. 405 ms wobec 363 ms w R09 (ok. 11% dłużej), z czego ok. 4 punkty przybyły od R24.
+- **Wydajność:** umowa 50 KB zajmuje ok. 405 ms wobec 363 ms w R09 (ok. 11% dłużej), z czego ok. 4 punkty przybyły od R24. Po R29: 403 -> 369 ms.
 
 ### Poprzeczka
 
