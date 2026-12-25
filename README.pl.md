@@ -253,19 +253,29 @@ polanon --file umowa.docx --file aneks.pdf --file klienci.xlsx --out zamaskowane
 | Plik | Jego zamaskowana kopia |
 |---|---|
 | DOCX | Plik DOCX z formatowaniem. Wartość rozpięta na kilku fragmentach (runach) trafia do pierwszego z nich, z jego formatowaniem, a pozostałe tracą ten tekst. Maskowany jest każdy tekst w pliku, także to, co Word przechowuje, choć tego nie pokazuje: tekst usunięty przy śledzeniu zmian, kody pól, adresy linków, listy formularza, SmartArt, wykresy, znaki wodne, właściwości. Osadzone pliki, formanty, podpisy, miniatura i źródło korespondencji seryjnej są pomijane. Plik z częścią, którą Word pokazuje, a biblioteka nie umie jej przeczytać (`altChunk`), albo z DTD jest odrzucany z `MaskingUnavailableError`, a „Dokument Strict Open XML” jako `unreadable`: zapisz go najpierw jako zwykły DOCX. |
-| XLSX, XLSM | Skoroszyt maskowany komórka po komórce jednym mapowaniem. Liczba i data są czytane tak, jak pokazuje je Excel, więc maskowany jest PESEL zapisany jako liczba, także bez zgubionego zera, i data urodzenia obok etykiety albo pod nagłówkiem. Formuła zachowuje kod; maskowany jest tekst w jej cudzysłowach i liczby od ośmiu cyfr. Jej ostatni wynik zostaje dla programów, które czytają kopię, chyba że policzono go z zamaskowanej komórki: `=LEWY(A1;3)` zdradziłby kawałek nazwiska, więc taki wynik znika, aż Excel otworzy kopię i policzy go od nowa. Maskowane są też filtry, listy rozwijane, formatowanie warunkowe, scenariusze, arkusze wykresów, komentarze i linki, a także nazwy arkuszy, tabel, kolumn i komórek, za którymi idą formuły. **Kopia pliku .xlsm nie ma makr, formantów ani wstążki.** „Arkusz Strict Open XML” jest odrzucany jako `unreadable`. |
-| TXT, MD, LOG, JSON, CSV, TSV | Ten sam plik w UTF-8, zamaskowany jak tekst; CSV komórka po komórce, z jego separatorem. JSON zostaje poprawny: zamaskowana liczba staje się tekstem, `"<PESEL_1>"`. |
-| PDF oraz obrazy przez OCR | Tekst, `.txt` albo `.docx`: układ strony nie jest odtwarzany. |
+| XLSX, XLSM | Skoroszyt maskowany komórka po komórce jednym mapowaniem. Liczba i data są czytane tak, jak pokazuje je Excel, więc maskowany jest PESEL zapisany jako liczba, także bez zgubionego zera, i data urodzenia obok etykiety albo pod nagłówkiem. Formuła zachowuje kod; maskowany jest tekst w jej cudzysłowach, liczby od ośmiu cyfr i data urodzenia. Jej ostatni wynik zostaje dla programów, które czytają kopię, chyba że policzono go z zamaskowanej komórki: `=LEWY(A1;3)` zdradziłby kawałek nazwiska, więc taki wynik znika, i to z każdej komórki, którą wypełnia formuła tablicowa, aż Excel otworzy kopię i policzy go od nowa. Maskowane są też filtry, listy rozwijane, formatowanie warunkowe, scenariusze, arkusze wykresów, komentarze i linki, a także nazwy arkuszy, tabel, kolumn i komórek, za którymi idą formuły. **Kopia pliku .xlsm nie ma makr, formantów ani wstążki, a żadna kopia nie ma kształtów i pól tekstowych;** mówi o tym ostrzeżenie w logu. „Arkusz Strict Open XML” jest odrzucany jako `unreadable`. |
+| TXT, MD, LOG, JSON, CSV, TSV | Ten sam plik w UTF-8, zamaskowany jak tekst; CSV komórka po komórce, z jego separatorem. JSON zostaje poprawny: zamaskowana liczba staje się tekstem, `"<PESEL_1>"`, także w pliku z osobnym rekordem w każdym wierszu. PESEL, który stracił zero, jest maskowany w CSV i JSON tak samo jak w skoroszycie. |
+| PDF oraz obrazy przez OCR | Tekst, `.txt` albo `.docx`: układ strony nie jest odtwarzany. Wyrazy podzielone na końcu wiersza są łączone, a dwie kolumny czytane jedna po drugiej. Pola formularza i notatki na stronie stoją po jej tekście. |
 
 Każdy plik jest maskowany jako jeden tekst, więc wartość rozpoznana w dowolnym miejscu jest
-maskowana wszędzie, także przed miejscem, w którym ją rozpoznano. Kto napisał, zmienił albo
+maskowana wszędzie, także przed miejscem, w którym ją rozpoznano. Numer wpisany po jednej cyfrze w
+kratki tabeli jest w każdym z tych plików jedną wartością: token trafia do pierwszej kratki, a
+pozostałe są opróżniane. Kto napisał, zmienił albo
 skomentował dokument, jest usuwane, a nie maskowane. Tabela przestawna przechowuje kopię wszystkich
 wierszy źródłowych, więc w zamaskowanym skoroszycie jej nie ma, a jej komórki zostają jako
 wartości; wykres porzuca swoje kopie komórek i przy otwarciu pliku czyta zamaskowane. Łącze do innego
-skoroszytu traci ścieżkę i zachowane z niego komórki. Obrazy w dokumencie i nazwy plików zostają bez
-zmian. Wszystko inne jest maskowane, pomijane albo powoduje odrzucenie pliku, a nigdy nie jest
+skoroszytu traci ścieżkę i zachowane z niego komórki. Obrazy w dokumencie zostają bez
+zmian; obraz nazwany czyimś nazwiskiem dostaje w kopii pliku DOCX inną nazwę. Wszystko inne jest maskowane, pomijane albo powoduje odrzucenie pliku, a nigdy nie jest
 kopiowane bez czytania: co dzieje się z którą częścią, mówi
 [model zagrożeń](https://github.com/boromat/polanon/blob/main/docs/THREAT_MODEL.md#masked-copies-of-office-files).
+
+`extract_text` podaje DOCX w jego własnej kolejności: tabele tam, gdzie stoją, pola tekstowe,
+kontrolki i tekst wstawiony przy śledzeniu zmian, a nagłówki, stopki i przypisy na końcu.
+Komentarzy, właściwości i usuniętego tekstu w nim nie ma. O tym, co plik pokazuje, a czego
+biblioteka nie czyta, mówi ostrzeżenie w logu: o wykresie i SmartArt w DOCX, o formularzu XFA w PDF
+i o stronie PDF, która jest obrazem, gdy nie ma OCR; taką stronę oznacza też sam tekst. PDF bez
+tekstu i bez obrazów, na przykład z literami narysowanymi jako linie, jest odrzucany jako
+`unreadable`, gdy OCR jest zainstalowany, a bez niego jako `ocr_unavailable`.
 
 Plik dostaje te same zabezpieczenia co plik przesłany na serwer: plik Office, który deklaruje, że
 rozpakuje się do ponad 200 MB albo ponad 64 MB XML czytanego w całości, jest odrzucany bez
@@ -276,7 +286,7 @@ Debianie i Ubuntu albo instalator tesseracta dla Windows z zaznaczonym językiem
 
 Tak samo z powodem `unpacks_too_large` odrzucany jest plik, który każe zbudować dużo więcej, niż sam
 zawiera: maskowany skoroszyt z ponad 1 000 000 komórek albo ze scaleniami i linkami na ponad 250 000
-komórek, DOCX z ponad 2 000 000 elementów XML, DOCX czytany jako tekst z komórką szerszą niż 16 384
+komórek, albo z formułą wspólną, która we wszystkich komórkach daje ponad 10 milionów znaków, DOCX z ponad 2 000 000 elementów XML, DOCX czytany jako tekst z komórką szerszą niż 16 384
 kolumny oraz każdy z tych plików, gdy jego tekst ma ponad 20 milionów znaków.
 
 ## Strumieniowanie

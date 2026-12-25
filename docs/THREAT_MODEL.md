@@ -122,10 +122,13 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   [Masked copies of Office files](#masked-copies-of-office-files), which also names what stays. A
   scan is masked as well as OCR reads it: a PESEL it misreads fails its checksum and goes out as
   read, unless its label stands right before it.
-- **A PESEL that lost its zero outside a workbook.** Excel drops the first zero of a PESEL it reads as
-  a number. `polanon.docs` puts it back in an XLSX or XLSM file only: the ten digits it leaves in a CSV
-  or JSON file, or in pasted text, are no PESEL to any rule and go out as they are, under a heading
-  "PESEL" too.
+- **A PESEL that lost its zero in running text.** Excel drops the first zero of a PESEL it reads as a
+  number. `polanon.docs` puts it back in a cell of a workbook or a CSV file and in a value of a JSON
+  file, and the Haystack masker in `meta`. In pasted text, a text file, a DOCX or a PDF the ten
+  digits it leaves are no PESEL to any rule and go out as they are, after the word "PESEL" too.
+- **A value the layout of a PDF takes apart in other ways.** Two columns, words broken at the end of a
+  line and digits set apart are put together. Three columns, and a word broken at the end of a page,
+  are not.
 - **An allowlist that is too generous.** A name on the allowlist reaches the provider whenever a
   model or the judge takes it for a name. The list cannot release an identifier, an e-mail address,
   a denylisted word or a value that already has a token; a client's name added to it is sent.
@@ -254,7 +257,7 @@ of the file that it cannot read is left out of the copy, or has the whole file r
 | Charts, SmartArt, equations, settings, styles, theme, custom XML, properties and any other XML | masked, every text and attribute; a masked point of a chart's numbers is removed |
 | Authors, initials, logins of editors, the date a date picker keeps | cleared |
 | Targets of links | masked |
-| Pictures, embedded fonts | copied as they are |
+| Pictures, embedded fonts | copied as they are; a picture whose name is masked gets another one |
 | SVG pictures | left out; Word shows the PNG kept beside each |
 | Embedded files and OLE objects, a chart's workbook, ActiveX controls, macros, printer settings | left out; the picture of an embedded object stays |
 | Thumbnail, digital signatures, path of the template, mail merge source and query, binary data of fields and properties | left out |
@@ -265,15 +268,17 @@ of the file that it cannot read is left out of the copy, or has the whole file r
 | Part of a workbook | In the copy |
 |---|---|
 | Cells, comments, headers, footers, links | masked |
-| Formulas | texts in quotes and numbers of eight digits or more are masked; the rest of the code stays |
+| Formulas | texts in quotes, numbers of eight digits or more, and a date that its row, its column or another cell tells is a birth date are masked; the rest of the code stays |
+| Results of formulas, also in the cells an array formula fills beside its own | left out when worked out from a masked cell |
 | Titles of sheets, names of cells and tables, columns of tables | masked, and the formulas that use them follow; the name of a cell or a table cannot hold a `<`, so it becomes `OSOBA_1`, which restoring leaves as it is |
 | Filters, drop-down lists, conditional formatting, scenarios, chart sheets, number formats, cell styles, theme, properties | masked, every text |
-| Authors, users of scenarios, code names, filters by date | cleared |
+| Authors, users of scenarios, code names, filters by date and of a column of birth dates | cleared |
 | Links to other workbooks | the path and the cells kept from them are left out |
 | Pivot tables, a chart's copies of cells | left out |
 | Macros, form controls, ActiveX, the ribbon | left out, with a warning in the log; an .xlsm stays an .xlsm |
 | Pictures | copied as they are |
-| Anything else openpyxl does not write, such as shapes, text boxes and slicers | not in the copy |
+| Shapes and text boxes | left out, with a warning in the log |
+| Anything else openpyxl does not write, such as slicers | not in the copy |
 
 What stays in the clear, or may:
 
@@ -282,14 +287,12 @@ What stays in the clear, or may:
 - **What no guard recognises.** Every place is read, but by the same rules as any text: a login in
   the title of a control or a surname alone in a drop-down list may go out, as it would in a letter.
 - **A value that looks like markup.** In an attribute of Word's own that is not known to hold text,
-  one word in lowercase, a number of up to ten digits, a colour and a moment pass unread, and so do
-  the names of fonts and the ids of styles. Word keeps no text there; a file made to hide some can.
-- **Names of parts inside the archive**, such as `word/media/image1.png`, and file names.
-- **Short numbers and dates in the code of a formula**, `=DATE(1985,3,12)`, and dates that a filter
-  or a rule keeps as Excel's count of days.
-- **The cells an array formula fills beside its own.** They are kept as values, and
-  `=LEFT(A1:A9,3)` leaves pieces of names there. The result of any other formula is left out when it
-  was worked out from a masked cell.
+  one word in lowercase, a number of up to eight digits, a colour and a moment pass unread, and so
+  do the names of fonts, the ids of styles and the ids of nine and ten digits Word draws at random.
+  Word keeps no text there; a file made to hide some can.
+- **File names**, and the names of the XML parts inside the archive.
+- **Short numbers in the code of a formula, and a date nothing says is a birth date**: a
+  `=DATE(1985,3,12)` with no label in its row or column, and a rule for a date no cell holds.
 
 ## The gateway
 

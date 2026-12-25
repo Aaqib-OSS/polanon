@@ -243,24 +243,34 @@ polanon --file umowa.docx --file aneks.pdf --file klienci.xlsx --out zamaskowane
 | File | Its masked copy |
 |---|---|
 | DOCX | A DOCX file with its formatting. A value that runs across several runs goes into the first run's formatting, and the others lose that text. Every text in the file is masked, also what Word keeps without showing it: text deleted with changes tracked, field codes, link targets, the lists of a form, SmartArt, charts, watermarks, properties. Embedded files, controls, signatures, the thumbnail and the mail merge source are left out. A file with a part that Word shows and this library cannot read (`altChunk`), or with a DTD, is refused with `MaskingUnavailableError`; a "Strict Open XML Document" as `unreadable`: save it as an ordinary DOCX first. |
-| XLSX, XLSM | A workbook masked cell by cell with one mapping. A number and a date are read as Excel shows them, so a PESEL kept as a number is masked, also one that lost its zero, and so is a birth date beside its label or under its heading. A formula keeps its code; the text in its quotes and its numbers of eight digits or more are masked. Its last result stays for programs that read the copy, unless it was worked out from a masked cell: `=LEFT(A1,3)` would give away a piece of the name, so it is left out until Excel opens the copy and works it out again. Filters, drop-down lists, conditional formatting, scenarios, chart sheets, comments and links are masked as well, and so are the names of sheets, tables, columns and cells, which the formulas follow. **The copy of an .xlsm has no macros, controls or ribbon.** A "Strict Open XML Spreadsheet" is refused as `unreadable`. |
-| TXT, MD, LOG, JSON, CSV, TSV | The same file in UTF-8, masked as text; a CSV cell by cell, with its delimiter. JSON stays valid: a number that is masked becomes a string, `"<PESEL_1>"`. |
-| PDF, and pictures by OCR | Text, `.txt` or `.docx`: the layout is not rebuilt. |
+| XLSX, XLSM | A workbook masked cell by cell with one mapping. A number and a date are read as Excel shows them, so a PESEL kept as a number is masked, also one that lost its zero, and so is a birth date beside its label or under its heading. A formula keeps its code; the text in its quotes, its numbers of eight digits or more and a birth date in it are masked. Its last result stays for programs that read the copy, unless it was worked out from a masked cell: `=LEFT(A1,3)` would give away a piece of the name, so it is left out, in every cell an array formula fills, until Excel opens the copy and works it out again. Filters, drop-down lists, conditional formatting, scenarios, chart sheets, comments and links are masked as well, and so are the names of sheets, tables, columns and cells, which the formulas follow. **The copy of an .xlsm has no macros, controls or ribbon, and no copy has shapes or text boxes;** a warning in the log says so. A "Strict Open XML Spreadsheet" is refused as `unreadable`. |
+| TXT, MD, LOG, JSON, CSV, TSV | The same file in UTF-8, masked as text; a CSV cell by cell, with its delimiter. JSON stays valid: a number that is masked becomes a string, `"<PESEL_1>"`, also in a file with a record in every line. A PESEL that lost its zero is masked in CSV and JSON as it is in a workbook. |
+| PDF, and pictures by OCR | Text, `.txt` or `.docx`: the layout is not rebuilt. Words broken at the end of a line are joined, and two columns are read one after the other. The fields of a form and the notes on a page follow its text. |
 
 Each file is masked as one text, so a value recognised anywhere in it is masked everywhere in it,
-also before the place it was recognised. Who wrote, changed or commented on a document is cleared
+also before the place it was recognised. A number written one digit in a box, in a table of any of
+these files, is one value: its token goes into the first box and the others are emptied. Who wrote, changed or commented on a document is cleared
 rather than masked. A pivot table keeps a copy of all its source rows, so it is left out of the
 masked workbook and its cells stay as values; a chart drops its copies of the cells and reads the
 masked ones when the file is opened. A link to another workbook loses its path and the cells kept
-from it. Pictures inside a document and file names stay as they are. Everything else is masked, left
+from it. Pictures inside a document stay as they are; one named after a person gets another name in
+the copy of a DOCX. Everything else is masked, left
 out or has the file refused, never copied unread: the
 [threat model](https://github.com/boromat/polanon/blob/main/docs/THREAT_MODEL.md#masked-copies-of-office-files)
 says which, part by part.
 
+`extract_text` gives a DOCX in its own order, with tables where they stand, text boxes, controls and
+text inserted with changes tracked, and its headers, footers and notes at the end. Comments,
+properties and deleted text are not in it. What a file shows and this does not read is said in a
+warning in the log: a chart or SmartArt in a DOCX, an XFA form in a PDF, and a page of a PDF that is
+a picture where OCR is not installed, which the text marks as well. A PDF with neither text nor
+pictures, such as one with its letters drawn as lines, is refused as `unreadable` where OCR is
+installed, and as `ocr_unavailable` where it is not.
+
 A file gets the safeguards an upload to a server would: an Office file that declares it unpacks
 past 200 MB, or past 64 MB of XML read whole, is refused unread, and so is one that asks for far more
 than it holds: a masked workbook with over 1,000,000 cells, or merged ranges and links over 250,000
-of them, a DOCX of over 2,000,000 XML elements, a DOCX read as text with a cell 16,384 columns wide,
+of them, or a formula that cells share when it comes to over 10 million characters in them, a DOCX of over 2,000,000 XML elements, a DOCX read as text with a cell 16,384 columns wide,
 and either file when its text comes to over 20 million characters. The reason is
 `unpacks_too_large`. A picture of more than 50 million
 pixels is not given to OCR, and a damaged file is reported as unreadable without quoting it. OCR

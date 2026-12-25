@@ -9,6 +9,16 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Changed
 
+- **`extract_text` reads all that Word shows, in its order.** Headers, footers, notes, text boxes,
+  content controls, tables in tables and text inserted with changes tracked were left out without a
+  word, and tables came after all the paragraphs. **The text of a DOCX is longer for it, and in
+  another order;** a chart, SmartArt or an `altChunk`, which are not read, are named in a warning.
+- **A PDF is read as its reader sees it.** A page that is a picture is read by OCR beside pages with
+  text, and marked and logged where there is no OCR; the fields of a form, the notes on a page and
+  every page of a TIFF are read too. A word broken at the end of a line, a name in one of two columns
+  and a number with its digits set apart are put together, so they are masked. A PDF of drawings
+  alone no longer gives an empty copy: it is refused as `unreadable`. Reading a page takes about
+  twice as long, some 7 ms.
 - **A masked DOCX or workbook holds nothing that was not read.** `mask_file` listed the places to
   mask and copied the rest, so a form's list, SmartArt, a chart, an equation, a watermark, a mail
   merge query, a filter, a drop-down list, a scenario, a chart sheet and the cells of a linked
@@ -43,6 +53,20 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Fixed
 
+- **A PESEL that lost its zero is masked in CSV and JSON files,** as in a workbook, and in the `meta`
+  of a Haystack document, where one kept as `Decimal`, bytes or a number of numpy is masked too. Ten
+  digits that would be born after 2099, such as a moment in seconds, are no PESEL.
+- **A number written one digit in a box is one value.** In a table of a DOCX, a workbook or a CSV file
+  the digits went out one by one. The token goes into the first box and the others are emptied.
+- **The cells an array formula fills hold nothing worked out from a masked cell.** `=RIGHT(A1:A2,4)`
+  left "owak" in the cell under its own.
+- **More small files that ask for much are refused:** a worksheet kept in `xl/media/`, and a long
+  formula that thousands of cells share.
+- **More of an Office file is read:** a birth date in the code of a formula, a number spelled in a
+  number format or as `_x0035_`, a value that the name of its element in custom XML names, a long
+  number in an attribute for a size, and the name of a picture. A DTD is refused in any part and
+  encoding, and a workbook that loses its shapes says so in the log.
+- **A JSON file with a record in every line stays JSON,** each number that is masked a string.
 - **A field of a call is masked in any shape and place.** An object in `arguments`, `output` or
   `content` of a Responses API item, a text in `reasoning.content`, `instructions` as a list, `prompt` as
   a text, and a field with a known name in a block that does not have it, such as `output` beside a
