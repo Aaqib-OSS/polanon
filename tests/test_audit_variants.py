@@ -4,6 +4,7 @@ Each test fails on the code before it, with invented data only. The numbers are 
 ``docs/audyt/ZNALEZISKA.md``.
 """
 
+import hashlib
 import json
 import socket
 import threading
@@ -12,7 +13,7 @@ import time
 import httpx
 import pytest
 
-from polanon import Anonymizer, MaskedTurn, default_guards
+from polanon import Anonymizer, MaskedTurn, default_guards, tokens_in
 from polanon.gateway.app import Gateway, GatewayConfig
 
 ANONYMIZER = Anonymizer(default_guards(with_ner=False))
@@ -256,3 +257,35 @@ def test_a176_a_connection_that_keeps_calling_is_not_closed():
 )
 def test_a177_the_forms_of_a_surname_that_loses_its_vowel_are_masked(surname, form):
     assert form not in masked(f"Klient: Paweł {surname}. Pismo do {form} wysłano.")
+
+
+# --- findings of R19-R22 that had no test of their own ---
+
+
+def test_a32_the_mapping_of_each_passage_holds_what_that_passage_masks():
+    from polanon import Pseudonyms, mask_chunks
+
+    texts = ["Klient Jan Kowalski", "bez danych", "umowa Jana Kowalskiego, PESEL 44051401359"]
+    stable = Anonymizer(
+        default_guards(with_ner=False), pseudonyms=Pseudonyms(hashlib.sha256(b"test").digest())
+    )
+    result = mask_chunks(stable, texts)
+    for text, out, mapping in zip(texts, result.texts, result.mappings, strict=True):
+        assert set(mapping) == set(tokens_in(out))
+        assert all(value in text for value in mapping.values())
+
+
+def test_a102_the_help_says_that_an_argument_is_seen_by_others(capsys):
+    from polanon.__main__ import main
+
+    with pytest.raises(SystemExit):
+        main(["mask", "--help"])
+    assert "process" in " ".join(capsys.readouterr().out.split())
+
+
+def test_a164_ci_runs_every_test_of_documents():
+    from pathlib import Path
+
+    root = Path(__file__).parents[1]
+    workflow = root.joinpath(".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "tests/test_docs_*.py" in workflow
