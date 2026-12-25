@@ -6,7 +6,7 @@ surname in the nominative after the name was masked in another case: "Lis" and "
 "Grzegorzem Lisem". A handle is the account: once "github.com/jkowalski" is masked, "jkowalski" in
 a JSON field, after "@" or in "jkowalski.github.io" is the same account. The pipeline treats such
 a part as a known value of the same type, so it is masked wherever it stands, by the rules every
-known value follows.
+known value follows. "12 i 14 maja 1985", masked as one birth date, is two: "12 maja 1985" as well.
 
 The cases of a surname that do not begin with it and that its stem gives, "Wróbla" after "Paweł
 Wróbel", "Koziołowi" after "Adam Kozieł", "Dudzie" after "Anna Duda", and "Kozieł" after "Adama
@@ -43,7 +43,7 @@ from polanon.guards.names_pl import (
     person_name_parts,
     surname_forms,
 )
-from polanon.guards.recognizers_pl import profile_handle
+from polanon.guards.recognizers_pl import dates_of_one_value, profile_handle
 
 #: A handle shorter than this is not masked on its own: "jk" or "ab" stand for nobody in prose.
 MIN_HANDLE_LENGTH = 4
@@ -157,6 +157,8 @@ def _parts_and_forms(
             and fold(handle).replace("-", "") not in _WELL_KNOWN_HANDLES
         ):
             return (handle,), (), ()
+    if entity_type == "BIRTH_DATE":
+        return tuple(dates_of_one_value(value)), (), ()
     return _shorter_numbers(value, entity_type), (), ()
 
 

@@ -1,4 +1,5 @@
-"""Names and birth dates the rules left readable: A155, A156, A182 and A184 of the audit.
+"""Names and birth dates the rules left readable: A155, A156, A182, A184 and A193-A195 of
+the audit.
 
 Each finding has cases that fail on the code before it, and texts of the same shape that must stay
 readable. Invented data only. The numbers are those of ``docs/audyt/ZNALEZISKA.md``.
@@ -9,6 +10,7 @@ import time
 import pytest
 
 from polanon import Anonymizer, default_guards
+from polanon.guards import recognizers_pl
 
 ANONYMIZER = Anonymizer(default_guards(with_ner=False))
 
@@ -268,3 +270,82 @@ def test_a184_a_family_is_masked_after_one_of_its_people(name, text, form):
 )
 def test_a184_a_town_and_an_animal_stay(name, text):
     assert masked(f"Klient: {name}. {text}").endswith(text)
+
+
+# --- A193: days that share a month and a year ---
+
+
+@pytest.mark.parametrize(
+    ("text", "dates"),
+    [
+        ("urodzeni {}", "12 i 14 maja 1985"),
+        ("Klienci urodzeni {} r. mieszkają razem.", "12 i 14 maja 1985"),
+        ("Anna i Jan, ur. {}, zam. w Radomiu", "12 oraz 14 maja 1985"),
+        ("URODZENI {}", "12 I 14 MAJA 1985"),
+        ("dzieci urodzone {}", "12, 13 i 14 maja 1985"),
+        ("urodzeni {}", "12, 14 maja 1985"),
+        ("urodzeni {}", "12 i 14.05.1985"),
+        ("urodzeni {}", "12.03 i 14.05.1985"),
+        ("bliźnięta urodzone {}", "31 maja i 1 czerwca 1985"),
+        ("Daty urodzenia: {}", "12/14 maja 1985"),
+        ("W dniach {} urodzili się Jan i Anna.", "12 i 14 maja 1985"),
+        ("born {}", "12 and 14 May 1985"),
+        ("Data urodzenia:\n- {}\n- 3 lipca 1987", "12 i 14 maja 1985"),
+        ("| Dzieci | Data urodzenia |\n|---|---|\n| Jan i Anna | {} |", "12 i 14 maja 1985"),
+        ("urodzeni 3 lipca 1987 oraz {}", "12 i 14 maja 1985"),
+    ],
+)
+def test_a193_days_with_one_month_and_year_are_masked_as_one_date(text, dates):
+    found = masked(text.format(dates))
+    assert dates not in found
+    assert not any(digits in found for digits in ("12", "14", "31", "1985", "1987"))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "12 i 14 maja",
+        "urodzeni 12 i 14 maja",
+        "urodzeni 12 i 14 maja, umowa z 3 czerwca 2024",
+        "kup 12 i 14 bułek",
+        "dzieci urodzone, 12 i 14 bułek",
+        "Spotkania 12 i 14 maja 2024.",
+        "Strony 12 i 14 umowy z 3 maja 2024",
+        "urodzeni w sali 12 i 14, 3 maja 2024 podpisali umowę",
+    ],
+)
+def test_a193_days_of_no_birth_stay(text):
+    assert masked(text) == text
+
+
+def test_a193_a_room_before_a_birth_date_stays():
+    assert masked("Sala 5, 14 maja 1985 urodził się syn.").startswith("Sala 5, <DATA")
+
+
+@pytest.mark.parametrize(
+    ("dates", "apart"),
+    [
+        ("12 i 14 maja 1985", ("12 maja 1985", "14 maja 1985")),
+        ("12 i 14.05.1985", ("12.05.1985", "14.05.1985")),
+        ("12 maja i 14 czerwca 1985", ("12 maja 1985", "14 czerwca 1985")),
+        ("12.03. i 14.05.1985", ("12.03.1985", "14.05.1985")),
+    ],
+)
+def test_a193_each_of_the_dates_is_masked_where_the_text_says_it_again(dates, apart):
+    found = masked(f"urodzeni {dates}. Pierwsze: {apart[0]}, drugie: {apart[1]}, pokoje 12 i 14.")
+    assert "1985" not in found
+    assert found.endswith("pokoje 12 i 14.")
+
+
+def test_a193_a_single_date_has_no_dates_in_it():
+    assert recognizers_pl.dates_of_one_value("12 maja 1985") == []
+    assert recognizers_pl.dates_of_one_value("1985-05-12") == []
+    assert recognizers_pl.dates_of_one_value("12.05.1985") == []
+
+
+@pytest.mark.parametrize("piece", ["12, ", "12 i ", "12 maja i ", "12/", "12.03 i "])
+def test_a193_a_long_run_of_days_is_read_in_linear_time(piece):
+    masked("warm up")
+    started = time.perf_counter()
+    ANONYMIZER.anonymize_sync("urodzeni " + piece * (20_000 // len(piece)))
+    assert time.perf_counter() - started < 5

@@ -569,6 +569,25 @@ _BIRTH_DATE_VALUE = (
     r"|(?:19|20)\d\d[./-]\d{1,2}[./-]\d{1,2}"
     r"|(?:0?[1-9]|[12]\d|3[01])(?P<between>[.\-/])(?:0?[1-9]|1[0-2])(?P=between)\d{2}"
 )
+#: Days in front of a date that lend them its year and mostly its month too: "12 i 14 maja 1985",
+#: "12, 13 oraz 14.05.1985", "12 maja i 14 czerwca 1985", "12/13 maja 1985". They are one value
+#: with that date: "12" as a value of its own would be masked as every 12 of the conversation.
+_DAY = r"(?:[12]\d|3[01]|0?[1-9])(?!\d)"
+_LENT_DAY = (
+    rf"{_DAY}(?:-?go\b|(?:st|nd|rd|th)\b)?"
+    rf"(?:[ ]+(?i:{_MONTHS}|{_EN_MONTHS})\b|\.(?:1[0-2]|0?[1-9])\b\.?)?"
+)
+_LENDING_DATE = (
+    rf"{_DAY}(?:(?:-?go)?\s+(?i:{_MONTHS})\s+"
+    rf"|(?:st|nd|rd|th)?\s+(?i:{_EN_MONTHS})\.?,?\s+|\.\s?(?:0?[1-9]|1[0-2])\.\s?)(?:19|20)\d\d"
+)
+_DAYS_JOINED = r"(?:\s+(?i:i|oraz|lub|albo|and|or|und)\s+|[ ]?[/\u2013-][ ]?)"
+_DAYS_OF_ONE_DATE = (
+    rf"(?:{_LENT_DAY}(?:{_DAYS_JOINED}|,\s*)){{0,9}}{_LENT_DAY}{_DAYS_JOINED}{_LENDING_DATE}"
+)
+#: The same with a comma alone before the last day, "urodzeni 12, 14 maja 1985". Only after the
+#: words for a birth: in "Sala 5, 14 maja 1985 urodził się Jan" the 5 is no day.
+_LISTED_DAYS = rf"(?:{_LENT_DAY}(?:{_DAYS_JOINED}|,\s*)){{1,10}}{_LENDING_DATE}"
 #: Words that introduce a birth date: "ur.", "urodzona", "data urodzenia:", "DOB", "geb.", and
 #: the names code gives them, "birthday", "birth_date" or "dateOfBirth".
 _BIRTH_LABEL = (
@@ -605,7 +624,7 @@ _NEXT_BIRTH_DATE = re.compile(
     rf"{_AFTER_DATE}(?:[ \t\u00a0]*(?P<comma>[,;])(?:[ \t\u00a0]*(?P<and>(?i:i|oraz|and|und)\b))?"
     r"|[ \t\u00a0]+(?P<or>(?i:i|oraz|and|und)\b))\s{1,4}(?i:(?:w[ ]+)?dniu[ ]+|dnia[ ]+)?"
     rf"(?P<name>{_NAME_PART}(?:[ ]+{_NAME_PART})?[ ]*[:\u2013-]?[ ]+)?"
-    rf"(?P<value>{_BIRTH_DATE_VALUE})(?!\d)"
+    rf"(?P<value>{_DAYS_OF_ONE_DATE}|{_BIRTH_DATE_VALUE})(?!\d)"
 )
 #: What may follow the last date of a list: its end, or where the people live. "ur. 12.03.1985
 #: i 14.05.2024 zatrudniony" goes on with a date of something else.
@@ -632,7 +651,7 @@ _NOBODYS_BIRTH = (
 )
 _BIRTH_DATE_BEFORE = re.compile(
     r"(?P<day>(?i:\bw[ \u00a0]+dniu[ \u00a0]+))?(?<![\w./-])"
-    rf"(?P<value>{_BIRTH_DATE_VALUE})(?!\d)"
+    rf"(?P<value>{_DAYS_OF_ONE_DATE}|{_BIRTH_DATE_VALUE})(?!\d)"
     r"(?:[ \t\u00a0]*(?i:r\.|(?:roku|rok|r)\b))?"
     r"(?:"
     rf"(?:,?{_SPACED}(?i:we?)[ ]+{_TOWN},?)?"
@@ -1239,7 +1258,7 @@ PATTERNS: list[Rule] = [
             rf"{_BIRTH_WORDS}{_BIRTH_WHOSE}[\"']?\s*(?:[:=-]\s*)?[\"']?{_BIRTH_PLACE}(?:odpowiednio\s+)?"
             r"(?i:(?:w\s+)?dniu\s+|dnia\s+|dn\.\s*|on\s+|am\s+)?"
             # and 19850312, as databases keep a date
-            rf"(?P<value>{_BIRTH_DATE_VALUE}|(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?!\d)"
+            rf"(?P<value>{_LISTED_DAYS}|{_BIRTH_DATE_VALUE}|(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?!\d)"
         ),
         None,
     ),
@@ -1943,7 +1962,7 @@ class RegexGuard(Guard):
 #: What the value of a field must look like, when the name of the field says what it holds. The
 #: check digit is not asked for, as it is not after the same label in a sentence.
 _FIELD_VALUES: dict[str, re.Pattern[str]] = {
-    "BIRTH_DATE": re.compile(rf"({_BIRTH_DATE_VALUE}|(?:19|20)\d{{6}})(?!\d)"),
+    "BIRTH_DATE": re.compile(rf"({_LISTED_DAYS}|{_BIRTH_DATE_VALUE}|(?:19|20)\d{{6}})(?!\d)"),
     "PESEL": re.compile(r"(\d(?:[ -]?\d){10}|[1-9]\d{7,9})(?![ -]?\d)"),
     "NIP": re.compile(r"((?:PL ?)?\d(?:[ -]?\d){9})(?![ -]?\d)"),
     "KRS": re.compile(r"(\d{5,10})(?!\d)"),
@@ -2057,7 +2076,7 @@ _BIRTH_COLUMN = re.compile(
 _DATE_COLUMN = re.compile(r"(?i:\b(?:dat[ay]|date|termin)\b)")
 #: A cell that is one date, with the time a database or a spreadsheet adds to it.
 _DATE_CELL = re.compile(
-    rf"\s*({_DATE_VALUE}|\d{{4}}[./]\d{{2}}[./]\d{{2}}|\d{{1,2}}[.\-/]\d{{1,2}}[.\-/]\d{{2}})"
+    rf"\s*({_DAYS_OF_ONE_DATE}|{_DATE_VALUE}|\d{{4}}[./]\d{{2}}[./]\d{{2}}|\d{{1,2}}[.\-/]\d{{1,2}}[.\-/]\d{{2}})"
     r"(?:[T ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?\s*"
 )
 #: An item of a list under "Data urodzenia:" that is one date, maybe with whose it is: "- 12.03.1985
@@ -2065,7 +2084,7 @@ _DATE_CELL = re.compile(
 _DATE_ITEM = re.compile(
     r"[ \t]*(?:[-*+\u2022\u2013\u2014]|\d{1,2}[.)])[ \t]+"
     rf"(?P<name>{_NAME_PART}(?:[ ]+{_NAME_PART})?[ ]*[:,\u2013-]?[ ]+)?"
-    rf"(?P<value>{_BIRTH_DATE_VALUE})(?!\d){_AFTER_DATE}[ \t]*[,;.]?[ \t]*"
+    rf"(?P<value>{_DAYS_OF_ONE_DATE}|{_BIRTH_DATE_VALUE})(?!\d){_AFTER_DATE}[ \t]*[,;.]?[ \t]*"
 )
 #: The longest cell read as the heading of a column, and more columns than any sheet has.
 _LONGEST_HEADING = 60
@@ -2152,6 +2171,33 @@ def _names_a_person(words: str) -> bool:
 _BIRTH_DATE_AFTER_LABEL = next(
     pattern for entity_type, pattern, _ in PATTERNS if entity_type == "BIRTH_DATE"
 )
+
+
+#: The parts of a day and its date in "12 maja i 14 czerwca 1985": the day, its month if it has
+#: one, and the year of the last.
+_DATE_PARTS = re.compile(
+    rf"(?P<day>{_DAY})(?:-?go\b|(?:st|nd|rd|th)\b)?"
+    rf"(?P<month>\s+(?i:{_MONTHS}|{_EN_MONTHS})\b\.?,?|\.\s?(?:1[0-2]|0?[1-9])\b\.?)?(?P<year>\s*\d{{4}}$)?"
+)
+
+
+def dates_of_one_value(value: str) -> list[str]:
+    """Return the dates of days that share a year: "12 maja 1985" and "14 maja 1985".
+
+    Of "12 i 14 maja 1985", masked as one value, so that each date is masked on its own as well
+    where the text says it again. Nothing for a value that is a single date.
+    """
+    days = list(_DATE_PARTS.finditer(value))
+    if len(days) < 2 or days[-1]["year"] is None or days[-1]["month"] is None:
+        return []
+    dates = []
+    for day in days:
+        month = (day["month"] or days[-1]["month"]).strip()
+        if month.startswith("."):
+            dates.append(f"{day['day']}.{month.strip('. ')}.{days[-1]['year'].strip()}")
+        else:
+            dates.append(f"{day['day']} {month} {days[-1]['year'].strip()}")
+    return dates
 
 
 def _birth_dates_in_a_list(text: str) -> Iterator[tuple[int, int]]:
