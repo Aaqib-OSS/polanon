@@ -129,7 +129,9 @@ class _TokenAllocator:
         self._taken = (
             None if pseudonyms is None else owner_lookup(pseudonyms, self._mapping, type_of)
         )
-        for token, value in existing_mapping.items():
+        # A store may give the mapping back in another order, and the oldest token of a person is
+        # the one with the lowest number in any.
+        for token, value in sorted(existing_mapping.items(), key=_age):
             holder = surname_holder(token)
             if holder is not None:
                 self._reserve(holder)  # the number stays the person's, whatever the mapping lost
@@ -317,6 +319,14 @@ class _TokenAllocator:
 #: The order a surname's cases are written in when one form is several: the surname as the kept
 #: form writes it first, then the cases as Polish grammars list them.
 _CASE_ORDER: list[str | None] = [None, *CASE_NAMES]
+
+
+def _age(entry: tuple[str, str]) -> int:
+    """The number of a mapping's token, which tells the order numbered tokens were given in."""
+    match = TOKEN_RE.fullmatch(entry[0])
+    if match is None or len(match["n"]) > _COUNTED_DIGITS:
+        return 10**_COUNTED_DIGITS
+    return int(match["n"])
 
 
 def _base(token: str) -> str:

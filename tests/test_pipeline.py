@@ -953,3 +953,15 @@ def test_a162_the_surname_of_two_people_is_still_nobody_s():
     anonymizer = Anonymizer(default_guards(with_ner=False))
     masked = anonymizer.anonymize_sync("Anna Nowak i Jan Nowak. Podpisano: Nowak").anonymized
     assert masked == "<OSOBA_1> i <OSOBA_2>. Podpisano: <OSOBA_3>"
+
+
+def test_a162_the_order_a_store_gives_the_mapping_back_in_changes_nothing():
+    """The oldest token of a person is told by its number, not by its place in the mapping."""
+    from polanon import default_guards
+
+    anonymizer = Anonymizer(default_guards(with_ner=False))
+    first = anonymizer.anonymize_sync("ANNĄ NOWAK Anna Nowak")
+    assert list(first.mapping) == ["<OSOBA_1>", "<OSOBA_2>"]
+    turned = dict(reversed(first.mapping.items()))
+    for mapping in (first.mapping, turned):
+        assert anonymizer.anonymize_sync("Nowak", mapping).anonymized == "<OSOBA_1:nazwisko>"
