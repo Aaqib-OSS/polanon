@@ -125,3 +125,27 @@ A83 | `index_chunks` na ustępach ciętych co N znaków zostawia w indeksie koń
 A84 | PDF z połówką pary zastępczej kończy `mask_file` surowym `UnicodeEncodeError` zamiast `UnsupportedFileError` | C | polanon/docs/mask.py:315, polanon/docs/mask.py:58 | [odtworzone] | `dokumenty wrogie`, „PDF z połówką emoji”
 A85 | Dokumenty Haystacka różne tylko formą nazwiska, także o własnych `id`, dostają ten sam `id` i mogą się nadpisać | C | polanon/integrations/haystack.py:573 | [odtworzone] | `dokumenty rag`, dwie ostatnie próby
 A86 | Numer w encji DTD wewnątrz DOCX trafia do kopii jawnie, z pustym mapowaniem | C | polanon/docs/_docx.py:90, polanon/docs/_docx.py:163 | [odtworzone] | `dokumenty wrogie`, „encja wewnętrzna”
+
+## R07 - prywatność mechanizmów
+
+Szczegóły, tabela obietnic i propozycje napraw: [07-prywatnosc.md](07-prywatnosc.md). `prywatnosc` oznacza
+`.venv312/bin/python benchmarks/prywatnosc_audytu.py`.
+
+A87 | PESEL w komórce XLSX sformatowanej jako data trafia dosłownie do ostrzeżenia openpyxl: na stderr, a z `logging.captureWarnings` do logu; `extract_text`, `mask_file` i CLI | B | polanon/docs/extract.py:362, polanon/docs/_xlsx.py:39 | [odtworzone] | `prywatnosc komunikaty`, dwie próby XLSX; `prywatnosc klucz`, ostatni wiersz
+A88 | `Anonymizer` z generatorem zamiast listy detektorów albo z `guards=[]` niczego nie maskuje, bez błędu; generator zużywa się przy sprawdzaniu w konstruktorze | B | polanon/__init__.py:373, polanon/__init__.py:379 | [odtworzone] | `prywatnosc polityka`
+A89 | `MaskingUnavailableError` ma bezpieczną treść, ale dołączoną przyczynę z wartością (magazyn indeksu, własny detektor), a docstring poleca ją do logów; `logger.exception` ją wypisze | B | polanon/index.py:268, polanon/turn.py:211, polanon/docs/_segments.py:122, polanon/types.py:21 | [odtworzone] | `prywatnosc komunikaty`, kolumna „łańcuch”
+A90 | `repr` klas `AnonymizationResult`, `MaskedChunks`, `ReplacementReport` i `StoredValue` zawiera oryginały, więc `logger.info(result)` je zapisze | B | polanon/types.py:61, polanon/index.py:52, polanon/index.py:117, polanon/report.py:45 | [odtworzone] | `prywatnosc komunikaty`, lista „repr”
+A91 | Nazwa pliku trafia do logu na INFO przy każdym skanie i każdym uszkodzonym pliku, także gdy zawiera nazwisko; SECURITY.md obiecuje logi bez wartości | B | polanon/docs/extract.py:147, polanon/docs/extract.py:303 | [odtworzone] | `prywatnosc komunikaty`, „dane tylko w nazwie pliku”
+A92 | Pamięć podręczna detektora spaCy jest wspólna dla klientów bramki, więc czas odpowiedzi zdradza, czy ktoś już wysłał dany tekst | B | polanon/guards/ner.py:1138 | [odtworzone] | `prywatnosc czas`: 5,4 wobec 10,8 ms; z `cache_texts=0` różnica znika
+A93 | Przykład zapisu raportu w README i docstringu tworzy plik z oryginałami z prawami 644 (umask 022); CLI daje 600 | B | README.md:988, README.pl.md:1023, polanon/report.py:12 | [odtworzone] | `prywatnosc raport`
+A94 | Bramka bez spaCy lub modelu startuje na samych regułach i mówi o tym tylko w banerze, `/health` zwraca „ok”; `--arbiter` w tej samej sytuacji odmawia startu | B | polanon/gateway/_build.py:36 | [odtworzone], `/health` [z kodu] | `prywatnosc polityka`, „bramka z nieistniejącym modelem”
+A95 | Raportu nie da się wygenerować bez oryginałów ani pominąć pola | C | polanon/report.py:82, polanon/report.py:101 | [z kodu] | sygnatury `replacement_report`, `to_csv`, `to_json`
+A96 | Połówka emoji w wartości daje surowy `UnicodeEncodeError` z `save_mapping` i z tokenów stałych; jego `repr` zawiera całą wartość lub całe mapowanie | C | polanon/keyfile.py:172, polanon/pseudonyms.py:190 | [odtworzone] | `prywatnosc komunikaty`, dwie próby z połówką emoji w wartości
+A97 | `Pseudonyms` i `POLANON_KEY` przyjmują klucz bez losowości (32 bajty zerowe, powtórzone słowo) bez ostrzeżenia | C | polanon/pseudonyms.py:89 | [odtworzone] | `prywatnosc pseudonimy`, „słaby klucz”
+A98 | Plik klucza przyjmuje hasło jednoznakowe lub PIN bez ostrzeżenia, także w CLI; 4 cyfry to ok. 20 minut prób (README ostrzega ogólnie) | C | polanon/keyfile.py:183 | [odtworzone], czas [policzone] | `prywatnosc klucz`
+A99 | `digits=6` jest dozwolone bez opisu ryzyka: przy 1000 wartości ok. 39% szans, że dwie dostaną jeden token | C | polanon/pseudonyms.py:43 | [policzone] | `prywatnosc pseudonimy`, „digits=6”
+A100 | Po `forget()` w pamięci detektora zostaje zwykły SHA-256 tekstu bez klucza; THREAT_MODEL sam pisze, że taki skrót PESEL-u łamie się natychmiast | C | polanon/guards/ner.py:1138, polanon/guards/arbiter.py:333 | [odtworzone], arbiter [z kodu] | `prywatnosc czas`, ostatni wiersz
+A101 | Hasło w adresie `--upstream` widać też w banerze na stderr i w `repr(GatewayConfig)` (log: A49) | C | polanon/gateway/__main__.py:337, polanon/gateway/app.py:141 | [odtworzone] | `prywatnosc polityka`, „hasło w --upstream”
+A102 | Tekst podany CLI jako argument widać na liście procesów; README ostrzega o tym tylko przy haśle, a zaczyna od takiego przykładu | C | README.md:171, polanon/__main__.py:646 | [odtworzone] | `prywatnosc klucz`, „/proc/PID/cmdline”
+A103 | Gdy sędzia pada, domyślnie wychodzi wynik samych reguł, bez wpisu w logu; jedynym śladem jest pole `judge_failed` | C | polanon/pipeline.py:881 | [odtworzone] | `prywatnosc polityka`, „sędzia pada”
+A104 | `save_mapping` przez dowiązanie symboliczne zastępuje dowiązanie, a plik docelowy zostaje ze starym mapowaniem i hasłem | C | polanon/keyfile.py:274 | [odtworzone] | `prywatnosc klucz`, „zapis przez dowiązanie”
