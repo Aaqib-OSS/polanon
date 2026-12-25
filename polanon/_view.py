@@ -23,6 +23,8 @@ _SPACES = (
 )
 #: Dashes that AutoCorrect and typesetting put inside numbers; the guards read a hyphen.
 DASHES = "\u2010\u2011\u2012\u2013\u2212"
+#: An em dash is punctuation between words, and is read as a hyphen only between two digits.
+_EM_DASH = "\u2014"
 #: Invisible characters that PDF extraction, web copy and right-to-left text leave inside words
 #: and numbers: soft hyphens, zero-width spaces and joiners, direction marks and controls.
 INVISIBLE = frozenset(
@@ -61,6 +63,7 @@ _NEEDS_VIEW = re.compile(
     + DASHES
     + "".join(sorted(INVISIBLE))
     + "]|"
+    + rf"(?<=\d){_EM_DASH}(?=\d)|"
     # Only where a run of backslashes starts: tried at each of them, a long run took quadratic time.
     + r"(?<!\\)"
     + _ESCAPE.pattern
@@ -166,6 +169,13 @@ def _read_at(text: str, index: int) -> tuple[str, int]:
     cluster = text[index:end]
     if cluster == _ZERO_WIDTH_SPACE and _between_words(text, index, end):
         cluster = " "
+    if (
+        cluster == _EM_DASH
+        and index > 0
+        and text[index - 1].isdigit()
+        and text[end : end + 1].isdigit()
+    ):
+        cluster = "-"
     return read_cluster(cluster), end
 
 
