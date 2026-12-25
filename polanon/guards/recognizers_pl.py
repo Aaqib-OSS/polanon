@@ -256,8 +256,11 @@ _COUNTED_BY_A_NAME = (
 #: or "PESEL 44051401359" on the next line was a street named "Lipowa 5 Od" or "Lipowa 5 PESEL",
 #: and the number after it its house number. A name broken after its number still reads on:
 #: "ul. Konstytucji 3" and "Maja 5" on the next line.
+#:
+#: A word is no longer than any name's: "Aa-Aa-Aa-..." is one word and begins a name at every
+#: hyphen, so without a limit 16 KB of it took two seconds.
 _NAME_PART = (
-    r"(?:[\"„“]?[A-ZŁŚŻŹĆÓĄĘŃ][\w'\u2019-]*[\"”]?"
+    r"(?:[\"„“]?[A-ZŁŚŻŹĆÓĄĘŃ][\w'\u2019-]{0,80}[\"”]?"
     rf"|\d{{1,2}}(?=[ \t]+[A-ZŁŚŻŹĆÓĄĘŃ]|\s+{_COUNTED_BY_A_NAME})"
     rf"|\d{{1,4}}-(?:lecia|lecie|go|ej|ego|tej|ty|ci|ym)\b|\d{{1,3}}\.(?=\s+{_COUNTED_BY_A_NAME}))"
 )
