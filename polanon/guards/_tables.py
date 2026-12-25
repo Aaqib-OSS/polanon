@@ -87,6 +87,20 @@ def in_cells(text: str, names_a_field: Callable[[str], bool]) -> Iterator[Named]
         text: the text to read.
         names_a_field: whether a cell is the name of a field, any field a table may have.
     """
+    for table in tables(text):
+        yield from _table(text, table.rows, table.separator, table.ruled, names_a_field)
+
+
+class Table(NamedTuple):
+    """The rows of a table, where each cell stands, what parts them, and a rule under the first."""
+
+    rows: list[list[tuple[int, int]]]
+    separator: str
+    ruled: bool
+
+
+def tables(text: str) -> Iterator[Table]:
+    """Yield the lines of a text that stand together as rows with one separator between cells."""
     rows: list[list[tuple[int, int]]] = []
     current = ""
     ruled = False
@@ -99,11 +113,13 @@ def in_cells(text: str, names_a_field: Callable[[str], bool]) -> Iterator[Named]
             continue
         separator = _separator(line, current)
         if separator != current:
-            yield from _table(text, rows, current, ruled, names_a_field)
+            if rows:
+                yield Table(rows, current, ruled)
             rows, current, ruled = [], separator, False
         if separator:
             rows.append(_cells(line, start, separator))
-    yield from _table(text, rows, current, ruled, names_a_field)
+    if rows:
+        yield Table(rows, current, ruled)
 
 
 def _separator(line: str, current: str) -> str:
@@ -142,8 +158,6 @@ def _table(
     ruled: bool,
     names_a_field: Callable[[str], bool],
 ) -> Iterator[Named]:
-    if not rows:
-        return
     heading = [text[start:end] for start, end in rows[0]]
     if len(rows) > 1 and _heads_columns(
         text, heading, rows[0], rows[1], separator, ruled, names_a_field

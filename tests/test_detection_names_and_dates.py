@@ -1,4 +1,4 @@
-"""Names and birth dates the rules left readable: A156, A182 and A184 of the audit.
+"""Names and birth dates the rules left readable: A155, A156, A182 and A184 of the audit.
 
 Each finding has cases that fail on the code before it, and texts of the same shape that must stay
 readable. Invented data only. The numbers are those of ``docs/audyt/ZNALEZISKA.md``.
@@ -17,6 +17,71 @@ def masked(text):
     result = ANONYMIZER.anonymize_sync(text)
     assert Anonymizer.restore(result.anonymized, result.mapping) == text
     return result.anonymized
+
+
+# --- A155: a surname in the cell beside a first name, in a table without headings ---
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "| Szczepan | Żółw |",
+        "|Szczepan|Żółw|",
+        "Szczepan;Żółw;600",
+        '"Szczepan";"Żółw";"600"',
+        "Szczepan,Żółw,600",
+        "1;Szczepan;Żółw;Radom",
+        "SZCZEPAN;ŻÓŁW;600",
+        "| Marek | Żółw |",
+        "| Anna Maria | Żółw |",
+        "| Żółw | Szczepan | Radom |",
+        "Żółw\tSzczepan\t600",
+        "| Szczepan | Żółw | tel. | 5 |",
+        "| | |\n|---|---|\n| Szczepan | Żółw |",
+        "| Szczepan | Żółw |\n|---|---|\n| Anna | Kowalska |",
+        "| Anna | Kowalska |\n| Szczepan | Żółw |\n| Piotr | Radom |",
+        "| Róża | Żółw |\n| Anna | Kowalska |",
+    ],
+)
+def test_a155_a_surname_beside_a_first_name_is_masked_without_a_heading(text):
+    found = masked(text)
+    assert "żółw" not in found.lower()
+    assert "Radom" in found or "Radom" not in text
+
+
+def test_a155_the_first_name_and_the_surname_stay_in_cells_of_their_own():
+    assert masked("| Szczepan | Żółw |") == "| <OSOBA_1> | <OSOBA_2> |"
+
+
+@pytest.mark.parametrize(
+    "beside",
+    [
+        *("Radom", "Kraków", "Gliwice", "Wejherowo", "Polska", "Bielsko-Biała"),
+        *("Marketing", "Księgowość", "Kadry", "Sprzedaż", "Administracja", "Logistyka", "HR"),
+        *("Kierownik", "Magazynier", "Specjalista", "Tester"),
+        *("Aktywny", "Nowy", "Tak", "Urlop", "Styczeń", "tak", "2024", "-"),
+    ],
+)
+@pytest.mark.parametrize("row", ["| Szczepan | {} |", "Szczepan;{};600", "Szczepan,{},600"])
+def test_a155_a_town_a_department_or_a_remark_beside_a_first_name_stays(row, beside):
+    assert beside in masked(row.format(beside))
+
+
+@pytest.mark.parametrize(
+    ("text", "stays"),
+    [
+        ("| Szczepan | Radom |\n| Anna | Karpacz |", "Karpacz"),  # the column holds towns
+        ("| Imię | Dział |\n|---|---|\n| Szczepan | Zjazd |", "Zjazd"),  # its heading says what
+        ("imie;rola;kwota\nSzczepan;Goniec;100", "Goniec"),
+        ("Szczepan, Dziękuję za pismo", "Dziękuję"),
+        ("Drogi Szczepan,\nDziękuję", "Dziękuję"),
+        ("Przyszli: Szczepan; Potem cisza.", "Potem"),
+        ("| Marka | Toyota |", "Toyota"),
+        ("| Róża | Czerwona |", "Czerwona"),  # a flower and its colour, as likely
+    ],
+)
+def test_a155_what_is_no_surname_in_its_place_stays(text, stays):
+    assert stays in masked(text)
 
 
 # --- A156: a birth date before the words that name it ---

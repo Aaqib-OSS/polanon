@@ -20,11 +20,11 @@ Standard library only, so the guard also runs in the configuration without a lan
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 
-from polanon.guards import _fields, _pesel_names
+from polanon.guards import _beside_names, _fields, _pesel_names, _tables
 from polanon.guards.base import Guard, not_found_yet
 from polanon.types import Span
 
@@ -1343,6 +1343,12 @@ class PersonNameGuard(Guard):
             for start, end in _fields.surnames(text)
         ]
         spans += not_found_yet(in_fields, spans)
+        if any(_fills_a_cell(text, word) for word in words if word.key in NAME_FORMS):
+            in_cells = [
+                Span(start, end, "PERSON", NAME_SCORE, self.name)
+                for start, end in _names_in_cells(text)
+            ]
+            spans += not_found_yet(in_cells, spans)
         return sorted(spans, key=lambda span: span.start)
 
 
@@ -1713,6 +1719,153 @@ def _around_first_name(
     alone = first == last == index and cell is None and address is None
     return first, last, cell, alone
 
+
+#: What stands around a first name that fills a cell. A comma with a space after it is prose.
+_CELL_AFTER = re.compile(r"[\"']?(?: *[|;\t]|,(?! ))")
+_CELL_BEFORE = re.compile(r"(?:[|;\t] *|,)[\"']?$")
+
+
+def _fills_a_cell(text: str, word: _Word) -> bool:
+    """Whether a first name stands next to what parts the cells of a table."""
+    return (
+        _CELL_AFTER.match(text, word.end) is not None
+        or _CELL_BEFORE.search(text, max(0, word.start - 8), word.start) is not None
+    )
+
+
+def _names_in_cells(text: str) -> Iterator[tuple[int, int]]:
+    """Yield the names in a table without headings: a first name and the surname beside it.
+
+    "| Szczepan | Żółw |": the surname has no ending that tells it, and the next cell is as often
+    a town or a department. So a cell counts as a surname only as one capitalised word that is
+    neither, and of a column whose other cells beside first names do not say otherwise: under
+    "Radom" the unlisted "Skawina" stays, under "Kowalska" any one word is a surname. A heading
+    that names something other than a surname settles it as well. The cell after the first name is
+    tried before the one in front of it.
+    """
+    for table in _tables.tables(text):
+        rows = [[text[start:end] for start, end in row] for row in table.rows]
+        if table.separator == "," and not _is_csv(text, table.rows):
+            continue
+        # A first row with a first name in it is a row of values, whatever Markdown makes of it.
+        headed = not any(map(_is_a_first_name, rows[0])) and (
+            table.ruled or any(map(_fields.names_a_field, rows[0]))
+        )
+        taken: set[tuple[int, int]] = set()
+        for step in (1, -1):
+            columns: dict[int, list[tuple[int, int]]] = {}
+            for number, row in enumerate(rows):
+                for column, cell in enumerate(row):
+                    beside = column + step
+                    if (
+                        0 <= beside < len(row)
+                        and (number, column) not in taken
+                        and _is_a_first_name(cell)
+                    ):
+                        columns.setdefault(beside, []).append((number, beside))
+            for column, places in columns.items():
+                heading = rows[0][column] if headed and column < len(rows[0]) else ""
+                if any(map(str.isalpha, heading)):
+                    continue  # one for surnames is read with the fields
+                surnames = _surnames_of_a_column([rows[number][column] for number, _ in places])
+                for (number, _), is_surname in zip(places, surnames, strict=True):
+                    name = (number, column - step)
+                    if not is_surname or (
+                        fold(rows[number][name[1]]) in AMBIGUOUS_FORMS - _LONE_IN_A_CELL
+                        and not any(surname_reading(rows[n][column]) for n, _ in places)
+                    ):
+                        continue
+                    taken.add(name)
+                    yield table.rows[number][name[1]]
+                    yield table.rows[number][column]
+
+
+#: Ambiguous first names that, filling a cell on their own with a capital, are nothing else.
+_LONE_IN_A_CELL = frozenset({"marek", "mikolaj"})
+
+
+def _is_a_first_name(cell: str) -> bool:
+    """Whether a cell holds a first name in the nominative and nothing else: "Anna Maria"."""
+    words = cell.split(" ")
+    return len(words) <= 2 and all(
+        word.isalpha()
+        and _name_shaped(word)
+        and any(case == "nom" for _, case in NAME_FORMS.get(fold(word), ()))
+        for word in words
+    )
+
+
+def _is_csv(text: str, rows: list[list[tuple[int, int]]]) -> bool:
+    """Whether lines with commas are rows of a file: no space after a comma, three cells or rows."""
+    return (len(rows) > 2 or all(len(row) > 2 for row in rows)) and not any(
+        text[start - 1].isspace() for row in rows for start, _ in row[1:]
+    )
+
+
+def _surnames_of_a_column(cells: list[str]) -> list[bool]:
+    """Return which cells beside first names are surnames, read together as one column."""
+    readings = [surname_reading(cell) if _one_name(cell) else None for cell in cells]
+    known = sum(reading is not None and reading.strong for reading in readings)
+    others = sum(_says_otherwise(cell) for cell in cells)
+    if others > known:
+        return [False] * len(cells)
+    return [_one_name(cell) and not _says_otherwise(cell) for cell in cells]
+
+
+def _one_name(cell: str) -> bool:
+    """Whether a cell is one word written as a name that is no first name, field or remark."""
+    key = fold(cell)
+    return (
+        len(cell) >= 3
+        and _WORD.fullmatch(cell) is not None
+        and _name_shaped(cell)
+        and key not in NAME_FORMS
+        and key not in _NOT_NAMES
+        and key not in _ROLES
+        and key not in HONORIFICS
+        and _fields.is_a_surname(cell)
+    )
+
+
+def _says_otherwise(cell: str) -> bool:
+    """Whether a cell beside a first name holds a town, a department, a trade or a remark."""
+    key = fold(cell)
+    if not any(map(str.isalnum, cell)):
+        return False  # an empty cell or a dash says nothing
+    return (
+        key in _BESIDE_A_FIRST_NAME
+        or key in _NOT_SURNAMES
+        or key in _ROLES
+        or key in NAME_FORMS
+        or is_common_adjective(cell)
+        or cell.islower()
+        or any(map(str.isdigit, cell))
+        or _NO_SURNAME_ENDING.search(key) is not None
+    )
+
+
+#: Endings, folded, of departments, trades, statuses and towns that surnames seldom have:
+#: "Księgowość", "Administracja", "Marketing", "Logistyka", "Informatyk", "Aktywny", "Gliwice",
+#: "Tarnów", "Gdańsk".
+_NO_SURNAME_ENDING = re.compile(
+    r"(?:acja|encja|ancja|kcja|osc|stwo|ctwo|[ae]nie|ing|tyka|nika|fika|logia|grafia|metria|ment"
+    r"|ownia|arnia|[aiy]lny|[aiy]lna|iczny|iczna|[iy]wny|[iy]wna|[oa]wan[yae]|[^aeiouy]ator|olog|ista"
+    r"|ice|owo|ewo|[^aeiouy]ow|sk|sko|cko|burg)$"
+)
+#: Words, folded, that fill the cell beside a first name without an ending that tells.
+_BESIDE_A_FIRST_NAME = frozenset(
+    _words(
+        " ".join(
+            (
+                _beside_names.TOWNS,
+                _beside_names.ABROAD,
+                _beside_names.DEPARTMENTS,
+                _beside_names.TRADES,
+                _beside_names.REMARKS,
+            )
+        )
+    )
+)
 
 #: First names in the genitive that are nouns in the nominative: "marka", "witka". After a word
 #: that takes a genitive the noun would be "marki", so there the word is the name. The nouns are
