@@ -1294,3 +1294,22 @@ async def test_a_path_that_leads_out_of_the_models_is_refused_and_nothing_is_sen
         answered = await _asked(gateway, "GET", f"/v1/models/{model}")
         assert answered[0]["status"] == 200
         assert str(provider.requests[-1][0].url) == f"https://provider.test/v1/models/{model}"
+
+
+async def test_a_cookie_the_provider_sets_for_one_client_never_goes_out_with_another_s_call():
+    cookies = []
+
+    def provider(request):
+        cookies.append(request.headers.get("cookie"))
+        message = {"role": "assistant", "content": "Dobrze."}
+        answer = {"id": "r1", "choices": [{"index": 0, "message": message}]}
+        headers = {"set-cookie": "session=first; Path=/", "x-request-id": "req-1"}
+        return httpx.Response(200, json=answer, headers=headers)
+
+    async with client(provider) as gw:
+        answers = [await gw.post("/v1/chat/completions", json=chat("Hej.")) for _ in range(2)]
+        answers.append(await gw.get("/v1/models"))
+    assert cookies == [None, None, None]
+    for answer in answers:
+        assert "set-cookie" not in answer.headers
+        assert answer.headers["x-request-id"] == "req-1"

@@ -73,6 +73,9 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   opens there with a GET, a file someone else uploaded say. A path with `.`, `..`, an empty segment,
   an escape, `?` or `#` in it is now answered with a 404 and nothing is sent; a model's id with
   slashes still works.
+- **The gateway keeps no cookie of the provider.** One set in the answer to one client went out with
+  the calls of every other, so the provider took them for one session. It does not go back to the
+  client either, whose cookies never went on.
 
 ## [0.5.2] - 2026-12-20
 

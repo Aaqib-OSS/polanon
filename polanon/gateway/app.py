@@ -33,6 +33,7 @@ import time
 from collections import Counter
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import Any, Literal
 
 import httpx
@@ -68,9 +69,11 @@ _NOT_FORWARDED = frozenset(
     | {"accept-encoding", "authorization", "proxy-authorization", "cookie", "x-api-key"}
     | {"origin", "referer"}
 )
-#: Headers of the provider's response that describe a body the gateway rewrites.
+#: Headers of the provider's response that describe a body the gateway rewrites, and its cookies: a
+#: client's cookies never go on, so one it got back would be of no use.
 _NOT_RETURNED = frozenset(
     {"content-length", "content-encoding", "transfer-encoding", "connection", "keep-alive"}
+    | {"set-cookie"}
 )
 #: The list of models, or one model by its id, which may hold slashes: ``meta-llama/Llama-3.1-8B``.
 #: The path is part of an address at the provider, asked with the operator's key, so a segment
@@ -257,8 +260,13 @@ class Gateway:
         )
         self._client: httpx.AsyncClient | None = None
         if config.upstream is not None:
+            # One client serves every call, so it keeps no cookie: the provider's, set in the answer
+            # to one client, went out with the calls of all the others.
             self._client = httpx.AsyncClient(
-                base_url=config.upstream, timeout=config.timeout, transport=transport
+                base_url=config.upstream,
+                timeout=config.timeout,
+                transport=transport,
+                cookies=CookieJar(DefaultCookiePolicy(allowed_domains=())),
             )
         # With one worker, one call is masked at a time: the language model is not shared safely
         # between threads, and masking runs in a thread so the event loop keeps serving streams
