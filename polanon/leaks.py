@@ -37,7 +37,7 @@ _CODE_NAME = re.compile(r"[\w.:/-]+")
 
 
 #: A value that is one number and nothing else, in any grouping: "+48 601 234 567", "PL61 1090 ...".
-_ONE_NUMBER = re.compile(r"(?:PL|\+)?\s?\d[\d\s().\-/\u2013]*")
+_ONE_NUMBER = re.compile(r"\(?(?:PL|\+)?\s?\d[\d\s().\-/\u2013]*")
 
 
 def known_numbers(mapping: Mapping[str, str]) -> dict[str, tuple[str, str]]:
@@ -54,7 +54,10 @@ def known_numbers(mapping: Mapping[str, str]) -> dict[str, tuple[str, str]]:
         digits = "".join(char for char in value if char.isdigit())
         forms = [digits, digits.lstrip("0")]
         if type_of(token) == "PHONE":
-            forms.append(digits.removeprefix("48") if len(digits) == 11 else f"48{digits}")
+            national = digits.removeprefix("00")
+            if len(national) == 11:
+                national = national.removeprefix("48")
+            forms += [national, f"48{national}"]
         for form in forms:
             if len(form) >= SHORT_NUMBER:
                 found.setdefault(form, (token, value))

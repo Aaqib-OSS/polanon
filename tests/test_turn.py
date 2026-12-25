@@ -861,3 +861,20 @@ def test_a_value_that_is_no_credential_stays_under_a_credential_s_key():
 def test_a_value_is_read_under_a_longer_key_and_one_level_below_it(record):
     masked = anonymizer.turn().mask_data(record, default=str)
     assert not re.search(r"\d{3}|1985", str(masked)), masked
+
+
+@pytest.mark.parametrize(
+    "said", ["Tel. (+48) 601 234 567", "Tel. 0048 601 234 567", "Tel. +48 601-234-567"]
+)
+def test_a_phone_hidden_in_any_spelling_is_known_as_a_number(said):
+    turn = anonymizer.turn()
+    turn.mask(said)
+    record = {"a": 601234567, "b": 48601234567}
+    assert leaked_tokens(record, turn.mapping) == ["<TELEFON_1>"]
+    assert turn.mask_data(record) == {"a": "<TELEFON_1>", "b": "<TELEFON_1>"}
+
+
+def test_a_landline_with_its_area_code_in_brackets_is_known_as_a_number():
+    turn = anonymizer.turn()
+    turn.mask("Tel. (22) 123 45 67")
+    assert turn.mask_data({"a": 221234567}) == {"a": "<TELEFON_1>"}
