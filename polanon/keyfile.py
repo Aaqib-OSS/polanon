@@ -69,6 +69,26 @@ _SHORTEST = _HEADER_BYTES + _CHECK_BYTES + _TAG_BYTES
 SHORT_PASSWORD = 12
 _SHORT_NUMBER = 16
 _FEW_CHARACTERS = 5
+#: Characters a password has to add to a common word and to a row of keys: "password1234" adds none.
+_ADDED = 5
+#: The words lists of leaked passwords begin with, Polish and English, without Polish letters.
+_COMMON = (
+    "administrator", "password", "football", "baseball", "sunshine", "princess", "internet",
+    "samsung", "superman", "kochanie", "welcome", "letmein", "trustno", "komputer", "polska",
+    "master", "dragon", "monkey", "shadow", "secret", "haslo", "admin", "login", "wiosna",
+    "jesien", "lato", "zima", "misiek", "kasia", "basia", "bartek", "lukasz", "michal", "marcin",
+    "mateusz", "iloveyou", "kocham", "test", "user", "root", "pass",
+)  # fmt: skip
+#: Keys side by side, in rows and in columns, the alphabet and the digits; read backwards as well.
+_ROWS = (
+    "qwertyuiop", "qwertzuiop", "asdfghjkl", "zxcvbnm", "yxcvbnm", "abcdefghijklmnopqrstuvwxyz",
+    "01234567890", "1qaz2wsx3edc4rfv5tgb6yhn7ujm", "zaq12wsxcde34rfvbgt56yhnmju7",
+    "zaq1xsw2cde3vfr4bgt5nhy6", "1q2w3e4r5t6y7u8i9o0p",
+)  # fmt: skip
+_SHORTEST_ROW = 3
+#: Letters often written as a sign or a digit: "P@ssw0rd". Polish letters lose their marks.
+_READ_AS = str.maketrans("@$ąćęłńóśźż", "asacelnoszz")
+_DIGIT_AS_LETTER = str.maketrans("013457", "oieast")
 
 _INSTALL = 'pip install "polanon[keyfile]"'
 
@@ -117,8 +137,9 @@ def save_mapping(
     it points to is replaced and the link stays.
 
     A password that is quick to guess, one shorter than 12 characters, a number shorter than 16
-    digits or a few characters repeated, gets a ``UserWarning``, and the file is written: whoever
-    has the file can try passwords against it for as long as they like.
+    digits, a few characters repeated or a common word such as "password1234", gets a
+    ``UserWarning``, and the file is written: whoever has the file can try passwords against it for
+    as long as they like.
 
     Args:
         mapping: token -> original value, such as ``result.mapping`` or ``turn.mapping``.
@@ -144,7 +165,9 @@ def save_mapping(
 def password_weakness(password: str | bytes) -> str | None:
     """Say why a password is quick to guess, without quoting it, or None when nothing shows it.
 
-    It catches the plainest cases only: "haslo1234567" passes, and falls to a list of passwords.
+    It catches the plainest cases only: a short one, a number, a few characters repeated, and a
+    common word or a row of keys with little added, "password1234", "qwertyuiop12". "None" is no
+    praise: a list of leaked passwords holds many that pass, and so does a book of quotations.
     """
     if len(password) < SHORT_PASSWORD:
         why = f"is shorter than {SHORT_PASSWORD} characters"
@@ -152,12 +175,53 @@ def password_weakness(password: str | bytes) -> str | None:
         why = "is a short number"
     elif len(set(password)) < _FEW_CHARACTERS:
         why = "repeats a few characters"
+    elif _adds_little(password):
+        why = "is a common word or a row of keys with little added"
     else:
         return None
     return (
         f"the key file's password {why}: whoever gets the file can guess it offline; "
         "use a passphrase of several words"
     )
+
+
+def _adds_little(password: str | bytes) -> bool:
+    """Whether common words, rows of keys and years leave but a few characters of a password."""
+    if isinstance(password, bytes):
+        try:
+            password = password.decode("utf-8")
+        except UnicodeDecodeError:
+            return False  # bytes drawn at random, not typed
+    plain = unicodedata.normalize("NFC", password).lower().translate(_READ_AS)
+    return any(
+        len(_without_common(read)) < _ADDED for read in (plain, plain.translate(_DIGIT_AS_LETTER))
+    )
+
+
+def _without_common(text: str) -> str:
+    """The text without common words, years and rows of keys, the longest at each place."""
+    left = []
+    at = 0
+    while at < len(text):
+        words = [len(word) for word in _COMMON if text.startswith(word, at)]
+        year = 4 if text[at : at + 2] in ("19", "20") and text[at : at + 4].isdecimal() else 0
+        length = max([*words, year if len(text) - at >= 4 else 0, _row_at(text, at)])
+        if not length:
+            left.append(text[at])
+        at += length or 1
+    return "".join(left)
+
+
+def _row_at(text: str, at: int) -> int:
+    """How many characters from `at` on are one key, or keys side by side, or 0 for under three."""
+    same = len(text) - at - len(text[at:].lstrip(text[at]))
+    longest = same if same >= _SHORTEST_ROW else 0
+    for row in (*_ROWS, *(row[::-1] for row in _ROWS)):
+        size = max(longest + 1, _SHORTEST_ROW)
+        while at + size <= len(text) and text[at : at + size] in row:
+            longest = size
+            size += 1
+    return longest
 
 
 def load_mapping(path: str | os.PathLike[str], password: str | bytes) -> dict[str, str]:

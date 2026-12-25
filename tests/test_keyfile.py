@@ -873,3 +873,27 @@ def test_the_key_file_example_in_the_readme_runs_as_written(name, tmp_path, monk
     exec(compile(code, name, "exec"), namespace)  # noqa: S102 - the README's own code
     assert capsys.readouterr().out == "Dzień dobry Janie Kowalski.\n"
     assert load_mapping(tmp_path / "umowa.key", PASSWORD) == namespace["result"].mapping
+
+
+@pytest.mark.parametrize(
+    "password",
+    [
+        "qwertyuiop12", "password1234", b"password1234", "haslo1234567", "Hasło2026!!!",
+        "P@ssw0rd1234", "zaq12wsxcde3", "poiuytrewq!!", "qwertyqwerty", "Zima2026Zima",
+    ],
+)  # fmt: skip
+def test_a191_a_common_word_or_a_row_of_keys_with_little_added_is_quick_to_guess(password):
+    said = keyfile.password_weakness(password)
+    assert said is not None
+    assert "common word or a row of keys" in said
+
+
+@pytest.mark.parametrize(
+    "password",
+    [
+        PASSWORD, "haslo-do-bazy-7", "poprawny kon bateria spinacz", "Tr8#kLm2!qPz9",
+        "rower2026krzeslo", b"\xff\xfepassword1234",
+    ],
+)  # fmt: skip
+def test_a191_a_password_with_more_to_it_gets_no_warning(password):
+    assert keyfile.password_weakness(password) is None
