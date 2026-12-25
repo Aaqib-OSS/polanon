@@ -16,12 +16,16 @@ scope or number of digits changes every token, so the index has to be built agai
 Twelve digits leave a collision between two values of one type unlikely below about a hundred
 thousand values, and possible at a million. One that does happen is detected wherever both values
 meet, and the value that came second gets four digits more; `collisions` keeps the record of it.
+Fewer digits make collisions common: with six, a thousand values of one type hold one with a chance
+of 39%, and with eight ten thousand do. Two values masked apart, in documents that share neither a
+mapping nor a store, then get one token and nothing notices: two people read as one.
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import warnings
 from collections.abc import Callable, Mapping, MutableMapping
 from typing import NoReturn
 
@@ -33,6 +37,10 @@ SCHEME = "polanon-pseudonyms/1"
 
 #: The shortest key accepted: 256 bits, as many as the HMAC can use.
 MIN_KEY_BYTES = 32
+
+#: A key with fewer different bytes than this is no random one. Of 32 random bytes about 30 differ,
+#: and of 32 random hexadecimal digits fewer than 10 do once in 400,000 keys.
+_DIFFERENT_BYTES = 10
 
 #: Digits in a token's number unless the caller asks for others.
 DEFAULT_DIGITS = 12
@@ -72,10 +80,14 @@ class Pseudonyms:
 
         Args:
             key: at least 32 random bytes, such as ``os.urandom(32)`` stored in a secret manager.
-                It is copied, and never written to a message, a log or a representation.
+                It is copied, and never written to a message, a log or a representation. A key
+                that is plainly not random, a short word repeated or 32 zero bytes, gets a
+                ``UserWarning``: its tokens can be undone by guessing the key.
             scope: a name that keeps the tokens of one index apart from another's under the same
                 key, such as ``"kb:contracts"``. The same value gets unrelated tokens in two scopes.
-            digits: digits in a token's number, from 6 to 24.
+            digits: digits in a token's number, from 6 to 24. Leave the default of 12 unless the
+                index is tiny: with 6, two of 1,000 values of one type share a token with a chance
+                of 39%, with 8 a chance of 0.5%, with 12 one of 1 in 2 million.
             collisions: the record of collisions found so far, token -> owner's fingerprint, kept
                 by the application next to its mapping store and shared by every process. It holds
                 tokens and fingerprints only, nothing that names a value. An empty dict when
@@ -90,6 +102,15 @@ class Pseudonyms:
             raise ValueError(
                 f"the key has {len(key)} bytes; a stable pseudonym needs at least "
                 f"{MIN_KEY_BYTES} random ones, such as os.urandom(32)"
+            )
+        if _plainly_not_random(key):
+            # Refused, it would close an index that was built with it; the key stays out of it.
+            warnings.warn(
+                "the key of the pseudonyms is not random: it repeats itself or a few bytes, so "
+                "its tokens can be undone by guessing it; use os.urandom(32) and build the index "
+                "again",
+                UserWarning,
+                stacklevel=2,
             )
         if not isinstance(scope, str):
             raise TypeError(f"scope is a str, not {type(scope).__name__}")
@@ -187,7 +208,10 @@ class Pseudonyms:
 
     def _message(self, value: str, entity_type: str) -> bytes:
         label = ENTITY_TYPES.get(entity_type, entity_type)
-        return "\x00".join((SCHEME, self._scope, label, canonical(value, entity_type))).encode()
+        parts = (SCHEME, self._scope, label, canonical(value, entity_type))
+        # Half a character, a surrogate without its pair, has no bytes in UTF-8; the error that
+        # raised held the whole value.
+        return "\x00".join(parts).encode("utf-8", "surrogatepass")
 
     def _digest(self, message: bytes, level: int) -> bytes:
         if level:
@@ -214,6 +238,11 @@ def _key_bytes(key: object) -> bytes:
             "a password typed as text is far easier to guess"
         )
     return bytes(key)
+
+
+def _plainly_not_random(key: bytes) -> bool:
+    """Whether a key holds few different bytes, or a shorter piece again and again."""
+    return len(set(key)) < _DIFFERENT_BYTES or key in (key + key)[1:-1]
 
 
 def owner_lookup(
