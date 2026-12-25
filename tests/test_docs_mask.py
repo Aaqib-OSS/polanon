@@ -1064,3 +1064,39 @@ def test_a_docx_whose_text_cannot_be_read_is_refused_and_no_copy_is_written(
         mask_file(source, target, anonymizer)
 
     assert not target.exists()
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        b"application/xml",
+        b"application/vnd.openxmlformats-officedocument.wordprocessingml.naglowek+xml",
+    ],
+)
+def test_a_docx_whose_header_is_not_marked_as_one_is_refused(tmp_path, anonymizer, kind):
+    """The relationship makes it a header; with another content type it was copied unread."""
+    header = b"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"
+    source = _docx_rewritten(
+        tmp_path / "umowa.docx",
+        lambda name, data: data.replace(header, kind) if name == "[Content_Types].xml" else data,
+    )
+    target = tmp_path / "umowa-zamaskowana.docx"
+    with pytest.raises(UnsupportedFileError, match=UNREADABLE):
+        mask_file(source, target, anonymizer)
+    assert not target.exists()
+
+
+def test_a_docx_with_content_types_in_capitals_is_masked(tmp_path, anonymizer):
+    source = _docx_rewritten(
+        tmp_path / "umowa.docx",
+        lambda name, data: (
+            data.replace(b".header+xml", b".HEADER+XML").replace(b".main+xml", b".Main+xml")
+            if name == "[Content_Types].xml"
+            else data
+        ),
+    )
+    target = tmp_path / "umowa-zamaskowana.docx"
+    mask_file(source, target, anonymizer)
+    text = archive_text(target)
+    assert PESEL not in text
+    assert OTHER_PESEL not in text

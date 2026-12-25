@@ -16,6 +16,7 @@ name, and the document reads no worse without them.
 
 from __future__ import annotations
 
+import posixpath
 import shutil
 import zipfile
 from collections.abc import Callable, Iterator
@@ -49,6 +50,10 @@ _STORIES = (
     ".comments+xml",
     ".glossary+xml",
 )
+#: The last word of the relationships that lead to them.
+_STORY_LINKS = frozenset({
+    "officeDocument", "header", "footer", "footnotes", "endnotes", "comments", "glossaryDocument",
+})  # fmt: skip
 _CORE_PROPERTIES = "application/vnd.openxmlformats-package.core-properties+xml"
 _EXTENDED_PROPERTIES = "application/vnd.openxmlformats-officedocument.extended-properties+xml"
 _CUSTOM_PROPERTIES = "application/vnd.openxmlformats-officedocument.custom-properties+xml"
@@ -111,8 +116,15 @@ class Package:
         element in another namespace, so each of its parts read as a story without any text.
 
         Raises:
-            ValueError: for a story written in another namespace, and for a file with no body.
+            ValueError: for a story written in another namespace, for one whose content type is not
+                a story's, and for a file with no body.
         """
+        names = {member.filename.lower() for member in self.members}
+        for part, root in self.trees.items():
+            if part.lower().endswith(".rels"):
+                for target in _stories_named(part, root):
+                    if target in names and not self.types.get(target, "").endswith(_STORIES):
+                        raise ValueError("a header, footer or note is not marked as one")
         bodies = 0
         for name, root in self.trees.items():
             kind = self.types.get(name.lower(), "")
@@ -141,7 +153,8 @@ class Package:
         for member in archive.infolist():
             name = member.filename.lower()
             extension = name.rsplit(".", 1)[-1] if "." in name else ""
-            types[name] = overrides.get(name, defaults.get(extension, ""))
+            # A content type means the same in any letter case.
+            types[name] = overrides.get(name, defaults.get(extension, "")).lower()
         return types
 
     def segments(self) -> list[Segment]:
@@ -207,6 +220,20 @@ def _holds_text(name: str, kind: str) -> bool:
         return True
     # The data store of content controls; its itemProps parts only name schemas.
     return lowered.startswith("customxml/item") and not lowered.startswith("customxml/itemprops")
+
+
+def _stories_named(name: str, relationships: Any) -> Iterator[str]:
+    """The parts a ``.rels`` part calls the document, a header, a note and so on, in lowercase.
+
+    Word finds a header by its relationship, so one whose content type says something else is
+    shown, or offered for repair, though nothing here would read it.
+    """
+    folder = posixpath.dirname(posixpath.dirname(name))
+    for link in relationships.iter(_RELATIONSHIPS + "Relationship"):
+        kind = link.get("Type", "").rsplit("/", 1)[-1]
+        if kind in _STORY_LINKS and link.get("TargetMode") != "External":
+            target = posixpath.join("/", folder, link.get("Target", ""))
+            yield posixpath.normpath(target).lstrip("/").lower()
 
 
 def _reading_order(types: dict[str, str]) -> Callable[[str], tuple[int, str]]:
