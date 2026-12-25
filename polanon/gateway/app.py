@@ -104,7 +104,10 @@ _WHO_CALLS = (*_CLIENT_KEYS, "origin")
 _LANGUAGE_MODELS = frozenset({"spacy_ner", "arbiter_ner"})
 #: A header that starts as the providers' do and holds a secret by its name: it is a client's key
 #: under a name no API reads, so it stays at the gateway.
-_SECRET_HEADER = re.compile(r".*-(?:key|token|secret|password|authorization)")
+_SECRET_HEADER = re.compile(
+    r".*(?:api-?key|token|secret|passw|credential|bearer|cookie|auth(?!or(?!iz)))"
+    r".*|.*-(?:key|pass|pwd)(?:-.*)?"
+)
 #: Headers of one connection, the client's or the provider's, which end at the gateway.
 _CONNECTION = frozenset(
     {"connection", "keep-alive", "proxy-connection", "te", "trailer", "transfer-encoding"}

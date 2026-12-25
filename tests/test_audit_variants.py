@@ -6,9 +6,11 @@ Each test fails on the code before it, with invented data only. The numbers are 
 
 import json
 
+import httpx
 import pytest
 
 from polanon import Anonymizer, MaskedTurn, default_guards
+from polanon.gateway.app import Gateway, GatewayConfig
 
 ANONYMIZER = Anonymizer(default_guards(with_ner=False))
 
@@ -170,6 +172,44 @@ def test_a173_the_gateway_restores_a_fenced_block_as_json():
     answer = '```json\n{"nazwa": "<ORG_1>"}\n```'
     content = _restored({"content": answer}, {"<ORG_1>": QUOTED})["content"]
     assert json.loads(content.removeprefix("```json\n").removesuffix("\n```"))["nazwa"] == QUOTED
+
+
+# --- A175: a client's key under a name no API reads ---
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        *("openai-apikey", "openai-key-id", "x-stainless-auth", "anthropic-secret-value"),
+        *("openai-credential", "openai-bearer", "anthropic-cookie", "openai-pass"),
+    ],
+)
+async def test_a175_a_header_that_names_a_secret_stays_at_the_gateway(name):
+    seen = await _headers_sent({name: "tajne-1", "openai-organization": "org-1"})
+    assert name not in seen
+    assert seen["openai-organization"] == "org-1"
+
+
+@pytest.mark.parametrize(
+    "name", ["anthropic-version", "anthropic-beta", "openai-project", "x-stainless-lang"]
+)
+async def test_a175_the_headers_an_api_reads_go_on(name):
+    assert (await _headers_sent({name: "1"}))[name] == "1"
+
+
+async def _headers_sent(headers):
+    seen = {}
+
+    def provider(request):
+        seen.update(request.headers)
+        return httpx.Response(200, json={"data": []})
+
+    config = GatewayConfig(upstream="https://api.example.com/v1")
+    app = Gateway(ANONYMIZER, config, transport=httpx.MockTransport(provider))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
+        assert (await client.get("/v1/models", headers=headers)).status_code == 200
+    return seen
 
 
 # --- A177: more surnames that change their stem ---
