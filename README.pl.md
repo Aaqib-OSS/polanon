@@ -387,9 +387,11 @@ bloku `tool_use`, wyniki narzędzi i argumenty `tool_calls`; JSON zostaje popraw
 i nazwy narzędzi bez zmian. Wartość rozpoznana dopiero w pytaniu jest maskowana także tam, gdzie
 wcześniej w historii nikt jej nie rozpoznał. Blok, którego nie da się zamaskować, na przykład obraz
 albo podpisane rozumowanie modelu, powoduje odmowę albo jest pomijany przy
-`unknown_blocks="drop"`. `mask_data` maskuje teksty wewnątrz wartości; klucze i liczby zostają bez
-zmian, więc dane osobowe trzymaj w wartościach tekstowych, a obiekt taki jak data potrzebuje
-`default=str`.
+`unknown_blocks="drop"`. `mask_data` maskuje teksty wewnątrz wartości, a hasło i datę urodzenia
+rozpoznaje po kluczu, pod którym stoją; obiekt taki jak data potrzebuje `default=str`. Liczba
+staje się tokenem, gdy jest PESEL-em, gdy jej klucz nazywa identyfikator (`nip`, `telefon`,
+`card_number`) albo gdy tura już ją ukrywa, i wraca jako tekst. Klucze i inne liczby zostają bez
+zmian.
 
 **Wartości, które już znasz.** `known=` przyjmuje to, o czym wiesz, że jest wrażliwe, na przykład
 nazwy klientów z bazy. Są maskowane wszędzie, gdzie się pojawią, także gdy są na allowliście.

@@ -12,6 +12,7 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from polanon._matching import SHORT_NUMBER, type_of
 from polanon.pipeline import mask_known_values
 
 #: Fields whose value names something in the API or in code rather than saying anything: an id, a
@@ -35,6 +36,43 @@ _NAMING_FIELDS = frozenset(
 _CODE_NAME = re.compile(r"[\w.:/-]+")
 
 
+#: A value that is one number and nothing else, in any grouping: "+48 601 234 567", "PL61 1090 ...".
+_ONE_NUMBER = re.compile(r"(?:PL|\+)?\s?\d[\d\s().\-/\u2013]*")
+
+
+def known_numbers(mapping: Mapping[str, str]) -> dict[str, tuple[str, str]]:
+    """The values of a mapping that JSON may keep as a number: its digits -> the token and value.
+
+    A Polish phone number is known with and without its 48, and any number without the zeros in
+    front, which a number loses. One shorter than :data:`~polanon._matching.SHORT_NUMBER` digits
+    is left out: a PIN of 4321 says nothing about a count of 4321.
+    """
+    found: dict[str, tuple[str, str]] = {}
+    for token, value in mapping.items():
+        if value == token or not _ONE_NUMBER.fullmatch(value):
+            continue
+        digits = "".join(char for char in value if char.isdigit())
+        forms = [digits, digits.lstrip("0")]
+        if type_of(token) == "PHONE":
+            forms.append(digits.removeprefix("48") if len(digits) == 11 else f"48{digits}")
+        for form in forms:
+            if len(form) >= SHORT_NUMBER:
+                found.setdefault(form, (token, value))
+    return found
+
+
+def digits_of(number: float) -> str | None:
+    """The digits of a whole number, or None for a fraction, a negative one and a boolean.
+
+    A column of numbers with a gap in it comes from pandas as floats, 601234567.0.
+    """
+    if isinstance(number, bool) or number < 0:
+        return None
+    if isinstance(number, float) and not (number.is_integer() and number < 2**53):
+        return None
+    return str(int(number))
+
+
 def leaked_tokens(payload: Any, mapping: Mapping[str, str]) -> list[str]:
     """Return the tokens whose original value would still go out in `payload`.
 
@@ -49,7 +87,7 @@ def leaked_tokens(payload: Any, mapping: Mapping[str, str]) -> list[str]:
     the masking leaves them: a key written as a field name, ``tool_call_id`` or ``attributes``,
     and an id, a type, a role, a model or a tool's name written without spaces, such as
     ``call_00_Ab3`` or ``reasoning.text``. A key with a space in it, ``"Jan Kowalski"``, is a text
-    and is searched.
+    and is searched. A number is compared whole with the values that are numbers.
 
     Args:
         payload: what is about to be sent: a text, or a JSON-like value such as a request body.
@@ -69,6 +107,8 @@ def leaked_tokens(payload: Any, mapping: Mapping[str, str]) -> list[str]:
     for text in _texts(payload):
         if text and mask_known_values(text, {**standing, **values}) != text:
             leaked.update(_tokens_that_mask(text, values, standing))
+    numbers = known_numbers(values)
+    leaked.update(numbers[digits][0] for digits in _numbers(payload) if digits in numbers)
     return sorted(leaked)
 
 
@@ -90,6 +130,24 @@ def _texts(value: Any, field: Any = None) -> Iterable[str]:
     elif isinstance(value, list | tuple):
         for item in value:
             yield from _texts(item, field)
+
+
+def _numbers(value: Any) -> Iterable[str]:
+    """The digits of every whole number of a JSON-like value, in its JSON texts too."""
+    if isinstance(value, str):
+        parsed = _json_container(value)
+        if parsed is not None:
+            yield from _numbers(parsed)
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _numbers(item)
+    elif isinstance(value, list | tuple):
+        for item in value:
+            yield from _numbers(item)
+    elif isinstance(value, int | float):
+        digits = digits_of(value)
+        if digits is not None:
+            yield digits
 
 
 def _json_container(text: str) -> Any:

@@ -35,6 +35,11 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   the rule wanted the colon right after the word. In a turn and in the gateway, where a tool's JSON
   is masked value by value, the key is now read with the value. `null`, `"string"`, `"****"`,
   `"${VARIABLE}"` and keys such as `password_changed_at` or `next_page_token` stay.
+- **A PESEL, a NIP or a phone kept as a number is masked.** `{"pesel": 44051401359}` in a tool's
+  result left the turn and the gateway as it came, also when the same PESEL had a token already,
+  and `leaked_tokens` reported nothing. A number is now masked when it is a PESEL, when its key
+  names an identifier or when the turn already hides it, and the last check reads numbers too. The
+  token is a string, so the number comes back as one. Amounts, timestamps and ids stay numbers.
 
 ## [0.5.2] - 2026-12-20
 

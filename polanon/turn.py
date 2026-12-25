@@ -10,13 +10,17 @@ the history to the last tool result, and it refuses with
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from polanon._matching import CASED_TOKEN_RE, held_type
 from polanon.guards.denylist import DenylistGuard
-from polanon.guards.secrets import credential_kind
+from polanon.guards.recognizers_pl import is_valid_pesel
+from polanon.guards.secrets import credential_kind, key_words, says_about_a_value
+from polanon.leaks import digits_of, known_numbers
 from polanon.output_sweep import SweepReport
 from polanon.stream_restore import StreamRestorer, restored, tokens_written
 from polanon.types import MaskingUnavailableError
@@ -30,6 +34,8 @@ if TYPE_CHECKING:
 UnknownBlocks = Literal["raise", "drop", "keep"]
 
 _Text = Callable[[str], str]
+#: The numbers a turn already masks: their digits -> the token and the value it stands for.
+_KnownNumbers = Callable[[], Mapping[str, tuple[str, str]]]
 
 #: How many times, at most, the items of one call are masked. Masking an item again with a grown
 #: mapping can make it grow once more: a piece left over from a losing detection becomes a value
@@ -185,6 +191,7 @@ class MaskedTurn:
         self._mapping: dict[str, str] = dict(mapping or {})
         self._unknown_blocks = unknown_blocks
         self._plain_input = plain_input
+        self._numbers: tuple[int, dict[str, tuple[str, str]]] = (-1, {})
 
     @property
     def mapping(self) -> dict[str, str]:
@@ -217,7 +224,9 @@ class MaskedTurn:
         """Mask every string inside a JSON-like value, such as the result of a tool.
 
         Strings are masked, dictionaries value by value, lists and tuples item by item. Keys,
-        numbers, booleans and None stay as they are, so personal data belongs in string values.
+        booleans and None stay as they are. A number becomes a token, a string, when it is a
+        PESEL, when its key says it is an identifier, ``nip``, ``telefon`` or ``card_number``, or
+        when the turn already hides it; it is restored as a string too. Any other number stays.
         Any other object goes through `default` first, as with :func:`json.dumps`.
 
         Args:
@@ -232,9 +241,11 @@ class MaskedTurn:
         A value recognised in one string is masked in every other one, also in a string that
         comes before it, such as a name in a list of tags ahead of the sentence that names it.
         """
-        return settled([value], lambda item: masked_strings(item, self.mask, default), self._size)[
-            0
-        ]
+        return settled(
+            [value],
+            lambda item: masked_strings(item, self.mask, default, self._known_numbers),
+            self._size,
+        )[0]
 
     def mask_messages(self, messages: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
         """Mask a list of chat messages written for the Anthropic or the OpenAI API.
@@ -267,6 +278,12 @@ class MaskedTurn:
 
     def _size(self) -> int:
         return len(self._mapping)
+
+    def _known_numbers(self) -> dict[str, tuple[str, str]]:
+        """The numbers the mapping holds, read anew only when it has grown."""
+        if self._numbers[0] != len(self._mapping):
+            self._numbers = (len(self._mapping), known_numbers(self._mapping))
+        return self._numbers[1]
 
     def restore(self, text: str, *, as_held: bool = False) -> str:
         """Put the original values back in place of the turn's tokens; unknown tokens stay.
@@ -393,7 +410,10 @@ class MaskedTurn:
             out["text"] = text(block.get("text", ""))
             return out
         if kind == "tool_use":
-            return {**block, "input": masked_strings(block.get("input") or {}, text)}
+            return {
+                **block,
+                "input": masked_strings(block.get("input") or {}, text, known=self._known_numbers),
+            }
         if kind == "tool_result":
             out = dict(block)
             if block.get("content") is not None:
@@ -404,7 +424,7 @@ class MaskedTurn:
     def _tool_content(self, content: Any, text: _Text) -> Any:
         """What a tool returned: a text, often JSON, or a list of blocks."""
         if isinstance(content, str):
-            return _json_text(content, text)
+            return _json_text(content, text, self._known_numbers)
         return self._content(content, text)
 
     def _tool_call(self, call: Any, text: _Text) -> dict[str, Any] | None:
@@ -418,9 +438,9 @@ class MaskedTurn:
         out = dict(function)
         arguments = function.get("arguments")
         if isinstance(arguments, str):
-            out["arguments"] = _json_text(arguments, text)
+            out["arguments"] = _json_text(arguments, text, self._known_numbers)
         elif arguments is not None:
-            out["arguments"] = masked_strings(arguments, text)
+            out["arguments"] = masked_strings(arguments, text, known=self._known_numbers)
         return out
 
     def _unmaskable(self, value: Any, what: str) -> dict[str, Any] | None:
@@ -452,49 +472,60 @@ def _reasoning_detail(detail: Any, text: _Text) -> Any:
     return out
 
 
-def masked_strings(value: Any, text: _Text, default: Callable[[Any], Any] | None = None) -> Any:
-    """Apply `text` to every string in a JSON-like value, keys and other scalars untouched."""
-    if isinstance(value, str):
-        return text(value)
-    if value is None or isinstance(value, bool | int | float):
-        return value
-    if isinstance(value, Mapping):
-        return {key: _under_key(key, item, text, default) for key, item in value.items()}
-    if isinstance(value, list):
-        return [masked_strings(item, text, default) for item in value]
-    if isinstance(value, tuple):
-        return tuple(masked_strings(item, text, default) for item in value)
-    if default is None:
-        raise TypeError(
-            f"cannot mask a {type(value).__name__}: convert it first, or pass default=str"
-        )
-    return masked_strings(default(value), text)
+def masked_strings(
+    value: Any,
+    text: _Text,
+    default: Callable[[Any], Any] | None = None,
+    known: _KnownNumbers = dict,
+) -> Any:
+    """Apply `text` to every string in a JSON-like value, and to each number that identifies.
+
+    Args:
+        value: the value to mask; it is not modified.
+        text: masks one text.
+        default: turns an object that is not JSON-like into one.
+        known: gives the numbers already masked, as :func:`~polanon.leaks.known_numbers` does.
+    """
+    return _Walk(text, default, known).value(value)
+
+
+@dataclass(frozen=True)
+class _Label:
+    """What a key says about its value, written the way the guards read it before a value."""
+
+    before: str
+    #: Written as a JSON string between quotes, so a password with a space in it is read whole.
+    quoted: bool = False
+    #: Whether a text under the key is read after the label, or only a number.
+    texts: bool = True
+    #: How many digits a number under the key has, in a number that may have lost its zeros.
+    digits: range = range(0)
+    #: How many it has with those zeros: the first of these it fits in.
+    widths: tuple[int, ...] = ()
 
 
 #: Keys that name a birth date, written without spaces, "_" or "-" and in lowercase.
 _BIRTH_DATE_KEYS = frozenset(
     {"birthday", "birthdate", "dateofbirth", "dob", "dataurodzenia", "urodziny", "geburtsdatum"}
 )
-#: The label a value under such a key is read after: a rule masks a date after it as a birth date.
-_BIRTH_DATE_LABEL = "data urodzenia: "
-
-
-#: How a value is read when its key says what it is: the text before it and the text after.
-_Label = Callable[[str], tuple[str, str]]
-
-
-def _as_birth_date(_: str) -> tuple[str, str]:
-    return _BIRTH_DATE_LABEL, ""
-
-
-def _as_credential(kind: str) -> _Label:
-    """Read a value as the JSON field a credential of `kind` stands in, quoted whole."""
-
-    def label(value: str) -> tuple[str, str]:
-        quote = "'" if '"' in value else '"'
-        return f'"{kind}": {quote}', quote
-
-    return label
+#: A rule masks a date after this label as a birth date.
+_BIRTH_DATE = _Label("data urodzenia: ")
+#: Words of a key that say which identifier a number under it is. Without one, nine digits are an
+#: amount or an order as often as a phone, and one number in eleven has the checksum of a NIP.
+_NUMBER_LABELS = (
+    (re.compile(r"pesel\w*"), _Label("PESEL: ", texts=False, digits=range(8, 12), widths=(11,))),
+    (re.compile(r"nip"), _Label("NIP: ", texts=False, digits=range(10, 11))),
+    (re.compile(r"regon"), _Label("REGON: ", texts=False, digits=range(7, 15), widths=(9, 14))),
+    (
+        re.compile(r"telefon\w*|kom[oó]rk\w*|phones?|tel|kom|mobile|fax|msisdn"),
+        _Label("tel. ", texts=False, digits=range(9, 16)),
+    ),
+    (
+        re.compile(r"kont[oa]|rachun\w*|nrb|iban|account"),
+        _Label("nr konta: ", texts=False, digits=range(24, 27), widths=(26,)),
+    ),
+    (re.compile(r"kart[ay]|card"), _Label("nr karty: ", texts=False, digits=range(12, 20))),
+)
 
 
 def _label_of(key: Any) -> _Label | None:
@@ -502,63 +533,92 @@ def _label_of(key: Any) -> _Label | None:
     if not isinstance(key, str):
         return None
     if "".join(char for char in key if char not in " _-").lower() in _BIRTH_DATE_KEYS:
-        return _as_birth_date
+        return _BIRTH_DATE
     kind = credential_kind(key)
-    return _as_credential(kind) if kind else None
+    if kind:
+        return _Label(f'"{kind}": ', quoted=True, digits=range(4, 21))
+    words = key_words(key)
+    if says_about_a_value(words):
+        return None
+    for pattern, label in _NUMBER_LABELS:
+        if any(pattern.fullmatch(word) for word in words):
+            return label
+    return None
 
 
-def _under_key(key: Any, item: Any, text: _Text, default: Callable[[Any], Any] | None) -> Any:
-    """Mask a dictionary's value, a key that names what it holds read as the label before it.
+@dataclass(frozen=True)
+class _Walk:
+    """One pass over a JSON-like value, with what it masks a text and a number by."""
 
-    A contact book an agent read held a birthday under the key "birthday", and the guards, shown
-    the value alone, let the date go out: a date is no birth date without its label, and a
-    password is a word like any other.
-    """
-    label = _label_of(key)
-    if label is None:
-        return masked_strings(item, text, default)
-    return _labelled(item, label, text, default)
+    text: _Text
+    default: Callable[[Any], Any] | None
+    known: _KnownNumbers
+
+    def value(self, item: Any, label: _Label | None = None) -> Any:
+        """Mask one value, read after the label its key gave it, and so each item of a list.
+
+        A contact book an agent read held a birthday under the key "birthday", and the guards,
+        shown the value alone, let the date go out: a date is no birth date without its label,
+        and a password is a word like any other. An object goes through `default` first: a
+        database returns a birth date as a ``date``, which is a text only after that.
+        """
+        if isinstance(item, str):
+            return self._after(item, label) if label and label.texts else self.text(item)
+        if item is None or isinstance(item, bool):
+            return item
+        if isinstance(item, int | float):
+            return self._number(item, label)
+        if isinstance(item, Mapping):
+            return {key: self.value(one, _label_of(key)) for key, one in item.items()}
+        if isinstance(item, list):
+            return [self.value(one, label) for one in item]
+        if isinstance(item, tuple):
+            return tuple(self.value(one, label) for one in item)
+        if self.default is None:
+            raise TypeError(
+                f"cannot mask a {type(item).__name__}: convert it first, or pass default=str"
+            )
+        return _Walk(self.text, None, self.known).value(self.default(item), label)
+
+    def _number(self, number: float, label: _Label | None) -> Any:
+        """The token of a number that identifies somebody, or the number as it is.
+
+        It is masked when the conversation already hides it, when its key says what it is, and
+        when it is a PESEL by its checksum and its date.
+        """
+        digits = digits_of(number)
+        if digits is None:
+            return number
+        held = self.known().get(digits)
+        if held is not None:
+            return self.text(held[1])
+        if label is not None and len(digits) in label.digits:
+            width = next((width for width in label.widths if len(digits) <= width), 0)
+            written = digits.zfill(width)
+            masked = self._after(written, label)
+        else:
+            written = digits
+            masked = self.text(digits) if is_valid_pesel(digits) else digits
+        return number if masked == written else masked
+
+    def _after(self, value: str, label: _Label) -> str:
+        """Mask a text after its label, or alone if the masking ever touched the label."""
+        after = ("'" if '"' in value else '"') if label.quoted and not value.isdigit() else ""
+        before = label.before + after
+        masked = self.text(f"{before}{value}{after}")
+        if masked.startswith(before) and masked.endswith(after):
+            return masked[len(before) : len(masked) - len(after)]
+        return self.text(value)
 
 
-def _labelled(
-    item: Any, label: _Label, text: _Text, default: Callable[[Any], Any] | None = None
-) -> Any:
-    """Mask a value read after its label, and so every item of a list of them.
-
-    An object goes through `default` first: a database returns a birth date as a ``date``, which
-    was turned into a text only after the label had been looked for, and went out.
-    """
-    if isinstance(item, str):
-        return _read_after(item, label, text)
-    if isinstance(item, list):
-        return [_labelled(one, label, text, default) for one in item]
-    if isinstance(item, tuple):
-        return tuple(_labelled(one, label, text, default) for one in item)
-    if isinstance(item, int) and not isinstance(item, bool) and label is not _as_birth_date:
-        masked = _read_after(str(item), label, text)
-        return item if masked == str(item) else masked
-    if default is None or item is None or isinstance(item, bool | int | float | Mapping):
-        return masked_strings(item, text, default)
-    return _labelled(default(item), label, text)
-
-
-def _read_after(value: str, label: _Label, text: _Text) -> str:
-    """Mask a value with its label around it, or alone if the masking ever touched the label."""
-    before, after = label(value)
-    masked = text(f"{before}{value}{after}")
-    if masked.startswith(before) and masked.endswith(after):
-        return masked[len(before) : len(masked) - len(after)]
-    return text(value)
-
-
-def _json_text(content: str, text: _Text) -> str:
+def _json_text(content: str, text: _Text, known: _KnownNumbers) -> str:
     """Mask a text that may be a JSON object or array, keeping the JSON valid."""
     try:
         parsed = json.loads(content)
     except ValueError:
         return text(content)
     if isinstance(parsed, dict | list):
-        return json.dumps(masked_strings(parsed, text), ensure_ascii=False)
+        return json.dumps(masked_strings(parsed, text, known=known), ensure_ascii=False)
     return text(content)
 
 

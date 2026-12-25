@@ -21,6 +21,7 @@ from polanon import (
     MockJudge,
     RegexGuard,
     default_guards,
+    leaked_tokens,
     token_instructions,
 )
 from polanon.guards.base import Guard
@@ -776,6 +777,63 @@ def test_a_credential_in_a_tool_s_result_is_masked_by_the_key_it_stands_under(re
     assert turn.mask_data(data) == data, "a masked result sent back keeps its tokens"
     if record != {"pin": 4321}:  # a number comes back as the text of it
         assert turn.restore_data(data) == record
+
+
+@pytest.mark.parametrize(
+    ("record", "label"),
+    [
+        ({"pesel": 44051401359}, "PESEL"),
+        ({"id_klienta": 44051401359}, "PESEL"),  # the checksum and the date tell it
+        ({"pesel": 2070803628}, "PESEL"),  # a zero in front is lost in a number
+        ({"nip": 5260250274}, "NIP"),
+        ({"nipNabywcy": 5260250274}, "NIP"),
+        ({"telefon": 601234567}, "TELEFON"),
+        ({"phone_numbers": [601234567]}, "TELEFON"),
+        ({"telefon": 601234567.0}, "TELEFON"),  # a column with a gap in it, as pandas reads one
+        ({"nr_konta": 61109010140000071219812874}, "IBAN"),
+        ({"numer_karty": 4111111111111111}, "KARTA"),
+    ],
+)
+def test_an_identifier_kept_as_a_number_is_masked(record, label):
+    """JSON keeps a PESEL as a number as readily as a text, and a number went out as it was."""
+    turn = anonymizer.turn()
+    message = {"role": "tool", "tool_call_id": "1", "content": json.dumps(record)}
+    sent = json.loads(turn.mask_messages([message])[0]["content"])
+    assert f"<{label}_1>" in str(sent)
+    assert sent == anonymizer.turn().mask_data(record)
+    assert not re.search(r"\d{5}", str(sent))
+    assert leaked_tokens(record, turn.mapping) == [f"<{label}_1>"]
+
+
+def test_a_number_the_conversation_already_hides_is_masked_under_any_key():
+    turn = anonymizer.turn()
+    turn.mask("Telefon do klienta: +48 601 234 567, NIP 526-025-02-74.")
+    record = {"a": 601234567, "b": [48601234567, 5260250274], "c": 601234568}
+    assert turn.mask_data(record) == {
+        "a": "<TELEFON_1>",
+        "b": ["<TELEFON_1>", "<NIP_1>"],
+        "c": 601234568,
+    }
+    assert leaked_tokens(record, turn.mapping) == ["<NIP_1>", "<TELEFON_1>"]
+
+
+def test_other_numbers_stay_numbers():
+    """Nine digits are a phone number in a text, and an amount or an order's number in a record."""
+    record = {
+        "kwota": 123456789,
+        "order_id": 600700800,
+        "last_seen": 1763175604,
+        "phone_verified_at": 1763175604,
+        "telefon": 0,
+        "nip_count": 12,
+        "pesel": None,
+        "nip": True,
+        "ułamek": 0.44051401359,
+        "ujemna": -44051401359,
+    }
+    turn = anonymizer.turn()
+    assert turn.mask_data(record) == record
+    assert turn.mapping == {}
 
 
 def test_a_value_that_is_no_credential_stays_under_a_credential_s_key():

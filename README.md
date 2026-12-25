@@ -374,8 +374,10 @@ input of `tool_use`, tool results and the arguments of `tool_calls`, with JSON k
 and tool names left alone. A value recognised only in the question is masked where it stood earlier
 in the history, unrecognised. A block nothing can mask, such as an image or a model's signed
 reasoning, is refused, or left out with `unknown_blocks="drop"`. `mask_data` masks the strings in a
-value; keys and numbers stay as they are, so keep personal data in string values, and an object
-such as a date needs `default=str`.
+value, and a password or a birth date by the key it stands under; an object such as a date needs
+`default=str`. A number becomes a token when it is a PESEL, when its key names an identifier
+(`nip`, `telefon`, `card_number`) or when the turn already hides it, and comes back as a string.
+Keys and other numbers stay as they are.
 
 **Values you already know.** `known=` takes what you know is sensitive, such as your clients' names
 from the database. They are masked wherever they appear, also when they are on the allowlist.
