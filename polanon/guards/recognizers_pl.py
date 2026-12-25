@@ -554,7 +554,7 @@ _BIRTH_LABEL = (
 #: The same as a sentence declines and a form widens them: "urodzonego", "urodziła się", "Data i
 #: miejsce urodzenia", "data urodzenia pacjenta (dd.mm.rrrr):".
 _BIRTH_WORDS = (
-    rf"(?:{_BIRTH_LABEL}(?!\w)|(?i:\burodzon(?:ego|emu|ym|ych|ymi|ej|ą|i)\b"
+    rf"(?:{_BIRTH_LABEL}(?!\w)|(?i:\burodz(?:on(?:ego|emu|ym|ych|ymi|ej|ą)|eni)\b"
     r"|\b(?:si[ęe][ \t]+)?urodzi[łl](?:am|em|a|y|o)?\b(?:[ \t]+si[ęe]\b)?"
     r"|\b(?:dat[aęąy][ \t]+i[ \t]+miejsc[ea]m?|miejsc[ea][ \t]+i[ \t]+dat[aęąy]"
     r"|dat[ęąy]|dacie|dzie[ńn])"
@@ -568,6 +568,58 @@ _BIRTH_WHOSE = (
 #: The place that may stand between the words and the date, "urodzony w Radomiu 12.03.1985", on
 #: their line: in a table the line under "Data urodzenia" starts with another column.
 _BIRTH_PLACE = rf"(?:(?<![\n\t])(?:(?i:we?)[ ]+)?{_TOWN}[ ]*,?[ ]*)?"
+
+#: The words above where they speak of more than one person, so of more than one date: "urodzeni
+#: 12.03.1985 i 14.05.1987", "Daty urodzenia: ...".
+_BIRTHS = re.compile(
+    r"(?i:urodz(?:eni|one|onych|onymi?)\b|urodzi[łl][yi]\b|dat(?:y|ach|ami|om)?[ \t]+urodzenia)"
+)
+#: The year's abbreviation after a date, and a remark in brackets, "12.03.1985 r. (córka)".
+_AFTER_DATE = r"(?:[ \t\u00a0]*(?i:r\.|(?:roku|r)\b))?(?:[ \t\u00a0]*\([^()\n]{1,30}\))?"
+#: One more date in the list a birth date opens.
+_NEXT_BIRTH_DATE = re.compile(
+    rf"{_AFTER_DATE}(?:[ \t\u00a0]*(?P<comma>[,;])(?:[ \t\u00a0]*(?P<and>(?i:i|oraz|and|und)\b))?"
+    r"|[ \t\u00a0]+(?P<or>(?i:i|oraz|and|und)\b))\s{1,4}(?i:(?:w[ ]+)?dniu[ ]+|dnia[ ]+)?"
+    rf"(?P<name>{_NAME_PART}(?:[ ]+{_NAME_PART})?[ ]*[:\u2013-]?[ ]+)?"
+    rf"(?P<value>{_BIRTH_DATE_VALUE})(?!\d)"
+)
+#: What may follow the last date of a list: its end, or where the people live. "ur. 12.03.1985
+#: i 14.05.2024 zatrudniony" goes on with a date of something else.
+_LIST_ENDS = re.compile(
+    rf"{_AFTER_DATE}[ \t\u00a0]*(?:$|[\r\n,;.:)|\]\"']|(?i:i|oraz|and|und|zam)\b)"
+)
+
+#: A date in front of the words that say what day it was: "W dniu 12.03.1985 r. urodził się Jan",
+#: "12 marca 1985 roku w Radomiu urodziła się Anna", "12.03.1985 (data urodzenia)". The verb is in
+#: lowercase or all in capitals, since "Umowa z 12.03.2024 r. Urodziła się w Radomiu" is two
+#: sentences, and no date of its own follows it: "umowa z 12.03.2024 urodził się 5.04.1985". A
+#: count of births, "12.03.2024 urodziło się 15 dzieci", and an idea that was born are nobody's.
+_SPACED = r"(?:[ \t\u00a0]+(?:\r?\n[ \t\u00a0]*)?|[ \t\u00a0]*\r?\n[ \t\u00a0]*)"
+_BORN_AFTER = (
+    r"(?:(?:si[ęe][ ]+)?urodzi[łl](?:[ao]|[ay]m|em|y|i)?(?:[ ]+si[ęe])?\b"
+    r"|(?:SI[ĘE][ ]+)?URODZI[ŁL](?:[AO]|[AY]M|EM|Y|I)?(?:[ ]+SI[ĘE])?\b"
+    r"|przy(?:szed[łl]|sz[łl][aoy])[ ]+na[ ]+[śs]wiat\b"
+    r"|PRZY(?:SZED[ŁL]|SZ[ŁL][AOY])[ ]+NA[ ]+[ŚS]WIAT\b)"
+)
+_NOBODYS_BIRTH = (
+    rf"(?!(?i:[ ]+si[ęe]\b)?{_SPACED}"
+    rf"(?:(?i:pomys[łl]|projekt|ide[ai]|plan)\b"
+    rf"|(?:(?i:we?)[ ]+{_NAME_PART},?[ ]+)?(?i:(?:w[ ]+)?dniu[ ]+|dnia[ ]+)?\d))"
+)
+_BIRTH_DATE_BEFORE = re.compile(
+    r"(?P<day>(?i:\bw[ \u00a0]+dniu[ \u00a0]+))?(?<![\w./-])"
+    rf"(?P<value>{_BIRTH_DATE_VALUE})(?!\d)"
+    r"(?:[ \t\u00a0]*(?i:r\.|(?:roku|rok|r)\b))?"
+    r"(?:"
+    rf"(?:,?{_SPACED}(?i:we?)[ ]+{_TOWN},?)?"
+    # "W dniu 12.03.1985 r. Jan Nowak urodził się": the name stands between
+    rf"(?:(?(day){_SPACED}{_NAME_PART}(?:[ ]+{_NAME_PART}){{0,2}}|(?!)))?"
+    rf"{_SPACED}{_BORN_AFTER}{_NOBODYS_BIRTH}"
+    r"|[ \t\u00a0]*(?:\(|[ ](?:to|jest|[-\u2013\u2014])[ ]+(?:jest[ ]+)?)"
+    r"(?i:(?:jego|jej|ich)[ ]+)?(?i:dat[aą]|dzie[ńn]|dniem)[ ]+(?i:urodzenia|urodzin)\b"
+    r"(?![ \t]*[:=]|[ \t]+\d)"
+    r")"
+)
 
 #: Registered IBAN length per country (ISO 13616 / the SWIFT IBAN registry). An IBAN is often
 #: followed on the same line by a currency, a BIC or an amount ("PL61 ... 2874 PLN"), which the
@@ -1157,7 +1209,7 @@ PATTERNS: list[Rule] = [
     (
         "BIRTH_DATE",
         re.compile(
-            rf"{_BIRTH_WORDS}{_BIRTH_WHOSE}[\"']?\s*(?:[:=-]\s*)?[\"']?{_BIRTH_PLACE}"
+            rf"{_BIRTH_WORDS}{_BIRTH_WHOSE}[\"']?\s*(?:[:=-]\s*)?[\"']?{_BIRTH_PLACE}(?:odpowiednio\s+)?"
             r"(?i:(?:w\s+)?dniu\s+|dnia\s+|dn\.\s*|on\s+|am\s+)?"
             # and 19850312, as databases keep a date
             rf"(?P<value>{_BIRTH_DATE_VALUE}|(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?!\d)"
@@ -1788,7 +1840,8 @@ class RegexGuard(Guard):
         if "BIRTH_DATE" in enabled:
             spans.extend(
                 Span(start, end, "BIRTH_DATE", 1.0, self.name)
-                for start, end in _birth_date_columns(text)
+                for found_in in (_birth_date_columns, _birth_dates_in_a_list, _birth_dates_before)
+                for start, end in found_in(text)
             )
         found = [
             Span(start, end, entity_type, 1.0, self.name)
@@ -1909,13 +1962,22 @@ def _numbers_in_loose_groups(text: str) -> Iterator[tuple[str, int, int]]:
 
 
 #: A cell that heads a column of birth dates: "Data urodzenia", "Data ur.", "DOB (rrrr-mm-dd)".
-_BIRTH_COLUMN = re.compile(rf"{_BIRTH_LABEL}|(?i:\bdata[\s_]+ur(?:odz)?\b)")
+_BIRTH_COLUMN = re.compile(
+    rf"{_BIRTH_LABEL}|(?i:\bdata[\s_]+ur(?:odz)?\b|\bdaty[\s_]+urodzenia\b|\burodzeni\b)"
+)
 #: A cell that heads a column of some other dates, which ends a column of birth dates above it.
 _DATE_COLUMN = re.compile(r"(?i:\b(?:dat[ay]|date|termin)\b)")
 #: A cell that is one date, with the time a database or a spreadsheet adds to it.
 _DATE_CELL = re.compile(
     rf"\s*({_DATE_VALUE}|\d{{4}}[./]\d{{2}}[./]\d{{2}}|\d{{1,2}}[.\-/]\d{{1,2}}[.\-/]\d{{2}})"
     r"(?:[T ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?\s*"
+)
+#: An item of a list under "Data urodzenia:" that is one date, maybe with whose it is: "- 12.03.1985
+#: r.,", "2) 12 marca 1985", "* Anna: 12.03.1985", "- 12.03.1985 (Anna)".
+_DATE_ITEM = re.compile(
+    r"[ \t]*(?:[-*+\u2022\u2013\u2014]|\d{1,2}[.)])[ \t]+"
+    rf"(?P<name>{_NAME_PART}(?:[ ]+{_NAME_PART})?[ ]*[:,\u2013-]?[ ]+)?"
+    rf"(?P<value>{_BIRTH_DATE_VALUE})(?!\d){_AFTER_DATE}[ \t]*[,;.]?[ \t]*"
 )
 #: The longest cell read as the heading of a column, and more columns than any sheet has.
 _LONGEST_HEADING = 60
@@ -1950,12 +2012,22 @@ def _birth_date_columns(text: str) -> Iterator[tuple[int, int]]:
     from_end: set[int] = set()
     merged: tuple[int, int] | None = None
     position = 0
+    #: Whether the line before is a label alone, "Data urodzenia:". Markdown leaves a blank line
+    #: between it and its list.
+    labelled = False
     for line in lines:
         start, position = position, position + len(line) + 1
+        if labelled and not line.strip():
+            continue
+        labelled = line.rstrip().endswith(":") and "\t" not in line and names_birth_dates(line)
         if not line.strip("\r"):
             columns.clear()
             from_end.clear()
             merged = None
+            continue
+        if 0 in columns and (item := _DATE_ITEM.fullmatch(line.rstrip("\r"))) is not None:
+            if item["name"] is None or _names_a_person(item["name"]):
+                yield start + item.start("value"), start + item.end("value")
             continue
         cells = line.split("\t")
         if merged is not None:
@@ -1978,6 +2050,56 @@ def _birth_date_columns(text: str) -> Iterator[tuple[int, int]]:
             elif column in columns and _DATE_COLUMN.search(cell[:_LONGEST_HEADING]):
                 columns.discard(column)
             start += len(cell) + 1
+
+
+def _names_a_person(words: str) -> bool:
+    """Whether the capitalised words before a date in a list hold a first name: "Anna Nowak: "."""
+    # Read here, as names_pl is a guard of its own and this module does not need it to load.
+    from polanon.guards.names_pl import NAME_FORMS, fold
+
+    return any(fold(word) in NAME_FORMS for word in re.findall(r"[^\W\d_]+", words))
+
+
+#: A birth date after its label, as the rule in PATTERNS finds it.
+_BIRTH_DATE_AFTER_LABEL = next(
+    pattern for entity_type, pattern, _ in PATTERNS if entity_type == "BIRTH_DATE"
+)
+
+
+def _birth_dates_in_a_list(text: str) -> Iterator[tuple[int, int]]:
+    """Yield the birth dates that follow the first: "urodzeni 12.03.1985 i 14.05.1987".
+
+    Words for several people, "urodzeni" or "Daty urodzenia", take every date joined to the first
+    with a comma, "i" or "oraz". Words for one, "ur.", take one joined with "i" or "oraz" where the
+    list ends with it, "Anna i Jan, ur. 12.03.1985 i 14.05.1987, zam. w Radomiu". A date after a
+    comma alone may open the next clause, "urodzeni 12.03.1985, 14.05.2024 podpisali umowę", so it
+    counts only where the list goes on or ends after it.
+    """
+    for match in _BIRTH_DATE_AFTER_LABEL.finditer(text):
+        several = _BIRTHS.match(text, match.start()) is not None
+        end = match.end("value")
+        while (following := _NEXT_BIRTH_DATE.match(text, end)) is not None:
+            joined = following["and"] or following["or"]
+            if not (several or joined):
+                break
+            if not (several and joined) and _LIST_ENDS.match(text, following.end()) is None:
+                break
+            if following["name"] is not None and not _names_a_person(following["name"]):
+                break
+            yield following.span("value")
+            end = following.end("value")
+
+
+def _birth_dates_before(text: str) -> Iterator[tuple[int, int]]:
+    """Yield the birth dates that stand before the words that name them: "... urodził się Jan"."""
+    if _SAYS_BORN.search(text) is None:
+        return
+    for match in _BIRTH_DATE_BEFORE.finditer(text):
+        yield match.span("value")
+
+
+#: A piece of all that :data:`_BIRTH_DATE_BEFORE` looks for. Most texts hold none.
+_SAYS_BORN = re.compile(r"(?i:urodz|na[ ]+[śs]wiat)")
 
 
 def _extents(
