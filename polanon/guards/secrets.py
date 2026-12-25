@@ -136,16 +136,21 @@ _SAID = re.compile(
 )
 #: A word between "hasło" and what gives it; one that joins two things starts another subject,
 #: "hasło i numer zamówienia: ZAM/2026/15".
-_WORD_BETWEEN = r"(?:[ \t]+(?!(?:i|oraz|lub|albo|a|and|or|nie|not)\b)[^\W\d_][\w-]{0,19})"
+_WORD_BETWEEN = (
+    r"(?:[ \t]+(?!(?:i|oraz|lub|albo|a|and|or|nie|not)\b)"
+    r"(?:[^\W\d_][\w-]{0,19}|\d{1,12}(?![\w-])))"
+)
 _IN_BRACKETS = r"[ \t]*\([^()\n]{1,40}\)"
 #: The same with more words between, "Hasło tymczasowe do konta brzmi: Zima2026!", with which one in
 #: brackets, "Hasło (tymczasowe): Zima2026!", or with what it was changed to.
 _SAID_AT_LENGTH = re.compile(
     r"(?i)(?<![A-Za-z0-9])(?:has[łl](?:o|em|a)|password|kod\s+dost[ęe]pu)"
     rf"(?:{_IN_BRACKETS}{_WORD_BETWEEN}{{0,6}}?|{_WORD_BETWEEN}{{1,6}}?(?:{_IN_BRACKETS})?)"
-    r"(?:[ \t]*:|[ \t]+(?:to|brzmi|jest|is)(?:[ \t]+nast[ęe]puj[ąa]c[oey])?[ \t]*:?"
-    r"|[ \t]+(?:(?:zmienion|ustawion|zresetowan)[eoy][ \t]+na|(?:changed|set|reset)[ \t]+to)"
-    r"[ \t]*:?)[ \t]*" + _VALUE.format(stop=",;", shortest=6)
+    r"(?:[ \t]*:|[ \t]+[-\u2014](?=[ \t])"
+    r"|[ \t]+(?:to|brzmi|jest|is)(?:[ \t]+nast[ęe]puj[ąa]c[oey])?[ \t]*:?"
+    r"|[ \t]+(?:(?:zmienion|ustawion|zresetowan)[eoy][ \t]+na|(?:changed|set|reset)[ \t]+to"
+    r"|(?:zmieni|ustawi|zresetowa)(?:li[śs]my|[łl][ea]m|[łl]a?|li)[ \t]+na)"
+    r"[ \t]*:?)(?:(?<=:)[ \t]*\r?\n)?[ \t]*" + _VALUE.format(stop=",;", shortest=6)
 )
 #: A digit, or a symbol inside: "odwagi!" ends a sentence and "e-mail" is a word.
 _MADE_UP = re.compile(r"\d|[!#$%^&*+=?_](?=.)")
@@ -165,7 +170,8 @@ _BLIK = re.compile(
 #: A PIN is four to eight digits, shorter than any other labelled secret, so it gets its own rule:
 #: "PIN 4321", "PIN do karty: 4321", "kod PIN to 4321".
 _PIN = re.compile(
-    r"(?i)(?<![A-Za-z0-9])PIN(?:-?(?:u|em|y))?(?:\s+(?:do\s+[\w-]+|karty|kod|code|to))*"
+    r"(?i)(?<![A-Za-z0-9])PIN(?:-?(?:u|em|y))?(?:\s+(?:do\s+[\w-]+|karty|kod|code|to"
+    r"|brzmi|jest|is|(?:tymczasow|jednorazow|startow|pocz[ąa]tkow|now)y))*"
     r"\s*(?:[:=]\s*)?(?P<value>\d{4,8})(?!\d)"
 )
 

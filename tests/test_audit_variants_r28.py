@@ -193,6 +193,42 @@ def test_a206_queries_and_tags_are_read_in_linear_time(piece):
     assert time.perf_counter() - started < 5
 
 
+# --- A207: more sentences that give a password ---
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        "Hasło tymczasowe do konta \u2013 ",
+        "Hasło tymczasowe do konta brzmi:\n",
+        "Hasło do konta o numerze 12 to ",
+        "Hasło do konta zresetowaliśmy na ",
+        "Hasło do konta zmieniłam na ",
+    ],
+)
+def test_a207_a_password_a_sentence_gives_is_masked(before):
+    assert masked(f"{before}Zima2026!") == f"{before}<SEKRET_1>"
+
+
+def test_a207_a_pin_a_sentence_gives_is_masked():
+    assert masked("PIN tymczasowy do karty brzmi: 4321").endswith(": <SEKRET_1>")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hasło dostępu \u2013 patrz punkt 12",
+        "Hasło wygasa za 14 dni: 2026-05-31",
+        "Hasło zmieniliśmy na stronie głównej",
+        "Hasło użytkownika:\n1. zawiera cyfrę",
+        "PIN jest wymagany",
+        "PIN jednorazowy wyślemy SMS-em",
+    ],
+)
+def test_a207_a_sentence_about_a_password_stays(text):
+    assert masked(text) == text
+
+
 # --- A208: a town in a list of fields, and "miejsce ur." ---
 
 
