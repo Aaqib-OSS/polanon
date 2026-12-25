@@ -71,6 +71,24 @@ _NEEDS_VIEW = re.compile(
     + _WORD_AFTER_THE_COLON
 )
 
+#: Markdown around a label and around the value after it: "**Hasło:** Zima2026!", "**PIN**: 4321",
+#: "Data urodzenia: `12.03.1985`", "hasło to **Zima2026!**". Every rule that reads a label looks for
+#: the value right after its colon, so the marks between the two hid the one from the other. Only
+#: marks at a colon, or at a word that gives a value, are read over: "2 ** 3" and "*args" are code.
+_MARKED_LABEL = re.compile(
+    r"(?<![\w*\\])(?P<mark>\*{1,3}|_{1,3})(?=[^\W_])[^*\n:]{1,60}?"
+    r"(?::(?P<after>(?P=mark))|(?P<before>(?P=mark))(?=[ \t]?:))(?![*_])"
+)
+_MARKED_VALUE = re.compile(
+    r"(?:[:=]|(?<!\w)(?i:to|jest|brzmi|is))[ \t]{0,9}"
+    r"(?P<open>(?P<mark>\*{1,3}|_{1,3}|`))(?=[^\s*_`])[^*`\n]{1,100}?(?<!\s)(?P<close>(?P=mark))(?![\w*`])"
+)
+#: The same marks around the two together, "**Hasło: Zima2026!**": the last ones are no part of it.
+_MARKED_WHOLE = re.compile(
+    r"(?<![\w*\\])(?P<mark>\*{2,3}|__)(?=[^\W_])[^*\n:]{1,60}:[ \t]{1,9}[^\s*][^*\n]{0,99}?"
+    r"(?<!\s)(?P<close>(?P=mark))(?![\w*])"
+)
+
 
 @dataclass(frozen=True)
 class View:
@@ -112,10 +130,16 @@ def detection_view(text: str) -> View | None:
     written, and so are a surname's tokens, "<OSOBA_1:nazwisko>" and
     "<OSOBA_1:nazwisko:celownik>". Token-shaped text that a turn with ``plain_input`` wrote in
     square brackets, "[OSOBA_1:Kowalski]", is read the same way.
+
+    The marks of Markdown between a label and its value, "**Hasło:** Zima2026!", are read as spaces.
     """
+    written = text
+    text = _without_marks(text)
     special = _NEEDS_VIEW.search(text)
     if special is None:
-        return None
+        if text == written:
+            return None
+        return View(text, list(range(len(text))), list(range(1, len(text) + 1)))
     chars: list[str] = []
     starts: list[int] = []
     ends: list[int] = []
@@ -154,6 +178,31 @@ def detection_view(text: str) -> View | None:
         if special is not None and special.end() <= index:
             special = _NEEDS_VIEW.search(text, index)
     return View("".join(chars), starts, ends)
+
+
+def _without_marks(text: str) -> str:
+    """Return `text` with a space for each mark of Markdown that parts a label from its value.
+
+    Of the same length, so every character keeps its place.
+    """
+    if "*" not in text and "_" not in text and "`" not in text:
+        return text
+    # The label first: only then does "**PIN:** `4321`" have its value right after the colon.
+    for pattern in (_MARKED_LABEL, _MARKED_VALUE, _MARKED_WHOLE):
+        text = pattern.sub(_without_its_marks, text)
+    return text
+
+
+def _without_its_marks(match: re.Match[str]) -> str:
+    start = match.start()
+    chars = list(match[0])
+    for name in match.re.groupindex:
+        if name != "mark" and match[name]:
+            chars[match.start(name) - start : match.end(name) - start] = " " * len(match[name])
+    if match.re is _MARKED_LABEL and match["mark"][0] == "_":
+        # "_" counts as a letter of the word beside it, so the label would start inside a word.
+        chars[: len(match["mark"])] = "*" * len(match["mark"])
+    return "".join(chars)
 
 
 def _read_at(text: str, index: int) -> tuple[str, int]:
