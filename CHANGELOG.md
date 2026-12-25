@@ -32,6 +32,9 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - **An amount is no phone number.** Nine digits before a currency, "osób", "mieszkańców" or "sztuk",
   such as "123 456 789 zł", stay as written, unless a phone label or a country code stands before
   them or a number after them.
+- **`password: None`, `token: string` and "Hasło: minimum 8 znaków" hold no password.** The word was
+  masked as one, there and in the rest of the conversation. So was a read of the environment,
+  `password = os.environ["DB_PASSWORD"]`. In quotes, `password: "None"`, it still is.
 - **The gateway masks the fields it does not know.** `documents` of a RAG call, a tool's
   `input_examples` or `user_location`, `stop`, `prompt_cache_key`, a custom tool's description and
   any field an API adds went to the provider as they came, with nothing in the log. They are now

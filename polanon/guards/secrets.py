@@ -112,6 +112,31 @@ _PIN = re.compile(
 )
 
 
+#: A bare value after a label that is code or a rule about passwords rather than one: a type or an
+#: empty value, ``token: string``, ``password: None``, and a read of the environment,
+#: ``password = os.environ["DB_PASSWORD"]``. Taken for a password, "None" was masked in the rest of
+#: the conversation as well. In quotes any of them may be the password, and stays one.
+_STAND_IN = re.compile(
+    r"(?:None|null|undefined|string|number|boolean|SecretStr|true|false)"
+    r"(?:\|(?:None|null|undefined|string|number|boolean))*"
+    r"|(?i:warto[śs][ćc]|value|required|optional|wymagan[ea])"
+    r"|(?:os\.environ(?:\.get)?|(?:os\.|System\.)?getenv)[\[(]\w*[\])]?"
+    r"|process\.env(?:\.\w+|\[)"
+)
+#: "Hasło: minimum 8 znaków": the length a password must have.
+_LENGTH_RULE = re.compile(r"(?i)(?:minimum|maksimum|maximum|przynajmniej)[ \t]+\d{1,3}(?!\w)")
+
+
+def _is_a_stand_in(text: str, match: re.Match[str]) -> bool:
+    """Return whether a labelled bare value stands where a credential would, and is none."""
+    if match["bare"] is None:
+        return False
+    return (
+        _STAND_IN.fullmatch(match["bare"]) is not None
+        or _LENGTH_RULE.match(text, match.start("bare")) is not None
+    )
+
+
 def _looks_like_a_secret(value: str) -> bool:
     """Return whether a word following "hasło" is plausibly the password rather than the sentence.
 
@@ -270,6 +295,8 @@ class SecretsGuard(Guard):
         ]
         for pattern, score, plausible in _VALUE_RULES:
             for m in pattern.finditer(text):
+                if pattern in (_ASSIGNMENT, _NAMED_ASSIGNMENT) and _is_a_stand_in(text, m):
+                    continue
                 start, end = _value_span(m)
                 if plausible is None or plausible(text[start:end]):
                     spans.append(Span(start, end, "SECRET", score, self.name))

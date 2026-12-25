@@ -292,3 +292,28 @@ def test_a_credential_under_a_quoted_key_is_masked(text, secret):
 def test_what_only_looks_like_a_credential_under_a_quoted_key_stays(text):
     """A word taken for a password is masked in the rest of the conversation as well."""
     assert masked(text) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "secrets"),
+    [
+        ('password: None, api_key: "None"', ["None"]),
+        ("interface A { token: string; name: string }  password: string2026", ["string2026"]),
+        ("password: string | null; secret: None2026", ["None2026"]),
+        ("password = os.environ['DB_PASSWORD']  # było: hasło: Zima2026!", ["Zima2026!"]),
+        ('DB_PASSWORD=os.getenv("DB")  DB_PASS=os.getenvX!', ["os.getenvX!"]),
+        ("password: process.env.DB_PASSWORD, pwd: process.environment1", ["process.environment1"]),
+        ("Hasło: minimum 8 znaków. Hasło: minimum8znaków", ["minimum8znaków"]),
+        ("Klucz: wartość, klucz: wartość-7f3a", ["wartość-7f3a"]),
+        ("Hasło administratora: os.environ['ADMIN'], hasło: kotek", ["kotek"]),
+    ],
+)
+def test_code_and_rules_about_passwords_are_no_password_and_one_beside_them_still_is(text, secrets):
+    assert masked(text) == secrets
+
+
+def test_a_type_after_a_password_label_does_not_mask_the_word_in_the_rest_of_the_conversation():
+    anonymizer = Anonymizer([SecretsGuard()])
+    first = anonymizer.anonymize_sync("def login(password: None)")
+    later = "return None if x is None else x"
+    assert anonymizer.anonymize_sync(later, first.mapping).anonymized == later
