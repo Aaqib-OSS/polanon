@@ -128,6 +128,11 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   no program reads. The token of a number is now a string.
 - **A PDF with half an emoji in its text is refused with `MaskingUnavailableError`,** not with a bare
   `UnicodeEncodeError` that carried the text.
+- **A value a splitter cut in two is masked in both passages.** Cut every 500 characters, a document
+  left the end of a PESEL or of a surname, "2529245" or "owska", in the index. `index_chunks` and
+  `mask_chunks` now lay passages that overlap over each other, and join those of one length where a
+  value is recognised across the cut. Each piece gets the token of the whole value. Passages cut
+  without an overlap take about twice as long to mask.
 
 ## [0.5.2] - 2026-12-20
 

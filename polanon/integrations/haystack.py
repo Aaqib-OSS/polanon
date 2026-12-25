@@ -45,6 +45,7 @@ from polanon import (
     default_guards,
     stored_mapping,
 )
+from polanon.index import _index
 from polanon.policy import Mode, check_mode
 from polanon.turn import _with_known_values
 
@@ -232,7 +233,8 @@ class PolanonDocumentMasker(_Masker):
             texts = [documents[index].content or "" for index in group]
             pieces = [_masked_pieces(documents[index]) for index in group]
             flat = [text for strings in pieces for text in strings]
-            result = anonymizer.index_chunks([*texts, *flat], self.store)
+            # The fields are no passages cut from the content.
+            result = _index(anonymizer, texts, self.store, apart=flat)
             rest = iter(result.texts[len(texts) :])
             masked = result.texts[: len(texts)]
             for index, content, strings in zip(group, masked, pieces, strict=True):

@@ -18,6 +18,7 @@ import threading
 from bisect import bisect_left, bisect_right
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
+from itertools import pairwise
 from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from polanon import _canonical
@@ -159,26 +160,26 @@ def mask_chunks(
     The passages are masked as one text, joined by blank lines, and cut apart again: masking each
     against the mapping of all the others took time that grew with the square of their number, and
     a value first recognised in a later passage is masked in the earlier ones all the same. A value
-    that runs across two passages is masked in both, each piece under the value's token.
+    that runs across two passages is masked in both, each piece under the value's token. Passages
+    that overlap, and ones cut in the middle of a value, are put back together first; see
+    :func:`_laid_out`.
     """
     texts = _chunks(chunks)
     _no_judge(anonymizer, "mask_chunks")
-    return _masked_chunks(anonymizer, texts, mapping)[0]
+    return _masked_chunks(anonymizer, _laid_out(anonymizer, texts), mapping)[0]
 
 
 def _masked_chunks(
-    anonymizer: Anonymizer, texts: Sequence[str], mapping: Mapping[str, str] | None
+    anonymizer: Anonymizer, document: _Document, mapping: Mapping[str, str] | None
 ) -> tuple[MaskedChunks, AnonymizationResult]:
     """Mask the passages as one text; return them cut apart, and the result for the whole."""
-    result = _mask(anonymizer, _joined(texts), dict(mapping or {}))
+    result = _mask(anonymizer, document.text, dict(mapping or {}))
     masked, mappings = [], []
     replaced = _replaced(result)
-    start = 0
-    for text in texts:
-        piece, written = _cut(result, start, start + len(text), replaced)
+    for start, end in document.passages:
+        piece, written = _cut(result, start, end, replaced)
         masked.append(piece)
         mappings.append(written)
-        start += len(text) + len(_PASSAGE_BREAK)
     return MaskedChunks(texts=masked, mappings=mappings, mapping=dict(result.mapping)), result
 
 
@@ -190,17 +191,33 @@ def index_chunks(
     lookup: bool = True,
 ) -> MaskedChunks:
     """Mask a document for an index and store its tokens; see :meth:`Anonymizer.index_chunks`."""
+    return _index(anonymizer, _chunks(chunks), store, lookup=lookup)
+
+
+def _index(
+    anonymizer: Anonymizer,
+    texts: list[str],
+    store: MappingStore,
+    *,
+    apart: Sequence[str] = (),
+    lookup: bool = True,
+) -> MaskedChunks:
+    """Do what :func:`index_chunks` does, and mask with the passages the texts of `apart`.
+
+    Those are the fields of a document, not cut from its text; they come after the passages.
+    """
     pseudonyms = _pseudonyms(anonymizer, "index_chunks")
-    texts = _chunks(chunks)
+    document = _laid_out(anonymizer, texts, apart)
+    texts = [*texts, *apart]
+    joined = [document.text]
     for _ in range(_ATTEMPTS):
-        joined = [_joined(texts)]
         wanted = _wanted(pseudonyms, joined) if lookup else {}
         held = _get(store, list(wanted)) if lookup else {}
         # Tokens the passages hold already, as when masked text is indexed again, are known
         # values: left whole, and restored as the store has them.
         before = stored_mapping(store, *texts)
         found = _found(anonymizer, pseudonyms, wanted, held)
-        masked, result, entries = _index_pass(found, pseudonyms, texts, before)
+        masked, result, entries = _index_pass(found, pseudonyms, document, before)
         # A surname the document named by the full name is found alone in its other forms,
         # "Wróblowi" or "Wróbla", only by the lookup, which knew it only once it was stored. What
         # the document is about to store is looked up among the runs of words already read, and
@@ -209,7 +226,7 @@ def index_chunks(
         pending = {token: entry for token, entry in pending.items() if token not in held}
         if _left_in_the_clear(_hits(pseudonyms, wanted, pending)[0], result, joined[0]):
             found = _found(anonymizer, pseudonyms, wanted, {**held, **pending})
-            masked, _, entries = _index_pass(found, pseudonyms, texts, before)
+            masked, _, entries = _index_pass(found, pseudonyms, document, before)
         # Asked first, so a pass that meets a collision writes nothing: written and then masked
         # again, a value moved to a longer token left its personal data under one nothing uses.
         if _record_collisions(pseudonyms, entries, _get(store, list(entries))):
@@ -317,8 +334,166 @@ def _mask(anonymizer: Anonymizer, text: str, mapping: dict[str, str]) -> Anonymi
 _PASSAGE_BREAK = "\n\n"
 
 
-def _joined(texts: Sequence[str]) -> str:
-    return _PASSAGE_BREAK.join(texts)
+#: Characters two passages in a row have to share to be read as a splitter's overlap. Fewer are
+#: shared by chance: "Kowalski" ending one passage and beginning the next.
+_OVERLAP = 16
+#: How many are enough where every one of three cuts or more shares them.
+_REPEATED_OVERLAP = 3
+#: How long passages of one length are when a splitter that counts characters may have cut them.
+_SHORTEST_CUT = 40
+#: How much of two passages is read to tell whether the cut between them runs through a value.
+_AROUND_A_CUT = 80
+#: How close to a cut a masked value lies for joining the passages to change how it is read.
+_BY_A_CUT = 3
+
+
+class _Document(NamedTuple):
+    """The passages of a document as one text, and where each of them lies in it."""
+
+    text: str
+    passages: list[tuple[int, int]]
+
+
+def _laid_out(anonymizer: Anonymizer, texts: list[str], apart: Sequence[str] = ()) -> _Document:
+    """Put the passages of a document together the way they were cut.
+
+    A splitter that counts characters cuts a PESEL in two and gives the end of one passage again
+    at the start of the next. Joined by blank lines, the piece at each end was a number no rule
+    knows, and "2529245" went to the index. Passages that overlap are laid over each other, so a
+    piece lies inside its value and gets the value's token. Passages of one length in a row, as such
+    a splitter makes them, are joined without an overlap too, as they are or by a space, where a
+    value is then found across the cut and nothing masked otherwise is lost. All others stay a blank
+    line apart, and so do the texts of `apart`, which are no passages.
+    """
+    joins = [_overlap(before, after) for before, after in pairwise(texts)]
+    unsure = [
+        index
+        for index, shared in enumerate(joins)
+        if shared < _OVERLAP
+        and _cut_by_length(texts, index)
+        and texts[index].strip()
+        and texts[index + 1].strip()
+    ]
+    # A short overlap is one only when every cut has it: "PESEL 5" before "5831..." shares a digit.
+    shortest = min((joins[index] for index in unsure), default=0) if len(unsure) > 2 else 0
+    if shortest >= _REPEATED_OVERLAP:
+        glued = dict.fromkeys(unsure, (shortest, ""))
+    else:
+        glued = _cuts_through_values(anonymizer, texts, shortest, unsure) if unsure else {}
+    pieces: list[str] = list(texts[:1])
+    passages = [(0, len(text)) for text in texts[:1]]
+    end = len(texts[0]) if texts else 0
+    for index, text in enumerate(texts[1:]):
+        shared, between = joins[index], ""
+        if shared < _OVERLAP:
+            shared, between = glued.get(index, (0, _PASSAGE_BREAK))
+        pieces += [between, text[shared:]]
+        start = end + len(between) - shared
+        end = start + len(text)
+        passages.append((start, end))
+    for text in apart:
+        between = _PASSAGE_BREAK if passages else ""
+        pieces += [between, text]
+        start = end + len(between)
+        end = start + len(text)
+        passages.append((start, end))
+    return _Document("".join(pieces), passages)
+
+
+def _cut_by_length(texts: list[str], index: int) -> bool:
+    """Whether a passage is as long as one next to it, and the one after it no longer."""
+    length = len(texts[index])
+    beside = texts[max(index - 1, 0) : index] + texts[index + 1 : index + 2]
+    return (
+        length >= _SHORTEST_CUT
+        and len(texts[index + 1]) <= length
+        and any(len(text) == length for text in beside)
+    )
+
+
+def _overlap(before: str, after: str) -> int:
+    """Return how many characters end `before` and begin `after`, in time linear in their length."""
+    if not before or not after:
+        return 0
+    if len(after) >= _OVERLAP and after[:_OVERLAP] not in before:
+        before = before[1 - _OVERLAP :]  # only a shorter one is possible
+    before = before[-len(after) :]
+    # Knuth, Morris and Pratt: how much of the beginning of `after` ends at each character.
+    borders = [0] * len(after)
+    matched = 0
+    for index in range(1, len(after)):
+        while matched and after[index] != after[matched]:
+            matched = borders[matched - 1]
+        matched += after[index] == after[matched]
+        borders[index] = matched
+    matched = 0
+    for char in before:
+        while matched and (matched == len(after) or char != after[matched]):
+            matched = borders[matched - 1]
+        matched += char == after[matched]
+    return matched
+
+
+def _cuts_through_values(
+    anonymizer: Anonymizer, texts: Sequence[str], overlap: int, unsure: Sequence[int]
+) -> dict[int, tuple[int, str]]:
+    """Return, for each cut that runs through a value, what the passages share and are joined by.
+
+    The text around every cut is masked as it stands, in two passages, and joined. A way of joining
+    counts when a value lies across the cut in it and it masks all that the two passages did beside
+    the cut, so it never lets out what was masked without it.
+    """
+    around = [(texts[index][-_AROUND_A_CUT:], texts[index + 1][:_AROUND_A_CUT]) for index in unsure]
+    apart = _masked_around(anonymizer, around, (0, _PASSAGE_BREAK))
+    found: dict[int, tuple[int, str]] = {}
+    ways = [(overlap, "")] * bool(overlap) + [(0, ""), (0, " ")]
+    for way in ways:
+        joined = _masked_around(anonymizer, around, way)
+        for index, (_, before), (crossing, after) in zip(unsure, apart, joined, strict=True):
+            if crossing and before <= after:
+                found.setdefault(index, way)
+    return found
+
+
+def _masked_around(
+    anonymizer: Anonymizer, around: Sequence[tuple[str, str]], way: tuple[int, str]
+) -> list[tuple[bool, set[int]]]:
+    """Mask the text around each cut, joined one way, all of them as one text.
+
+    Returns:
+        For each cut, whether a value lies across it, and which characters of the two sides are
+        masked, counted from the start of the first side. With the passages apart, only the values
+        that reach the cut count: joining changes how those are read, and no others.
+    """
+    shared, between = way
+    joined = [left + between + right[shared:] for left, right in around]
+    spans = sorted(
+        (span.start, span.end) for span in _mask(anonymizer, _PASSAGE_BREAK.join(joined), {}).spans
+    )
+    starts, ends = [start for start, _ in spans], [end for _, end in spans]
+    found = []
+    base = 0
+    for text, (left, right) in zip(joined, around, strict=True):
+        cut = base + len(left)
+        crossing = False
+        masked: set[int] = set()
+        within = slice(bisect_right(ends, base), bisect_left(starts, base + len(text)))
+        for start, end in spans[within]:
+            crossing |= start < cut and end > cut + len(between)
+            if between == _PASSAGE_BREAK and (
+                end < cut - _BY_A_CUT or start > cut + len(between) + _BY_A_CUT
+            ):
+                continue
+            masked.update(range(max(start, base) - base, min(end, cut) - base))
+            # The characters of the right side, those both sides share counted in each.
+            first = cut + len(between) - shared
+            masked.update(
+                len(left) + at - first
+                for at in range(max(start, first), min(end, first + len(right)))
+            )
+        found.append((crossing, masked))
+        base += len(text) + len(_PASSAGE_BREAK)
+    return found
 
 
 class _Replaced(NamedTuple):
@@ -370,7 +545,9 @@ def _cut(
     pieces: list[str] = []
     written: dict[str, str] = {}
     cursor = start
+    cut_off: set[str] = set()
     for first, last, token, key in replaced.within(start, end):
+        whole = (first, last)
         first, last = max(first, start), min(last, end)
         if first >= last or not original[first:last].strip():
             continue  # outside the passage, or only the blank line between two
@@ -383,7 +560,13 @@ def _cut(
         # there and comes back as written. Kept as written, the words would stand for the plain
         # token after them too: "<OSOBA_1:mianownik> podpisał umowę <OSOBA_1>", where the document
         # keeps "Jana Kowalskiego", would give "Jan Kowalski" twice.
-        written.setdefault(key, original[first:last] if key == token else result.mapping[key])
+        value = original[first:last] if key == token else result.mapping[key]
+        # A value cut off at the edge of the passage gives way to the same value written whole.
+        if key not in written or (key in cut_off and len(value) > len(written[key])):
+            written[key] = value
+            cut_off.discard(key)
+            if key == token and (first, last) != whole:
+                cut_off.add(key)
         cursor = last
     pieces.append(original[cursor:end])
     passage = "".join(pieces)
@@ -634,10 +817,10 @@ def _with_hits(anonymizer: Anonymizer, hits: Mapping[str, list[Span]]) -> Anonym
 
 
 def _index_pass(
-    found: _Found, pseudonyms: Pseudonyms, texts: Sequence[str], before: Mapping[str, str]
+    found: _Found, pseudonyms: Pseudonyms, document: _Document, before: Mapping[str, str]
 ) -> tuple[MaskedChunks, AnonymizationResult, dict[str, StoredValue]]:
     """Mask a document's passages; return them, the result for the whole, and what to store."""
-    masked, result = _masked_chunks(found.masker, texts, before)
+    masked, result = _masked_chunks(found.masker, document, before)
     renamed = found.renames(masked.mapping, before)
     masked = _renamed_chunks(masked, renamed)
     entries = _entries(pseudonyms, masked.mapping, _nominatives(renamed))

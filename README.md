@@ -442,6 +442,13 @@ each token stands for goes to the store. Never copy a mapping into a passage's m
 stored and searched with it. `document.mappings[i]` restores passage `i` exactly as it was written,
 "Jana Kowalskiego" in the genitive; keep it with the passage, encrypted, outside the index.
 
+**Passages cut by a splitter.** Cut at sentences or paragraphs, or give the whole document. Where a
+splitter that counts characters cut a value in two, `index_chunks` and `mask_chunks` put the
+passages together again before they mask them, and each piece gets the value's token: by the text
+two passages share, 16 characters or more, and, without that much, where at least two passages in a
+row have one length and the value is recognised across the cut. Two passages of different lengths cut
+through a value, with less in common, are masked apart, and a piece may stay.
+
 **A store of your own.** `MappingStore` has two methods: `get(tokens)` and `add(entries)`, which
 stores only the tokens it does not hold yet, atomically per token, as a unique key on the token
 does. It returns what it already holds for the others. Encrypt `StoredValue.value`, which is the

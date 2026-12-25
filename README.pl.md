@@ -460,6 +460,13 @@ które są zapisywane i przeszukiwane razem z nim. `document.mappings[i]` przywr
 dokładnie tak, jak został napisany, „Jana Kowalskiego” w dopełniaczu; trzymaj je przy fragmencie,
 zaszyfrowane, poza indeksem.
 
+**Ustępy pocięte przez splitter.** Tnij na granicach zdań albo akapitów lub podaj cały dokument. Gdy
+splitter liczący znaki przeciął wartość, `index_chunks` i `mask_chunks` składają ustępy z powrotem
+przed maskowaniem i każdy kawałek dostaje token całej wartości: po tekście wspólnym dla dwóch ustępów,
+od 16 znaków, a gdy jest krótszy, tam, gdzie co najmniej dwa ustępy z rzędu mają tę samą długość, a
+wartość jest rozpoznawana w poprzek cięcia. Dwa ustępy różnej długości, przecięte w środku wartości i z
+krótszą częścią wspólną, są maskowane osobno i kawałek może zostać.
+
 **Własny magazyn.** `MappingStore` ma dwie metody: `get(tokens)` i `add(entries)`, która zapisuje
 tylko tokeny, których jeszcze nie ma, atomowo dla każdego tokenu, jak robi to unikalny klucz na
 tokenie. Dla pozostałych zwraca to, co już ma. Szyfruj `StoredValue.value`, bo to są dane osobowe;
