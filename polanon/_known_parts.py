@@ -170,12 +170,16 @@ _WITH_COUNTRY = re.compile(r"(?i)PL(?=(?:(?:[\s-]?\d){26}|(?:[\s-]?\d){10})$)")
 def _shorter_numbers(value: str, entity_type: str) -> tuple[str, ...]:
     """Return a number as it is also written: without its +48 or PL, a PESEL without its zeros.
 
-    "601-234-567" is the phone masked as "+48 601 234 567". The guards read it on their own, and
-    the last check before a call, which runs none, told nothing of it.
+    "601-234-567" and "601.234.567" are the phone masked as "+48 601 234 567". The guards read it
+    on their own, and the last check before a call, which runs none, told nothing of it.
     """
     read = as_read(value).strip()
     if entity_type == "PHONE":
-        without = _WITH_COUNTRY_CODE.match(read)
+        code = _WITH_COUNTRY_CODE.match(read)
+        digits = re.sub(r"\D", "", read if code is None else read[code.end() :])
+        # With dots as well, which the search does not take out as it does spaces and hyphens.
+        dotted = ".".join((digits[:3], digits[3:6], digits[6:]))
+        return (digits, dotted) if len(digits) == 9 else ()
     elif entity_type in ("IBAN", "NIP"):
         without = _WITH_COUNTRY.match(read)
     elif entity_type == "PESEL":

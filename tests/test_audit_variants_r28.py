@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from polanon import Anonymizer, default_guards
+from polanon import Anonymizer, default_guards, leaked_tokens
 from polanon._view import detection_view
 
 ANONYMIZER = Anonymizer(default_guards(with_ner=False))
@@ -251,3 +251,25 @@ def test_a208_a_town_of_a_form_is_masked(text):
 )
 def test_a208_an_office_or_a_title_in_a_list_stays(text):
     assert masked(text) == text
+
+
+# --- A209, A210: bent tokens, and a phone with dots in the last check ---
+
+HELD = {"<OSOBA_1>": "Jan Wichrowski", "<TELEFON_1>": "+48 601 234 567"}
+
+
+@pytest.mark.parametrize(
+    "token", ["<OSOBA:1>", "<OSOBA _1>", "<OSOBA nr: 1>", "<OSOBA \u21161>", "<OSOBA=1>"]
+)
+def test_a209_a_token_with_another_sign_before_its_number_is_reported(token):
+    assert ANONYMIZER.sweep(f"Pan {token} prosi.", HELD).unknown_tokens == [token]
+
+
+@pytest.mark.parametrize("held", ["+48 601 234 567", "601 234 567", "601234567"])
+def test_a210_the_check_finds_a_known_phone_with_dots(held):
+    mapping = {"<TELEFON_1>": held}
+    assert leaked_tokens("Notatka: 601.234.567 dzwoni.", mapping) == ["<TELEFON_1>"]
+    assert leaked_tokens("Notatka: 601.234.568 dzwoni.", mapping) == []
+    text = "wersja 601.234.567"
+    again = ANONYMIZER.anonymize_sync(text, mapping)
+    assert leaked_tokens(again.anonymized, again.mapping) == []

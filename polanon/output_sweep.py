@@ -98,11 +98,11 @@ def _forms(value: str) -> tuple[str, ...]:
 
 
 #: How a model bends a token: another bracket or none, HTML's or a URL's escapes, small letters, a
-#: space, a hyphen, an escaped "_", "nr" or nothing inside, a "/" of a tag, a label in another case,
-#: ``<OSOBĄ_1>``. Read only for tokens of the mapping.
+#: space, a hyphen, a colon, an escaped "_", "nr" or nothing inside, a "/" of a tag, a label
+#: in another case, ``<OSOBĄ_1>``. Read only for tokens of the mapping.
 _BRACKETED = re.compile(
     r"(?:<\s?/?\s?|&lt;|%3[Cc]|\[)(?P<label>[^\W\d_]{1,40}(?:(?:\\?_|[ -])[^\W\d_]{1,40}){0,6})"
-    r"\.?(?:\\?_|[ -])?#?(?P<n>\d{1,40})(?!\w)(?:\s?/?(?:>|&gt;|%3[Ee]|\]))?"
+    r"(?:\\?_|[ .:=#\u2116-]){0,3}(?P<n>\d{1,40})(?!\w)(?:\s?/?(?:>|&gt;|%3[Ee]|\]))?"
 )
 _BARE = re.compile(
     r"(?<![\w\\])(?P<label>[A-ZĄĆĘŁŃÓŚŹŻ]{1,40}(?:\\?_[A-ZĄĆĘŁŃÓŚŹŻ]{1,40}){0,6})"
