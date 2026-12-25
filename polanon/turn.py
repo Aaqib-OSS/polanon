@@ -231,7 +231,9 @@ class MaskedTurn:
         A value recognised in one string is masked in every other one, also in a string that
         comes before it, such as a name in a list of tags ahead of the sentence that names it.
         """
-        return settled([value], lambda item: _walk(item, self.mask, default), self._size)[0]
+        return settled([value], lambda item: masked_strings(item, self.mask, default), self._size)[
+            0
+        ]
 
     def mask_messages(self, messages: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
         """Mask a list of chat messages written for the Anthropic or the OpenAI API.
@@ -239,8 +241,8 @@ class MaskedTurn:
         The text of every message is masked, and so are the input of a ``tool_use`` block, the
         content of a ``tool_result`` block or of a ``"tool"`` message, the arguments of
         ``tool_calls``, a ``refusal``, and the reasoning a provider such as OpenRouter returns next
-        to an answer: ``reasoning``, ``reasoning_content`` and the text and summary of every item
-        of ``reasoning_details``, whose encrypted data passes as it is. A tool result or arguments
+        to an answer: ``reasoning``, ``reasoning_content`` and every text of an item of
+        ``reasoning_details``, whose encrypted data passes as it is. A tool result or arguments
         written as JSON stay valid JSON. Roles, ids, tool names and every other field are copied
         as they are, and the citations of a text block are left out, since what they quote may be
         personal data. A block no text mask reaches, such as an image, a document or a model's
@@ -390,7 +392,7 @@ class MaskedTurn:
             out["text"] = text(block.get("text", ""))
             return out
         if kind == "tool_use":
-            return {**block, "input": _walk(block.get("input") or {}, text)}
+            return {**block, "input": masked_strings(block.get("input") or {}, text)}
         if kind == "tool_result":
             out = dict(block)
             if block.get("content") is not None:
@@ -417,7 +419,7 @@ class MaskedTurn:
         if isinstance(arguments, str):
             out["arguments"] = _json_text(arguments, text)
         elif arguments is not None:
-            out["arguments"] = _walk(arguments, text)
+            out["arguments"] = masked_strings(arguments, text)
         return out
 
     def _unmaskable(self, value: Any, what: str) -> dict[str, Any] | None:
@@ -434,20 +436,22 @@ class MaskedTurn:
 #: Fields in which a provider such as OpenRouter or DeepSeek returns a model's reasoning as text,
 #: next to the answer. A client that keeps the answer sends them back with the history.
 _REASONING_FIELDS = ("reasoning", "reasoning_content")
+#: Fields of an item of ``reasoning_details`` that say what it is or that the provider sealed.
+_SEALED_DETAIL_FIELDS = frozenset({"type", "id", "format", "index", "signature", "data"})
 
 
 def _reasoning_detail(detail: Any, text: _Text) -> Any:
-    """One item of ``reasoning_details``: its text and summary masked, encrypted data as it is."""
+    """One item of ``reasoning_details``: its text masked, encrypted data and its kind as it is."""
     if not isinstance(detail, Mapping):
         return detail
     out = dict(detail)
-    for field in ("text", "summary"):
-        if isinstance(detail.get(field), str):
-            out[field] = text(detail[field])
+    for field, value in detail.items():
+        if field not in _SEALED_DETAIL_FIELDS:
+            out[field] = masked_strings(value, text)
     return out
 
 
-def _walk(value: Any, text: _Text, default: Callable[[Any], Any] | None = None) -> Any:
+def masked_strings(value: Any, text: _Text, default: Callable[[Any], Any] | None = None) -> Any:
     """Apply `text` to every string in a JSON-like value, keys and other scalars untouched."""
     if isinstance(value, str):
         return text(value)
@@ -456,14 +460,14 @@ def _walk(value: Any, text: _Text, default: Callable[[Any], Any] | None = None) 
     if isinstance(value, Mapping):
         return {key: _under_key(key, item, text, default) for key, item in value.items()}
     if isinstance(value, list):
-        return [_walk(item, text, default) for item in value]
+        return [masked_strings(item, text, default) for item in value]
     if isinstance(value, tuple):
-        return tuple(_walk(item, text, default) for item in value)
+        return tuple(masked_strings(item, text, default) for item in value)
     if default is None:
         raise TypeError(
             f"cannot mask a {type(value).__name__}: convert it first, or pass default=str"
         )
-    return _walk(default(value), text)
+    return masked_strings(default(value), text)
 
 
 #: Keys that name a birth date, written without spaces, "_" or "-" and in lowercase.
@@ -487,7 +491,7 @@ def _under_key(key: Any, item: Any, text: _Text, default: Callable[[Any], Any] |
             masked = text(_BIRTH_DATE_LABEL + item)
             if masked.startswith(_BIRTH_DATE_LABEL):
                 return masked[len(_BIRTH_DATE_LABEL) :]
-    return _walk(item, text, default)
+    return masked_strings(item, text, default)
 
 
 def _json_text(content: str, text: _Text) -> str:
@@ -497,7 +501,7 @@ def _json_text(content: str, text: _Text) -> str:
     except ValueError:
         return text(content)
     if isinstance(parsed, dict | list):
-        return json.dumps(_walk(parsed, text), ensure_ascii=False)
+        return json.dumps(masked_strings(parsed, text), ensure_ascii=False)
     return text(content)
 
 

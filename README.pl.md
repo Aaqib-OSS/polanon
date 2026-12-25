@@ -654,6 +654,10 @@ Co robi z jednym wywołaniem:
 - Maskuje każdą wiadomość, wynik narzędzia i wcześniejsze wywołanie narzędzia, a także tekst
   w opisach narzędzi i formatu odpowiedzi: opisy, tytuły i przykładowe wartości. Nazwy narzędzi,
   typy i nazwy parametrów zostają, więc narzędzia dalej działają. Pole `name` uczestnika pomija.
+- Każde inne pole wywołania maskuje jak dane, także takie, którego nie zna, na przykład
+  `documents` z RAG, `input_examples` narzędzia albo `stop`. Bez zmian przechodzą tylko ustawienia
+  modelu i jego narzędzi: `temperature`, `provider`, `tool_choice`, adres i nagłówki serwera MCP
+  i podobne.
 - Obrazu, pliku ani dźwięku nie da się zamaskować, więc takie wywołanie jest odrzucane;
   `--drop-unsupported` pomija taką treść i wysyła resztę, a `--pass-unsupported` wysyła ją do
   dostawcy taką, jaka jest, bez maskowania, razem z nazwą pliku, gdy chcesz, żeby model ją widział.

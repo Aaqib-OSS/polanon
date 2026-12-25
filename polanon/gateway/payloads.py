@@ -9,14 +9,14 @@ mapping that restores the answer is the one the request was masked with.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from typing import Any, Literal
 
 # The last check lived here until 0.4.2 and moved to the core, where any application can run it.
 from polanon.leaks import leaked_tokens as leaked_tokens
 from polanon.pipeline import mask_known_values
 from polanon.stream_restore import StreamRestorer, restored
-from polanon.turn import MaskedTurn, settled
+from polanon.turn import MaskedTurn, masked_strings, settled
 from polanon.types import MaskingUnavailableError
 
 #: Items of a Responses API input that carry nothing to mask: blobs the provider sealed from text
@@ -37,6 +37,8 @@ _PARTICIPANT_ROLES = frozenset({"system", "developer", "user", "assistant"})
 #: predicted output is compared with. Tools and answer formats are masked apart, in their prose
 #: only: see :func:`_schema`.
 _TEXT_FIELDS = ("user", "safety_identifier", "metadata", "prediction")
+#: The same fields of a Responses API request.
+_RESPONSES_TEXT_FIELDS = ("user", "safety_identifier", "metadata")
 
 #: Keys of a JSON schema whose string is prose somebody wrote, and keys whose value is an example
 #: of the data itself. Everything else in a schema is its shape and passes as it is.
@@ -46,6 +48,42 @@ _SCHEMA_VALUES = frozenset({"enum", "const", "default", "examples", "example"})
 _SCHEMA_MAPS = frozenset(
     {"properties", "patternProperties", "$defs", "definitions", "dependentSchemas"}
 )
+
+#: Fields of a request that tell the provider how to run the model, or carry the key it runs with:
+#: they pass as they came. Every other field the gateway does not know is masked, so one an API
+#: adds, or one only some servers read, such as the ``documents`` of a RAG call, never leaves in
+#: clear because nobody listed it.
+_SETTINGS = frozenset({
+    "anthropic_beta", "anthropic_version", "api_base", "api_key", "audio", "background", "betas",
+    "cache_control", "container", "context_management", "conversation", "dimensions",
+    "encoding_format", "frequency_penalty", "function_call", "guided_decoding_backend",
+    "guided_grammar", "guided_regex", "include", "inference_geo", "input_type", "keep_alive",
+    "logit_bias", "logprobs", "max_completion_tokens", "max_output_tokens", "max_tokens",
+    "max_tool_calls", "mcp_servers", "min_p", "modalities", "model", "models", "n",
+    "parallel_tool_calls", "presence_penalty", "previous_response_id", "prompt_cache_retention",
+    "provider", "reasoning", "reasoning_effort", "repetition_penalty", "route", "seed",
+    "service_tier", "speed", "stop_token_ids", "store", "stream", "stream_options", "task",
+    "temperature", "think", "thinking", "tool_choice", "top_a", "top_k", "top_logprobs", "top_p",
+    "transforms", "truncation", "typical_p", "verbosity",
+})  # fmt: skip
+#: The same for a tool: its name and kind, where its server is and how to sign in there. A tool's
+#: description and schemas are masked in their prose, and any other field of it as data.
+_TOOL_SETTINGS = frozenset({
+    "allowed_callers", "allowed_domains", "allowed_tools", "authorization", "background",
+    "blocked_domains", "cache_control", "connector_id", "container", "defer_loading",
+    "display_height_px", "display_number", "display_width_px", "eager_input_streaming",
+    "environment", "file_ids", "headers", "max_characters", "max_num_results", "max_uses",
+    "model", "name", "output_format", "quality", "ranking_options", "require_approval",
+    "search_context_size", "server_label", "server_url", "size", "strict", "syntax", "type",
+    "vector_store_ids",
+})  # fmt: skip
+#: Fields of a chat message that :meth:`MaskedTurn.mask_messages` masks or that name something in
+#: the API. ``annotations`` is left out of the request: it cites pages by a position in the text.
+_MESSAGE_FIELDS = frozenset({
+    "annotations", "audio", "cache_control", "content", "function_call", "id", "name", "partial",
+    "prefix", "reasoning", "reasoning_content", "reasoning_details", "refusal", "role",
+    "tool_call_id", "tool_calls", "type",
+})  # fmt: skip
 
 _Text = Callable[[str], str]
 
@@ -72,8 +110,10 @@ def mask_chat_request(
     ``functions`` and a JSON-schema ``response_format``: descriptions, titles and the example
     values of ``enum``, ``const``, ``default`` and ``examples``, while names, types and property
     names stay, so the tools keep working. A value found in a tool is masked in the messages too,
-    and one found in the messages in every tool. An answer in audio cannot be restored, so a
-    request for one is refused.
+    and one found in the messages in every tool. Any other field, of the request or of a message,
+    is masked too, as data, unless it is a setting of the model such as ``temperature`` or
+    ``provider``; the ``annotations`` of an earlier answer are left out. An answer in audio cannot
+    be restored, so a request for one is refused.
 
     Args:
         turn: the turn of this call; its mapping restores the answer afterwards.
@@ -93,11 +133,17 @@ def mask_chat_request(
     if isinstance(modalities, list) and any(item != "text" for item in modalities):
         raise GatewayRequestError("the polanon gateway can restore text answers only, not audio")
     defined = _chat_definitions(body, turn.mask)
+    known = {"messages", "response_format", *defined, *_TEXT_FIELDS}
+    _masked_others(turn, body, messages, known)
     masked = [_without_participant(message) for message in turn.mask_messages(messages)]
-    out = {**body, **defined, "messages": masked}
+    out = {**body, **defined}
     for field in _TEXT_FIELDS:
         if body.get(field) is not None:
             out[field] = turn.mask_data(body[field])
+    others, beside = _masked_others(turn, body, messages, known)
+    masked = [{**message, **extra} for message, extra in zip(masked, beside, strict=True)]
+    out.update(others)
+    out["messages"] = masked
     if defined:
         out.update(_chat_definitions(out, _known_values(turn)))
     if instructions:
@@ -108,12 +154,15 @@ def mask_chat_request(
 def mask_embeddings_request(turn: MaskedTurn, body: Mapping[str, Any]) -> dict[str, Any]:
     """Return an ``/embeddings`` request with its input masked, one turn for every text.
 
+    A field that is neither the input nor a setting of the model is masked as data.
+
     Raises:
         GatewayRequestError: for an input that is not text, such as token ids, which cannot be
             read and so cannot be masked.
         MaskingUnavailableError: when masking fails.
     """
     value = body.get("input")
+    _masked_others(turn, body, [], {"input", "user"})
     if isinstance(value, str):
         masked: str | list[str] = turn.mask(value)
     elif isinstance(value, list) and all(isinstance(item, str) for item in value):
@@ -125,7 +174,7 @@ def mask_embeddings_request(turn: MaskedTurn, body: Mapping[str, Any]) -> dict[s
     out = {**body, "input": masked}
     if body.get("user") is not None:
         out["user"] = turn.mask_data(body["user"])
-    return out
+    return {**out, **_masked_others(turn, body, [], {"input", "user"})[0]}
 
 
 def mask_responses_request(
@@ -144,7 +193,7 @@ def mask_responses_request(
     sealed them from text it got masked. A value first recognised in a later item is also masked
     in the earlier ones, as :meth:`MaskedTurn.mask_messages` does for chat messages. The prose of
     the tools and of a JSON-schema answer format in ``text.format`` is masked as
-    :func:`mask_chat_request` masks it.
+    :func:`mask_chat_request` masks it, and so is every field that is not a setting of the model.
 
     The gateway keeps nothing between calls, so the client sends the whole conversation, as
     Hermes Agent does with ``store: false``. A request that leaves it at the provider, with
@@ -190,6 +239,8 @@ def mask_responses_request(
     if value is not None and not isinstance(value, str | list):
         raise GatewayRequestError("input is a string or a list of items")
     defined = _responses_definitions(body, turn.mask)
+    known = {"input", "instructions", "text", "prompt", *_RESPONSES_TEXT_FIELDS, *defined}
+    _masked_others(turn, body, [], known)
     pieces: list[tuple[str, Any]] = []
     if isinstance(body.get("instructions"), str):
         pieces.append(("instructions", body["instructions"]))
@@ -211,12 +262,13 @@ def mask_responses_request(
         out["input"] = done[0]
     elif isinstance(value, list):
         out["input"] = [item for item in done if item is not None]
-    for field in ("user", "safety_identifier", "metadata"):
+    for field in _RESPONSES_TEXT_FIELDS:
         if body.get(field) is not None:
             out[field] = turn.mask_data(body[field])
     prompt = body.get("prompt")
     if isinstance(prompt, Mapping) and prompt.get("variables") is not None:
         out["prompt"] = {**prompt, "variables": turn.mask_data(prompt["variables"])}
+    out.update(_masked_others(turn, body, [], known)[0])
     if defined:
         out.update(_responses_definitions(out, _known_values(turn)))
     if instructions:
@@ -260,7 +312,8 @@ def mask_messages_request(
     The system prompt, a text or a list of text blocks, is masked as the first of the messages,
     and the messages as :meth:`MaskedTurn.mask_messages` masks them: their text, the input of a
     ``tool_use`` block and the content of a ``tool_result``. The prose of the tools and of their
-    ``input_schema`` is masked as for the OpenAI API, and so is ``metadata``. A ``thinking`` or
+    ``input_schema`` is masked as for the OpenAI API, and so are ``metadata``, the answer format
+    and every other field that is not a setting of the model. A ``thinking`` or
     ``redacted_thinking`` block is the model's own, written from masked text, and the provider
     checks its signature, so it passes as it came; the gateway's last check still searches it.
 
@@ -278,8 +331,9 @@ def mask_messages_request(
     messages = body.get("messages")
     if not isinstance(messages, list) or not messages:
         raise GatewayRequestError("a message request needs a non-empty list of messages")
-    tools = {"tools": body["tools"]} if isinstance(body.get("tools"), list) else {}
-    defined = _chat_definitions(tools, turn.mask)
+    defined = _messages_definitions(body, turn.mask)
+    known = {"messages", "system", *defined}
+    _masked_others(turn, body, [], known)
     unsealed, sealed = _unsealed(messages)
     system = body.get("system")
     leading = [{"role": "system", "content": system}] if system is not None else []
@@ -287,10 +341,9 @@ def mask_messages_request(
     out = {**body, **defined, "messages": _resealed(masked[len(leading) :], sealed)}
     if leading:
         out["system"] = masked[0]["content"]
-    if isinstance(body.get("metadata"), Mapping):
-        out["metadata"] = turn.mask_data(body["metadata"])
+    out.update(_masked_others(turn, body, [], known)[0])
     if defined:
-        out.update(_chat_definitions({"tools": out["tools"]}, _known_values(turn)))
+        out.update(_messages_definitions(out, _known_values(turn)))
     if instructions:
         out["system"] = _system_with(out.get("system"), instructions)
     return out
@@ -664,6 +717,43 @@ def _json_masked(turn: MaskedTurn, text: str) -> str:
     return turn.mask(text)
 
 
+def _masked_others(
+    turn: MaskedTurn, body: Mapping[str, Any], messages: list[Any], known: Collection[str]
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The fields of a request, and of each of its messages, that nothing else masks, masked.
+
+    They are masked before the messages, so that a person a document names is known when the
+    question about them is masked, and again after, with what the messages added. The detectors
+    remember what they found in a text, so the second time costs little.
+    """
+    others = {
+        key: value for key, value in body.items() if key not in known and key not in _SETTINGS
+    }
+    beside = [
+        {key: value for key, value in message.items() if key not in _MESSAGE_FIELDS}
+        if isinstance(message, Mapping)
+        else {}
+        for message in messages
+    ]
+    return turn.mask_data(others), turn.mask_data(beside)
+
+
+def _messages_definitions(body: Mapping[str, Any], text: _Text) -> dict[str, Any]:
+    """The tools and answer format of an Anthropic request, their prose through `text`."""
+    out: dict[str, Any] = {}
+    if isinstance(body.get("tools"), list):
+        out["tools"] = [_tool(tool, text) for tool in body["tools"]]
+    if isinstance(body.get("output_format"), Mapping):
+        out["output_format"] = _definition(body["output_format"], text)
+    settings = body.get("output_config")
+    if isinstance(settings, Mapping):
+        answer = settings.get("format")
+        out["output_config"] = (
+            {**settings, "format": _definition(answer, text)} if answer else settings
+        )
+    return out
+
+
 def _chat_definitions(body: Mapping[str, Any], text: _Text) -> dict[str, Any]:
     """The tools, legacy functions and answer format of a chat request, prose through `text`."""
     out: dict[str, Any] = {}
@@ -674,6 +764,9 @@ def _chat_definitions(body: Mapping[str, Any], text: _Text) -> dict[str, Any]:
     answer = body.get("response_format")
     if isinstance(answer, Mapping) and isinstance(answer.get("json_schema"), Mapping):
         out["response_format"] = {**answer, "json_schema": _definition(answer["json_schema"], text)}
+    for field in ("guided_json", "format"):  # the answer's schema as vLLM and Ollama take it
+        if isinstance(body.get(field), Mapping):
+            out[field] = _schema(body[field], text)
     return out
 
 
@@ -700,22 +793,31 @@ def _known_values(turn: MaskedTurn) -> _Text:
 
 
 def _tool(tool: Any, text: _Text) -> Any:
-    """A tool of either API: chat nests the function in ``function``, the Responses API does not."""
-    if isinstance(tool, Mapping) and isinstance(tool.get("function"), Mapping):
-        return {**tool, "function": _definition(tool["function"], text)}
+    """A tool of either API: chat nests it in ``function`` or ``custom``, the others do not."""
+    if isinstance(tool, Mapping):
+        for kind in ("function", "custom"):
+            if isinstance(tool.get(kind), Mapping):
+                rest = {key: value for key, value in tool.items() if key != kind}
+                return {**_definition(rest, text), kind: _definition(tool[kind], text)}
     return _definition(tool, text)
 
 
 def _definition(definition: Any, text: _Text) -> Any:
-    """A function, a custom tool or an answer format: its description and its schema's prose."""
+    """A function, a custom tool or an answer format: its schema's prose and its other texts.
+
+    Its settings, such as the name and the address of its server, stay; anything else, such as
+    the description, the ``input_examples`` or a search's ``user_location``, is data.
+    """
     if not isinstance(definition, Mapping):
         return definition
-    out = dict(definition)
-    if isinstance(out.get("description"), str):
-        out["description"] = text(out["description"])
-    for field in ("parameters", "schema", "input_schema"):
-        if field in out:
-            out[field] = _schema(out[field], text)
+    out: dict[str, Any] = {}
+    for field, value in definition.items():
+        if field in ("parameters", "schema", "input_schema"):
+            out[field] = _schema(value, text)
+        elif field in _TOOL_SETTINGS:
+            out[field] = value
+        else:
+            out[field] = masked_strings(value, text)
     return out
 
 
@@ -756,9 +858,11 @@ def _strings(value: Any, text: _Text) -> Any:
 
 
 def _without_participant(message: dict[str, Any]) -> dict[str, Any]:
-    if message.get("role") in _PARTICIPANT_ROLES and "name" in message:
-        return {key: value for key, value in message.items() if key != "name"}
-    return message
+    """A chat message without its participant's name, and without the citations of an answer."""
+    left_out = {"annotations"}
+    if message.get("role") in _PARTICIPANT_ROLES:
+        left_out.add("name")
+    return {key: value for key, value in message.items() if key not in left_out}
 
 
 def _with_instructions(messages: list[dict[str, Any]], instructions: str) -> list[dict[str, Any]]:

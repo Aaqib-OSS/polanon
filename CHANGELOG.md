@@ -18,6 +18,14 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   characters, took 5 s to mask and twice as long with every further repeat, and the gateway
   answered no one meanwhile. A pair glued to its label, "współrzędne geograficzne50,0413 21,9990",
   also no longer leaves its first digit in clear.
+- **The gateway masks the fields it does not know.** `documents` of a RAG call, a tool's
+  `input_examples` or `user_location`, `stop`, `prompt_cache_key`, a custom tool's description and
+  any field an API adds went to the provider as they came, with nothing in the log. They are now
+  masked as data, and only a listed setting of the model or of a tool passes, such as `provider`
+  or the address and headers of an MCP server. The citations (`annotations`) of an earlier chat
+  answer are left out, as the Responses API's were.
+- **Every text of `reasoning_details` is masked,** not only `text` and `summary`, also by
+  `mask_messages`.
 
 ## [0.5.2] - 2026-12-20
 

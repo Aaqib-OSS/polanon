@@ -634,6 +634,10 @@ What it does with a call:
 - Every message, tool result and earlier tool call is masked, and so is the prose of the tools and
   of an answer format: descriptions, titles and example values. Tool names, types and parameter
   names stay, so the tools keep working. A participant's `name` is left out.
+- Every other field of a call is masked as data, also one the gateway does not know, such as the
+  `documents` of a RAG call, a tool's `input_examples` or `stop`. Only the settings of the model
+  and of its tools pass as they came: `temperature`, `provider`, `tool_choice`, the address and the
+  headers of an MCP server and the like.
 - An image, a file or audio cannot be masked, so the call is refused; `--drop-unsupported` leaves
   such content out and sends the rest, and `--pass-unsupported` sends it to the provider as it is,
   unmasked, with a file's name, for an operator who wants the model to see it.

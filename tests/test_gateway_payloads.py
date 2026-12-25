@@ -14,6 +14,7 @@ from polanon.gateway.payloads import (
     leaked_tokens,
     mask_chat_request,
     mask_embeddings_request,
+    mask_messages_request,
     mask_responses_request,
     restore_chat_response,
     restore_responses_response,
@@ -968,3 +969,138 @@ def test_a_messages_stream_cut_short_gives_back_what_it_held():
     rest = stream.rest()
     assert rest[0]["delta"] == {"type": "text_delta", "text": "<OSO"}
     assert stream.rest() == []
+
+
+# --- fields the gateway does not know ----------------------------------------------------------
+
+HELD = "Kontakt: jan.testowy@example.com"
+SCHEMA = {"type": "object", "properties": {}}
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"documents": [{"text": HELD}]},
+        {"chat_template_kwargs": {"documents": [HELD]}},
+        {"stop": [HELD]},
+        {"prompt_cache_key": HELD},
+        {"web_search_options": {"user_location": {"city": HELD}}},
+        {"guided_choice": [HELD]},
+        {"guided_json": {"type": "string", "enum": [HELD]}},
+        {"a_field_added_next_year": {"deep": [{"er": HELD}]}},
+        {"tools": [{"type": "custom", "custom": {"name": "c", "description": HELD}}]},
+        {"tools": [{"type": "function", "function": {"name": "f", "notes": HELD}}]},
+        {"messages": [user("ok"), {"role": "assistant", "content": "ok", "extra": {"a": HELD}}]},
+        {
+            "messages": [
+                user("ok"),
+                {
+                    "role": "assistant",
+                    "content": "ok",
+                    "annotations": [{"type": "url_citation", "url_citation": {"title": HELD}}],
+                },
+            ]
+        },
+        {
+            "messages": [
+                user("ok"),
+                {
+                    "role": "assistant",
+                    "content": "ok",
+                    "reasoning_details": [{"type": "x", "content": HELD}],
+                },
+            ]
+        },
+    ],
+)
+def test_a_field_of_a_chat_request_the_gateway_does_not_know_is_masked(fields):
+    body = {**chat(user("Streść dokument")), **fields}
+    original = copy.deepcopy(body)
+    masked = mask_chat_request(turn(), body)
+    assert "jan.testowy" not in json.dumps(masked)
+    assert body == original
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"tools": [{"type": "web_search", "user_location": {"type": "approximate", "city": HELD}}]},
+        {"tools": [{"type": "mcp", "server_label": "s", "server_description": HELD}]},
+        {"tools": [{"type": "file_search", "filters": {"type": "eq", "key": "k", "value": HELD}}]},
+        {"prompt_cache_key": HELD},
+        {"a_field_added_next_year": HELD},
+    ],
+)
+def test_a_field_of_a_responses_request_the_gateway_does_not_know_is_masked(fields):
+    masked = mask_responses_request(turn(), {"model": "m", "input": "ok", **fields})
+    assert "jan.testowy" not in json.dumps(masked)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"tools": [{"name": "f", "input_schema": SCHEMA, "input_examples": [{"klient": HELD}]}]},
+        {"tools": [{"type": "web_search_1", "name": "w", "user_location": {"city": HELD}}]},
+        {"stop_sequences": [HELD]},
+        {"metadata": HELD},
+        {"output_config": {"format": {"type": "json_schema", "schema": {"description": HELD}}}},
+        {"a_field_added_next_year": HELD},
+    ],
+)
+def test_a_field_of_a_messages_request_the_gateway_does_not_know_is_masked(fields):
+    masked = mask_messages_request(turn(), {"model": "m", "messages": [user("ok")], **fields})
+    assert "jan.testowy" not in json.dumps(masked)
+
+
+def test_a_field_of_an_embeddings_request_the_gateway_does_not_know_is_masked():
+    masked = mask_embeddings_request(turn(), {"input": "ok", "text": HELD, "dimensions": 256})
+    assert masked == {"input": "ok", "text": "Kontakt: <EMAIL_1>", "dimensions": 256}
+
+
+def test_a_value_first_named_in_a_document_beside_the_messages_is_masked_in_both():
+    """A document names the person the question asks about: both are masked, with one token."""
+    body = chat(
+        user("Kiedy Wichrowskiemu kończy się umowa?"),
+        documents=[{"text": "Umowa: Jan Wichrowski, do 31 maja."}],
+    )
+    masked = mask_chat_request(turn(), body)
+    assert masked["documents"] == [{"text": "Umowa: <OSOBA_1>, do 31 maja."}]
+    assert "Wichrowsk" not in json.dumps(masked)
+    # and the other way round
+    body = chat(user("Umowa: Jan Wichrowski, do 31 maja."), documents=[{"text": "Wichrowski"}])
+    masked = mask_chat_request(turn(), body)
+    assert "Wichrowski" not in json.dumps(masked)
+
+
+def test_the_settings_of_a_request_pass_as_they_came():
+    """What tells the provider how to run the model is no data; masked, it would stop the call."""
+    schema = {
+        "type": "object",
+        "properties": {"miasto": {"type": "string"}},
+        "required": ["miasto"],
+    }
+    settings = {
+        "model": "gpt-test",
+        "models": ["mistralai/mistral-large", "openai/gpt-test"],
+        "provider": {"order": ["Mistral", "Amazon Bedrock"], "allow_fallbacks": False},
+        "stream_options": {"include_usage": True},
+        "seed": 44051401359,
+        "logit_bias": {"50256": -100},
+        "tool_choice": {"type": "function", "function": {"name": "Jan"}},
+        "response_format": {"type": "json_object"},
+        "guided_json": schema,
+        "stop": ["\n\n", "###"],
+        "reasoning_effort": "high",
+        "tools": [
+            {"type": "function", "function": {"name": "f", "parameters": schema, "strict": True}},
+            {
+                "type": "mcp",
+                "server_label": "kadry",
+                "server_url": "https://mcp.example.com/sse",
+                "headers": {"Authorization": "Bearer Xq7vR2mK9pL4tW8nB3cF"},
+                "require_approval": "never",
+            },
+        ],
+    }
+    masked = mask_chat_request(turn(), {**settings, "messages": [user("ok")]})
+    assert {key: masked[key] for key in settings} == settings
