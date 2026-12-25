@@ -349,3 +349,59 @@ def test_a193_a_long_run_of_days_is_read_in_linear_time(piece):
     started = time.perf_counter()
     ANONYMIZER.anonymize_sync("urodzeni " + piece * (20_000 // len(piece)))
     assert time.perf_counter() - started < 5
+
+
+# --- A194: a town, a thing or a remark beside a first name is nobody's surname ---
+
+ROW = "| Szczepan | {} |"
+
+
+@pytest.mark.parametrize(
+    "beside",
+    [
+        *("Karlino", "Barlinek", "Dębno", "Sejny", "Łapy", "Supraśl", "Czerwionka-Leszczyny"),
+        *("Etat", "Zaliczka", "Faktura", "Telefon", "Tablet", "Krzesło", "Kontener", "Gabinet"),
+        *("Opłacony", "Rezerwowy", "Zakończone", "Oczekujący", "Wypożyczona", "Skierowanie"),
+        *("Archiwum", "Drukarka", "Wegetarianin", "Obiad"),
+    ],
+)
+def test_a194_only_the_surname_is_masked_beside_first_names(beside):
+    # In one text, so that on the code before A155, which masked neither, this fails as well.
+    found = masked(f"{ROW.format('Żółw')}\n\nRozdano:\n\n{ROW.format(beside)}")
+    assert "Żółw" not in found
+    assert beside in found
+
+
+@pytest.mark.parametrize("row", ["| Szczepan | {} |", "Szczepan;{};600", "Szczepan,{},600"])
+@pytest.mark.parametrize("surname", ["Turek", "Rybnik"])
+def test_a194_a_town_many_people_are_called_after_stays_a_surname_by_its_ending(row, surname):
+    assert surname not in masked(row.format(surname))
+
+
+@pytest.mark.parametrize(
+    "surname",
+    [
+        *("Żółw", "Góra", "Kowal", "Poręba", "Zielonka", "Ozimek", "Jastrząb", "Skała"),  # towns
+        *("Kawa", "Sala", "Szczotka", "Waga", "Cieśla", "Piekarz", "Dziadek", "Woźny"),  # words
+        *("Czerwony", "Bugajny", "Kapusta", "Pióro", "Gębala", "Kaczor", "Biernat"),
+    ],
+)
+def test_a194_a_surname_that_is_a_town_or_a_word_is_still_masked(surname):
+    assert surname not in masked(ROW.format(surname))
+
+
+def test_a194_no_listed_word_is_a_common_surname_of_the_rules():
+    from polanon.guards import _beside_names, names_pl
+
+    listed = " ".join(
+        (
+            _beside_names.SMALLER_TOWNS,
+            _beside_names.THINGS,
+            _beside_names.PLACES,
+            _beside_names.PAPERS,
+            _beside_names.MORE_REMARKS,
+        )
+    ).split()
+    assert len(listed) == len(set(listed))
+    assert [word for word in listed if word != names_pl.fold(word)] == []
+    assert set(listed).isdisjoint(names_pl._SURNAME_FORMS)

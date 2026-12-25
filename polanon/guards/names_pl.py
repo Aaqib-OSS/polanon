@@ -1857,11 +1857,16 @@ def _says_otherwise(cell: str) -> bool:
 
 #: Endings, folded, of departments, trades, statuses and towns that surnames seldom have:
 #: "Księgowość", "Administracja", "Marketing", "Logistyka", "Informatyk", "Aktywny", "Gliwice",
-#: "Tarnów", "Gdańsk".
+#: "Tarnów", "Gdańsk", "Opłacony", "Oczekujący", "Rezerwowy", "Zaświadczenie", "Archiwum". Those of
+#: the second half were chosen by counting who bears them: with the lists below, some 7,000 of 38
+#: million people more are taken for no surname.
 _NO_SURNAME_ENDING = re.compile(
     r"(?:[aeiyu]cj[ae]|ncja|kcja|osc|stwo|ctwo|[ae]nie|ing|tyka|nika|fika|logia|grafia|metria|ment"
     r"|ownia|[aeiou]lnia|[ae]rnia|[aiy]lny|[aiy]lna|iczny|iczna|[iy]wny|[iy]wna|[oa]wan[yae]|[^aeiouy]ion[yae]|[^aeiouy]ator|olog|ista"
-    r"|ice|owo|ewo|[^aeiouy]ow|sk|sko|cko|burg)$"
+    r"|ice|owo|ewo|[^aeiouy]ow|sk|sko|cko|burg"
+    r"|yjn[yae]|yczn[yae]|aln[yae]|(?:c|cz|dz)on[yae]|wan[yae]|ejsz[yae]|(?:[aeiu]j|[^r]z)ac[yae]"
+    r"|[lz]ne|owe|[nc]ie|n[iu]ety|ysty|[a-z]{5}owy|izm|[iv]um|sja|ownica|[mg]ia|tywa?|ytor"
+    r"|[kws]arka)$"
 )
 #: Words, folded, that fill the cell beside a first name without an ending that tells.
 _BESIDE_A_FIRST_NAME = frozenset(
@@ -1869,17 +1874,37 @@ _BESIDE_A_FIRST_NAME = frozenset(
         " ".join(
             (
                 _beside_names.TOWNS,
+                _beside_names.SMALLER_TOWNS,
                 _beside_names.ABROAD,
                 _beside_names.DEPARTMENTS,
                 _beside_names.TRADES,
                 _beside_names.REMARKS,
                 _beside_names.CALENDAR,
+                _beside_names.THINGS,
+                _beside_names.PLACES,
+                _beside_names.PAPERS,
+                _beside_names.MORE_REMARKS,
             )
+        )
+    )
+) | (
+    # Ordinary words, but for those that at least 100 people bear as a surname.
+    _SHOUTED_WORDS
+    - frozenset(
+        _words(
+            """
+            byc dzien godzina gotowka grupa kara kawa kopia nam nic osoba paczka poczta podstawa
+            poprawa proba przerwa przyczyna stary strona szkoda tam termin tuz tyl tym waga zaplata
+            zgoda
+            """
         )
     )
 )
 
 _CALENDAR = frozenset(_words(_beside_names.CALENDAR))
+#: The same words where one reads as a surname by its ending alone, "Barlinek". Piątek, Turek and
+#: Rybnik are towns and days that many people are called after.
+_NO_SURNAME_IN_A_CELL = _BESIDE_A_FIRST_NAME - _CALENDAR - {"turek", "rybnik"}
 
 #: First names in the genitive that are nouns in the nominative: "marka", "witka". After a word
 #: that takes a genitive the noun would be "marki", so there the word is the name. The nouns are
@@ -1937,6 +1962,8 @@ def _surname_across(
     if surname is None or not _agrees(surname.tags, tags):
         return None
     strong = surname.strong and not surname.common
+    if not strong and not on_the_next_line and candidate.key in _NO_SURNAME_IN_A_CELL:
+        return None
     if not (strong or (_name_shaped(name.text) and _name_shaped(candidate.text))):
         return None
     if on_the_next_line:

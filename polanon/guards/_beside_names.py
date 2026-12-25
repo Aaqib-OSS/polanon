@@ -36,6 +36,48 @@ zakopane zambrow zamosc zary zawiercie zgierz zgorzelec zlotoryja zlotow znin zo
 zywiec
 """
 
+#: The other towns with a name of one word, from the full list of Polish towns of January 2026. Left
+#: out are those that at least 200 people in Poland bear as a surname, Góra, Kowal or Poręba: a
+#: surname sent in the clear costs more than a town masked.
+SMALLER_TOWNS = """
+annopol babimost barcin belzyce bialobrzegi biecz bierun biezun bircza biskupiec bisztynek
+blaszki blazowa blonie bobowa bobrowniki bodzentyn bogatynia bogoria boguchwala boguszow-gorce
+brody brok brusy brzeszcze bukowno busko-zdroj bychawa byczyna cedynia checiny chelmek chelmza
+chociwel chocz chodecz choroszcz chorzele ciechanowiec ciechocinek cybinka czaplinek czarne
+czemierniki czempin czerwionka-leszczyny czlopa czyzew dabie daleszyce debno debrzno dobczyce
+dobiegniew dobra dobre dobrodzien dobrzany dobrzyca drawno drezdenko drobin drohiczyn drzewica
+dukla duszniki-zdroj dzialoszyce dzialoszyn dzierzgon frampol frombork gabin gasawa gielniow
+glinojeck glogowek glowno glucholazy gluszyca gniew golancz golina golub-dobrzyn goniadz gorzno
+goscino gozdnica gubin hel ilowa ilza imielin inowlodz iwaniska iwonicz-zdroj izbica jasien
+jastrowie jastrzebie-zdroj jedlicze jedlina-zdroj jedwabne jeziorany jutrosin kaczory kalety
+kaluszyn karczew kargowa karlino kcynia kedzierzyn-kozle kety kiernozia kietrz kikol kleczew
+kleszczele klodawa knyszyn kobylin kobylnica kock kolaczyce kolonowskie koluszki koniecpol
+konskowola konstancin-jeziorna koprzywnica kornik korsze kostrzyn koszyce kowary kozieglowy
+kozminek krajenka krasnobrod krobia kruszwica krynica-zdroj krynki krzywin kudowa-zdroj labiszyn
+ladek- lapy lasin laskarzew latowicz lazy lebork ledziny leknica lesnica lipiany lobez lobzenica
+lomianki lopuszno luban lubawa lubawka lubomierz lubowidz lubraniec magnuszew malogoszcz margonin
+marki miastko miedzyborz miedzylesie miedzyzdroje miekinia mielno mikolajki mikstat milanowek
+milomlyn miloslaw miroslawiec mlynary modliborzyce mogielnica morawica mordy mosina mrocza mrozy
+muszyna mysliborz myszyniec narol nekla niemcza niemodlin nieszawa nowe nowogrod nowogrodziec
+odrzywol ogrodzieniec oleszyce olsztynek opalenica opatowek opatowiec orneta orzesze orzysz
+osieck osieczna osiek ostrorog otyn parzeczew paslek pasym pelczyce pelplin piaski pieniezno
+pierzchnica pieszyce pilica pilzno pionki piszczac piwniczna-zdroj ploty pniewy pobiedziska
+pogorzela polanica-zdroj polaniec polczyn-zdroj poniatowa poniec prabuty praszka przeclaw
+przedborz przedecz przytyk pyzdry rabka-zdroj raciaz radoszyce radymno radzymin rajgrod recz
+rejowiec rogozno rozan rozprza ruciane-nida rychtal rychwal rydultowy rydzyna rzepin sanniki
+scinawa sejny sepopol serock siedliszcze sieniawa siennica sienno siewierz skalbmierz skarszewy
+skaryszew skarzysko-kamienna skepe skoki skorcz skwierzyna slawa slesin slomniki sochocin
+sompolno starozreby stawiski stawiszyn stepnica steszew stopnica strumien strzegom strzeleczki
+strzelno suchedniow suchowola sulejowek sulmierzyce suprasl suraz swieradow-zdroj swierzawa
+szadek szamocin szczawnica szczawno-zdroj szczebrzeszyn szczekociny szczucin szczuczyn szczytna
+szlichtyngowa szprotawa szubin tarczyn tarnogrod tluszcz torzym trzcianka trzciel trzcinsko-zdroj
+trzemeszno tuczno turobin tuszyn twardogora tyczyn tykocin tyszowce ujazd ujscie wachock warka
+wasosz wawolnica wegliniec wegorzyno wiecbork wielbark wielen wiskitki wislica witnica wlen
+wodzislaw wolborz wolbrom wolczyn wolin wozniki wronki wysmierzyce wysoka wyszogrod zabno zagorz
+zakliczyn zakroczym zaniemysl zarki zawadzkie zawichost zbaszyn zbaszynek zdroj zduny zlocieniec
+zloczew zmigrod zuromin zwierzyniec zychlin
+"""
+
 #: Capitals and countries.
 ABROAD = """
 amsterdam anglia ateny austria belgia berlin bialorus bruksela budapeszt chiny czechy dania drezno
@@ -75,4 +117,48 @@ urlop wieczorem wolne wyslane wysoki zalegle zaliczone zatwierdzone zdalnie zlec
 CALENDAR = """
 czerwiec czwartek grudzien kwiecien lipiec listopad luty maj marzec niedziela pazdziernik piatek
 poniedzialek sierpien sobota sroda styczen wrzesien wtorek
+"""
+
+#: What a list hands out or books next to a name, and what people do or are there. As above, no word
+#: that at least 100 people bear as a surname, "sala", "kawa" or "szczotka", stands here.
+THINGS = """
+agregat aparat auto autobus bateria biurko butelka ciagnik ciezarowka czajnik czytnik dalmierz
+dostawczak drukarka dyktafon ekran ekspres fartuch filtr fotel frezarka furgon gasnica glosnik
+gogle grzejnik hulajnoga kabel kamera kamizelka kanapa kasetka klawiatura klucze kombi komputer
+koparka kopiarka kosiarka krzeslo kurtka ladowarka latarka lodowka lornetka mebel meble
+mikrofalowka mikrofon monitor motocykl mysz naczepa naczynia narzedzia niszczarka nosze notebook
+notes obuwie odkurzacz odziez okulary parasol pendrive plecak podkladka projektor przedluzacz
+przyczepa regal rekawiczki router samolot sejf skaner skrzynia skuter sluchawki smartfon spawarka
+spodnie sprzet stol stolik szafa szafka szlifierka tablet telewizor terminal tir tokarka token
+traktor tramwaj uniform van wiertarka wiertlo wkretarka wozek zasilacz zestaw zszywacz
+"""
+PLACES = """
+archiwum basen biblioteka brama bufet cela dyzurka gabinet garaz hol hotel kantyna kontener
+korytarz laboratorium lazienka lobby ogrod parter poddasze podworko prosektorium przedszkole
+przychodnia schody skrytka strych studio swietlica szpital teren toaleta wejscie winda wyjscie
+zaklad zlobek
+"""
+PAPERS = """
+aneks angaz ankieta arkusz badania cennik certyfikat czesne diagnoza dyplom formularz harmonogram
+kalendarz karnet koperta korekta kosztorys kredyt kwestionariusz limit nadgodziny nadplata
+nagroda nota opinia paragon pensja plakietka podwyzka premia prowizja przelew przepustka raport
+regulamin ryczalt staz stypendium uprawnienia weksel wizytowka wymiar zapomoga zasilek zwrot
+"""
+MORE_REMARKS = """
+absolwent absolwentka alergia audytor awans awaria babcia babysitter barman betoniarz bezrobotny
+brat bratowa brukarz chrzest chrzestna chrzestny ciaza corka deser dializa dieta dojazd dostawca
+dyspozytor dyzur dyzurny egzamin ekspedientka elektromonter emeryt emerytka emerytura etatowy
+ferie glazurnik glosne gluten goniec grypa herbata hostessa instruktor instruktorka inwalida
+kadrowa kanapka kanapki kelnerka kierowniczka kontrola kontroler koordynatorka kurier kuzyn
+kuzynka kwarantanna lakiernik laktoza lektor liderka lunch mieso motorniczy murarz nadzorca
+narada narzeczona narzeczony niania noc nocka nocleg obiad oboz ochroniarz odbior odwyk oferta
+operatorka opiekunka orzechy owoce pakowacz parafia pierogi pizza pobyt podroz poludnie
+popoludnie poranek porazka porod portier posadzkarz powrot pracownica prezent prezenter prezeska
+probny projektantka przeglad przeprowadzka przyjazd referent referentka rekruter remont renta
+rodzic rowniez ryby sanatorium sanitariusz sasiad sasiadka serwisant sesja siostrzeniec slub
+sluzba sortowacz spacer spawacz sport sprzataczka sprzedawczyni studentka studia swieto szatniarz
+szef szefowa szwagier szwagierka tapicer tesc tesciowa tlumacz tynkarz uczen uczennica
+uczestniczka vege weekend wegan weganin weganka wege wegetarianin wesele wiecej wieprzowina
+wizyta wnuczka wolontariat wolontariusz wolowina wtorki wycieczka wyjazd wykladowca wyniki zabieg
+zaopatrzeniowiec zastepca zbrojarz zmiana
 """
