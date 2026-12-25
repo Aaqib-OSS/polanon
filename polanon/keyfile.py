@@ -41,6 +41,7 @@ import hmac
 import importlib
 import json
 import os
+import re
 import secrets
 import tempfile
 import unicodedata
@@ -86,6 +87,7 @@ _ROWS = (
     "zaq1xsw2cde3vfr4bgt5nhy6", "1q2w3e4r5t6y7u8i9o0p",
 )  # fmt: skip
 _SHORTEST_ROW = 3
+_YEAR = re.compile(r"(?:19|20)[0-9]{2}")
 #: Letters often written as a sign or a digit: "P@ssw0rd". Polish letters lose their marks.
 _READ_AS = str.maketrans("@$ąćęłńóśźż", "asacelnoszz")
 _DIGIT_AS_LETTER = str.maketrans("013457", "oieast")
@@ -204,8 +206,8 @@ def _without_common(text: str) -> str:
     at = 0
     while at < len(text):
         words = [len(word) for word in _COMMON if text.startswith(word, at)]
-        year = 4 if text[at : at + 2] in ("19", "20") and text[at : at + 4].isdecimal() else 0
-        length = max([*words, year if len(text) - at >= 4 else 0, _row_at(text, at)])
+        year = 4 if _YEAR.match(text, at) else 0
+        length = max([*words, year, _row_at(text, at)])
         if not length:
             left.append(text[at])
         at += length or 1

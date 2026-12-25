@@ -880,6 +880,8 @@ def test_the_key_file_example_in_the_readme_runs_as_written(name, tmp_path, monk
     [
         "qwertyuiop12", "password1234", b"password1234", "haslo1234567", "Hasło2026!!!",
         "P@ssw0rd1234", "zaq12wsxcde3", "poiuytrewq!!", "qwertyqwerty", "Zima2026Zima",
+        # a year, one key three times and a row at the end add nothing
+        "password2026kx7v", "kx7vpassword1998", "passwordxxxkv7m", "kv7mpasswordqwe",
     ],
 )  # fmt: skip
 def test_a191_a_common_word_or_a_row_of_keys_with_little_added_is_quick_to_guess(password):
@@ -892,7 +894,7 @@ def test_a191_a_common_word_or_a_row_of_keys_with_little_added_is_quick_to_guess
     "password",
     [
         PASSWORD, "haslo-do-bazy-7", "poprawny kon bateria spinacz", "Tr8#kLm2!qPz9",
-        "rower2026krzeslo", b"\xff\xfepassword1234",
+        "rower2026krzeslo", "passwordkv7mj", "password8375kv", b"\xff\xfepassword1234",
     ],
 )  # fmt: skip
 def test_a191_a_password_with_more_to_it_gets_no_warning(password):
