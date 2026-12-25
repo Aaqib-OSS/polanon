@@ -99,12 +99,15 @@ _ASSIGNMENT = re.compile(
     r"(?:\s+to)?\s*[:=]\s*" + _VALUE.format(stop="", shortest=4)
 )
 
+#: Which password it is: "hasło tymczasowe Zima2026!".
+_WHICH = r"(?:tymczasow|jednorazow|startow|pocz[ąa]tkow|domy[śs]ln|now)(?:e|ym)"
+
 #: Polish and English phrasings that introduce a credential without a colon or an equals sign:
 #: "hasło Zima2026", "hasło to Zima2026", "password Zima2026". The word alone is not enough —
 #: see :func:`_looks_like_a_secret`.
 _LABELLED = re.compile(
-    r"(?i)(?<![A-Za-z0-9])(?:has[łl]o|has[łl]em|password|pin|kod\s+dost[ęe]pu)(?:\s+to)?\s+"
-    + _VALUE.format(stop=",;:", shortest=6)
+    r"(?i)(?<![A-Za-z0-9])(?:has[łl]o|has[łl]em|password|pin|kod\s+dost[ęe]pu)"
+    rf"(?:[ \t]+{_WHICH})?(?:\s+to)?\s+" + _VALUE.format(stop=",;:", shortest=6)
 )
 
 #: A credential named by one or two words of the same line before its colon: "Hasło
@@ -125,6 +128,26 @@ _SAID = re.compile(
     r"(?:[ \t]+(?:do|dla|od|na)(?:[ \t]+[^\W\d_][\w-]{0,19}){1,3}?)?"
     r"[ \t]+(?:to|brzmi|jest|is)[ \t]*:?"
     r"|pass[ \t]*[:=])[ \t]*" + _VALUE.format(stop=",;", shortest=6)
+)
+#: A word between "hasło" and what gives it; one that joins two things starts another subject,
+#: "hasło i numer zamówienia: ZAM/2026/15".
+_WORD_BETWEEN = r"(?:[ \t]+(?!(?:i|oraz|lub|albo|a|and|or|nie|not)\b)[^\W\d_][\w-]{0,19})"
+_IN_BRACKETS = r"[ \t]*\([^()\n]{1,40}\)"
+#: The same with more words between, "Hasło tymczasowe do konta brzmi: Zima2026!", with which one in
+#: brackets, "Hasło (tymczasowe): Zima2026!", or with what it was changed to.
+_SAID_AT_LENGTH = re.compile(
+    r"(?i)(?<![A-Za-z0-9])(?:has[łl](?:o|em|a)|password|kod\s+dost[ęe]pu)"
+    rf"(?:{_IN_BRACKETS}{_WORD_BETWEEN}{{0,6}}?|{_WORD_BETWEEN}{{1,6}}?(?:{_IN_BRACKETS})?)"
+    r"(?:[ \t]*:|[ \t]+(?:to|brzmi|jest|is)(?:[ \t]+nast[ęe]puj[ąa]c[oey])?[ \t]*:?"
+    r"|[ \t]+(?:(?:zmienion|ustawion|zresetowan)[eoy][ \t]+na|(?:changed|set|reset)[ \t]+to)"
+    r"[ \t]*:?)[ \t]*" + _VALUE.format(stop=",;", shortest=6)
+)
+#: A digit, or a symbol inside: "odwagi!" ends a sentence and "e-mail" is a word.
+_MADE_UP = re.compile(r"\d|[!#$%^&*+=?_](?=.)")
+#: What else such a sentence ends in: how long a password is, "90-dniowe", where to change it or
+#: whom to ask.
+_NOT_SAID = re.compile(
+    r"\d{1,4}-[^\W\d_]+|(?i:https?://|www\.)\S*|[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}"
 )
 #: The six digits of a BLIK payment, "kod BLIK: 123456". "BLIK 123456 zł" is an amount.
 _BLIK = re.compile(
@@ -200,6 +223,20 @@ def _looks_like_a_named_secret(value: str) -> bool:
 def _looks_like_a_said_secret(value: str) -> bool:
     """Whether a word a sentence gives as the password has letters and a digit or a symbol."""
     return _looks_like_a_named_secret(value) and any(map(str.isalpha, value))
+
+
+def _looks_like_a_secret_said_at_length(value: str) -> bool:
+    """The same with more words before it, after which an address or a word is likelier."""
+    return (
+        _MADE_UP.search(value) is not None
+        and _looks_like_a_said_secret(value)
+        and _NOT_SAID.fullmatch(value) is None
+    )
+
+
+def _looks_like_a_labelled_secret(value: str) -> bool:
+    """Whether what follows "hasło" is one, not a remark in brackets, "hasło (tymczasowe)"."""
+    return _looks_like_a_secret(value) and re.match(r"\([^\W\d_]+\Z", value) is None
 
 
 def _looks_like_a_cell_secret(value: str) -> bool:
@@ -345,9 +382,13 @@ _VALUE_RULES: tuple[tuple[re.Pattern[str], float, Callable[[str], bool] | None],
     (_ASSIGNMENT, 0.9, None),
     (_NAMED_ASSIGNMENT, 0.9, _looks_like_a_named_secret),
     (_PIN, 0.9, None),
-    (_LABELLED, 0.88, _looks_like_a_secret),
+    (_LABELLED, 0.88, _looks_like_a_labelled_secret),
     (_SAID, 0.88, _looks_like_a_said_secret),
+    (_SAID_AT_LENGTH, 0.88, _looks_like_a_secret_said_at_length),
 )
+
+#: The rules above whose value may be a type or a read of the environment instead.
+_MAY_BE_CODE = (_ASSIGNMENT, _NAMED_ASSIGNMENT, _SAID_AT_LENGTH)
 
 
 def _value_span(match: re.Match[str]) -> tuple[int, int]:
@@ -411,7 +452,7 @@ class SecretsGuard(Guard):
         ]
         for pattern, score, plausible in _VALUE_RULES:
             for m in pattern.finditer(text):
-                if pattern in (_ASSIGNMENT, _NAMED_ASSIGNMENT) and _is_a_stand_in(text, m):
+                if pattern in _MAY_BE_CODE and _is_a_stand_in(text, m):
                     fallback = _ENVIRONMENT_DEFAULT.match(text, m.start("bare"))
                     if fallback and not _NO_CREDENTIAL.fullmatch(fallback["dq"] or fallback["sq"]):
                         spans.append(Span(*_value_span(fallback), "SECRET", score, self.name))
