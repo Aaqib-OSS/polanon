@@ -330,7 +330,7 @@ class Anonymizer:
 
     def __init__(
         self,
-        guards: list[Guard],
+        guards: Iterable[Guard],
         judge: Judge | None = None,
         *,
         enabled: Iterable[str] | None = None,
@@ -342,7 +342,8 @@ class Anonymizer:
         """Configure the guards, the optional judge and the policy this facade applies.
 
         Args:
-            guards: stage-1 detectors, run in order.
+            guards: stage-1 detectors, run in order. With none, ``[]``, only the values of the
+                mapping passed with a text are masked in it.
             judge: optional stage-2 reviewer.
             enabled: entity types to mask. When omitted, :data:`DEFAULT_ENABLED` plus the custom
                 types the guards declare in ``Guard.entity_types``.
@@ -370,6 +371,8 @@ class Anonymizer:
                 fallback; and for an `institutions` that is none of the three.
         """
         check_institutions(institutions)
+        # A generator is read once: checked below and then kept, it left no guard to mask with.
+        guards = list(guards)
         for guard in guards:
             for entity_type in sorted(guard.entity_types):
                 problem = custom_type_problem(entity_type)

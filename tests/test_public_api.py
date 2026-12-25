@@ -314,3 +314,10 @@ def test_the_language_model_is_reported_available_only_when_it_is_installed(monk
     assert not ner_available("pl_core_news_lg")
     installed.discard("spacy")
     assert not ner_available()
+
+
+def test_guards_given_as_a_generator_mask_as_a_list_does():
+    """The constructor read the generator to check the guards, and none were left to mask with."""
+    anonymizer = Anonymizer(guard for guard in [RegexGuard()])
+    for _ in range(2):
+        assert anonymizer.anonymize_sync("PESEL 50810112354").anonymized == "PESEL <PESEL_1>"

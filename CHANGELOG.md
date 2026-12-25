@@ -38,6 +38,8 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - **`enabled_entities` reads types in any letter case, by their tokens' labels and between
   semicolons,** and raises `ValueError` for a list that names no type. "person,pesel" gave an empty
   set, and an `Anonymizer` that masked nothing without a word.
+- **`Anonymizer` takes its guards from a generator too.** It read one to check it and then had no
+  guards left, so nothing was masked.
 - **The gateway masks the fields it does not know.** `documents` of a RAG call, a tool's
   `input_examples` or `user_location`, `stop`, `prompt_cache_key`, a custom tool's description and
   any field an API adds went to the provider as they came, with nothing in the log. They are now
