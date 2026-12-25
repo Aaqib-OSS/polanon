@@ -7,6 +7,9 @@ token mapping to stderr, or to a file with --mapping, so a pipeline can keep the
     polanon --file umowa.txt --ner --mapping mapping.json > masked.txt
     polanon --restore --mapping mapping.json --file answer.txt
 
+Text given as an argument is for trying it out: other users of the machine see arguments in the list
+of processes, and the shell keeps them in its history. Real data goes in with --file or a pipe.
+
 With --restore it puts the originals back into masked text, such as a model's answer. With --json
 it writes one JSON object to stdout instead: the text, and the mapping unless --mapping takes it.
 
@@ -38,7 +41,6 @@ take for all of them:
 
 import argparse
 import codecs
-import contextlib
 import getpass
 import json
 import os
@@ -49,6 +51,7 @@ from pathlib import Path
 from typing import TextIO
 
 from polanon import Anonymizer, __version__, _masked_by_default, default_guards
+from polanon._private_file import write_private
 from polanon.docs import (
     IMAGE_TOO_LARGE,
     MASKABLE_SUFFIXES,
@@ -64,7 +67,13 @@ from polanon.docs import (
 from polanon.docs.extract import IMAGE_SUFFIXES
 from polanon.docs.mask import _mask_case
 from polanon.institutions import INSTITUTION_MODES
-from polanon.keyfile import KeyFileError, _require_cryptography, load_mapping, save_mapping
+from polanon.keyfile import (
+    KeyFileError,
+    _require_cryptography,
+    load_mapping,
+    password_weakness,
+    save_mapping,
+)
 from polanon.policy import entity_type_named
 from polanon.report import ReplacementReport, replacement_report
 from polanon.types import MaskingUnavailableError
@@ -127,7 +136,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
     parser = argparse.ArgumentParser(prog="polanon", description=DESCRIPTION)
     parser.add_argument("--version", action="version", version=f"polanon {__version__}")
-    parser.add_argument("text", nargs="*", help="text to mask; omit to read standard input")
+    parser.add_argument(
+        "text",
+        nargs="*",
+        help="text to mask; omit to read standard input. Other users of the machine see arguments "
+        "in the list of processes, and the shell keeps them in its history: give real data with "
+        "--file or on standard input",
+    )
     parser.add_argument(
         "--file",
         metavar="PATH",
@@ -177,6 +192,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="also write what was replaced to this file: each token, its type, the original and "
         "how many times the masked text holds it; CSV, or JSON for a name ending in .json. It "
         "holds the originals: keep it as safe as the mapping",
+    )
+    parser.add_argument(
+        "--report-without-originals",
+        action="store_true",
+        help="leave the originals out of the --report: tokens, types and counts alone",
     )
     parser.add_argument(
         "--json",
@@ -242,6 +262,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if args.restore and args.out is not None:
         parser.error("--restore writes the text to stdout, so it takes no --out")
+    if args.report_without_originals and args.report is None:
+        parser.error("--report-without-originals needs --report")
     if args.out is not None and not files:
         parser.error("--out writes masked copies of files: name them with --file")
     if len(files) > 1 and args.out is None:
@@ -322,10 +344,14 @@ def _key_password_for(args: argparse.Namespace) -> tuple[int, str]:
         print(f"polanon: {exc}", file=sys.stderr)
         return MISSING_MODEL, ""
     try:
-        return 0, _key_password(twice=args.key is None)
+        password = _key_password(twice=args.key is None)
     except _NoPasswordError as exc:
         print(f"polanon: {exc}", file=sys.stderr)
         return 2, ""
+    weakness = password_weakness(password) if args.save_key is not None else None
+    if weakness is not None:
+        print(f"polanon: warning: {weakness}", file=sys.stderr)
+    return 0, password
 
 
 def _case_mapping(args: argparse.Namespace, password: str) -> dict[str, str] | None:
@@ -383,14 +409,28 @@ def _kept(
 ) -> bool:
     """Write the key file, the mapping and the report the options ask for; False after a failure."""
     if args.save_key is not None and not _written(
-        args.save_key, lambda path: save_mapping(mapping, path, password)
+        args.save_key, lambda path: _save_key(mapping, path, password)
     ):
         return False
     if args.mapping is not None and not _written(
         args.mapping, lambda path: _write_mapping(path, mapping)
     ):
         return False
-    return args.report is None or _written(args.report, lambda path: _write_report(path, report))
+    return _reported(args, report)
+
+
+def _reported(args: argparse.Namespace, report: ReplacementReport) -> bool:
+    """Write the report --report asks for; False after a failure."""
+    return args.report is None or _written(
+        args.report, lambda path: report.save(path, originals=not args.report_without_originals)
+    )
+
+
+def _save_key(mapping: Mapping[str, str], path: str, password: str) -> None:
+    """Write the key file; what is weak about its password was said before anything was masked."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        save_mapping(mapping, path, password)
 
 
 def _mask_files(files: Sequence[str], args: argparse.Namespace) -> int:
@@ -512,10 +552,7 @@ def _restore(text: str, args: argparse.Namespace) -> int:
         return status
     restored = Anonymizer.restore(text, mapping)
     # The tokens counted are those of the masked text, such as the model's answer.
-    report = args.report
-    if report is not None and not _written(
-        report, lambda target: _write_report(target, replacement_report(mapping, text))
-    ):
+    if args.report is not None and not _reported(args, replacement_report(mapping, text)):
         return 2
     print(_object({"text": restored}) if args.json else restored)
     return 0
@@ -712,34 +749,7 @@ def _strict(raw: bytes, encoding: str) -> str:
 
 def _write_mapping(path: str, mapping: Mapping[str, str]) -> None:
     """Write the mapping as UTF-8 JSON, readable by its owner only where the OS allows."""
-    _write_private(path, json.dumps(mapping, ensure_ascii=False, indent=2) + "\n")
-
-
-def _write_report(path: str, report: ReplacementReport) -> None:
-    """Write the report as JSON for a name ending in .json, as CSV for any other.
-
-    The CSV starts with a byte order mark, which Excel needs to read its Polish letters as UTF-8.
-    Like the mapping, the report holds the originals, so it is readable by its owner only.
-    """
-    if Path(path).suffix.lower() == ".json":
-        _write_private(path, report.to_json() + "\n")
-    else:
-        _write_private(path, report.to_csv(), encoding="utf-8-sig")
-
-
-def _write_private(path: str, text: str, *, encoding: str = "utf-8") -> None:
-    r"""Write text readable by its owner only where the OS allows, lines ending in "\n".
-
-    A file that already exists is narrowed to its owner too before anything is written to it:
-    the mode given to `os.open` applies only to a file it creates, and one left at 0644 by an
-    earlier run let anyone on the machine read the originals.
-    """
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    if hasattr(os, "fchmod"):
-        with contextlib.suppress(OSError):  # not the file's owner: it keeps what its owner set
-            os.fchmod(descriptor, 0o600)
-    with open(descriptor, "w", encoding=encoding, newline="\n") as handle:
-        handle.write(text)
+    write_private(path, json.dumps(mapping, ensure_ascii=False, indent=2) + "\n")
 
 
 def _reason(exc: OSError) -> str:
