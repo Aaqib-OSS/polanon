@@ -486,14 +486,16 @@ _PREPARED = 16
 def forget() -> None:
     """Drop what was prepared for the latest values, and the values with it.
 
-    That is the search for the latest sets of values, the keys computed for the latest values,
+    That is the search for the latest sets of values, the keys and the canonical forms computed
+    for the latest values,
     the parts of them and the cases of the surnames worked out for the latest names, and the
     words of the towns read in the names of courts and offices.
 
     A long-running process, such as the gateway, calls it after each call, so the values of a call
     stay in memory no longer than the call does.
     """
-    from polanon._inflection import forget as forget_surnames  # both read values through this one
+    from polanon._canonical import forget as forget_canonical  # they read values through this one
+    from polanon._inflection import forget as forget_surnames
     from polanon._known_parts import forget as forget_parts
     from polanon._places import forget as forget_towns
 
@@ -501,6 +503,7 @@ def forget() -> None:
     _prepared_tables.cache_clear()
     _value_keys.cache_clear()
     _token_keys.cache_clear()
+    forget_canonical()
     forget_parts()
     forget_surnames()
     forget_towns()

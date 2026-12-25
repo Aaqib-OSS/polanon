@@ -22,6 +22,9 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   of spaces took 4 s to mask, and a table padded with spaces, as text from a PDF is, 1.5 s for 200
   rows. The same goes for a long run of backslashes and of "Dr Dr Dr ...". What is masked does not
   change.
+- **A short message in a long conversation is masked four times faster.** The form of every person of
+  the mapping was worked out again for each text: a sentence of 70 characters took 22 ms beside 400
+  people and takes 6 ms, and a conversation of 200 messages that each name a person 1.8 s, not 4.2.
 - **The gateway masks the fields it does not know.** `documents` of a RAG call, a tool's
   `input_examples` or `user_location`, `stop`, `prompt_cache_key`, a custom tool's description and
   any field an API adds went to the provider as they came, with nothing in the log. They are now

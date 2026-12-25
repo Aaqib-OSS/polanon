@@ -24,7 +24,7 @@ import hashlib
 import re
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from functools import cache
+from functools import cache, lru_cache
 
 from polanon._matching import fold as lowercase
 from polanon._matching import folds, reading, value_keys
@@ -51,13 +51,31 @@ _LOWERCASE_WORD = "\x00lowercase"
 _PLAIN = str.maketrans("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ", "acelnoszzACELNOSZZ")
 
 
+#: How many values the canonical form stays worked out for, as many as their keys.
+_CANONICAL_VALUES = 65_536
+
+
 def canonical(value: str, entity_type: str) -> str:
     """Return what makes two spellings of `value` the same value of `entity_type`.
 
     Args:
         value: a masked value, as written.
         entity_type: its type.
+
+    Kept until :func:`forget`: every text is masked against the whole mapping, and working out the
+    form of each of its people again took most of the time of a short message in a long
+    conversation.
     """
+    return _worked_out(value, entity_type)
+
+
+def forget() -> None:
+    """Drop the canonical forms worked out for the latest values, and the values with them."""
+    _worked_out.cache_clear()
+
+
+@lru_cache(maxsize=_CANONICAL_VALUES)
+def _worked_out(value: str, entity_type: str) -> str:
     read = reading(value)
     if not folds(entity_type):
         return read  # a password, or a custom identifier: only as written

@@ -759,6 +759,24 @@ def test_a_mapping_s_keys_are_worked_out_once_per_call_however_many_texts_use_it
     assert calls.count("600 100 200") == 2
 
 
+def test_a_person_s_canonical_form_is_worked_out_once_per_call(monkeypatch):
+    """Each text of a call worked out the form of every person of the mapping again: a sentence
+    without data took 22 ms beside 400 people. `forget` drops the forms with the names in them."""
+    from polanon import _canonical, _matching
+
+    read: list[str] = []
+    person = _canonical._person
+    monkeypatch.setattr(_canonical, "_person", lambda name: read.append(name) or person(name))
+    _matching.forget()
+    anonymizer = Anonymizer(default_guards(with_ner=False))
+    for _ in range(3):
+        anonymizer.anonymize_sync("Bez danych.", {"<OSOBA_1>": "Jan Kowalski"})
+    assert read.count("Jan Kowalski") == 1
+    _matching.forget()
+    anonymizer.anonymize_sync("Bez danych.", {"<OSOBA_1>": "Jan Kowalski"})
+    assert read.count("Jan Kowalski") == 2
+
+
 def test_an_e_mail_written_with_at_in_brackets_keeps_the_token_of_the_plain_one():
     """Two spellings the stable tokens took for one address got two numbered tokens."""
     anonymizer = Anonymizer(default_guards(with_ner=False))
@@ -903,7 +921,7 @@ def test_the_search_for_known_values_is_prepared_once_per_set_of_values():
     masker = Anonymizer([RegexGuard()])
     for text in texts:
         masker.anonymize_sync(text, values)
-    assert _matching._value_keys.cache_info().hits >= len(values) * (len(texts) - 1)
+    assert _matching._value_keys.cache_info().misses == len(values)
     _matching.forget()
     assert _matching._prepared_needles.cache_info().currsize == 0
     assert _matching._prepared_tables.cache_info().currsize == 0
