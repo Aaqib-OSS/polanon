@@ -5,6 +5,7 @@ Numery linii pochodzą z `v0.5.2`. Naprawy partii A: [10-naprawy-a.md](10-napraw
 Naprawy partii B: [11-naprawy-b.md](11-naprawy-b.md). Weryfikacja napraw: [12-weryfikacja.md](12-weryfikacja.md).
 Naprawy partii C, bramka: [14-naprawy-c.md](14-naprawy-c.md).
 Naprawy partii D, dokumenty i RAG: [15-naprawy-d.md](15-naprawy-d.md).
+Naprawy partii E, lista dozwolonych w plikach Office: [16-naprawy-e.md](16-naprawy-e.md).
 
 Waga: **A** - wyciek danych, błędne odtworzenie albo awaria w zwykłym użyciu; **B** - realny problem
 w określonych warunkach; **C** - drobne ryzyko, niespójność dokumentacji, dług.
@@ -46,7 +47,7 @@ A24 | NIP i telefon wycinane ze środka haszy i identyfikatorów: maskę dostaje
 A25 | Zakres „10-200 sztuk” to kod pocztowy, „rozdział 1.2.3.4” i maska podsieci to IP, „Mac Os X 10” to adres, wymiary to współrzędne | C | polanon/guards/recognizers_pl.py:909, polanon/guards/recognizers_pl.py:910, polanon/guards/recognizers_pl.py:982, polanon/guards/recognizers_pl.py:289 | [odtworzone] | `proby --czesc proby` (A25: 7 nadmiarowych)
 A26 | SKU `AB1234567` to paszport, a EAN z pasującą sumą Luhna to karta (9,9% losowych EAN-13 dostaje maskę) | C | polanon/guards/recognizers_pl.py:850, polanon/guards/recognizers_pl.py:881 | [odtworzone] | `proby --czesc proby` (A26)
 A27 | Eponimy, kraje i ZUS (spaCy) oraz „Pan Młody”, „Pana Paczka”, „Zakład Pracy”, „Umowa Spółki z o.o.” (reguły) maskowane jako osoby, miejsca i firmy | C | polanon/guards/ner.py, polanon/guards/names_pl.py, polanon/guards/company_pl.py | [odtworzone] | `proby --czesc proby` (A27: 8 nadmiarowych; z `--bez-ner` 4)
-A28 | THREAT_MODEL mówi, że PESEL, NIP, IBAN i dowód z błędną cyfrą wychodzą nawet po etykiecie, a kod i README je maskują; REGON jest wyjątkiem i wychodzi (14 cyfr) albo staje się telefonem (9 cyfr) | C | docs/THREAT_MODEL.md:62, README.md:73, polanon/guards/recognizers_pl.py:1171, polanon/guards/recognizers_pl.py:1236 | [odtworzone] | zamaskować „PESEL: ” i „REGON: ” z numerem o błędnej cyfrze i porównać z dokumentami
+A28 | THREAT_MODEL mówi, że PESEL, NIP, IBAN i dowód z błędną cyfrą wychodzą nawet po etykiecie, a kod i README je maskują; REGON jest wyjątkiem i wychodzi (14 cyfr) albo staje się telefonem (9 cyfr) | C | docs/THREAT_MODEL.md:62, README.md:73, polanon/guards/recognizers_pl.py:1171, polanon/guards/recognizers_pl.py:1236 | [odtworzone] | zamaskować „PESEL: ” i „REGON: ” z numerem o błędnej cyfrze i porównać z dokumentami | **naprawione w 9fe0c94** (R16): THREAT_MODEL opisuje zachowanie kodu, z wyjątkiem REGON; kod bez zmian
 
 ## R03 - rdzeń
 
@@ -114,9 +115,9 @@ Szczegóły, tabela miejsc i propozycje testów: [06-dokumenty.md](06-dokumenty.
 `.venv312/bin/python benchmarks/dokumenty_audytu.py`.
 
 A71 | DOCX zapisany jako „Strict Open XML” wychodzi z `mask_file` w całości jawnie, bez błędu i z pustym mapowaniem | A | polanon/docs/_docx.py:28, polanon/docs/_docx.py:202 | [odtworzone] | `dokumenty docx`, „DOCX Strict” | **naprawione w 4d17335** (R10); obejścia w R12: A126, A127
-A72 | Kopia DOCX zostawia jawne: listy i wartości domyślne formularzy, SmartArt, wykresy, równania, znak wodny, `altChunk`, teksty alternatywne tabel i VML, ustawienia (zmienne, korespondencja seryjna), atrybuty customXml, własności liczbowe; THREAT_MODEL obiecuje każdy tekst | A | polanon/docs/_docx.py:173, polanon/docs/_docx.py:202, docs/THREAT_MODEL.md:118 | [odtworzone] | `dokumenty docx`: 18 z 47 miejsc jawnych; R12: także akapit w obcej przestrzeni nazw (`weryfikacja A71`)
-A73 | Kopia XLSX zostawia jawne: autofiltr, listy rozwijane, formatowanie warunkowe, nazwy zdefiniowane, scenariusze, nazwy kolumn tabel, arkusze wykresów, kopie komórek i ścieżki obcych skoroszytów, identyfikator i własności liczbowe | A | polanon/docs/_xlsx.py:42, polanon/docs/_xlsx.py:273 | [odtworzone] | `dokumenty xlsx`: 19 z 38 miejsc jawnych, w tym 2 zapowiedziane w README | otwarte; w R15 naprawione nazwy kolumn tabel (71d87d1)
-A74 | Kopia XLSM przenosi bez czytania moduły VBA, formanty i wstążkę, a README tego nie mówi | B | polanon/docs/_xlsx.py:39 | [odtworzone] | `dokumenty xlsx`, „XLSM”
+A72 | Kopia DOCX zostawia jawne: listy i wartości domyślne formularzy, SmartArt, wykresy, równania, znak wodny, `altChunk`, teksty alternatywne tabel i VML, ustawienia (zmienne, korespondencja seryjna), atrybuty customXml, własności liczbowe; THREAT_MODEL obiecuje każdy tekst | A | polanon/docs/_docx.py:173, polanon/docs/_docx.py:202, docs/THREAT_MODEL.md:118 | [odtworzone] | `dokumenty docx`: 18 z 47 miejsc jawnych; R12: także akapit w obcej przestrzeni nazw (`weryfikacja A71`) | **naprawione w b86add5** (R16): 0 z 46 miejsc jawnych, `altChunk` to odmowa; reszta: A141
+A73 | Kopia XLSX zostawia jawne: autofiltr, listy rozwijane, formatowanie warunkowe, nazwy zdefiniowane, scenariusze, nazwy kolumn tabel, arkusze wykresów, kopie komórek i ścieżki obcych skoroszytów, identyfikator i własności liczbowe | A | polanon/docs/_xlsx.py:42, polanon/docs/_xlsx.py:273 | [odtworzone] | `dokumenty xlsx`: 19 z 38 miejsc jawnych, w tym 2 zapowiedziane w README | nazwy kolumn tabel w R15 (71d87d1), reszta **naprawiona w 5689f13** (R16): 0 z 38 miejsc jawnych; reszta: A139, A140, A142
+A74 | Kopia XLSM przenosi bez czytania moduły VBA, formanty i wstążkę, a README tego nie mówi | B | polanon/docs/_xlsx.py:39 | [odtworzone] | `dokumenty xlsx`, „XLSM” | **naprawione w 2f65a39** (R16): makra, formanty i wstążka nie trafiają do kopii
 A75 | W XLSX jawne są: data urodzenia w komórce typu data oraz PESEL z zerem na początku zapisany jako liczba (urodzeni 2000-2009), ten drugi także w `extract_text` | A | polanon/docs/_xlsx.py:95, polanon/docs/extract.py:376 | [odtworzone] | `dokumenty xlsx`, „wartości, które Excel trzyma jako liczbę lub datę” | **naprawione w f9e764c i 346d896** (R15); CSV i JSON: A137
 A76 | `extract_text` z DOCX po cichu pomija nagłówki, stopki, przypisy, pola tekstowe, kontrolki, tabele w tabelach i tekst wstawiony w śledzeniu zmian, a tabele przenosi na koniec | B | polanon/docs/extract.py:343 | [odtworzone] | `dokumenty docx`, kolumna „extract_text”; `dokumenty struktura`
 A77 | PDF i skany czytane w części bez ostrzeżenia: strona-skan obok strony z tekstem, pola formularza, adnotacje, dalsze strony TIFF; PDF z samą grafiką daje pustą kopię | B | polanon/docs/extract.py:300, polanon/docs/ocr.py:76 | [odtworzone] | `dokumenty pdf`; `dokumenty ocr`
@@ -128,7 +129,7 @@ A82 | Haystack maskuje napisy z `meta` bez nazwy pola, więc `data_urodzenia` i 
 A83 | `index_chunks` na ustępach ciętych co N znaków zostawia w indeksie końcówki PESEL-i i nazwisk; README ostrzega tylko przy Haystacku | B | polanon/index.py:185, README.md:529 | [odtworzone] | `dokumenty rag`: 4 fragmenty przy 200 znakach, bez podziału 0 | **naprawione w 15f5e82** (R15); poza ustępami różnej długości z krótką zakładką
 A84 | PDF z połówką pary zastępczej kończy `mask_file` surowym `UnicodeEncodeError` zamiast `UnsupportedFileError` | C | polanon/docs/mask.py:315, polanon/docs/mask.py:58 | [odtworzone] | `dokumenty wrogie`, „PDF z połówką emoji” | **naprawione w e8b4aec** (R15), jako `MaskingUnavailableError`
 A85 | Dokumenty Haystacka różne tylko formą nazwiska, także o własnych `id`, dostają ten sam `id` i mogą się nadpisać | C | polanon/integrations/haystack.py:573 | [odtworzone] | `dokumenty rag`, dwie ostatnie próby | **naprawione w bd5b706** (R15) w obrębie jednej partii
-A86 | Numer w encji DTD wewnątrz DOCX trafia do kopii jawnie, z pustym mapowaniem | C | polanon/docs/_docx.py:90, polanon/docs/_docx.py:163 | [odtworzone] | `dokumenty wrogie`, „encja wewnętrzna”
+A86 | Numer w encji DTD wewnątrz DOCX trafia do kopii jawnie, z pustym mapowaniem | C | polanon/docs/_docx.py:90, polanon/docs/_docx.py:163 | [odtworzone] | `dokumenty wrogie`, „encja wewnętrzna” | **naprawione w 374ca91** (R16): odmowa
 
 ## R07 - prywatność mechanizmów
 
@@ -220,5 +221,13 @@ A136 | Klient, który rozłączy się przy wywołaniu bez strumienia, nie przery
 Szczegóły: [15-naprawy-d.md](15-naprawy-d.md). Numery linii pochodzą z `3552834`. Wszystkie trzy były też przed tą rundą.
 
 A137 | PESEL, który stracił zero na początku (urodzeni 2000-2009), wychodzi jawnie z CSV i JSON, także pod nagłówkiem `PESEL`; A75 naprawiono tylko dla XLSX i XLSM | A | polanon/docs/mask.py:293 | [odtworzone], na `main` tak samo | `mask_file` na `{"pesel": 2070803628}` i na CSV z tą liczbą: bez zmian, z zerem na początku: token | otwarte; opisane w THREAT_MODEL
-A138 | Nazwa kolumny tabeli w kodzie formuły (`=SUM(T[PESEL ...])`) zostaje jawna, a kolumna w definicji tabeli ma już token, więc formuła wskazuje nieistniejącą nazwę; dwa nagłówki o tym samym tokenie dałyby tabeli dwie kolumny o jednej nazwie | B | polanon/docs/_xlsx.py:166 | [odtworzone], dwie jednakowe nazwy [z kodu] | arkusz z tabelą i taką formułą, potem `xl/worksheets/sheet1.xml` kopii | otwarte; opisane w THREAT_MODEL
+A138 | Nazwa kolumny tabeli w kodzie formuły (`=SUM(T[PESEL ...])`) zostaje jawna, a kolumna w definicji tabeli ma już token, więc formuła wskazuje nieistniejącą nazwę; dwa nagłówki o tym samym tokenie dałyby tabeli dwie kolumny o jednej nazwie | B | polanon/docs/_xlsx.py:166 | [odtworzone], dwie jednakowe nazwy [z kodu] | arkusz z tabelą i taką formułą, potem `xl/worksheets/sheet1.xml` kopii | **naprawione w 5689f13** (R16)
 A139 | Komórki wypełnione przez formułę tablicową obok jej własnej zostają jako wartości: `=RIGHT(A1:A2,4)` zostawia w B2 `owak` z „Nowak” | B | polanon/docs/_xlsx.py:184 | [odtworzone] | arkusz z `<f t="array" ref="B1:B2">`, potem `extract_text` kopii | otwarte; opisane w THREAT_MODEL
+
+## R16 - DOCX, XLSX i XLSM według listy dozwolonych
+
+Szczegóły: [16-naprawy-e.md](16-naprawy-e.md). Numery linii pochodzą z `9fe0c94`. Wszystkie trzy były też przed tą rundą.
+
+A140 | Kształty i pola tekstowe na arkuszu znikają z zamaskowanej kopii bez ostrzeżenia, bo openpyxl ich nie zapisuje; treść ginie, nie wycieka | C | polanon/docs/_xlsx.py:124 | [odtworzone] | dopisać `xdr:sp` z tekstem do `xl/drawings/drawing1.xml` i zamaskować: tekstu nie ma w kopii ani w mapowaniu | otwarte; opisane w THREAT_MODEL
+A141 | W atrybucie DOCX, który nie jest znanym miejscem na tekst, jedno słowo małą literą i liczba do 10 cyfr przechodzą bez czytania: `<w:ind w:left="601234567"/>` | C | polanon/docs/_ooxml.py:144, polanon/docs/_ooxml.py:184 | [odtworzone] | `mask_file` na takim akapicie: numer jest w kopii | otwarte; celowe, opisane w THREAT_MODEL
+A142 | Data urodzenia w kodzie formuły (`=DATE(1985,3,12)`) i data jako liczba dni w filtrze, regule lub formule zostają jawne | C | polanon/docs/_xlsx.py:611 | [odtworzone], filtr i reguła [z kodu] | `mask_file` na komórce z taką formułą | otwarte; opisane w THREAT_MODEL
