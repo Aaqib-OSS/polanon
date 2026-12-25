@@ -624,7 +624,12 @@ class _Walk:
         return number if masked == written else masked
 
     def _after(self, value: str, label: _Label) -> str:
-        """Mask a text after its label, or alone if the masking ever touched the label."""
+        """Mask a text after its label, or alone if the masking ever touched the label.
+
+        A password over several lines is masked line by line: a quoted value ends with its line.
+        """
+        if "\n" in value and label.before == '"password": ':
+            return "\n".join(self._after(line, label) for line in value.split("\n"))
         after = ("'" if '"' in value else '"') if label.quoted and not value.isdigit() else ""
         before = label.before + after
         masked = self.text(f"{before}{value}{after}")

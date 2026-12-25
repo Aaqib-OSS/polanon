@@ -878,3 +878,11 @@ def test_a_landline_with_its_area_code_in_brackets_is_known_as_a_number():
     turn = anonymizer.turn()
     turn.mask("Tel. (22) 123 45 67")
     assert turn.mask_data({"a": 221234567}) == {"a": "<TELEFON_1>"}
+
+
+def test_a_password_over_several_lines_is_masked_line_by_line():
+    turn = anonymizer.turn()
+    record = {"password": "Zima2026!\nLato2027!\n"}
+    masked = turn.mask_data(record)
+    assert masked == {"password": "<SEKRET_1>\n<SEKRET_2>\n"}
+    assert turn.restore_data(masked) == record
