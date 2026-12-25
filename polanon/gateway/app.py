@@ -665,12 +665,16 @@ class Gateway:
             raise _RefusalError(
                 400, "the request has a field of the wrong type", "invalid_request"
             ) from exc
-        self._check(masked, turn)
+        await self._check(masked, turn)
         return turn, masked
 
-    def _check(self, masked: dict[str, Any], turn: MaskedTurn) -> None:
-        """The last check: refuse to send a payload that still holds an original value."""
-        leaked = leaked_tokens(masked, turn.mapping)
+    async def _check(self, masked: dict[str, Any], turn: MaskedTurn) -> None:
+        """The last check: refuse to send a payload that still holds an original value.
+
+        It reads the whole payload, so it runs in a thread, as masking does: on the event loop a
+        long request held up every stream meanwhile.
+        """
+        leaked = await asyncio.to_thread(leaked_tokens, masked, turn.mapping)
         if leaked:
             logger.error("refused to send: original values of %s still in the payload", leaked)
             raise _RefusalError(

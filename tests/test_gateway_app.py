@@ -2,6 +2,7 @@
 
 import json
 import logging
+import threading
 
 import pytest
 
@@ -1226,3 +1227,22 @@ async def test_the_lines_of_a_stream_are_the_same_however_its_bytes_are_cut():
                 yield b""
 
         assert [line async for line in _event_lines(cut())] == lines
+
+
+async def test_the_last_check_runs_off_the_event_loop(monkeypatch):
+    """It reads the whole payload: on the loop, a long request held up every other stream."""
+    from polanon.gateway import app
+
+    threads = []
+    check = app.leaked_tokens
+
+    def noted(*args):
+        threads.append(threading.get_ident())
+        return check(*args)
+
+    monkeypatch.setattr(app, "leaked_tokens", noted)
+    async with client(Provider()) as gw:
+        response = await gw.post("/v1/chat/completions", json=chat("Jan Kowalski dzwonił."))
+    assert response.status_code == 200
+    assert len(threads) == 1
+    assert threads[0] != threading.get_ident()
