@@ -53,6 +53,39 @@ _ENTITY = re.compile(
 )
 #: What such an entity may stand for besides a letter or a digit: signs of an address or a number.
 _SIGNS = frozenset("@.-+_ " + _SPACES + DASHES) | INVISIBLE
+#: A byte as an address in a link writes it, "jan.kowalski%40firma.example", "Pawe%C5%82", and as
+#: a program prints a string of bytes, "Pawe\\xb3".
+_BYTE = re.compile(r"%([0-9a-fA-F]{2})|\\+x([0-9a-fA-F]{2})")
+#: What a byte of a link may stand for besides a letter: signs of an address, and what parts the
+#: fields of a link. A letter or a digit of ASCII is never written so.
+_SIGNS_OF_A_LINK = frozenset("@.-+_ :/=&?,;")
+#: The encodings a lone byte of a Polish text is in: ISO 8859-2 first, then Windows-1250, which
+#: writes "ą", "ś" and "ź" with other bytes.
+_POLISH_LETTERS = frozenset("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ")
+_ONE_BYTE_ENCODINGS = ("iso8859_2", "cp1250")
+#: Cyrillic and Greek letters drawn as Latin ones, in the case they are drawn in: "\u0420L57 ..."
+#: opens an account with a Cyrillic "Р". They are read as Latin next to a Latin letter, where no
+#: word of another alphabet has them, and as two or three capitals glued to a number.
+_LOOKALIKES = {
+    chr(code): latin
+    for latin, codes in {
+        "A": (0x0410, 0x0391), "B": (0x0412, 0x0392), "C": (0x0421,), "E": (0x0415, 0x0395),
+        "H": (0x041D, 0x0397), "I": (0x0406, 0x0399), "J": (0x0408,), "K": (0x041A, 0x039A),
+        "M": (0x041C, 0x039C), "N": (0x039D,), "O": (0x041E, 0x039F), "P": (0x0420, 0x03A1),
+        "S": (0x0405,), "T": (0x0422, 0x03A4), "X": (0x0425, 0x03A7), "Y": (0x0423, 0x03A5),
+        "Z": (0x0396,), "a": (0x0430,), "c": (0x0441,), "e": (0x0435,), "i": (0x0456,),
+        "j": (0x0458,), "o": (0x043E, 0x03BF), "p": (0x0440,), "s": (0x0455,), "x": (0x0445,),
+        "y": (0x0443,),
+    }.items()
+    for code in codes
+}  # fmt: skip
+_LOOKALIKE = "[" + "".join(sorted(_LOOKALIKES)) + "]"
+_CAPITAL_LOOKALIKE = "[" + "".join(sorted(filter(str.isupper, _LOOKALIKES))) + "]"
+_LATIN = "[A-Za-z\u00c0-\u024f]"
+_LOOKS_LATIN = (
+    rf"(?<!{_LOOKALIKE})(?:{_LOOKALIKE}{{1,40}}(?={_LATIN})|(?<={_LATIN}){_LOOKALIKE}{{1,40}}"
+    rf"|(?<![^\W_]){_CAPITAL_LOOKALIKE}{{2,3}}(?=\d{{2}}))"
+)
 #: Halves of a character above U+FFFF, which JSON writes as two escapes, "\ud83d\ude00".
 _HIGH_SURROGATES = range(0xD800, 0xDC00)
 _LOW_SURROGATES = range(0xDC00, 0xE000)
@@ -80,6 +113,10 @@ _NEEDS_VIEW = re.compile(
     + _ESCAPE.pattern
     + "|"
     + _ENTITY.pattern
+    + "|"
+    + _BYTE.pattern
+    + "|"
+    + rf"(?P<lookalikes>{_LOOKS_LATIN})"
     + "|"
     + _WORD_AFTER_THE_COLON
 )
@@ -154,6 +191,9 @@ def detection_view(text: str) -> View | None:
     A letter, a digit, a space or a sign of an address written as an entity, "&#379;", "&oacute;",
     "&nbsp;" or "&#64;", is read as the character.
 
+    So is a byte of a link or of a printed string, "%40" or "\xb3", and a Cyrillic or a Greek
+    letter inside a Latin word is read as the Latin one it is drawn as.
+
     The marks of Markdown between a label and its value, "**Hasło:** Zima2026!", are read as spaces.
     """
     written = text
@@ -192,6 +232,15 @@ def detection_view(text: str) -> View | None:
             index = stop
         if index >= length:
             break
+        if special is not None and special["lookalikes"] and index == special.start():
+            for char in special["lookalikes"]:
+                chars.append(_LOOKALIKES[char])
+                starts.append(index)
+                index += 1
+                ends.append(index)
+            # A combining mark after the last of them belongs to it: a Latin letter takes it.
+            special = _NEEDS_VIEW.search(text, index)
+            continue
         read, end = _read_at(text, index)
         for char in read:
             chars.append(char)
@@ -235,6 +284,9 @@ def _read_at(text: str, index: int) -> tuple[str, int]:
         decoded = _unescaped(text, escape)
         if decoded is not None:
             return decoded
+    byte = _from_bytes(text, index)
+    if byte is not None:
+        return byte
     entity = _ENTITY.match(text, index)
     if entity is not None:
         written = unescape(entity[0])
@@ -279,6 +331,41 @@ def _unescaped(text: str, escape: re.Match[str]) -> tuple[str, int] | None:
     return read_cluster(chr(code)), end
 
 
+def _from_bytes(text: str, index: int) -> tuple[str, int] | None:
+    """Return the character the bytes written out at `index` stand for, and where they end.
+
+    A letter of UTF-8 takes two bytes or more. A lone byte above ASCII is a Polish letter of the
+    older encodings, and only a program's string has one: in a link it is read as written.
+    """
+    first = _BYTE.match(text, index)
+    if first is None:
+        return None
+    in_a_link = first[1] is not None
+    codes: list[int] = []
+    match: re.Match[str] | None = first
+    end = index
+    while match is not None and len(codes) < 4 and (match[1] is not None) == in_a_link:
+        codes.append(int(match[1] or match[2], 16))
+        end = match.end()
+        try:
+            read = bytes(codes).decode("utf-8")
+        except UnicodeDecodeError:
+            match = _BYTE.match(text, end)
+            continue
+        signs = _SIGNS_OF_A_LINK if in_a_link else _SIGNS
+        if read in signs or (read.isalnum() and not (in_a_link and read.isascii())):
+            return read_cluster(read), end
+        return None
+    if in_a_link:
+        return None
+    for encoding in _ONE_BYTE_ENCODINGS:
+        letter = bytes(codes[:1]).decode(encoding, "replace")
+        if letter in _POLISH_LETTERS:
+            return letter, first.end()
+    letter = chr(codes[0])
+    return (letter, first.end()) if letter.isalpha() else None
+
+
 def _is_the_tokens_own(word: str) -> bool:
     """Return whether the word after a token's colon is the token's own: a case, or "nazwisko"."""
     from polanon._inflection import case_of  # it reads names through this module
@@ -300,6 +387,11 @@ def read_cluster(cluster: str) -> str:
     if "\uff01" <= cluster <= "\uff5e":
         return chr(ord(cluster) - _FULLWIDTH_OFFSET)
     return _PLAIN.get(cluster, cluster)
+
+
+def spells_out(text: str) -> bool:
+    """Return whether `text` writes a character as a code: an escape, an entity or a byte."""
+    return any(code.search(text) is not None for code in (_ESCAPE, _ENTITY, _BYTE))
 
 
 def as_read(text: str) -> str:

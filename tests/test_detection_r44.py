@@ -6,11 +6,13 @@ shape that must stay masked. Invented data only. The numbers are those of
 """
 
 import hashlib
+import time
 import uuid
 
 import pytest
 
 from polanon import Anonymizer, default_guards
+from polanon._view import as_read
 
 ANONYMIZER = Anonymizer(default_guards(with_ner=False))
 
@@ -256,3 +258,88 @@ def test_a27_ordinary_words_with_a_capital_stay(text):
 )
 def test_a27_a_person_and_a_firm_are_still_masked(text, hidden):
     assert hidden not in masked(text)
+
+
+# --- A19: a letter of another alphabet that is drawn as a Latin one ---
+
+ACCOUNT = "57999999990000000012345678"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (f"przelew na \u0420L{ACCOUNT}", "przelew na <IBAN_1>"),
+        (f"przelew na \u03a1L{ACCOUNT}", "przelew na <IBAN_1>"),
+        ("na \u0412\u041568539007547034", "na <IBAN_1>"),  # both letters, before the digits
+        ("Umowę podpisał J\u0430n Kowalski.", "Umowę podpisał <OSOBA_1>."),
+        ("Pisał Jan K\u043ew\u0430lski", "Pisał <OSOBA_1>"),
+        ("j\u0430n@firma.example", "<EMAIL_1>"),
+    ],
+)
+def test_a19_a_value_with_a_letter_that_looks_latin_is_masked(text, expected):
+    assert masked(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "\u0421\u0422\u041e 12",
+        "\u043e\u043d\u0430 \u0438 \u043c\u0438\u0440",
+        "5 k\u03a9, 3 \u03bcm, IT-\u0448\u043d\u0438\u043a",
+    ],
+)
+def test_a19_words_of_another_alphabet_are_read_as_written(text):
+    assert as_read(text) == text
+    assert masked(text) == text
+
+
+# --- A20: a character written as a byte ---
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("jan.kowalski%40firma.example", "<EMAIL_1>"),
+        ("?q=jan%2Ekowalski%40firma.example&x=1", "?q=<EMAIL_1>&x=1"),
+        ("Pawe%C5%82%20Wi%C5%9Bniewski", "<OSOBA_1>"),
+        ("tel=%2B48601234567", "tel=<TELEFON_1>"),
+        ("Pawe\\xb3 Wi\\xb6niewski", "<OSOBA_1>"),  # ISO 8859-2
+        ("Pawe\\xb3 Wi\\x9cniewski", "<OSOBA_1>"),  # Windows-1250
+        ("b'Pawe\\xc5\\x82 Wi\\xc5\\x9bniewski'", "b'<OSOBA_1>'"),
+        ("Pawe&#322; Wi&#347;niewski", "<OSOBA_1>"),
+    ],
+)
+def test_a20_a_value_written_in_bytes_is_masked(text, expected):
+    assert masked(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "rabat 15%20 dni",
+        "LIKE '%ab%'",
+        "100%C5",
+        "%d.%m.%Y",
+        "[\\x00-\\x1f]",
+        "C:\\xampp",
+        "%FF%FE",
+    ],
+)
+def test_a20_what_only_looks_like_a_byte_stays(text):
+    assert masked(text) == text
+
+
+@pytest.mark.parametrize("code", ["%40", "\\x40", "&#64;", "\\u0040"])
+def test_a20_a_password_comes_back_as_it_was_written(code):
+    """Each spelling is a password of its own: under one token the second came back as the first."""
+    for first, second in ((f"Zima{code}2026", "Zima@2026"), ("Zima@2026", f"Zima{code}2026")):
+        found = masked(f"hasło: {first}, hasło: {second}")  # restored exactly, see masked()
+        assert "Zima" not in found
+
+
+def test_a20_long_runs_of_codes_are_read_in_linear_time():
+    started = time.perf_counter()
+    for piece in ("%C5", "%c5%82", "\\xb3", "\u0430", "\u0410a", "%", "\\x", "12 V i ", "a1"):
+        as_read(piece * 40_000)
+        masked(piece * 2_000)
+    assert time.perf_counter() - started < 20

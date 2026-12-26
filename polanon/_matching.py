@@ -19,7 +19,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
 
-from polanon._view import DASHES, INVISIBLE, View, as_read
+from polanon._view import DASHES, INVISIBLE, View, as_read, spells_out
 from polanon.policy import CASED_TOKEN_PATTERN, ENTITY_TYPES, LABEL_TO_ENTITY, TOKEN_PATTERN
 
 TOKEN_RE = re.compile(TOKEN_PATTERN)
@@ -278,7 +278,9 @@ _KEYED_VALUES = 65_536
 def _value_keys(value: str, entity_type: str) -> tuple[tuple[str, str], ...]:
     read = reading(value)
     if not folds(entity_type):
-        return (("exact", read),)
+        # "Zima%402026" in a link and "Zima@2026" beside it: under one token the second came back
+        # as the first, and a password works only as it was written.
+        return (("spelled out", value) if spells_out(value) else ("exact", read),)
     folded = fold(read)
     lowercase_word = read == folded and read.isalpha()
     keys = [("lowercase word" if lowercase_word else "folded", folded)]
