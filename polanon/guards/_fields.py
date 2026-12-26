@@ -53,7 +53,16 @@ _KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("PL_PASSPORT", re.compile(r"paszport|passport")),
     ("IBAN", re.compile(r"iban|^nrb$|(?:nr|numer)(?:rachunku|konta)|^rachunek|^konto|account")),
     ("CREDIT_CARD", re.compile(r"(?:nr|numer)karty|^karta|cardn(?:o|umber|r)|creditcard")),
-    ("PLATE", re.compile(r"nrrej|rejestrac|tablic|licen[cs]eplate|platen(?:o|umber)|^plate$")),
+    (
+        "PLATE",
+        re.compile(
+            r"nrrej|rejestrac|tablic|licen[cs]eplate|platen(?:o|umber)|^plate$|kennzeichen"
+            r"|immatriculation|kenteken|(?:number|registration)plate|vehiclereg"
+        ),
+    ),
+    ("LAND_REGISTER", re.compile(r"ksieg[aieęą]?wieczyst|^(?:nr|numer)?kw$|landregist")),
+    ("DRIVING_LICENCE", re.compile(r"prawajazdy|prawojazdy|driv(?:ing|ers?)licen[cs]e")),
+    ("DOCUMENT_NUMBER", re.compile(r"legitymacj|^(?:nr|numer)?pwz$|wykonywaniazawodu")),
     (
         "POSTAL_CODE",
         re.compile(r"kodpoczt|postalcode|postcode|postleitzahl|^(?:state)?zip(?:code)?$|^plz$"),
@@ -67,7 +76,9 @@ _KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
     (
         "CUSTOMER_NUMBER",
-        re.compile(r"(?:nr|numer)(?:ewidencyjn|klient|pracownik|pacjent|abonent|licznik)"),
+        re.compile(
+            r"(?:nr|numer)(?:ewidencyjn|klient|pracownik|pacjent|abonent|licznik|szkody|roszczenia)"
+        ),
     ),
     ("CONTRACT_NUMBER", re.compile(r"(?:nr|numer)(?:umowy|polisy)")),
     (
@@ -167,7 +178,8 @@ _ANY_NAME = re.compile(
     r"|stra(?:ß|ss)e|ssn|tax|steuer|ustid|nhs|umow|polis|ewidenc|klient|pracowni|pacjent|abonent"
     r"|liczni|customer|client|member|patient|subscriber|student|employee|insured|claim|contract"
     r"|policy|agreement|lease|loan|kunden|mitglied|versicherten|personal|vertrag|policen|nino"
-    r"|insurance|\bni[ _]?number"
+    r"|insurance|\bni[ _]?number|kennzeichen|immatric|kenteken|regist|wieczyst|kw|jazdy|driv"
+    r"|legitymac|pwz|wykonywania|szkody|roszczenia"
 )
 
 

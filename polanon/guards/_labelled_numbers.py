@@ -79,8 +79,15 @@ _CONTRACT_KIND = (
     r"|turystyczn|mieszkaniow|lokal|mieszkani|powierzeni|przetwarzani|zawart|komunikacyjn|um[oó]w)"
     r"[^\W\d_]{0,8}))"
 )
+#: When it was signed, which may stand between: "Umowa najmu z dnia 3 maja 2026 r. nr".
+_MONTH = r"[^\W\d_]{3,12}"
+_OF_A_DAY = (
+    rf"(?:z\s+dnia|z\s+dn\.|z|dated|of|vom)\s+\d{{1,2}}(?:[.\s]\s?(?:\d{{1,2}}\."
+    rf"|{_MONTH}\s))\s?\d{{4}}"
+    r"(?:\s?(?:r\.|roku))?"
+)
 _CONTRACTS = (
-    rf"{_CONTRACT}{_CONTRACT_KIND}{{0,5}}\s+(?:o\s+)?{_NR}{_SEP}",
+    rf"{_CONTRACT}{_CONTRACT_KIND}{{0,5}}(?:,?\s+{_OF_A_DAY},?)?\s+(?:o\s+)?{_NR}{_SEP}",
     rf"{_NR}\s+(?:umowy|um[oó]w|aneksu|polisy){_CONTRACT_KIND}{{0,4}}{_WHOSE}{_SEP}",
     rf"(?:contract|agreement|policy|lease|loan)\s+{_NO}{_SEP}",
     rf"(?:vertrags|policen|versicherungsschein|darlehens){_NUMMER}{_SEP}",
@@ -96,7 +103,8 @@ _CUSTOMER = (
 )
 _CUSTOMERS = (
     rf"(?:{_NR}|id|identyfikator(?:a|em)?)\s+(?:ewidencyjny\s+)?{_CUSTOMER}\b{_WHOSE}{_SEP}",
-    rf"(?:klient(?:ka)?|abonent(?:ka)?|pacjent(?:ka)?)\s+(?:{_NR}|id\b){_SEP}",
+    r"(?:klient|abonent|pacjent)(?:k[aięeą]|a|em|owi|ce)?"
+    rf"\s+(?:(?:o\s+)?{_NR}|id\b){_SEP}",
     r"(?:customer|client|member(?:ship)?|patient|subscriber|student|employee|claim|insured)\s+"
     rf"{_NO}{_SEP}",
     rf"(?:kunden|mitglieds|patienten|versicherten|versicherungs|personal|schaden|matrikel){_NUMMER}{_SEP}",

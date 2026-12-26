@@ -315,12 +315,15 @@ RULES: tuple[Rule, ...] = (
         "CONTRACT_NUMBER",
         "umow umów",
         _after(
-            rf"um[oó]w(?:a|y|ę|e|ą|ie){_CONTRACT_KIND}{{1,5}}\s+",
-            r"(?!(?:EN|PN|ISO|DIN|IEC|UE|WE|EU|NR)[/-])"
-            r"(?P<value>(?:[A-Z0-9]{1,8}[/-]){1,4}(?:19|20)\d\d(?:/[A-Z0-9]{1,6})?)(?![\w/-]|[.,]\d)",
+            rf"um[oó]w(?:a|y|ę|e|ą|ie){_CONTRACT_KIND}{{0,5}}\s+",
+            r"(?!(?:EN|PN|ISO|DIN|IEC|UE|WE|EU|NR|RFC)[/-])"
+            r"(?P<value>(?:[A-Z0-9]{1,8}[/-]){1,4}(?:19|20)\d\d(?:/[A-Z0-9]{1,6})?"
+            # "aneks do umowy 4417/26", "Umowa ramowa UM-2026-0417"
+            r"|\d{3,6}/\d\d|[A-Z]{1,6}[/-](?:[A-Z0-9]{1,8}[/-]){0,3}\d{2,8})(?![\w/-]|[.,]\d)"
+            + _NOT_COUNTED,
         ),
         _is_somebodys,
-        r"[/-](?:19|20)\d\d",
+        r"[/-]\d\d",
     ),
     # "polisę OC OCK 8840221973", "Polisa turystyczna serii TRV-660192/25".
     _rule(
@@ -562,11 +565,12 @@ BESIDE_A_WORD: tuple[Rule, ...] = (
     ),
 )
 
+_ALL = RULES + BESIDE_A_WORD
 _compiled = cache(re.compile)
 
 
 def patterns(
-    rules: tuple[Rule, ...] = RULES + BESIDE_A_WORD,
+    rules: tuple[Rule, ...] = _ALL,
 ) -> Iterator[tuple[re.Pattern[str], tuple[str, ...], str | None]]:
     """Yield every pattern, compiled, with the words and the shape a text needs for it."""
     return ((_compiled(pattern), needed, shape) for _, needed, pattern, _, shape in rules)
@@ -574,8 +578,13 @@ def patterns(
 
 def personal_numbers(text: str, enabled: set[str]) -> Iterator[Found]:
     """Yield every number of an enabled type that a label of this module names."""
+    return read(text, enabled, _ALL)
+
+
+def read(text: str, enabled: set[str], rules: tuple[Rule, ...]) -> Iterator[Found]:
+    """Yield every number of an enabled type that one of the `rules` finds."""
     words, lowercase = distinct_words(text), lowered(text)
-    for kind, needed, pattern, check, shape in RULES + BESIDE_A_WORD:
+    for kind, needed, pattern, check, shape in rules:
         if kind not in enabled:
             continue
         for piece in needed:  # a loop, as any() with a generator takes twice as long

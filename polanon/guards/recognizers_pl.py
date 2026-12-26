@@ -9,7 +9,15 @@ import re
 from collections.abc import Callable, Iterator
 from itertools import takewhile
 
-from polanon.guards import _beside_names, _fields, _hashes, _labelled_numbers, _personal_numbers
+from polanon.guards import (
+    _beside_names,
+    _claims_and_papers,
+    _fields,
+    _hashes,
+    _labelled_numbers,
+    _personal_numbers,
+    _plates,
+)
 from polanon.guards._first_look import Needed, distinct_words, lowered, may_hold
 from polanon.guards.base import Guard, not_found_yet
 from polanon.types import Span
@@ -2210,7 +2218,12 @@ class RegexGuard(Guard):
         # First, so that a contract's nine digits are its number and not a phone, which is as long.
         spans = [
             Span(start, end, entity_type, 1.0, self.name)
-            for read in (_labelled_numbers.labelled_numbers, _personal_numbers.personal_numbers)
+            for read in (
+                _labelled_numbers.labelled_numbers,
+                _personal_numbers.personal_numbers,
+                _claims_and_papers.claims_and_papers,
+                _plates.plates,
+            )
             for entity_type, start, end in read(text, enabled)
         ]
         lowercase, words = lowered(text), distinct_words(text)
@@ -2255,7 +2268,18 @@ _FIELD_VALUES: dict[str, re.Pattern[str]] = {
     "CREDIT_CARD": re.compile(r"(\d(?:[ -]?\d){11,18})(?![ -]?\d)"),
     "PL_ID": re.compile(rf"([A-Z]{{3}}(?:[ -]?|{_SERIES_NR})\d{{6}})(?!\w)", re.IGNORECASE),
     "PL_PASSPORT": re.compile(rf"([A-Z]{{2}}(?:[ -]?|{_SERIES_NR})\d{{7}})(?!\w)", re.IGNORECASE),
-    "PLATE": re.compile(r"([A-Za-z]{2,3} ?[A-Za-z0-9]{4,5})(?!\w)"),
+    "PLATE": re.compile(
+        r"([A-Za-z]{2,3} ?[A-Za-z0-9]{4,5}(?!\w)"
+        r"|(?=[^\d\n]{0,9}\d)[A-ZÄÖÜ\d][A-ZÄÖÜ\d -]{4,9}[A-Z\d])"
+        r"(?![\w/-])"
+    ),
+    "LAND_REGISTER": re.compile(r"([A-Za-z]{2}\d[A-Za-z][ /-]?\d{8}[ /-]?\d)(?!\w)"),
+    "DRIVING_LICENCE": re.compile(
+        r"(\d{5}[ /-]?\d{2}[ /-]?\d{4}|(?=[A-Z]{0,8}\d)[A-Z0-9]{7,16})(?![\w/-])"
+    ),
+    "DOCUMENT_NUMBER": re.compile(
+        rf"({_FOUR_DIGITS}[A-Z0-9]{{1,16}}(?:[ /.-][A-Z0-9]{{1,16}}){{0,4}})(?![\w/.-])"
+    ),
     "LOCATION": re.compile(rf"({_TOWN})[ \t]*(?=$|[,(/])"),
     "TAX_ID": re.compile(
         r"((?:[A-Z]{2} ?)?\d(?:[ ./-]?\d){7,13}[A-Z]{0,2}"
@@ -2309,7 +2333,7 @@ def _may_fill_a_field(kind: str, found: str, value: str) -> bool:
     if kind == "PESEL" and len(found) < 11:
         return pesel_with_its_zeros(found, labelled=True) != found
     if kind == "PLATE":
-        return _is_plate_value(found)
+        return _is_plate_value(found) or _plates.is_a_plate(found)
     if kind == "LOCATION" or (kind == "ADDRESS" and not any(map(str.isdigit, found))):
         return (
             len(found) > 1

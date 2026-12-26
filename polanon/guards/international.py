@@ -27,7 +27,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
-from polanon.guards import _foreign_addresses
+from polanon.guards import _foreign_addresses, _streets_without_a_number
 from polanon.guards._first_look import lowered
 from polanon.guards.base import Guard
 from polanon.types import Span
@@ -867,7 +867,11 @@ class InternationalGuard(Guard):
         spans.extend(Span(start, end, "LOCATION", 1.0, self.name) for start, end in sorted(towns))
         spans.extend(
             Span(start, end, entity_type, 1.0, self.name)
-            for entity_type, start, end in _foreign_addresses.foreign_addresses(text)
+            for read in (
+                _foreign_addresses.foreign_addresses,
+                _streets_without_a_number.streets_without_a_number,
+            )
+            for entity_type, start, end in read(text)
             if entity_type in enabled
         )
         return spans

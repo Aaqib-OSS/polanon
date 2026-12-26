@@ -237,7 +237,8 @@ _IN_WORDS = (
 )
 #: A house with a name, and the last words of the names such houses have.
 _HOUSE_WORDS = (
-    "Cottage", "Lodge", "House", "Farm", "Barn", "Bungalow", "Villa", "Manor", "Grange"
+    "Cottage", "Lodge", "House", "Farm", "Barn", "Bungalow", "Villa", "Manor", "Grange",
+    "Rectory", "Vicarage", "Mill"
 )  # fmt: skip
 _NAMED_HOUSE = rf"{_CAP}(?:[ ]{_CAP}){{0,2}}[ ](?:(?:{'|'.join(_HOUSE_WORDS)})s?|Farmhouse)"
 #: The street before the town, with the flat or the suite on either side of it: "Flat 4B, 12
@@ -374,10 +375,23 @@ def _house_and_street() -> re.Pattern[str]:
     )
 
 
+# "ONE MARKET PLAZA, SUITE 300", as a letterhead prints it.
+@cache
+def _suite_in_capitals() -> re.Pattern[str]:
+    return re.compile(
+        rf"(?<![\w.,/-])(?=[A-Z])(?i:{_IN_WORDS})(?:[ ][A-Z]{{2,20}}){{1,3}}[ ]"
+        r"(?:STREET|ROAD|AVENUE|LANE|DRIVE|BOULEVARD|WAY|PLACE|COURT|SQUARE|PLAZA|PARKWAY)"
+        r",?[ ](?:SUITE|FLOOR|UNIT)[ ]#?\d{1,4}[A-Z]?(?!\w)"
+    )
+
+
 def _streets_without_digits(text: str) -> Iterator[Found]:
     """Yield "One Market Plaza, Suite 300", and "Rose Cottage, Mill Lane" with its house."""
     if _A_NUMBER_IN_WORDS.search(text) is not None:
         for match in _suite_in_words().finditer(text):
+            yield "ADDRESS", *match.span()
+    if "SUITE " in text or " UNIT " in text or " FLOOR " in text:
+        for match in _suite_in_capitals().finditer(text):
             yield "ADDRESS", *match.span()
     if any(word in text for word in _HOUSE_WORDS):
         for match in _house_and_street().finditer(text):
