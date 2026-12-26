@@ -14,7 +14,7 @@ from collections.abc import Iterator
 from functools import lru_cache
 
 from polanon.guards import _markup, _tables
-from polanon.guards._first_look import read_once
+from polanon.guards._first_look import distinct_words, read_once
 from polanon.guards.secrets import key_words, says_about_a_value
 
 
@@ -22,6 +22,18 @@ def _words(block: str) -> list[str]:
     """Split a whitespace-separated block, which keeps long word lists readable."""
     return block.split()
 
+
+#: Names in "id" that number a customer or a contract, as "Customer ID:" does in a sentence. Others
+#: in "id" number what a program made, "request_id". Among them are "client_id", an application of
+#: OAuth, "member_id" and "user_id", an account of a chat, and "policy_id", a rule of access.
+_OF_A_CUSTOMER = (
+    r"(?:customer|patient|subscriber|student|employee|klient|klienta|pacjenta?|abonenta?"
+    r"|pracownika?)id$|^id(?:customer|klienta?|pacjenta?|abonenta?|pracownika?)$"
+)
+_OF_A_CONTRACT = r"(?:contract|umowy|umowa)id$|^id(?:contract|umowy)$"
+_IN_AN_ID = re.compile(f"{_OF_A_CUSTOMER}|{_OF_A_CONTRACT}")
+#: Polish names of such a number, after which one of four digits counts as well.
+_SAYS_NUMBER_IN_POLISH = re.compile(r"(?:nr|numer)[a-z]")
 
 #: What the words of a name, written together without Polish letters, say it holds. The first that
 #: fits wins: "data i miejsce urodzenia" holds a date first.
@@ -52,6 +64,21 @@ _KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r"(?:nr|numer)(?:ewidencyjn|klient|pracownik|pacjent|abonent|licznik)"),
     ),
     ("CONTRACT_NUMBER", re.compile(r"(?:nr|numer)(?:umowy|polisy)")),
+    (
+        "CUSTOMER_NUMBER",
+        re.compile(
+            r"(?:customer|client|member|patient|subscriber|student|employee|insured|claim)"
+            r"(?:no|nr|number)$|(?:kunden|mitglieds?|patienten|versicherten|personal)n(?:umme)?r$"
+            rf"|{_OF_A_CUSTOMER}"
+        ),
+    ),
+    (
+        "CONTRACT_NUMBER",
+        re.compile(
+            r"(?:contract|policy|agreement|lease|loan)(?:no|nr|number)$"
+            rf"|(?:vertrags|policen)n(?:umme)?r$|{_OF_A_CONTRACT}"
+        ),
+    ),
     ("LOCATION", re.compile(r"miejsceurodzenia|placeofbirth|birthplace")),
 )
 #: All of them at once: a cell of a table is a value far more often than the name of a field.
@@ -88,9 +115,13 @@ def kind_of(name: str) -> str | None:
     words = key_words(name)
     if not words or len(words) > _MOST_WORDS or not _VERBS.isdisjoint(words):
         return None
-    if says_about_a_value(words) and words[-2:] not in (["last", "name"], ["family", "name"]):
-        return None
     joined = "".join(words)
+    if (
+        says_about_a_value(words)
+        and words[-2:] not in (["last", "name"], ["family", "name"])
+        and _IN_AN_ID.search(joined) is None
+    ):
+        return None
     if _ANY_KIND.search(joined) is not None:
         return next(kind for kind, pattern in _KINDS if pattern.search(joined))
     if not _TOWN_WORDS.isdisjoint(words):
@@ -98,6 +129,14 @@ def kind_of(name: str) -> str | None:
     if not _STREET_WORDS.isdisjoint(words) or not _ADDRESS_WORDS.isdisjoint(words):
         return "ADDRESS"
     return None
+
+
+def may_count_rows(name: str) -> bool:
+    """Whether a field of a customer or a contract may hold a row's number, "customer_id": 42.
+
+    Its value is then read as one after "Customer ID:" is, by its digits and not by its name alone.
+    """
+    return _SAYS_NUMBER_IN_POLISH.search("".join(key_words(name))) is None
 
 
 def names_a_street(name: str) -> bool:
@@ -113,20 +152,22 @@ def names_a_field(cell: str) -> bool:
     return bool(words) and (words[0] in _OTHER_NAMES or kind_of(cell) is not None)
 
 
-#: A piece of every name :func:`kind_of` reads. Most texts hold none, and are read no further.
+#: A piece of every name :func:`kind_of` reads, looked for in the :func:`distinct_words` of a text,
+#: so of a name in two words one is enough. Most texts hold none, and are read no further.
 _ANY_NAME = re.compile(
-    r"(?i)nazwisk|surname|last[\s_-]?name|family[\s_-]?name|nachname|pesel|krs|nip|dow[oó]d|dow\."
-    r"|id[\s_-]?card|identity|paszport|passport|iban|nrb|kont|rachun|account|kart|card|rej|tablic"
-    r"|plate|miasto|miejsc|city|town|ulic|street|adres|birth|urodz|data[\s_]*ur|dob|geburt|born"
-    r"|pocz|post|zip|plz|\bort\b|wohnort|stra(?:ß|ss)e|ssn|tax|steuer|ustid|nhs|umow|polis"
-    r"|ewidenc|klient|pracowni|pacjent|abonent|liczni"
+    r"nazwisk|surname|last|family|nachname|pesel|krs|nip|dow[oó]d|dow\.|card|identity|paszport"
+    r"|passport|iban|nrb|kont|rachun|account|kart|rej|tablic|plate|miasto|miejsc|city|town|ulic"
+    r"|street|adres|address|birth|urodz|data|dob|geburt|born|pocz|post|zip|plz|\bort\b|wohnort"
+    r"|stra(?:ß|ss)e|ssn|tax|steuer|ustid|nhs|umow|polis|ewidenc|klient|pracowni|pacjent|abonent"
+    r"|liczni|customer|client|member|patient|subscriber|student|employee|insured|claim|contract"
+    r"|policy|agreement|lease|loan|kunden|mitglied|versicherten|personal|vertrag|policen"
 )
 
 
 @read_once
 def fields(text: str) -> Iterator[tuple[str, _tables.Named]]:
     """Yield the entity type and the place of every value of a text that stands under its name."""
-    if _ANY_NAME.search(text) is None:
+    if _ANY_NAME.search(distinct_words(text)) is None:
         return
     # A table repeats its headings in every row, and a town or a department in many. What was asked
     # is remembered for this text alone, so no cell of it stays in memory.

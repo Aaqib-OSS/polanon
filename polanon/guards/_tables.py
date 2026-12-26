@@ -39,10 +39,12 @@ _QUOTED_KEY = re.compile(
 _ITEM = re.compile(r"\"(?P<dq>[^\"\n]{1,200})\"|'(?P<sq>[^'\n]{1,200})'")
 #: A name before "=", as code, a query string, a log or an XML attribute writes it, ``city=Radom``,
 #: or before a colon when the value is in quotes, ``city: "Radom"``. A value without quotes runs to
-#: the next separator or the next name; one that a bracket follows is a call, ``Column(String)``.
+#: the next separator or the next name; one that a bracket follows is a call, ``Column(String)``. A
+#: number ends before the next condition of a query, ``WHERE krs = 123456 AND id = 7``.
 _ASSIGNED = re.compile(
     r"(?<![\w\"'`.-])(?P<key>[^\W\d][\w.-]{1,59})[ \t]{0,20}"
     r"(?:=[ \t]{0,20}(?:\"(?P<dq>[^\"\n]{1,200})\"|'(?P<sq>[^'\n]{1,200})'"
+    r"|(?P<number>\d{4,34})(?=[ \t]{1,9}(?:AND|OR|ORDER|GROUP|LIMIT)\b)"
     r"|(?P<bare>[^\s\"'=,;&|<>(){}\[\]][^\"'=,;&|<>(){}\[\]\n\t]{0,80}?)"
     r"(?=[ \t]*(?:[,;&|<>)}\]\n\t\r]|$)|[ \t]+[^\W\d][\w.-]*=))"
     r"|:[ \t]{0,20}(?:\"(?P<cdq>[^\"\n]{1,200})\"|'(?P<csq>[^'\n]{1,200})'))"
@@ -162,7 +164,7 @@ def keyed(text: str) -> Iterator[Named]:
             yield _named(item, match["key"], ("dq", "sq"))
     if "=" in text or ":" in text:
         for match in _ASSIGNED.finditer(text):
-            yield _named(match, match["key"], ("dq", "sq", "bare", "cdq", "csq"))
+            yield _named(match, match["key"], ("dq", "sq", "number", "bare", "cdq", "csq"))
 
 
 @read_once

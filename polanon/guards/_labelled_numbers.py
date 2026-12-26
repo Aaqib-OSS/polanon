@@ -52,6 +52,15 @@ def _is_a_number(value: str) -> bool:
     return sum(map(str.isdigit, value)) >= fewest and _YEAR_OR_DATE.fullmatch(value) is None
 
 
+#: What a database numbers its rows by: "8c1f0e2a-4b6d-4f0e-9a3c-5b7d9e1f2a3b".
+_UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
+
+
+def is_a_number_given(value: str) -> bool:
+    """Whether the value of a key, ``customer_id``, is a number somebody gave, not a row's own."""
+    return _is_a_number(value) and _UUID.fullmatch(value) is None
+
+
 def _is_a_vin(value: str) -> bool:
     letters = re.sub(r"[ -]", "", value)
     return len(letters) == 17 and any(map(str.isalpha, letters)) and any(map(str.isdigit, letters))
@@ -91,6 +100,17 @@ _CUSTOMERS = (
     r"(?:customer|client|member(?:ship)?|patient|subscriber|student|employee|claim|insured)\s+"
     rf"{_NO}{_SEP}",
     rf"(?:kunden|mitglieds|patienten|versicherten|versicherungs|personal|schaden|matrikel){_NUMMER}{_SEP}",
+)
+#: The same as a program names them, where no quotes and no "=" tell a field:
+#: "customer_id: 88120034".
+_KEY_OF_A_CUSTOMER = (
+    r"(?:customer_?(?:id|no|nr|number)|(?:client|member|insured|claim)_(?:no|nr|number)"
+    r"|(?:patient|subscriber|student|employee)_(?:id|no|nr|number)"
+    r"|(?:nr|numer|id)_(?:klienta|pacjenta|abonenta|pracownika))\b" + _SEP
+)
+_KEY_OF_A_CONTRACT = (
+    r"(?:contract_?(?:id|no|nr|number)|(?:policy|agreement|lease|loan)_(?:no|nr|number)"
+    r"|(?:nr|numer|id)_umowy|(?:nr|numer)_polisy)\b" + _SEP
 )
 #: The German pension insurance number, which holds a birth date: "65 170839 J 003".
 _GERMAN_INSURANCE = r"(?P<value>\d{2} ?\d{6} ?[A-Za-z] ?\d{3})(?!\w)"
@@ -218,6 +238,19 @@ def _rule(
 
 
 RULES: tuple[_Rule, ...] = (
+    _rule(
+        "CONTRACT_NUMBER",
+        "contract_ contractid contractn policy_ agreement_ lease_ loan_ _umowy _polisy",
+        _after((_KEY_OF_A_CONTRACT,), _VALUE),
+        is_a_number_given,
+    ),
+    _rule(
+        "CUSTOMER_NUMBER",
+        "customer_ customerid customern client_ member_ insured_ claim_ patient_"
+        " subscriber_ student_ employee_ _klienta _pacjenta _abonenta _pracownika",
+        _after((_KEY_OF_A_CUSTOMER,), _VALUE),
+        is_a_number_given,
+    ),
     _rule(
         "CONTRACT_NUMBER",
         "umow umów umó aneks polis contract agreement policy lease loan vertrag policen schein"

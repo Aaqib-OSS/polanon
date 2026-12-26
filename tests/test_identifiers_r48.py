@@ -197,7 +197,7 @@ def test_numbers_under_their_keys_are_masked_in_a_turn_as_in_a_text():
         "nr_licznika": 90441755,
         "nr_umowy": "NL/4417/26",
         "ssn": "987-65-4417",
-        "customer_id": "55120034",
+        "request_id": "55120034",
         "nr_faktury": "FV/4417/26",
     }
     assert turn.mask_data(record) == {
@@ -205,7 +205,7 @@ def test_numbers_under_their_keys_are_masked_in_a_turn_as_in_a_text():
         "nr_licznika": "<NR_KLIENTA_2>",
         "nr_umowy": "<NR_UMOWY_1>",
         "ssn": "<NR_PODATKOWY_1>",
-        "customer_id": "55120034",
+        "request_id": "55120034",
         "nr_faktury": "FV/4417/26",
     }
 

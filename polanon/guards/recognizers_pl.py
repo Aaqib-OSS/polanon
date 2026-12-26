@@ -2292,6 +2292,12 @@ def _values_of_fields(text: str) -> Iterator[tuple[str, int, int]]:
             group = 1
         if match is None or not _may_fill_a_field(kind, match[group], value):
             continue
+        if (
+            kind in ("CUSTOMER_NUMBER", "CONTRACT_NUMBER")
+            and _fields.may_count_rows(name)
+            and not _labelled_numbers.is_a_number_given(match[group])
+        ):
+            continue
         yield kind, start + match.start(group), start + match.end(group)
 
 

@@ -113,7 +113,7 @@ def identifiers():
     return {name: run(guards, documents_of=name) for name in SETS if name != "core"}
 
 
-@pytest.mark.parametrize("folder", ["identifiers", "documents", "numbers"])
+@pytest.mark.parametrize("folder", ["identifiers", "documents", "numbers", "keys"])
 def test_the_sets_hold_every_document_of_the_folder_once(folder):
     names = [path.name for path in (SAMPLES / folder).glob("*.txt")]
     assert names
@@ -181,6 +181,15 @@ def test_text_that_only_reads_like_such_numbers_is_left_alone(identifiers):
     """The three were there before R48: a catalogue symbol "UK-50-116-3" and the word "alle"."""
     _, extra, _ = identifiers["numbers_plain"]
     assert extra <= 3
+
+
+def test_customers_and_contracts_are_masked_under_their_keys_and_other_ids_are_not(identifiers):
+    """Two extra spans of each are "order_id": 600700800, nine digits a phone may have; the third
+    is the same number in a column."""
+    totals, extra, _ = identifiers["keys"]
+    assert {name: score for name, score in totals.items() if score.right_type != score.gold} == {}
+    assert extra <= 3
+    assert identifiers["keys_plain"][1] <= 2
 
 
 @needs_model

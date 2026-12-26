@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from polanon._json import json_container, json_written, restored_in
 from polanon._matching import CASED_TOKEN_RE, held_type
-from polanon.guards._fields import kind_of, names_a_street
+from polanon.guards._fields import kind_of, may_count_rows, names_a_street
 from polanon.guards.denylist import DenylistGuard
 from polanon.guards.recognizers_pl import is_valid_pesel, pesel_with_its_zeros
 from polanon.guards.secrets import credential_kind, key_words, says_about_a_value
@@ -751,6 +751,11 @@ _FIELD_LABELS = {
     "CUSTOMER_NUMBER": _Label('"nr_klienta": ', quoted=True, digits=range(5, 19)),
     "CONTRACT_NUMBER": _Label('"nr_umowy": ', quoted=True, digits=range(5, 19)),
 }
+#: The same for a key that may hold the number of a row as well, ``"customer_id": 42``.
+_ROW_LABELS = {
+    "CUSTOMER_NUMBER": _Label('"customer_id": ', quoted=True, digits=range(5, 19)),
+    "CONTRACT_NUMBER": _Label('"contract_id": ', quoted=True, digits=range(5, 19)),
+}
 _STREET = _Label('"ulica": ', quoted=True)
 _ADDRESS = _Label('"adres": ', quoted=True)
 
@@ -771,6 +776,8 @@ def _label_of(key: Any) -> _Label | None:
     field = kind_of(key)
     if field == "ADDRESS":
         return _STREET if names_a_street(key) else _ADDRESS
+    if field in _ROW_LABELS and may_count_rows(key):
+        return _ROW_LABELS[field]
     if field in _FIELD_LABELS:
         return _FIELD_LABELS[field]
     if says_about_a_value(words):

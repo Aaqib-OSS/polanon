@@ -29,6 +29,8 @@ them and holds nothing to mask, where every span is an extra one. ``documents``,
 same for papers of identity, addresses abroad and the paperwork of companies. ``numbers``,
 ``numbers_other``, by another author, and ``numbers_plain`` hold the numbers of patients,
 professions, cards, meters and contracts, and what other countries number people and companies by.
+``keys`` holds customers and contracts under the names of their fields, and ``keys_plain`` what a
+program numbers.
 They are kept apart so that the numbers published for the first thirteen documents, Presidio's too,
 stay comparable.
 
@@ -89,6 +91,8 @@ SETS: dict[str, tuple[str, Callable[[str], bool]]] = {
     "numbers": ("numbers", lambda name: not name.startswith("obcy_") and name not in _PLAIN),
     "numbers_other": ("numbers", lambda name: name.startswith("obcy_") and name not in _PLAIN),
     "numbers_plain": ("numbers", lambda name: name in _PLAIN),
+    "keys": ("keys", lambda name: name not in _PLAIN),
+    "keys_plain": ("keys", lambda name: name in _PLAIN),
 }
 #: Documents that hold nothing to mask.
 _PLAIN = frozenset(
@@ -100,6 +104,7 @@ _PLAIN = frozenset(
         "slepy_zwykly.txt",
         "niczyje.txt",
         "obcy_nic.txt",
+        "klucze_techniczne.txt",
     }
 )
 
