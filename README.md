@@ -1089,12 +1089,13 @@ references (znak sprawy, "GK.6730.123.2024.AB"), after their labels in Polish, E
 the numbers of contracts and insurance policies `<NR_UMOWY_1>`, of customers, patients, students and
 claims `<NR_KLIENTA_1>`, and of documents: residence cards, vehicle registration certificates,
 student and professional cards, foreign passports and IDs `<NR_DOKUMENTU_1>`, US, British and German
-personal tax and insurance numbers, German, British and American addresses with their towns, read
-from the postcode, the seat of a company ("z siedzibą w ..."), KSeF invoice numbers checked by their
+personal tax and insurance numbers, addresses in much of Europe, the United States and Canada
+with their towns, read from the postcode, the seat of a company ("z siedzibą w ..."), KSeF invoice numbers checked by their
 checksum, GPS coordinates of a point to a hundred metres or closer, in a map's link too, birth
 dates, API keys, tokens and passwords, Polish first names with their surnames, and
-company names anchored on a legal form ("Sp. z o.o.", "S.A.", "Ltd", "GmbH") or on the NIP right
-after them ("Nabywca: Zielona Spiżarnia, NIP ..."). The number of an invoice or an order stays
+company names anchored on a legal form ("Sp. z o.o.", "S.A.", "Ltd", "GmbH"), on the NIP right
+after them ("Nabywca: Zielona Spiżarnia, NIP ...") or on the address and the NIP below them, as in a
+stamp. The number of an invoice or an order stays
 readable. Once a person or a
 profile link is masked, the surname or the handle alone is masked wherever it appears in the same
 text: "Kowalski" after "Jan Kowalski", in another case too, "Lisowi" after "Katarzyna Lis",

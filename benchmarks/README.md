@@ -107,18 +107,41 @@ the rules reach past the exact wording they were written on, and no more than th
 with the model are the model's: "Vertragsnummer" as a person, "BDO" as a company. The one without
 it is "NINO", the name of the British number, which is also a first name.
 
+## Papers of identity, addresses abroad and company paperwork
+
+[`samples/documents/`](samples/documents/) holds eight more: passports, driving licences and identity
+cards in letters and chats, addresses in nineteen countries, and letterheads, stamps and register
+extracts of companies. Two of the eight hold nothing to mask. They are scored with `run.py --set` as
+well.
+
+| Set | Configuration | Before: masked, partial, extra | Now: masked, partial, extra |
+|---|---|---:|---:|
+| `documents`, 3 documents, 189 values | no model | 121, 1, 1 | **189, 0, 0** |
+| | `pl_core_news_md` | 136, 6, 18 | **189, 0, 18** |
+| `documents_blind`, 3 documents, 257 values | no model | 181, 10, 1 | **215, 7, 1** |
+| | `pl_core_news_md` | 210, 13, 29 | **234, 7, 29** |
+| `documents_plain`, 2 documents, nothing to mask | no model | 0, 0, 2 | 0, 0, 1 |
+| | `pl_core_news_md` | 0, 0, 17 | 0, 0, 16 |
+
+The blind documents, one of the two without data among them, were written by another language model
+that did not see the rules, and no rule was adjusted to them. 84% without a model says more than the
+100% of the documents the rules were written on. Most of what it misses there are foreign names after a
+foreign label ("Bezorgadres: ...") and addresses with a floor, a street in lowercase or "|" between
+their parts.
+
 ## An AI agent's calls
 
 The documents above are what a person writes. An AI agent sends something else, and
-[`agent_corpus.py`](agent_corpus.py) holds nine calls of an invented one, a personal assistant
+[`agent_corpus.py`](agent_corpus.py) holds ten calls of an invented one, a personal assistant
 on a home server, as its client sends them to a model: an English system prompt with a Polish
 memory of its user, sixteen tool definitions, Polish questions and Markdown answers, and the JSON
 its tools return from a smart home, a web search, a shell, a mailbox, a contact book and files.
 English stands next to Polish on one line, there is code, a traceback, a system log, a
 configuration file with keys in it, a lease with two PESEL numbers, a court's summons, mail in
 German and Ukrainian, a page in Chinese, identifiers such as `notify.mobile_app_pixel_7_tomka`,
-and every call sends the history again. Eight calls use Chat Completions, one the Responses API.
-The 125 values that must not reach the model are marked where they are written, and stand 284
+and every call sends the history again. All but one use Chat Completions, that one the Responses
+API. The tenth call, a contractor's papers, came later and has its own table below; the numbers up to
+there are of the first nine. The 125 values that must not reach the model are marked where they are written, and stand 284
 times in the nine calls; 31 more, such as a first name alone, the byline of a published review
 or the town in a court's name, may be masked or not.
 
@@ -155,6 +178,17 @@ three German nouns, "Poland" in an English review, the name of a speaker in a sm
 "thanks" in Ukrainian; before the filters for products, code, the English of software, Chinese
 and the parties of a contract it was 83 uses, 57 of them "Max". "Poland" passed for a part of
 "Ola", a first name that may be masked, until such a value stopped excusing more than itself.
+
+The tenth call holds a company's extract from the court register, a driver's form with an ID card, a
+passport and a licence, and addresses in Prague and The Hague:
+
+| Tenth call, 33 occurrences | Leaked before | Leaked now | Uses that hide nothing |
+|---|---:|---:|---:|
+| guards only, no model | 17 | 2 | 0 of 33 |
+| guards + `pl_core_news_md` | 13 | **0** | 1 of 37 |
+
+`run_agent.py` prints the sum of all ten: 2 of 317 leaked with the model and 7 of 398 uses over
+nothing, 28 of 317 and none without it.
 
 The court's summons is what a lawyer's mail holds: a district court and its civil department, a
 bailiff at another court with his case number, a city office's decision with its case reference

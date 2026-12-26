@@ -10,7 +10,7 @@ Narzędzia tej rundy, bez sieci i na zmyślonych danych:
 - `benchmarks/dokumentacja_audytu.py python|cli|api|nazwy`: uruchamia przykłady z dokumentacji.
 
 **Stan po R30** ([30-ulepszenia-jakosc.md](30-ulepszenia-jakosc.md)): `run.py` 182 ze 190, 0 nadmiarowych; `run.py --ner` 189 ze 190, 6 nadmiarowych;
-`run_agent.py` 26 wycieków; `run_agent.py --ner` bez zmian. Reszta dokumentu opisuje `v0.5.2`.
+`run_agent.py` 26 wycieków; `run_agent.py --ner` bez zmian. Po R36 ([36-ulepszenia-jakosc.md](36-ulepszenia-jakosc.md)) te liczby są takie same. Reszta dokumentu opisuje `v0.5.2`.
 
 ## 1. Najważniejsze
 

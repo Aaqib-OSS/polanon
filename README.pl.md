@@ -1117,12 +1117,13 @@ repertorium A, znaki spraw urzędów („GK.6730.123.2024.AB”), po polskiej, a
 numery umów i polis `<NR_UMOWY_1>`, klientów, pacjentów, studentów i szkód `<NR_KLIENTA_1>` oraz
 dokumentów: kart pobytu, dowodów rejestracyjnych, legitymacji, prawa wykonywania zawodu,
 zagranicznych paszportów i dowodów `<NR_DOKUMENTU_1>`, osobiste numery podatkowe i ubezpieczenia
-z USA, Wielkiej Brytanii i Niemiec, adresy niemieckie, brytyjskie i amerykańskie razem z miastem,
-czytane od kodu pocztowego, siedzibę firmy („z siedzibą w ...”), numery faktur w KSeF sprawdzane sumą
+z USA, Wielkiej Brytanii i Niemiec, adresy w dużej części Europy, Stanach Zjednoczonych i Kanadzie
+razem z miastem, czytane od kodu pocztowego, siedzibę firmy („z siedzibą w ...”), numery faktur w KSeF sprawdzane sumą
 kontrolną, współrzędne GPS punktu z dokładnością do stu metrów lub lepszą, także w linku do mapy,
 daty urodzenia, klucze API, tokeny i hasła, polskie
 imiona razem z nazwiskami oraz nazwy firm rozpoznawane po formie prawnej („Sp. z o.o.”, „S.A.”,
-„Ltd”, „GmbH”) albo po numerze NIP tuż za nimi („Nabywca: Zielona Spiżarnia, NIP ...”). Numer
+„Ltd”, „GmbH”) po numerze NIP tuż za nimi („Nabywca: Zielona Spiżarnia, NIP ...”)
+albo po adresie i NIP-ie pod nimi, jak na pieczęci. Numer
 faktury i zamówienia zostaje czytelny. Gdy zamaskowana zostanie osoba albo link do profilu, wszędzie w tym samym tekście
 maskowane jest też samo nazwisko albo sama nazwa użytkownika: „Kowalski” po „Jan Kowalski”, także
 w innym przypadku, „Lisowi” po „Katarzyna Lis”, „Dudzie” po „Anna Duda” i „Koziołowi” albo „Kozła”

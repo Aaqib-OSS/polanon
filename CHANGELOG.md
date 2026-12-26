@@ -117,6 +117,17 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - A KRS number named by its register, not by "KRS", or written in groups; a REGON with a wrong check
   digit after its label; a VIN in groups or after "nr nadwozia"; a driving licence after "seria i
   numer" or its date.
+- The number of an identity card, a passport or a driving licence with words between it and its label
+  ("Dowód osobisty wydany przez wójta, nr CEF 330918", "The passport of the applicant, no. ..."),
+  foreign passports and IDs after "Reisepass", "passeport" and "identity document", driving licences
+  after "prawko", "Driver licence no." and "Führerscheinnummer lautet".
+- Addresses in France, Spain, Italy, the Benelux, Austria, Switzerland, Czechia, Slovakia, the Nordic
+  countries, Ireland and Canada with their postcodes and towns; German ones in capitals, with the
+  postcode first or "w" before it; the town before a British county.
+- "KRS/NIP: ... / ...", a KRS number after "KRS, numer" and "numer w rejestrze przedsiębiorców",
+  "N I P", the file of a company at the register's court, "SPÓŁKA AKCYJNA" and the other legal forms
+  in capitals, the seat and the address of a register's extract, the town in the date line of a letter
+  and the firm at the top of a stamp.
 - `ReplacementReport.save(path)` writes the report readable by its owner only. The README's example
   left it readable by everyone. `originals=False` in `save`, `to_csv` and `to_json`, and
   `--report-without-originals`, leave the originals out.
@@ -127,6 +138,9 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Fixed
 
+- The rule for a driving licence took quadratic time on a long run of capitals after "kat.": 4 s for
+  32 KB.
+- "Via GitHub 2.0" is no street, and "Siedziba: kraj POLSKA" no longer masks "kraj".
 - The source distribution holds `README.pl.md` and `llms.txt`, which its tests read, and its tests
   no longer look for the workflows, which it does not hold.
 - **A release cannot go out untested.** Publishing waited only for the tag, the version and this file
