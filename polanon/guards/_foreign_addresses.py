@@ -5,12 +5,17 @@ phrase and a number, the shape of "Windows 11" and "Chapter 7". A town is one ca
 postcode is what tells them: in Germany it stands between the street and the town, in Britain and
 America after both. So each reader here starts from a postcode in its official shape and looks at
 the words beside it, a line above too, where an address block has them.
+
+What is read where no postcode stands is compiled at its first use, to keep the import short.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from functools import cache
+
+from polanon.guards._first_look import distinct_words, lowered
 
 #: One finding: entity type, start and end.
 Found = tuple[str, int, int]
@@ -230,13 +235,19 @@ _STREET_BEFORE = re.compile(
     rf"(?:[ ](?:{_CAP}|\d{{1,3}}(?:st|nd|rd|th)|of|the)\.?){{0,4}}[ ]{_CAP}\.?(?:,?[ ]{_UNIT})?)"
     r"[ ]*,?[ ]*(?:\r?\n[ ]*)?\Z"
 )
-#: A house with a name and no number, or an estate: "Rose Cottage, Mill Lane", "Unit 4, Riverside
-#: Industrial Estate". Only a British postcode after the town makes one a street.
-_HOUSE_WITH_A_NAME = re.compile(
-    rf"(?<![\w'\u2019&-])(?P<street>(?:(?:{_UNIT}|{_CAP}(?:[ ]{_CAP}){{0,3}}),[ ])?"
-    rf"(?:{_CAP}[ ]){{1,3}}(?:{_STREET_WORD.pattern}|(?:(?:Industrial|Trading|Retail)[ ])?"
-    r"(?:Estate|Park)))[ ]*,[ ]*(?:\r?\n[ ]*)?\Z"
-)
+
+
+# A house with a name and no number, or an estate: "Rose Cottage, Mill Lane", "Unit 4, Riverside
+# Industrial Estate". Only a British postcode after the town makes one a street.
+@cache
+def _house_with_a_name() -> re.Pattern[str]:
+    return re.compile(
+        rf"(?<![\w'\u2019&-])(?P<street>(?:(?:{_UNIT}|{_CAP}(?:[ ]{_CAP}){{0,3}}),[ ])?"
+        rf"(?:{_CAP}[ ]){{1,3}}(?:{_STREET_WORD.pattern}|(?:(?:Industrial|Trading|Retail)[ ])?"
+        r"(?:Estate|Park)))[ ]*,[ ]*(?:\r?\n[ ]*)?\Z"
+    )
+
+
 #: Words before a postcode that are no town: "Order OK 54321", "BILLING AB4 1TX".
 _NOT_TOWNS = _words(
     """
@@ -277,7 +288,7 @@ def _british_and_american(text: str) -> Iterator[Found]:
             continue
         street = _STREET_BEFORE.search(window[:start])
         if street is None and not needs_a_street:
-            street = _HOUSE_WITH_A_NAME.search(window[:start])
+            street = _house_with_a_name().search(window[:start])
         if needs_a_street and street is None and (code["comma"] or "," not in town["gap"]):
             continue  # "Samochód WA 12345" is a car from Warsaw, not a town in Washington
         yield "LOCATION", offset + start, offset + end
@@ -300,24 +311,48 @@ _ITS_TOWN = (
     rf"(?:,[ ](?P<town>{_TOWN_AFTER})(?=[ ]*(?:\Z|[\n\r.;)|\"]|,[ ]?(?:{_STATE_CODES}|{_STATES}"
     rf"|{_COUNTRIES})(?!\w)))|[ ](?:in|w)[ ](?P<inside>{_TOWN_AFTER}))"
 )
-#: The last word of a street and the town: the number is before it in English, after it in German.
-_ENGLISH_END = re.compile(
-    rf"[ ]{_STREET_WORD.pattern}(?:[ ](?:N|S|E|W|NW|NE|SW|SE)\b)?(?:,?[ ]{_UNIT})?{_ITS_TOWN}"
-)
-_ENGLISH_START = re.compile(
-    rf"(?<![\w.,/-])\d{{1,5}}[A-Za-z]?(?:[-\u2013]\d{{1,5}})?"
-    rf"(?:[ ](?:{_CAP}|\d{{1,3}}(?:st|nd|rd|th))\.?){{1,4}}\Z"
-)
-_GERMAN_END = re.compile(
-    r"(?:(?i:stra(?:ß|ss)e)|[Ss]tr\.|(?i:gasse|allee|weg|chaussee))[ ]"
-    rf"{_HOUSE}{_ITS_TOWN}"
-)
-_GERMAN_START = re.compile(rf"(?<![\w-])(?:{_CAP}[ -])?(?:{_CAP}|{_CAP}[ -])?\Z")
-#: "in Hamburg, Lindenallee 6".
-_TOWN_FIRST = re.compile(
-    rf"(?<!\w)(?:in|aus|w)[ ](?P<town>{_TOWN_AFTER}),[ ](?=(?:{_CAP}[ -]){{0,2}}[\w.-]{{0,40}}"
-    rf"(?i:stra(?:ß|ss)e|str\.|gasse|allee|weg)[ ]\d)"
-)
+
+
+# The last word of a street and the town: the number is before it in English, after it in German.
+@cache
+def _english_end() -> re.Pattern[str]:
+    return re.compile(
+        rf"[ ]{_STREET_WORD.pattern}(?:[ ](?:N|S|E|W|NW|NE|SW|SE)\b)?(?:,?[ ]{_UNIT})?{_ITS_TOWN}"
+    )
+
+
+@cache
+def _english_start() -> re.Pattern[str]:
+    return re.compile(
+        rf"(?<![\w.,/-])\d{{1,5}}[A-Za-z]?(?:[-\u2013]\d{{1,5}})?"
+        rf"(?:[ ](?:{_CAP}|\d{{1,3}}(?:st|nd|rd|th))\.?){{1,4}}\Z"
+    )
+
+
+@cache
+def _german_end() -> re.Pattern[str]:
+    return re.compile(
+        r"(?:(?i:stra(?:ß|ss)e)|[Ss]tr\.|(?i:gasse|allee|weg|chaussee))[ ]"
+        rf"{_HOUSE}{_ITS_TOWN}"
+    )
+
+
+@cache
+def _german_start() -> re.Pattern[str]:
+    return re.compile(rf"(?<![\w-])(?:{_CAP}[ -])?(?:{_CAP}|{_CAP}[ -])?\Z")
+
+
+# "in Hamburg, Lindenallee 6".
+@cache
+def _town_first() -> re.Pattern[str]:
+    return re.compile(
+        rf"(?<!\w)(?:in|aus|w)[ ](?P<town>{_TOWN_AFTER}),[ ](?=(?:{_CAP}[ -]){{0,2}}[\w.-]{{0,40}}"
+        rf"(?i:stra(?:ß|ss)e|str\.|gasse|allee|weg)[ ]\d)"
+    )
+
+
+#: With the space before the number: "weg" alone stands in "magazynowego".
+_GERMAN_PIECES = ("straße ", "strasse ", "str. ", "gasse ", "allee ", "weg ", "chaussee ")
 #: Capitalised words after a street that are no town: what else a line of an address has.
 _BESIDE_A_STREET = _words(
     """
@@ -331,38 +366,97 @@ _BESIDE_A_STREET = _words(
 )
 
 
+def _german_ends(text: str) -> Iterator[re.Match[str]]:
+    """Yield where a German street ends and its town follows.
+
+    The pieces are looked for first: trying the pattern at every letter took ten times as long.
+    """
+    lowercase = lowered(text)
+    for piece in _GERMAN_PIECES:
+        at = lowercase.find(piece)
+        while at != -1:
+            match = _german_end().match(text, at)
+            if match is not None:
+                yield match
+            at = lowercase.find(piece, at + 1)
+
+
 def _towns_without_a_code(text: str) -> Iterator[Found]:
     """Yield the town beside a street where no postcode stands: "27 Bellenden Road, Bristol"."""
-    for end_of, start_of in ((_ENGLISH_END, _ENGLISH_START), (_GERMAN_END, _GERMAN_START)):
-        for match in end_of.finditer(text):
+    for ends, start_of in (
+        (_english_end().finditer(text), _english_start()),
+        (_german_ends(text), _german_start()),
+    ):
+        for match in ends:
             group = "town" if match["town"] else "inside"
             first = match[group].split()[0].lower()
             if first in _BESIDE_A_STREET or first in _NOT_TOWNS or not _is_a_town(match[group]):
                 continue
             if start_of.search(text[max(0, match.start() - _REACH) : match.start()]) is not None:
                 yield "LOCATION", *match.span(group)
-    if " in " in text or " w " in text or " aus " in text:
-        for match in _TOWN_FIRST.finditer(text):
+    lowercase = lowered(text)
+    if any(piece in lowercase for piece in _GERMAN_PIECES):
+        for match in _town_first().finditer(text):
             if _is_a_town(match["town"]) and match["town"].lower() not in _BESIDE_A_STREET:
                 yield "LOCATION", *match.span("town")
 
 
-#: One field for the code and the town: "PLZ/Ort: 22769 Hamburg", "City, State, ZIP: Salem, IN
-#: 47167".
-_CODE_AND_TOWN = re.compile(
-    r"(?<!\w)(?:(?i:plz)[ ]?(?:[/,+-]|und)?[ ]?(?i:ort|stadt|wohnort)[ ]?:[ \t]{0,8}"
-    rf"(?P<code>\d{{4,5}})[ ](?P<town>{_TOWN_AFTER})"
-    r"|(?i:city,?[ ]?/?[ ]?state,?[ ]?(?:/|and|&)?[ ]?zip(?:[ ]code)?)[ ]?:[ \t]{0,8}"
-    rf"(?P<american>{_CAP}(?:[ ]{_CAP}){{0,2}}),?[ ]"
-    rf"(?P<zip>(?:{_STATE_CODES})[ ]\d{{5}}(?:-\d{{4}})?))"
-)
+# One field for the code and the town: "PLZ/Ort: 22769 Hamburg", "City, State, ZIP: Salem, IN
+# 47167".
+@cache
+def _code_and_town() -> re.Pattern[str]:
+    return re.compile(
+        r"(?<!\w)(?:(?i:plz)[ ]?(?:[/,+-]|und)?[ ]?(?i:ort|stadt|wohnort)[ ]?:[ \t]{0,8}"
+        rf"(?P<code>\d{{4,5}})[ ](?P<town>{_TOWN_AFTER})"
+        r"|(?i:city,?[ ]?/?[ ]?state,?[ ]?(?:/|and|&)?[ ]?zip(?:[ ]code)?)[ ]?:[ \t]{0,8}"
+        rf"(?P<american>{_CAP}(?:[ ]{_CAP}){{0,2}}),?[ ]"
+        rf"(?P<zip>(?:{_STATE_CODES})[ ]\d{{5}}(?:-\d{{4}})?))"
+    )
+
+
+# "Ort: Husum" in a form that has a street or a postcode too; "Ort: Besprechungsraum" is a room.
+@cache
+def _german_town() -> re.Pattern[str]:
+    return re.compile(
+        rf"(?<!\w)(?:Wohnort|Ort)[ ]?:[ ]{{0,8}}(?P<town>{_TOWN_AFTER})(?=[ \t]*(?:\Z|[\r\n|,;]))"
+    )
+
+
+# A street of a German form that has street's word in it: "Straße, Hausnr.: Am Deich 3".
+@cache
+def _german_field() -> re.Pattern[str]:
+    return re.compile(
+        r"(?<!\w)(?:Stra(?:ß|ss)e|Anschrift)"
+        r"(?:[ ]?(?:,|/|und|u\.)?[ ]?(?:Hausnummer|Hausnr\.?|Nr\.?))?[ ]?:"
+        rf"[ ]{{0,8}}(?P<street>{_CAP}(?:[ ]{_CAP}){{0,3}}[ ]{_HOUSE})(?!\w)"
+    )
+
+
+# "Flat 9, 61 Copperbeck Road": the flat goes with its street where no postcode follows.
+@cache
+def _flat_and_street() -> re.Pattern[str]:
+    return re.compile(
+        rf"(?<!\w)(?:Flat|Unit|Apartment|Apt|Suite)\.?[ ]\d{{1,4}}[A-Za-z]?,[ ]\d{{1,5}}[A-Za-z]?"
+        rf"(?:[ ]{_CAP}){{1,3}}[ ]{_STREET_WORD.pattern}(?!\w)"
+    )
 
 
 def _one_field(text: str) -> Iterator[Found]:
-    for match in _CODE_AND_TOWN.finditer(text):
-        german = match["code"] is not None
-        yield "POSTAL_CODE", *match.span("code" if german else "zip")
-        yield "LOCATION", *match.span("town" if german else "american")
+    """Yield what the fields of a form hold, and a flat with its street."""
+    words = distinct_words(text)
+    if "plz" in words or "zip" in words:
+        for match in _code_and_town().finditer(text):
+            german = match["code"] is not None
+            yield "POSTAL_CODE", *match.span("code" if german else "zip")
+            yield "LOCATION", *match.span("town" if german else "american")
+    if any(piece in words for piece in ("straße", "strasse", "plz", "anschrift")):
+        for match in _german_field().finditer(text):
+            yield "ADDRESS", *match.span("street")
+        for match in _german_town().finditer(text):
+            yield "LOCATION", *match.span("town")
+    if any(word in text for word in ("Flat", "Unit", "Apartment", "Apt", "Suite")):
+        for match in _flat_and_street().finditer(text):
+            yield "ADDRESS", *match.span()
 
 
 #: What a text must hold for either reader to find an address. Most texts do not.
@@ -376,8 +470,8 @@ def foreign_addresses(text: str) -> Iterator[Found]:
     """Yield the streets, postcodes and towns of European and American addresses."""
     yield from _european(text)
     yield from _towns_without_a_code(text)
+    yield from _one_field(text)
     if _ANY_CODE.search(text) is None:
         return
     yield from _german(text)
     yield from _british_and_american(text)
-    yield from _one_field(text)

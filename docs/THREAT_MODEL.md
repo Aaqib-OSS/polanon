@@ -74,9 +74,11 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   patients, claims and most documents have no checksum and no shape of their own, so only the words
   right before them tell: "umowa nr NL/2025/0417" is masked, and the same number in "wracam do
   NL/2025/0417" only where the text or the mapping has it with its label. Read are Polish, English
-  and German labels. A number of fewer than four digits, or of four digits alone, "umowa nr 1204",
+  and German labels, and for the personal and company numbers of a dozen more European countries and
+  Canada the names those numbers have there, "Codice fiscale", "BSN", "personnummer". A number of fewer than four digits, or of four digits alone, "umowa nr 1204",
   goes out, and so do the numbers of invoices and orders, on purpose. Under a key in JSON or a column
-  of a table, `"customer_id": 88120034`, such a number goes out as well.
+  of a table it is masked where the key is Polish and says whose it is, `"nr_klienta": "88120034"`,
+  `nr_umowy`, `nr_licznika`; under `"customer_id"`, which a tool often needs as it is, it goes out.
 - **A password that looks like a word, where the sentence does not say so.** "Hasło do konta brzmi:
   zimowysen" is masked, since the sentence names what the password opens and ends with it. The same
   word goes out after "to" or "is" without a colon, in the middle of a sentence, or as several words

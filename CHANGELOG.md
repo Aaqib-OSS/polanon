@@ -131,6 +131,16 @@ Both old names work as before and raise a `DeprecationWarning`.
   ("4417-2.Ds.318.2025"), police "RSD" numbers, German and American case numbers.
 - A company without a legal form right before its NIP, a company's seat ("z siedzibą w Kielcach")
   and the place a contract was made in, without the language model.
+- **More numbers after their labels**, under types there were: prescriptions, referrals, EKUZ and
+  large family cards, disability certificates, diplomas, professional licences and an IMEI as
+  `DOCUMENT_NUMBER`; benefits, library, loyalty and city cards, employees, badges and meters as
+  `CUSTOMER_NUMBER`; the personal numbers of Canada, Ireland, France, Spain, Italy, the Netherlands,
+  Belgium, Switzerland, Sweden, Denmark and Czechia, NHS numbers and EINs as `TAX_ID`; EORI, LEI, RHB
+  and RPWDL as `COMPANY_ID`. A contract after "Umowa:", a REGON in groups or with its branch, a land
+  register number without its slashes.
+- A postcode under `zip`, `plz` or `kod_pocztowy`, a street under `strasse`, a town under `ort`; the
+  town of a British, American or German street with no postcode; a British house with a name and no
+  number; "Straße des 17. Juni 435" and a Postfach in groups.
 - A KRS number named by its register, not by "KRS", or written in groups; a REGON with a wrong check
   digit after its label; a VIN in groups or after "nr nadwozia"; a driving licence after "seria i
   numer" or its date.

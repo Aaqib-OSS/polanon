@@ -113,7 +113,7 @@ def identifiers():
     return {name: run(guards, documents_of=name) for name in SETS if name != "core"}
 
 
-@pytest.mark.parametrize("folder", ["identifiers", "documents"])
+@pytest.mark.parametrize("folder", ["identifiers", "documents", "numbers"])
 def test_the_sets_hold_every_document_of_the_folder_once(folder):
     names = [path.name for path in (SAMPLES / folder).glob("*.txt")]
     assert names
@@ -160,6 +160,27 @@ def test_text_that_only_reads_like_documents_is_left_alone(identifiers):
     """The one extra span is "WKR 604218", the shape of an identity card."""
     _, extra, _ = identifiers["documents_plain"]
     assert extra <= 1
+
+
+def test_numbers_of_people_cards_and_other_countries_are_masked(identifiers):
+    totals, extra, _ = identifiers["numbers"]
+    assert {name: score for name, score in totals.items() if score.right_type != score.gold} == {}
+    assert extra == 0
+
+
+def test_the_numbers_of_another_author_are_masked_as_far_as_they_were(identifiers):
+    """150 before R48 and 175 with rules written before these documents were read; the rest came
+    from reading them. The one extra span is "Finch", a name the author did not mark."""
+    totals, extra, _ = identifiers["numbers_other"]
+    assert sum(score.gold for score in totals.values()) == 256
+    assert sum(score.masked for score in totals.values()) >= 213
+    assert extra <= 1
+
+
+def test_text_that_only_reads_like_such_numbers_is_left_alone(identifiers):
+    """The three were there before R48: a catalogue symbol "UK-50-116-3" and the word "alle"."""
+    _, extra, _ = identifiers["numbers_plain"]
+    assert extra <= 3
 
 
 @needs_model

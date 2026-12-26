@@ -26,3 +26,8 @@ masked without a language model. The separate name-guard tests cover punctuated 
 a patient with her PESEL, birth date, address and phone, a daughter authorised to hear about her,
 two doctors behind their titles ("lek.", "dr n. med."), and the hospital's own address and phone.
 The patient was born in 1847, before the register began, so her PESEL belongs to nobody.
+
+`numbers/` holds the numbers of patients, professions, cards, meters and contracts, and those of other
+countries, with addresses that have no postcode or stand in separate fields. The files named `obcy_`
+were written by another language model that did not see the rules. Everything in them
+is made up.

@@ -129,6 +129,28 @@ that did not see the rules, and no rule was adjusted to them. 84% without a mode
 foreign label ("Bezorgadres: ...") and addresses with a floor, a street in lowercase or "|" between
 their parts.
 
+## Numbers of people, cards, meters and other countries
+
+[`samples/numbers/`](samples/numbers/) holds six more: prescriptions, certificates, professional
+licences, library cards, meters, contracts without "nr", what other countries number people and
+companies by, and addresses with no postcode or with their parts in separate fields. Two of the six
+hold nothing to mask.
+
+| Set | Configuration | Before: masked, partial, extra | Now: masked, partial, extra |
+|---|---|---:|---:|
+| `numbers`, 2 documents, 106 values | no model | 34, 3, 0 | **106, 0, 0** |
+| | `pl_core_news_md` | 41, 6, 10 | **106, 0, 10** |
+| `numbers_other`, 2 documents, 256 values | no model | 150, 12, 1 | **213, 4, 1** |
+| | `pl_core_news_md` | 168, 17, 22 | **227, 7, 23** |
+| `numbers_plain`, 2 documents, nothing to mask | no model | 0, 0, 3 | 0, 0, 3 |
+| | `pl_core_news_md` | 0, 0, 15 | 0, 0, 15 |
+
+`numbers_other` and one of the two without data were written by another language model that did not
+see the rules. Rules written before those documents were read masked **175** of the 256 values without
+a model and 189 with it, which is the blind result. The rest came from reading what was missed, so the
+set is a regression check now, and no longer blind. What it still misses are mostly names in foreign
+sentences and a number whose label stands in another sentence.
+
 ## An AI agent's calls
 
 The documents above are what a person writes. An AI agent sends something else, and

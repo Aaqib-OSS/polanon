@@ -4,6 +4,8 @@ Every rule stands beside the text it must leave alone. All the data is invented.
 """
 
 import json
+import random
+import re
 import subprocess
 import sys
 import time
@@ -12,14 +14,15 @@ from pathlib import Path
 import pytest
 
 from polanon import Anonymizer, MaskedTurn, default_guards
-from polanon.guards import _personal_numbers
+from polanon.guards import _personal_numbers, recognizers_pl, secrets
+from polanon.guards._first_look import distinct_words, lowered
 from polanon.guards._foreign_addresses import foreign_addresses
 from polanon.guards.recognizers_pl import RegexGuard
 from polanon.policy import ENTITY_TYPES
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from test_performance_r47 import _proved
+from test_performance_r47 import _proved, wydajnosc
 
 ALL = set(ENTITY_TYPES)
 SAMPLES = Path(__file__).resolve().parent.parent / "benchmarks" / "samples" / "numbers"
@@ -104,7 +107,7 @@ def test_the_papers_of_a_company_are_masked(text, expected):
         ("SIREN ", "999 441 755", "NR_REJESTROWY"),
         ("BSN: ", "999441755", "NR_PODATKOWY"),
         ("Personnummer: ", "990501-4417", "NR_PODATKOWY"),
-        ("CPR-nr.: ", "310199-4417", "NR_PODATKOWY"),
+        ("CPR-nr.: ", "310199-4419", "NR_PODATKOWY"),
         ("rodné číslo: ", "995501/4417", "NR_PODATKOWY"),
         ("", "756.4417.5590.12", "NR_PODATKOWY"),
         ("SIN: ", "999 441 755", "NR_PODATKOWY"),
@@ -114,6 +117,51 @@ def test_the_papers_of_a_company_are_masked(text, expected):
 )
 def test_the_numbers_of_other_countries_are_masked(label, number, token):
     assert masked(f"{label}{number}, ok") == f"{label}<{token}_1>, ok"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Skierowanie do poradni kardiologicznej, nr SK/44175/2025",
+            "Skierowanie do poradni kardiologicznej, nr <NR_DOKUMENTU_1>",
+        ),
+        ("KDR 14650100441702", "KDR <NR_DOKUMENTU_1>"),
+        ("znak świadczenia ENP/25/044175590", "znak świadczenia <NR_KLIENTA_1>"),
+        ("nr wpisu WAW/Adw/4417", "nr wpisu <NR_DOKUMENTU_1>"),
+        ("wpis na listę KT-4417", "wpis na listę <NR_DOKUMENTU_1>"),
+        ("(upr. bud. 217/88/Kr)", "(upr. bud. <NR_DOKUMENTU_1>)"),
+        ("na karcie czytelnika B-0044175", "na karcie czytelnika <NR_KLIENTA_1>"),
+        ("karta stałego klienta to 2901 4417 5590 6", "karta stałego klienta to <NR_KLIENTA_1>"),
+        ("licznik energii ND 90441755", "licznik energii <NR_KLIENTA_1>"),
+        ("Pracownik nr 004417", "Pracownik nr <NR_KLIENTA_1>"),
+        ("Kod PPE: 590300000000441755", "Kod PPE: <NR_KLIENTA_1>"),
+        ("numer umowy, tj. U-44175-B", "numer umowy, tj. <NR_UMOWY_1>"),
+        ("Polisa turystyczna serii TRV-441755/25", "Polisa turystyczna serii <NR_UMOWY_1>"),
+        ("REGON: 99 9990 010", "REGON: <REGON_1>"),
+        ("wpis hipoteki w KI1L/00012345/7", "wpis hipoteki w <KW_1>"),
+        ("SSN (last filed 2023): 987 65 4417", "SSN (last filed 2023): <NR_PODATKOWY_1>"),
+        ("Address line 1: Flat 9, 61 Oak Road", "Address line 1: <ADRES_1>"),
+        (
+            "Straße, Hausnr.: Am Deich 3 | PLZ: 25813 | Ort: Husum",
+            "Straße, Hausnr.: <ADRES_1> | PLZ: <KOD_POCZTOWY_1> | Ort: <MIEJSCE_1>",
+        ),
+        (
+            '{"strasse": "Amselgrund 12a", "ort": "Husum", "ssn": "987654417"}',
+            '{"strasse": "<ADRES_1>", "ort": "<MIEJSCE_1>", "ssn": "<NR_PODATKOWY_1>"}',
+        ),
+        (
+            '{"nr_licznika": "90441755", "nr_umowy": "NL/4417/26"}',
+            '{"nr_licznika": "<NR_KLIENTA_1>", "nr_umowy": "<NR_UMOWY_1>"}',
+        ),
+    ],
+)
+def test_what_the_documents_of_another_author_showed_is_masked(text, expected):
+    assert masked(text) == expected
+
+
+def test_an_ort_without_a_street_is_a_room():
+    assert masked("Ort: Besprechungsraum") == "Ort: Besprechungsraum"
 
 
 @pytest.mark.parametrize(
@@ -142,6 +190,26 @@ def test_a_postcode_under_its_key_is_masked_in_a_turn():
     assert (out["zip_file"], out["count"]) == ("12045", 12046)
 
 
+def test_numbers_under_their_keys_are_masked_in_a_turn_as_in_a_text():
+    turn = MaskedTurn(RULES_ONLY)
+    record = {
+        "nr_klienta": "88120034",
+        "nr_licznika": 90441755,
+        "nr_umowy": "NL/4417/26",
+        "ssn": "987-65-4417",
+        "customer_id": "55120034",
+        "nr_faktury": "FV/4417/26",
+    }
+    assert turn.mask_data(record) == {
+        "nr_klienta": "<NR_KLIENTA_1>",
+        "nr_licznika": "<NR_KLIENTA_2>",
+        "nr_umowy": "<NR_UMOWY_1>",
+        "ssn": "<NR_PODATKOWY_1>",
+        "customer_id": "55120034",
+        "nr_faktury": "FV/4417/26",
+    }
+
+
 @pytest.mark.parametrize(
     "line", (SAMPLES / "niczyje.txt").read_text(encoding="utf-8").splitlines(), ids=lambda s: s[:30]
 )
@@ -167,12 +235,54 @@ def test_a_second_number_after_a_regon_is_not_part_of_it():
     assert {text[span.start : span.end] for span in spans} == {"123456785"}
 
 
+PATTERNS = list(_personal_numbers.patterns(_personal_numbers.RULES))
+
+
 @pytest.mark.parametrize(
-    ("pattern", "words"), list(_personal_numbers.patterns()), ids=lambda value: str(value)[:40]
+    ("pattern", "words"), [found[:2] for found in PATTERNS], ids=lambda value: str(value)[:40]
 )
 def test_every_match_of_a_rule_holds_one_of_its_words(pattern, words):
     """The first look never stops a text its rule finds something in."""
-    assert _proved(pattern, words)
+    assert _proved(pattern, tuple(word.lower() for word in words))
+    assert not any(word.isupper() and f"(?i:{word}" in pattern.pattern for word in words)
+
+
+@pytest.mark.parametrize(
+    ("pattern", "shape"),
+    [(found[0], found[2]) for found in _personal_numbers.patterns() if found[2]],
+    ids=lambda value: str(value)[:40],
+)
+def test_every_match_of_a_rule_holds_its_shape(pattern, shape):
+    los = random.Random(48)  # noqa: S311
+    tree = re._parser.parse(pattern.pattern, pattern.flags)
+    matched = 0
+    for _ in range(20_000):
+        text = f" {wydajnosc._przyklad(tree, los, [])} "
+        if pattern.search(text) is not None:
+            matched += 1
+            assert re.search(shape, lowered(text)) is not None, text
+        if matched == 150:
+            break
+    assert matched >= 5, "the examples have to match for this to say anything"
+
+
+@pytest.mark.parametrize("text", ["Ha\u017fło WEG\tŻÓŁW", "a\u00a0IMEI\u2003b", "İD: KDR\n", ""])
+def test_a_piece_of_a_word_stands_in_the_distinct_words_as_in_the_text(text):
+    whole = lowered(text)
+    pieces = {whole[i:j] for i in range(len(whole)) for j in range(i + 1, len(whole) + 1)}
+    assert all(
+        piece in distinct_words(text)
+        for piece in pieces
+        if len(piece.split()) == 1 and piece == piece.strip()
+    )
+
+
+def test_no_word_a_rule_needs_has_a_space_but_a_plain_one():
+    """One with a tab in it would be looked for among words, where it never stands."""
+    looks = (*recognizers_pl._LOOKED_FOR_FIRST.values(), *secrets._LOOKED_FOR_FIRST.values())
+    words = [w for look in looks if isinstance(look, tuple) for w in look if isinstance(w, str)]
+    assert words
+    assert not any(space in word for word in words for space in "\t\n\u00a0")
 
 
 def test_no_pattern_is_compiled_by_the_import():

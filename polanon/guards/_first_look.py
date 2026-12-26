@@ -32,15 +32,21 @@ def lowered(text: str) -> str:
     return text.lower()
 
 
-def may_hold(needed: Needed | None, text: str, lowercase: str) -> bool:
-    """Whether a rule that needs `needed` may find anything in a text, given in lowercase too."""
+def may_hold(needed: Needed | None, text: str, lowercase: str, words: str = "") -> bool:
+    """Whether a rule that needs `needed` may find anything in a text, given in lowercase too.
+
+    `words` are its :func:`distinct_words`, where a piece without a space is found sooner.
+    """
     if needed is None:
         return True
     if isinstance(needed, tuple):
-        return any(
-            word in lowercase if isinstance(word, str) else word.search(lowercase) is not None
-            for word in needed
-        )
+        for word in needed:  # a loop, as any() with a generator takes twice as long
+            if isinstance(word, str):
+                if word in (words if words and " " not in word else lowercase):
+                    return True
+            elif word.search(lowercase) is not None:
+                return True
+        return False
     return needed.search(text) is not None
 
 
@@ -83,3 +89,17 @@ def read_once(read: Callable[[str], Iterable[T]]) -> Callable[[str], tuple[T, ..
         return found
 
     return once
+
+
+@read_once
+def _distinct_words(text: str) -> Iterable[str]:
+    yield " ".join(set(lowered(text).split()))
+
+
+def distinct_words(text: str) -> str:
+    """Each word of a text once, in lowercase, to look for a piece of a word in.
+
+    A piece without a space in it stands in the text if and only if it stands here, and this is a
+    tenth as long, which counts when a hundred pieces are looked for.
+    """
+    return _distinct_words(text)[0]

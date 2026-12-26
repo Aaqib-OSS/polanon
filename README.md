@@ -1134,8 +1134,11 @@ identifiers, court, bailiff and prosecutor case numbers and notarial deed number
 references (znak sprawy, "GK.6730.123.2024.AB"), after their labels in Polish, English and German
 the numbers of contracts and insurance policies `<NR_UMOWY_1>`, of customers, patients, students and
 claims `<NR_KLIENTA_1>`, and of documents: residence cards, vehicle registration certificates,
-student and professional cards, foreign passports and IDs `<NR_DOKUMENTU_1>`, US, British and German
-personal tax and insurance numbers, addresses in much of Europe, the United States and Canada
+student and professional cards, prescriptions, disability certificates, diplomas, professional
+licences, a telephone's IMEI, foreign passports and IDs `<NR_DOKUMENTU_1>`, the numbers of library and
+loyalty cards, employees and meters `<NR_KLIENTA_1>`, the personal tax and insurance numbers of the
+US, Canada, the UK, Ireland, Germany, France, Spain, Italy, the Netherlands, Belgium, Switzerland,
+Sweden, Denmark and Czechia, addresses in much of Europe, the United States and Canada
 with their towns, read from the postcode, the seat of a company ("z siedzibą w ..."), KSeF invoice numbers checked by their
 checksum, GPS coordinates of a point to a hundred metres or closer, in a map's link too, birth
 dates, API keys, tokens and passwords, Polish first names with their surnames, and
@@ -1219,8 +1222,8 @@ The names `enabled=` and `--skip` take, with the token each becomes. All are mas
 | `VIN` | `<VIN_1>` | vehicle identification number |
 | `DATE` | `<DATA_1>` | any other date; **off by default** |
 | `BIRTH_DATE` | `<DATA_URODZENIA_1>` | birth date, beside its label |
-| `TAX_ID` | `<NR_PODATKOWY_1>` | foreign VAT, tax or social security number |
-| `COMPANY_ID` | `<NR_REJESTROWY_1>` | foreign company register number, Polish BDO |
+| `TAX_ID` | `<NR_PODATKOWY_1>` | foreign VAT, tax, social security or national number |
+| `COMPANY_ID` | `<NR_REJESTROWY_1>` | foreign company register number, EORI, LEI, Polish BDO |
 | `BANK_ACCOUNT` | `<KONTO_1>` | account that is no IBAN: Bankgiro, Plusgiro, sort code |
 | `LAND_REGISTER` | `<KW_1>` | land register number |
 | `PARCEL` | `<DZIALKA_1>` | land parcel |
@@ -1229,8 +1232,8 @@ The names `enabled=` and `--skip` take, with the token each becomes. All are mas
 | `KSEF` | `<KSEF_1>` | KSeF invoice number |
 | `CASE_REFERENCE` | `<ZNAK_SPRAWY_1>` | an office's case reference |
 | `CONTRACT_NUMBER` | `<NR_UMOWY_1>` | contract or policy, after its label |
-| `CUSTOMER_NUMBER` | `<NR_KLIENTA_1>` | customer, patient, student or claim, after its label |
-| `DOCUMENT_NUMBER` | `<NR_DOKUMENTU_1>` | residence card, vehicle papers, foreign ID and others, after its label |
+| `CUSTOMER_NUMBER` | `<NR_KLIENTA_1>` | customer, patient, student, claim, card or meter, after its label |
+| `DOCUMENT_NUMBER` | `<NR_DOKUMENTU_1>` | residence card, vehicle papers, prescription, diploma, foreign ID and others, after its label |
 | `OTHER` | `<INNE_1>` | context that identifies someone, found by the [judge](#a-second-opinion-the-judge) only |
 
 ## Worth knowing

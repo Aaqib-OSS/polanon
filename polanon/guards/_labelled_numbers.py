@@ -15,6 +15,8 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterator
 
+from polanon.guards._first_look import distinct_words
+
 #: One finding: entity type, start and end.
 Found = tuple[str, int, int]
 
@@ -476,9 +478,14 @@ def _registers_together(text: str) -> Iterator[Found]:
 
 def labelled_numbers(text: str, enabled: set[str]) -> Iterator[Found]:
     """Yield every number of an enabled type that the words before it name."""
-    lowercase = text.lower()
+    words = distinct_words(text)
     for kind, needed, pattern, check in RULES:
-        if kind not in enabled or not any(piece in lowercase for piece in needed):
+        if kind not in enabled:
+            continue
+        for piece in needed:  # a loop, as any() with a generator takes twice as long
+            if piece in words:
+                break
+        else:
             continue
         for match in pattern.finditer(text):
             group = "us" if match.re.groupindex.get("us") and match["us"] else "value"

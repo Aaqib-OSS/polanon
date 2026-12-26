@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterator
 from itertools import takewhile
 
 from polanon.guards import _beside_names, _fields, _hashes, _labelled_numbers, _personal_numbers
-from polanon.guards._first_look import Needed, lowered, may_hold
+from polanon.guards._first_look import Needed, distinct_words, lowered, may_hold
 from polanon.guards.base import Guard, not_found_yet
 from polanon.types import Span
 
@@ -102,14 +102,16 @@ def is_valid_pl_id(s: str) -> bool:
     return sum(v * w for v, w in zip(values, weights, strict=True)) % 10 == values[3]
 
 
+#: The letters of an IBAN as its checksum counts them: "A" is 10 and "Z" is 35.
+_IBAN_LETTERS = str.maketrans({chr(55 + number): str(number) for number in range(10, 36)})
+
+
 def is_valid_iban(s: str) -> bool:
     """Return True for an IBAN whose mod-97 checksum holds; spaces and hyphens are ignored."""
     s = re.sub(r"[\s-]", "", s).upper()
     if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", s):
         return False
-    rearranged = s[4:] + s[:4]
-    numeric = "".join(str(ord(c) - 55) if c.isalpha() else c for c in rearranged)
-    return int(numeric) % 97 == 1
+    return int((s[4:] + s[:4]).translate(_IBAN_LETTERS)) % 97 == 1
 
 
 def is_valid_luhn(s: str) -> bool:
@@ -2211,11 +2213,11 @@ class RegexGuard(Guard):
             for read in (_labelled_numbers.labelled_numbers, _personal_numbers.personal_numbers)
             for entity_type, start, end in read(text, enabled)
         ]
-        lowercase = lowered(text)
+        lowercase, words = lowered(text), distinct_words(text)
         for entity_type, pattern, validator in PATTERNS:
             if entity_type not in enabled:
                 continue
-            if not may_hold(_LOOKED_FOR_FIRST.get(pattern), text, lowercase):
+            if not may_hold(_LOOKED_FOR_FIRST.get(pattern), text, lowercase, words):
                 continue
             spans.extend(
                 Span(start, end, entity_type, 1.0, self.name)
@@ -2253,8 +2255,13 @@ _FIELD_VALUES: dict[str, re.Pattern[str]] = {
     "PL_PASSPORT": re.compile(rf"([A-Z]{{2}}(?:[ -]?|{_SERIES_NR})\d{{7}})(?!\w)", re.IGNORECASE),
     "PLATE": re.compile(r"([A-Za-z]{2,3} ?[A-Za-z0-9]{4,5})(?!\w)"),
     "LOCATION": re.compile(rf"({_TOWN})[ \t]*(?=$|[,(/])"),
+    "TAX_ID": re.compile(r"((?:[A-Z]{2} ?)?\d(?:[ ./-]?\d){7,13}[A-Z]{0,2})(?![\w/-])"),
+    "CUSTOMER_NUMBER": re.compile(r"((?:[A-Z]{1,5}[ /-]?)?\d{4,18})(?![\w/.-])"),
+    "CONTRACT_NUMBER": re.compile(
+        r"((?=[^ ]{0,20}\d{3})[A-Z0-9]{1,16}(?:[/.-][A-Z0-9]{1,16}){0,5})(?![\w/.-])"
+    ),
     "POSTAL_CODE": re.compile(
-        r"(\d{2}-\d{3}|\d{5}(?:-\d{4})?|\d{4}(?:[ ]?[A-Z]{2})?|\d{3} \d{2}"
+        r"((?:[A-Z]{2} )?\d{5}(?:-\d{4})?|\d{2}-\d{3}|\d{4}(?:[ ]?[A-Z]{2})?|\d{3} \d{2}"
         r"|[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}|[A-Z]\d[A-Z] ?\d[A-Z]\d)(?![\w-])"
     ),
 }

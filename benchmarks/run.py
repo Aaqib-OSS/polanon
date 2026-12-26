@@ -26,10 +26,11 @@ and document numbers, case numbers, company registers and foreign addresses. ``b
 of them written before the rules and never used to adjust them, ``plain`` the text that reads like
 them and holds nothing to mask, where every span is an extra one. ``documents``,
 ``documents_blind``, written by an author who did not see the rules, and ``documents_plain`` are the
-same for papers of identity, addresses abroad and the paperwork of companies, and ``numbers``,
-``numbers_other``, by another author, and ``numbers_plain`` for the numbers of patients, professions, cards, meters and
-contracts, and what other countries number people and companies by. They are kept apart so that the
-numbers published for the first thirteen documents, Presidio's too, stay comparable.
+same for papers of identity, addresses abroad and the paperwork of companies. ``numbers``,
+``numbers_other``, by another author, and ``numbers_plain`` hold the numbers of patients,
+professions, cards, meters and contracts, and what other countries number people and companies by.
+They are kept apart so that the numbers published for the first thirteen documents, Presidio's too,
+stay comparable.
 
 Usage:
     python benchmarks/run.py              # guards that need no model

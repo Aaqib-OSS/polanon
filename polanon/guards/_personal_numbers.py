@@ -15,9 +15,8 @@ import re
 from collections.abc import Callable, Iterator
 from functools import cache
 
-from polanon.guards._first_look import lowered
+from polanon.guards._first_look import distinct_words, lowered
 from polanon.guards._labelled_numbers import (
-    _CONTRACT,
     _CONTRACT_KIND,
     _NO,
     _NR,
@@ -65,6 +64,14 @@ def _after(label: str, value: str) -> str:
     return rf"(?<![^\W_])(?i:{label}){value}"
 
 
+#: Words between a paper and the "nr" of its number: "Skierowanie do poradni kardiologicznej, nr".
+_WORDS = r"(?:\s[^\W\d_]{1,20}){0,6}"
+#: A number with six digits at least needs no "nr" after a name that says enough.
+_LONG = (
+    r"(?P<value>\d{4}(?:[ ]\d{4}){1,4}(?:[ ]\d{1,4})?(?![ ]?\d)"
+    r"|(?:[A-Z]{1,4}[ /-]?)?\d{6,18}(?!\w|[.,/-]\d))" + _NOT_COUNTED
+)
+
 # ---------- health and benefits ----------
 
 _DISABILITY = r"orzeczeni(?:e|a|u|em)\s+o\s+(?:stopniu\s+)?niepe[łl]nosprawno[śs]ci"
@@ -100,7 +107,7 @@ _LISTED = (
 # ---------- cards, badges, meters, phones ----------
 
 _CARD = (
-    r"kart(?:a|y|ę|e|ą)\s+(?:biblioteczn\w{1,3}|czytelni\w{1,4}|lojalno[śs]ciow\w{1,3}|miejsk\w{1,3}"
+    r"kar(?:t(?:a|y|ę|e|ą)|cie)\s+(?:biblioteczn\w{1,3}|czytelni\w{1,4}|lojalno[śs]ciow\w{1,3}|miejsk\w{1,3}"
     r"|sta[łl]ego\s+klienta|sta[łl]ej\s+klientki|klienta|pacjenta|pacjentki|rabatow\w{1,3}"
     r"|cz[łl]onkowsk\w{1,3}|pracownicz\w{1,3}|identyfikacyjn\w{1,3}|dost[ęe]pu|sportow\w{1,3})"
     r"|(?:library|loyalty|membership|staff|travel)\s+card|kundenkarte|bibliotheksausweis"
@@ -124,13 +131,20 @@ _FOREIGN_CUSTOMER = (
 
 _SIN = r"(?:SIN|(?i:social\s+insurance\s+number))\s?:?\s{0,2}"
 
-#: One rule: the entity type, the pieces of words one of which a text must hold, in lowercase, the
-#: pattern, and a check of what it found.
-Rule = tuple[str, tuple[str, ...], str, Callable[[str], bool] | None]
+#: One rule: the entity type, the pieces of words one of which a text must hold, the pattern, a
+#: check of what it found, and, for a rule whose words are common, a shape the text in lowercase
+#: must hold as well. A piece in capitals is looked for as it is, the others in any letter case.
+Rule = tuple[str, tuple[str, ...], str, Callable[[str], bool] | None, str | None]
 
 
-def _rule(kind: str, needed: str, pattern: str, check: Callable[[str], bool] | None = None) -> Rule:
-    return kind, tuple(needed.split()), pattern, check
+def _rule(
+    kind: str,
+    needed: str,
+    pattern: str,
+    check: Callable[[str], bool] | None = None,
+    shape: str | None = None,
+) -> Rule:
+    return kind, tuple(needed.split()), pattern, check, shape
 
 
 RULES: tuple[Rule, ...] = (
@@ -144,6 +158,12 @@ RULES: tuple[Rule, ...] = (
             + rf"|(?:kod|klucz)\s+(?:dost[ęe]pu\s+)?(?:do\s+)?e?-?recepty{_SEP}",
             r"(?P<value>\d(?:[ ]?\d){11,43})(?!\w)",
         ),
+    ),
+    _rule(
+        "DOCUMENT_NUMBER",
+        "skierowani",
+        _after(rf"skierowani(?:e|a|u|em){_WORDS},?\s+{_NR}{_SEP}", _NUMBER),
+        _is_somebodys,
     ),
     _rule(
         "DOCUMENT_NUMBER",
@@ -168,6 +188,7 @@ RULES: tuple[Rule, ...] = (
         "emerytury renty zasił zasil świadcze swiadcze",
         _after(rf"{_NR}\s+{_BENEFIT}{_ON}{_SEP}", _NUMBER),
         _is_somebodys,
+        r"n(?:r|umer\w{0,3})\.?\s+(?:[śs]wiadcze|emerytury|renty|zasi[łl])",
     ),
     _rule(
         "CUSTOMER_NUMBER",
@@ -181,7 +202,7 @@ RULES: tuple[Rule, ...] = (
     _rule(
         "DOCUMENT_NUMBER",
         "dyplom świadectw swiadectw",
-        _after(_numbered(_DIPLOMA), _NUMBER),
+        _after(_numbered(_DIPLOMA) + rf"|dyplom(?:u|em)?{_WORDS}\s+{_NR}{_SEP}", _NUMBER),
         _is_somebodys,
     ),
     _rule(
@@ -199,23 +220,52 @@ RULES: tuple[Rule, ...] = (
         ),
         _digits(3),
     ),
+    _rule(
+        "DOCUMENT_NUMBER",
+        "wpis izb upr",
+        _after(
+            rf"wpis(?:u|em)?\s+na\s+list[ęe](?:\s+{_NR})?{_SEP}"
+            rf"|izb[yaęi]{_WORDS},?\s+(?:pod\s+)?{_NR}{_SEP}"
+            rf"|upr\.(?:\s?(?:bud|zaw|geod)\.)?(?:\s+{_NR})?{_SEP}",
+            r"(?P<value>[A-Z]{2,3}(?:[/-][A-Z0-9]{1,6}){1,4}|\d{1,5}/[A-Za-z0-9]{1,5}/[A-Za-z0-9]{1,5})"
+            r"(?![\w/])",
+        ),
+        _digits(3),
+    ),
     # --- cards, badges, meters, phones ---
     _rule(
         "DOCUMENT_NUMBER",
         "dużej duzej kdr",
-        _after(_numbered(_LARGE_FAMILY, colon=True), r"(?P<value>\d(?:[ ]?\d){9,18})(?!\w)"),
+        _after(
+            _numbered(_LARGE_FAMILY, colon=True) + rf"|(?:{_LARGE_FAMILY})\s",
+            r"(?P<value>\d(?:[ ]?\d){9,18})(?!\w)",
+        ),
     ),
     _rule(
         "CUSTOMER_NUMBER",
-        "kart card ausweis",
+        "kart karc card ausweis",
         _after(_numbered(_CARD, colon=True), _NUMBER),
         _is_somebodys,
     ),
     _rule(
         "CUSTOMER_NUMBER",
-        "odznak identyfikator czytelnik",
-        _after(_numbered(_BADGE), _NUMBER),
+        "kart karc card ausweis licznik mierz",
+        _after(
+            rf"(?:{_CARD}|{_METER}|licznik\w{{0,2}}(?:\s[^\W\d_]{{1,20}}){{0,3}}\s+numer)"
+            r"(?:\s+to)?\s?:?\s{1,2}",
+            _LONG,
+        ),
+    ),
+    _rule(
+        "CUSTOMER_NUMBER",
+        "odznak identyfikator czytelnik pracownik",
+        _after(_numbered(_BADGE) + rf"|pracownik(?:a|iem|owi)?\s+{_NR}{_SEP}", _NUMBER),
         _is_somebodys,
+    ),
+    _rule(
+        "CUSTOMER_NUMBER",
+        "ppe",
+        _after(r"PPE\s?:?\s{0,2}", r"(?P<value>\d{18})(?!\d)"),
     ),
     _rule(
         "CUSTOMER_NUMBER",
@@ -241,10 +291,22 @@ RULES: tuple[Rule, ...] = (
     # --- contracts said without "nr" ---
     _rule(
         "CONTRACT_NUMBER",
-        "umow umów umó aneks polis um.",
+        "umow umów umó",
         _after(
-            rf"{_CONTRACT}{_CONTRACT_KIND}{{0,5}}(?:{_COLON}|\s+oznaczon\w{{1,3}}\s+{_NR}{_SEP})"
-            rf"|(?:{_NR}|{_NR}\s+ref(?:erencyjny|\.)?)\s*(?:um\.|umowy|polisy){_SEP}",
+            rf"um[oó]w(?:a|y|ę|e|ą|ie|o)?{_CONTRACT_KIND}{{0,5}}"
+            rf"(?:{_COLON}|\s+oznaczon\w{{1,3}}\s+{_NR}{_SEP})",
+            _NUMBER,
+        ),
+        _is_somebodys,
+        r"um[oó]w[^\d:]{0,200}(?::|oznaczon)",
+    ),
+    _rule(
+        "CONTRACT_NUMBER",
+        "aneks polis referency ref. um. tj.",
+        _after(
+            rf"(?:aneks(?:u|em|ie|y)?|polis(?:a|y|ę|e|ą|ie)?){_CONTRACT_KIND}{{0,5}}{_COLON}"
+            rf"|{_NR}\s+ref(?:erencyjny|\.)\s*(?:um\.|umowy|polisy){_SEP}|{_NR}\s*um\.{_SEP}"
+            rf"|{_NR}\s+(?:umowy|polisy),?\s+tj\.\s",
             _NUMBER,
         ),
         _is_somebodys,
@@ -258,6 +320,16 @@ RULES: tuple[Rule, ...] = (
             r"(?P<value>(?:[A-Z0-9]{1,8}[/-]){1,4}(?:19|20)\d\d(?:/[A-Z0-9]{1,6})?)(?![\w/-]|[.,]\d)",
         ),
         _is_somebodys,
+        r"[/-](?:19|20)\d\d",
+    ),
+    # "polisę OC OCK 8840221973", "Polisa turystyczna serii TRV-660192/25".
+    _rule(
+        "CONTRACT_NUMBER",
+        "polis",
+        _after(
+            rf"polis(?:a|y|ę|e|ą|ie){_CONTRACT_KIND}{{0,3}}(?:\s+seri[aięy])?\s+",
+            r"(?P<value>[A-Z]{2,4}[ -]?\d{6,10}(?:/\d{2,4})?)(?![\w/])",
+        ),
     ),
     # --- Polish registers ---
     _rule(
@@ -265,8 +337,7 @@ RULES: tuple[Rule, ...] = (
         "regon",
         _after(
             rf"regon(?:\s+(?!to\b|nr\b|numer)[^\W\d_]{{2,20}}){{0,2}}(?:\s+{_NR})?{_SEP}",
-            r"(?P<value>\d{3}(?P<gap>[ -])\d{3}(?P=gap)\d{3}(?:-?\d{5})?|\d{9}-\d{5})(?!\d)"
-            + _NOT_COUNTED,
+            r"(?P<value>\d{14}|\d(?:[ -]?\d){8}(?:-\d{5})?)(?!\d)" + _NOT_COUNTED,
         ),
     ),
     _rule(
@@ -308,7 +379,8 @@ RULES: tuple[Rule, ...] = (
         r"(?i:\b(?:praw(?:[oa]|em)\s+jazdy|prawk\w{1,3}|uprawnie(?:nia|ń)\s+do\s+kierowania)\b)"
         r"[^\n;]{0,60}?(?<![\d/-])(?P<value>\d{5}(?P<sign>[ /-])\d{2}(?P=sign)\d{4})(?![\w/-])",
     ),
-    # --- people and companies of other countries ---
+    # Under its key, where nine digits together would be a phone.
+    _rule("TAX_ID", "ssn", r"(?i:ssn[\"']\s?:\s?[\"'])(?P<value>\d{3}-?\d{2}-?\d{4})(?![\w-])"),
     _rule(
         "TAX_ID",
         "nhs",
@@ -341,7 +413,7 @@ RULES: tuple[Rule, ...] = (
     ),
     _rule(
         "TAX_ID",
-        "dni nie nif cif identidad d.n.i n.i.f c.i.f",
+        "DNI NIE NIF CIF identidad D.N.I N.I.F C.I.F",
         # In capitals: "nie" is the Polish "not". A letter ends the number, or starts it.
         r"\b(?:DNI|NIE|NIF|CIF|D\.N\.I\.|N\.I\.F\.|C\.I\.F\.|(?i:documento\s+nacional\s+de\s+identidad))"
         r"(?:\s+(?:n[°º.o]{1,2}|(?i:n[úu]mero)))?\s?[:/]?\s{0,2}"
@@ -369,7 +441,7 @@ RULES: tuple[Rule, ...] = (
         "nir sociale sécu secu",
         _after(
             r"(?:NIR|(?:num[ée]ro\s+(?:de\s+)?|n[°ºo]\.?\s?(?:de\s+)?)?s[ée]cu(?:rit[ée]\s+sociale)?)"
-            r"\s?:?\s{0,2}",
+            r"(?:\s+est(?:\s+le)?)?\s?:?\s{0,2}",
             r"(?P<value>[12] ?\d{2} ?\d{2} ?(?:\d{2}|2[AB]) ?\d{3} ?\d{3}(?:[ /]{0,3}\d{2})?)"
             r"(?![ ]?\d)",
         ),
@@ -378,7 +450,7 @@ RULES: tuple[Rule, ...] = (
         "COMPANY_ID",
         "siren siret",
         _after(
-            rf"SIRE[NT](?:\s+n[°ºo]\.?)?{_SEP}",
+            rf"SIRE[NT](?:\s+(?:du\s+si[èe]ge|n[°ºo]\.?))?{_SEP}",
             r"(?P<value>\d{3}[ .]?\d{3}[ .]?\d{3}(?:[ .]?\d{5}|[ .]\d{3}[ .]?\d{2})?)(?![ .]?\d)",
         ),
     ),
@@ -401,9 +473,9 @@ RULES: tuple[Rule, ...] = (
     ),
     _rule(
         "TAX_ID",
-        "rodné rodne rodného rodneho č. c.",
+        "rodné rodne rodného rodneho r.č r.c",
         _after(
-            r"(?:rodn[ée](?:ho)?\s+[čc][íi]sl[oa]|r\.\s?[čc]\.)\s?:?\s{0,2}",
+            r"(?:rodn[ée](?:ho)?\s+[čc][íi]sl[oa]|r\.[čc]\.)\s?:?\s{0,2}",
             r"(?P<value>\d{6} ?/ ?\d{3,4}|\d{9,10})(?!\w)",
         ),
     ),
@@ -451,21 +523,67 @@ RULES: tuple[Rule, ...] = (
         rf"(?<!\w)(?:LEI|(?i:legal\s+entity\s+identifier))(?i:(?:\s+(?:{_NR}|{_NO}|code|kod))?){_SEP}"
         r"(?P<value>(?=[A-Z]{0,17}\d)[A-Z0-9]{18}\d{2})(?!\w)",
     ),
+    _rule(
+        "COMPANY_ID",
+        "lei",
+        r"\bLEI\b[^\n]{1,80}?(?<!\w)(?P<value>(?=[A-Z]{0,17}\d)(?=\d{0,17}[A-Z])[A-Z0-9]{18}\d{2})(?!\w)",
+    ),
+)
+
+#: Shapes that say enough beside a word standing anywhere in the text: "a renta po mężu
+#: RR/15/027719384". Here the word is a condition, not a first look for what the pattern holds.
+BESIDE_A_WORD: tuple[Rule, ...] = (
+    # As the insurer writes it, whatever stands before: "a renta po mężu RR/15/027719384".
+    _rule(
+        "CUSTOMER_NUMBER",
+        "zus emerytur rent zasił zasil świadcze swiadcze",
+        r"(?<![\w/])(?P<value>[A-Z]{1,4}[/-]\d{1,2}/\d{6,10}(?:/\d{1,2})?)(?![\w/])",
+        shape=r"/\d{6}",
+    ),
+    # A chamber's own shape, "WAW/Adw/441", and its letters after "wpis na listę" or "izby".
+    _rule(
+        "DOCUMENT_NUMBER",
+        "adw rad.",
+        r"(?<![\w/])(?P<value>[A-Z]{2,4}/(?:Adw|ADW|Rad|RAD|Apl|APL)/\d{1,6})(?![\w/])",
+    ),
+    # The second telephone of a sentence, in the groups an IMEI is printed in.
+    _rule("DOCUMENT_NUMBER", "imei", r"(?<![\w-])(?P<value>\d{2}-\d{6}-\d{6}-\d)(?![\w-])"),
+    # Its shape is like no other, so beside the word a wrong check digit does not matter.
+    _rule(
+        "LAND_REGISTER",
+        "kw wieczyst hipote",
+        r"(?<![\w/])(?P<value>[A-Z]{2}\d[A-Z]/\d{8}/\d)(?![\w/])",
+    ),
+    # --- people and companies of other countries ---
+    _rule(
+        "TAX_ID",
+        "ssn social",
+        r"(?<![\w-])(?P<value>\d{3}(?P<gap>[ -])\d{2}(?P=gap)\d{4})(?![\w-])",
+    ),
 )
 
 _compiled = cache(re.compile)
 
 
-def patterns() -> Iterator[tuple[re.Pattern[str], tuple[str, ...]]]:
-    """Yield every pattern, compiled, with the words a text needs for it: for the tests."""
-    return ((_compiled(pattern), needed) for _, needed, pattern, _ in RULES)
+def patterns(
+    rules: tuple[Rule, ...] = RULES + BESIDE_A_WORD,
+) -> Iterator[tuple[re.Pattern[str], tuple[str, ...], str | None]]:
+    """Yield every pattern, compiled, with the words and the shape a text needs for it."""
+    return ((_compiled(pattern), needed, shape) for _, needed, pattern, _, shape in rules)
 
 
 def personal_numbers(text: str, enabled: set[str]) -> Iterator[Found]:
     """Yield every number of an enabled type that a label of this module names."""
-    lowercase = lowered(text)
-    for kind, needed, pattern, check in RULES:
-        if kind not in enabled or not any(piece in lowercase for piece in needed):
+    words, lowercase = distinct_words(text), lowered(text)
+    for kind, needed, pattern, check, shape in RULES + BESIDE_A_WORD:
+        if kind not in enabled:
+            continue
+        for piece in needed:  # a loop, as any() with a generator takes twice as long
+            if piece in words or (piece.isupper() and piece in text):
+                break
+        else:
+            continue
+        if shape is not None and _compiled(shape).search(lowercase) is None:
             continue
         for match in _compiled(pattern).finditer(text):
             if check is None or check(match["value"]):

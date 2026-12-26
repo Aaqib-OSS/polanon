@@ -718,6 +718,9 @@ _FIELD_LABELS = {
     "LOCATION": _Label('"miasto": ', quoted=True),
     "PERSON": _Label('"nazwisko": ', quoted=True),
     "POSTAL_CODE": _Label('"kod_pocztowy": ', quoted=True, digits=range(4, 6)),
+    "TAX_ID": _Label('"ssn": ', quoted=True, digits=range(9, 12)),
+    "CUSTOMER_NUMBER": _Label('"nr_klienta": ', quoted=True, digits=range(5, 19)),
+    "CONTRACT_NUMBER": _Label('"nr_umowy": ', quoted=True, digits=range(5, 19)),
 }
 _STREET = _Label('"ulica": ', quoted=True)
 _ADDRESS = _Label('"adres": ', quoted=True)

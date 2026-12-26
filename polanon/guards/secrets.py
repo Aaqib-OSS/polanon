@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterator
 from functools import lru_cache
 
 from polanon.guards import _markup, _tables
-from polanon.guards._first_look import Needed, lowered, may_hold
+from polanon.guards._first_look import Needed, distinct_words, lowered, may_hold
 from polanon.guards.base import Guard, not_found_yet
 from polanon.types import Span
 
@@ -616,15 +616,15 @@ class SecretsGuard(Guard):
             return []
         # A key block taken up to its last base64 line ends in a newline; the span stops before
         # it so the token does not swallow the paragraph break.
-        lowercase = lowered(text)
+        lowercase, words = lowered(text), distinct_words(text)
         spans = [
             Span(m.start(), m.start() + len(m.group().rstrip()), "SECRET", 1.0, self.name)
             for pattern in _WHOLE_MATCH
-            if may_hold(_LOOKED_FOR_FIRST.get(pattern), text, lowercase)
+            if may_hold(_LOOKED_FOR_FIRST.get(pattern), text, lowercase, words)
             for m in pattern.finditer(text)
         ]
         for pattern, score, plausible in _VALUE_RULES:
-            if not may_hold(_LOOKED_FOR_FIRST.get(pattern), text, lowercase):
+            if not may_hold(_LOOKED_FOR_FIRST.get(pattern), text, lowercase, words):
                 continue
             for m in pattern.finditer(text):
                 if pattern in _MAY_BE_CODE and _is_a_stand_in(text, m):

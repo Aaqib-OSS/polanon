@@ -42,14 +42,23 @@ _KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("IBAN", re.compile(r"iban|^nrb$|(?:nr|numer)(?:rachunku|konta)|^rachunek|^konto|account")),
     ("CREDIT_CARD", re.compile(r"(?:nr|numer)karty|^karta|cardn(?:o|umber|r)|creditcard")),
     ("PLATE", re.compile(r"nrrej|rejestrac|tablic|licen[cs]eplate|platen(?:o|umber)|^plate$")),
-    ("POSTAL_CODE", re.compile(r"kodpoczt|postalcode|postcode|postleitzahl|^zip(?:code)?$|^plz$")),
+    (
+        "POSTAL_CODE",
+        re.compile(r"kodpoczt|postalcode|postcode|postleitzahl|^(?:state)?zip(?:code)?$|^plz$"),
+    ),
+    ("TAX_ID", re.compile(r"^ssn$|^taxn(?:o|r|umber)$|steuernummer|steuerid|^ustid|^nhsn")),
+    (
+        "CUSTOMER_NUMBER",
+        re.compile(r"(?:nr|numer)(?:ewidencyjn|klient|pracownik|pacjent|abonent|licznik)"),
+    ),
+    ("CONTRACT_NUMBER", re.compile(r"(?:nr|numer)(?:umowy|polisy)")),
     ("LOCATION", re.compile(r"miejsceurodzenia|placeofbirth|birthplace")),
 )
 #: All of them at once: a cell of a table is a value far more often than the name of a field.
 _ANY_KIND = re.compile("|".join(pattern.pattern for _, pattern in _KINDS))
 #: Words any of which makes a name one of a town or of a street.
-_TOWN_WORDS = frozenset({"miasto", "miejscowosc", "city", "town"})
-_STREET_WORDS = frozenset({"ulica", "street"})
+_TOWN_WORDS = frozenset({"miasto", "miejscowosc", "city", "town", "ort", "wohnort"})
+_STREET_WORDS = frozenset({"ulica", "street", "strasse", "straße"})
 #: The same for a whole address, whose value must have a house number.
 _ADDRESS_WORDS = frozenset({"adres", "address"})
 
@@ -109,7 +118,8 @@ _ANY_NAME = re.compile(
     r"(?i)nazwisk|surname|last[\s_-]?name|family[\s_-]?name|nachname|pesel|krs|nip|dow[oó]d|dow\."
     r"|id[\s_-]?card|identity|paszport|passport|iban|nrb|kont|rachun|account|kart|card|rej|tablic"
     r"|plate|miasto|miejsc|city|town|ulic|street|adres|birth|urodz|data[\s_]*ur|dob|geburt|born"
-    r"|pocz|post|zip|plz"
+    r"|pocz|post|zip|plz|\bort\b|wohnort|stra(?:ß|ss)e|ssn|tax|steuer|ustid|nhs|umow|polis"
+    r"|ewidenc|klient|pracowni|pacjent|abonent|liczni"
 )
 
 
@@ -165,7 +175,7 @@ def is_a_name(value: str) -> bool:
 
 #: "Nazwisko: Żółw", "nazwisko klienta to Żółw", "Imię i nazwisko: Szczepan Żółw", "Surname: Lis".
 _SURNAME_FIELD = re.compile(
-    r"(?<![\w.])(?i:nazwisko|surname|last[ \t]+name|family[ \t]+name)"
+    r"(?<![\w.])(?i:nazwisko|surname|last[ \t]+name|family[ \t]+name|nachname)"
     r"(?:[ \t]+(?:i[ \t]+imi(?:ę|e|ona)|[^\W\d_A-Z]{3,20})){0,2}"
     rf"(?:[ \t]*:|[ \t]+to(?=[ \t]))[ \t]*(?P<under>\r?\n[ \t]*)?(?P<value>{_FULL_NAME})"
 )

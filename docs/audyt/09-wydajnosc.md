@@ -56,6 +56,8 @@ pokrywa koszt A168.
 Szczyt `tracemalloc` bez zmian (ze spaCy do +0,3 MB), RSS 427 -> 432 MB. A124, A125 i A220 zamknięte. Regresu pilnuje `benchmarks/progi_wydajnosci.py`.
 Import kosztuje na gałęzi 338 ms wobec 230 ms na `main` (A320).
 
+**Po R48** ([48-ulepszenia-wykrywanie.md](48-ulepszenia-wykrywanie.md)): 54 nowe reguły; długie teksty od -6 do +1,5%, czat i e-mail wolniejsze o 0,2-1,2 ms (do 5%), ze spaCy od -0,1 do +2,2%. Szczyt pamięci i import bez zmian.
+
 ## 1. Najważniejsze
 
 1. **400 znaków zawiesza maskowanie (A119).** Wzorzec współrzędnych po etykiecie „GPS” cofa się wykładniczo: każde

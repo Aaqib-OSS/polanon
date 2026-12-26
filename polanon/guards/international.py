@@ -101,7 +101,8 @@ _LOWER = rf"[^\W\d_{_UPPER}]"
 #: are left to the NIP rule, which validates the checksum.
 _EU_VAT = (
     r"ATU[ ]?\d{8}|BE[ ]?[01]?\d{3}[ .]?\d{3}[ .]?\d{3}|BG\d{9,10}|CY\d{8}[A-Z]|CZ[ ]?\d{8,10}"
-    r"|DE\d{9}|DK[ ]?\d{2}(?:[ ]?\d{2}){3}|EE\d{9}|EL\d{9}|ES[A-Z0-9]\d{7}[A-Z0-9]|FI\d{8}"
+    r"|DE\d{9}|DE(?:[ ]\d{3}){3}"
+    r"|DK[ ]?\d{2}(?:[ ]?\d{2}){3}|EE\d{9}|EL\d{9}|ES[A-Z0-9]\d{7}[A-Z0-9]|FI\d{8}"
     r"|FR[ ]?[A-HJ-NP-Z0-9]{2}(?:[ ]?\d{3}){3}|HR\d{11}|HU\d{8}|IE\d[A-Z0-9+*]\d{5}[A-Z]{1,2}"
     r"|IT\d{11}|LT(?:\d{9}|\d{12})|LU\d{8}|LV\d{11}|MT\d{8}|NL[ ]?\d{4}\.?\d{2}\.?\d{3}\.?B\.?\d{2}"
     r"|PT\d{9}|RO\d{6,10}|SE[ ]?\d{6}-?\d{4}[ ]?01|SI\d{8}|SK[ ]?\d{10}|XI\d{9}|EU\d{9}"
@@ -390,9 +391,9 @@ _STREET_ROMANCE_NUMBERED = (
 )
 
 _PO_BOX = (
-    r"\bPostfach[ \t]+\d{1,2}(?:[ ]\d{2}){1,2}\b(?![ ]?\d)"
-    r"|\b(?:P\.?[ \t]?O\.?[ \t]?Box|Postfach|Postbus|Postboks|Postbox|Apartado"
-    r"|Case[ \t]+postale|Casella[ \t]+postale)[ \t]+\d{1,6}\b"
+    r"\b(?:P\.?[ \t]?O\.?[ \t]?Box|Postfach|Postbus|Postboks|Postbox|Apartado"
+    r"|Case[ \t]+postale|Casella[ \t]+postale)[ \t]+"
+    r"(?:\d{1,2}(?:[ ]\d{2}){1,2}(?![ ]?\d)|\d{1,6})\b"
 )
 
 _STREETS = (_STREET_EN, _STREET_GLUED, _STREET_DE_SPLIT, _STREET_ROMANCE, _STREET_ROMANCE_NUMBERED)

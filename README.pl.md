@@ -1162,9 +1162,12 @@ wieczystych sprawdzane cyfrą kontrolną, numery działek ewidencyjnych po etyki
 identyfikatory działek, sygnatury akt sądowych, komorniczych i prokuratorskich oraz numery
 repertorium A, znaki spraw urzędów („GK.6730.123.2024.AB”), po polskiej, angielskiej lub niemieckiej etykiecie
 numery umów i polis `<NR_UMOWY_1>`, klientów, pacjentów, studentów i szkód `<NR_KLIENTA_1>` oraz
-dokumentów: kart pobytu, dowodów rejestracyjnych, legitymacji, prawa wykonywania zawodu,
-zagranicznych paszportów i dowodów `<NR_DOKUMENTU_1>`, osobiste numery podatkowe i ubezpieczenia
-z USA, Wielkiej Brytanii i Niemiec, adresy w dużej części Europy, Stanach Zjednoczonych i Kanadzie
+dokumentów: kart pobytu, dowodów rejestracyjnych, legitymacji, prawa wykonywania zawodu, recept,
+orzeczeń o niepełnosprawności, dyplomów, uprawnień zawodowych, IMEI telefonu,
+zagranicznych paszportów i dowodów `<NR_DOKUMENTU_1>`, numery kart bibliotecznych i lojalnościowych,
+pracowników i liczników `<NR_KLIENTA_1>`, osobiste numery podatkowe i ubezpieczenia z USA, Kanady,
+Wielkiej Brytanii, Irlandii, Niemiec, Francji, Hiszpanii, Włoch, Holandii, Belgii, Szwajcarii,
+Szwecji, Danii i Czech, adresy w dużej części Europy, Stanach Zjednoczonych i Kanadzie
 razem z miastem, czytane od kodu pocztowego, siedzibę firmy („z siedzibą w ...”), numery faktur w KSeF sprawdzane sumą
 kontrolną, współrzędne GPS punktu z dokładnością do stu metrów lub lepszą, także w linku do mapy,
 daty urodzenia, klucze API, tokeny i hasła, polskie
@@ -1249,8 +1252,8 @@ maskowane są wszystkie oprócz `DATE`:
 | `VIN` | `<VIN_1>` | numer VIN |
 | `DATE` | `<DATA_1>` | każda inna data; **domyślnie wyłączona** |
 | `BIRTH_DATE` | `<DATA_URODZENIA_1>` | data urodzenia, obok etykiety |
-| `TAX_ID` | `<NR_PODATKOWY_1>` | zagraniczny numer VAT, podatkowy albo ubezpieczenia |
-| `COMPANY_ID` | `<NR_REJESTROWY_1>` | zagraniczny numer rejestrowy firmy, polski BDO |
+| `TAX_ID` | `<NR_PODATKOWY_1>` | zagraniczny numer VAT, podatkowy, ubezpieczenia albo osobowy |
+| `COMPANY_ID` | `<NR_REJESTROWY_1>` | zagraniczny numer rejestrowy firmy, EORI, LEI, polski BDO |
 | `BANK_ACCOUNT` | `<KONTO_1>` | konto inne niż IBAN: Bankgiro, Plusgiro, sort code |
 | `LAND_REGISTER` | `<KW_1>` | numer księgi wieczystej |
 | `PARCEL` | `<DZIALKA_1>` | działka ewidencyjna |
@@ -1259,8 +1262,8 @@ maskowane są wszystkie oprócz `DATE`:
 | `KSEF` | `<KSEF_1>` | numer faktury w KSeF |
 | `CASE_REFERENCE` | `<ZNAK_SPRAWY_1>` | znak sprawy urzędu |
 | `CONTRACT_NUMBER` | `<NR_UMOWY_1>` | umowa albo polisa, po etykiecie |
-| `CUSTOMER_NUMBER` | `<NR_KLIENTA_1>` | klient, pacjent, student albo szkoda, po etykiecie |
-| `DOCUMENT_NUMBER` | `<NR_DOKUMENTU_1>` | karta pobytu, dowód rejestracyjny, zagraniczny dowód i inne, po etykiecie |
+| `CUSTOMER_NUMBER` | `<NR_KLIENTA_1>` | klient, pacjent, student, szkoda, karta albo licznik, po etykiecie |
+| `DOCUMENT_NUMBER` | `<NR_DOKUMENTU_1>` | karta pobytu, dowód rejestracyjny, recepta, dyplom, zagraniczny dowód i inne, po etykiecie |
 | `OTHER` | `<INNE_1>` | kontekst wskazujący osobę, znajduje go tylko [sędzia](#druga-opinia-sędzia) |
 
 ## Warto wiedzieć
