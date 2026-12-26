@@ -56,7 +56,7 @@ from polanon.index import _index
 from polanon.leaks import digits_of
 from polanon.policy import TOKEN_PATTERN, Mode, check_mode
 from polanon.turn import _Label, _label_of, _only_holds, _with_known_values
-from polanon.types import Span
+from polanon.types import Span, check_texts
 
 #: The environment variable the key is read from unless a component is given another Secret.
 KEY_VARIABLE = "POLANON_KEY"
@@ -162,10 +162,8 @@ class _Masker:
     def _masking(self, known: list[str] | None) -> Anonymizer:
         self.warm_up()
         assert self._anonymizer is not None  # set by warm_up
-        if isinstance(known, str):
-            # The value itself stays out of the message: it is what the caller wants kept hidden.
-            raise TypeError("known takes a list of values, not a single string")
-        terms = [term for term in known or () if term.strip()]
+        listed = check_texts("known", () if known is None else known, one="value")
+        terms = [term for term in listed if term.strip()]
         return _with_known_values(self._anonymizer, terms) if terms else self._anonymizer
 
     def to_dict(self) -> dict[str, Any]:

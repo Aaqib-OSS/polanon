@@ -4,11 +4,12 @@ Keep this module stable: every other module depends on it.
 """
 
 from bisect import bisect_right, insort
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from operator import attrgetter
 from pathlib import Path
+from types import MappingProxyType
 
 
 class JudgeFallback(StrEnum):
@@ -161,8 +162,19 @@ def check_text(text: object) -> None:
     )
 
 
-def check_mapping(mapping: object) -> None:
-    """Raise TypeError for what is often passed in place of a mapping: a whole result, or a text."""
+def check_mapping(mapping: object, *, required: bool = False) -> None:
+    """Raise TypeError for anything but a mapping of text tokens and text values.
+
+    The message names what is often passed in its place, a whole result or a text, and never quotes
+    a value. A mapping of the caller's own kind may fetch each value it is asked for, so only one
+    that holds them all, a dict, is read through.
+
+    Args:
+        mapping: what the caller passed as one.
+        required: whether None, which starts a conversation, is refused as well.
+    """
+    if mapping is None and not required:
+        return
     if isinstance(mapping, AnonymizationResult):
         raise TypeError("the mapping is a dict of tokens and values: pass result.mapping")
     if hasattr(mapping, "mapping") and not isinstance(mapping, Mapping):  # a turn, masked chunks
@@ -175,6 +187,44 @@ def check_mapping(mapping: object) -> None:
             "the mapping is a dict of tokens and values, not a str: read a saved one with "
             "json.loads, or a key file with polanon.keyfile.load_mapping"
         )
+    if not isinstance(mapping, Mapping):
+        raise TypeError(
+            f"the mapping is a dict of tokens and values, not {type(mapping).__name__}"
+            + (": pass {} for none" if mapping is None else "")
+        )
+    if isinstance(mapping, dict | MappingProxyType):
+        for token, value in mapping.items():
+            if not isinstance(token, str) or not isinstance(value, str):
+                what, wrong = ("value", value) if isinstance(token, str) else ("token", token)
+                raise TypeError(
+                    "a mapping holds text tokens and text values only, "
+                    f"not a {what} of type {type(wrong).__name__}"
+                )
+
+
+def check_texts(name: str, texts: object, *, one: str) -> list[str]:
+    """Return a list of texts the caller gave as `name`, or raise TypeError for anything else.
+
+    No text is quoted: what is given so is mostly what the caller wants kept hidden.
+
+    Args:
+        name: the parameter, as the message calls it.
+        texts: what the caller passed.
+        one: what each of them is, "value" or "term".
+    """
+    if texts is None:
+        raise TypeError(f"{name} takes a list of {one}s, not None: leave it out for none")
+    if isinstance(texts, str):
+        raise TypeError(f"{name} takes a list of {one}s, not a single string: pass [{one}]")
+    if isinstance(texts, bytes | bytearray | memoryview) or not isinstance(texts, Iterable):
+        raise TypeError(f"{name} takes a list of {one}s, not {type(texts).__name__}")
+    listed = list(texts)
+    for text in listed:
+        if not isinstance(text, str):
+            raise TypeError(
+                f"{name} takes a list of {one}s that are str, not {type(text).__name__}"
+            )
+    return listed
 
 
 def merge_spans(spans: list[Span], text: str | None = None) -> list[Span]:

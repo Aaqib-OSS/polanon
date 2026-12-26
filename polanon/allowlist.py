@@ -362,12 +362,15 @@ class Allowlist:
         """Build the allowlist; blank lines and names under two characters are ignored.
 
         Raises:
-            TypeError: for a single string, which would be read letter by letter and allow nothing.
+            TypeError: for a single string, which would be read letter by letter and allow nothing,
+                and for a name that is not a str.
         """
         if isinstance(names, str):
             raise TypeError("an Allowlist takes a list of names, not a single string: pass [name]")
         self._phrases: set[tuple[str, ...]] = set()
         for name in names:
+            if not isinstance(name, str):
+                raise TypeError(f"an Allowlist holds names that are str, not {type(name).__name__}")
             words = _words(name)
             if sum(character.isalnum() for word in words for character in word) < _MIN_NAME_LENGTH:
                 continue

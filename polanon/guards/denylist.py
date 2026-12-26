@@ -30,7 +30,7 @@ from functools import lru_cache
 from polanon._view import as_read
 from polanon.guards.base import Guard
 from polanon.guards.company_pl import _FOREIGN_FORMS, _SUFFIX_FORMS
-from polanon.types import Span
+from polanon.types import Span, check_texts
 
 #: A legal form at the end of a listed name, after a space or a comma.
 _LEGAL_FORM_AT_END = re.compile(rf"[\s,]+(?:{_SUFFIX_FORMS}|{_FOREIGN_FORMS})\.?\s*$")
@@ -120,12 +120,11 @@ class DenylistGuard(Guard):
         """Build the guard from a list of literal terms; empty lines are ignored.
 
         Raises:
-            TypeError: for a single string, which would be read letter by letter.
+            TypeError: for a single string, which would be read letter by letter, and for terms that
+                are not str.
         """
-        if isinstance(terms, str):
-            # The term itself stays out of the message: it is what the caller wants kept hidden.
-            raise TypeError("denylist takes a list of terms, not a single string: pass [term]")
-        cleaned = sorted({t.strip() for t in terms if t.strip()}, key=len, reverse=True)
+        listed = check_texts("denylist", terms, one="term")
+        cleaned = sorted({t.strip() for t in listed if t.strip()}, key=len, reverse=True)
         self.terms = cleaned
         shortened = [short for short in map(_shortened, cleaned) if short is not None]
         patterns = (

@@ -22,12 +22,12 @@ from polanon._json import json_container, json_written, restored_in
 from polanon._matching import CASED_TOKEN_RE, held_type
 from polanon.guards._fields import kind_of, names_a_street
 from polanon.guards.denylist import DenylistGuard
-from polanon.guards.recognizers_pl import is_valid_pesel
+from polanon.guards.recognizers_pl import is_valid_pesel, pesel_with_its_zeros
 from polanon.guards.secrets import credential_kind, key_words, says_about_a_value
 from polanon.leaks import digits_of, known_numbers
 from polanon.output_sweep import SweepReport, unknown_tokens
 from polanon.stream_restore import StreamRestorer, restored
-from polanon.types import MaskingUnavailableError, check_mapping, failure_of, noted
+from polanon.types import MaskingUnavailableError, check_mapping, check_texts, failure_of, noted
 
 if TYPE_CHECKING:
     from polanon import Anonymizer
@@ -177,17 +177,14 @@ class MaskedTurn:
                 company. Leave it off when the model's own messages are sent back masked.
 
         Raises:
-            TypeError: when `known` is None or a single string, which would be read letter by
-                letter, and for a whole result in place of its mapping.
+            TypeError: when `known` is no list of texts, such as None or a single string, which
+                would be read letter by letter, and for a `mapping` that is not one of texts, such
+                as a whole result in its place.
             ValueError: when the anonymizer has a stage-2 judge, which needs an event loop, or
                 for an `unknown_blocks` that is not "raise", "drop" or "keep".
             MaskingUnavailableError: when the known values cannot be made into a guard.
         """
-        if known is None:
-            raise TypeError("known takes a list of values, not None: leave it out for none")
-        if isinstance(known, str):
-            # The value itself stays out of the message: it is what the caller wants kept hidden.
-            raise TypeError("known takes a list of values, not a single string")
+        listed = check_texts("known", known, one="value")
         check_mapping(mapping)
         if anonymizer.judge is not None:
             raise ValueError(
@@ -196,7 +193,7 @@ class MaskedTurn:
             )
         if unknown_blocks not in ("raise", "drop", "keep"):
             raise ValueError(f"unknown_blocks is 'raise', 'drop' or 'keep', not {unknown_blocks!r}")
-        terms = [term for term in known if term.strip()]
+        terms = [term for term in listed if term.strip()]
         self._anonymizer = _with_known_values(anonymizer, terms) if terms else anonymizer
         self._mapping: dict[str, str] = dict(mapping or {})
         self._unknown_blocks = unknown_blocks
@@ -237,8 +234,9 @@ class MaskedTurn:
 
         Strings are masked, dictionaries value by value, lists and tuples item by item. Keys,
         booleans and None stay as they are. A number becomes a token, a string, when it is a
-        PESEL, when its key says it is an identifier, ``nip``, ``telefon`` or ``card_number``, or
-        when the turn already hides it; it is restored as a string too. Any other number stays.
+        PESEL, also one that lost its zero as a number, when its key says it is an identifier,
+        ``nip``, ``telefon`` or ``card_number``, or when the turn already hides it; it is restored
+        as a string too, a PESEL with its zero. Any other number stays.
         Any other object goes through `default` first, as with :func:`json.dumps`.
 
         Args:
@@ -799,7 +797,7 @@ class _Walk:
         """The token of a number that identifies somebody, or the number as it is.
 
         It is masked when the conversation already hides it, when its key says what it is, and
-        when it is a PESEL by its checksum and its date.
+        when it is a PESEL by its checksum and its date, with the zero a number loses put back.
         """
         digits = digits_of(number)
         if digits is None:
@@ -813,7 +811,11 @@ class _Walk:
             masked = self._after(written, label)
         else:
             written = digits
-            masked = self.text(digits) if is_valid_pesel(digits) else digits
+            # As in a text: somebody born in 2000-2009. A month without the 20 added for this
+            # century is of 1900-1909, and twice as many orders and ids would pass for a PESEL.
+            if len(digits) == 10 and int(digits[1:3]) > 12:
+                written = pesel_with_its_zeros(digits, labelled=False)
+            masked = self.text(written) if is_valid_pesel(written) else written
         return number if masked == written else masked
 
     def _after(self, value: str, label: _Label) -> str:

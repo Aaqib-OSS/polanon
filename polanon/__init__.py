@@ -83,6 +83,7 @@ from polanon.types import (
     Span,
     check_mapping,
     check_text,
+    check_texts,
     merge_spans,
 )
 
@@ -222,8 +223,8 @@ def default_guards(
             default.
 
     Raises:
-        TypeError: when `denylist` is None, or a single string, which would be read letter by
-            letter.
+        TypeError: when `denylist` is no list of texts, such as None, or a single string, which
+            would be read letter by letter.
         ValueError: for a mode that is neither "normal" nor "paranoid", and for the arbiter
             without the spaCy model, in the paranoid mode, without the ML filter or with another
             spaCy model.
@@ -233,12 +234,9 @@ def default_guards(
             Also raised for a model directory without `meta.json` or `config.cfg`, and with
             `arbiter` on when onnxruntime, tokenizers or the export of FastPDN is missing.
     """
-    if denylist is None:
-        # Refused, not read as empty: a setting that failed to load would leave its names in clear.
-        raise TypeError("denylist takes a list of terms, not None: leave it out for none")
-    if isinstance(denylist, str):
-        # The term itself stays out of the message: it is what the caller wants kept hidden.
-        raise TypeError("denylist takes a list of terms, not a single string: pass [term]")
+    # None is refused, not read as empty: a setting that failed to load would leave its names in
+    # clear.
+    denylist = check_texts("denylist", denylist, one="term")
     check_mode(mode)
     guards: list[Guard] = [
         RegexGuard(),
@@ -555,7 +553,7 @@ class Anonymizer:
         :meth:`MaskedTurn.restore` describes.
         """
         check_text(text)
-        check_mapping(mapping)
+        check_mapping(mapping, required=True)
         return restored(text, mapping)
 
     @staticmethod
@@ -567,13 +565,13 @@ class Anonymizer:
         `escape` is applied to every value put back, for a response in JSON; see
         :meth:`MaskedTurn.stream_restorer`.
         """
-        check_mapping(mapping)
+        check_mapping(mapping, required=True)
         return StreamRestorer(mapping, escape=escape)
 
     def sweep(self, restored_text: str, mapping: Mapping[str, str]) -> SweepReport:
         """Check a restored answer for invented tokens and unexpected personal data."""
         check_text(restored_text)
-        check_mapping(mapping)
+        check_mapping(mapping, required=True)
         return sweep(
             restored_text,
             mapping,

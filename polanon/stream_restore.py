@@ -180,7 +180,7 @@ class StreamRestorer:
         Raises:
             TypeError: for a whole result in place of its mapping.
         """
-        check_mapping(mapping)
+        check_mapping(mapping, required=True)
         self.mapping = mapping
         self.buffer = ""
         self._escape = escape

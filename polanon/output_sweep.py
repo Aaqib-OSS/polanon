@@ -365,7 +365,7 @@ def sweep(
         TypeError: for a whole result in place of its text or its mapping.
     """
     check_text(restored_text)
-    check_mapping(mapping)
+    check_mapping(mapping, required=True)
     allowlist = allowlist_of(allowlist)
     tokens = list(_TOKEN_RE.finditer(restored_text))
     unknown = unknown_tokens(restored_text, mapping)
