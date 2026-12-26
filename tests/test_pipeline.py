@@ -278,7 +278,7 @@ def test_a_surname_a_second_person_comes_to_share_is_nobody_s_in_particular_from
         "Dzwoniła <OSOBA_1>. <OSOBA_3> oddzwoni jutro.",
         "Dzwoniła <OSOBA_2>. <OSOBA_3> nie było w biurze.",
     ]
-    assert turn.counts() == {"PERSON": 3}
+    assert turn.value_counts == {"PERSON": 3}
 
 
 def test_a_surname_that_had_a_token_of_its_own_in_an_earlier_turn_keeps_it():

@@ -80,6 +80,15 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - **`mask_files` counts the files that clash,** "files 1 and 3 of the list", where its `ValueError`
   quoted their names: files are named after people.
 
+### Deprecated
+
+- `MaskedTurn.counts()`: use the property `value_counts`. It counts each value once, where
+  `AnonymizationResult.entity_counts` counts every place masked, and the old name did not say so.
+- `polanon.docs.ocr.is_available()`: use `polanon.docs.ocr_available()`, named as `ner_available` and
+  `arbiter_available` are. A test that patches the old name has to patch `ocr.ocr_available`.
+
+Both old names work as before and raise a `DeprecationWarning`.
+
 ### Added
 
 - **`mask(text)` and `restore(answer, mapping)`,** for one text with the default settings, and

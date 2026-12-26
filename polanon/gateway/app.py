@@ -589,7 +589,7 @@ class Gateway:
             finally:
                 gone.cancel()
                 await asyncio.gather(gone, return_exceptions=True)
-        return status, call.turn.counts()
+        return status, call.turn.value_counts
 
     @contextmanager
     def _admitted(self) -> Iterator[Callable[[int], None]]:

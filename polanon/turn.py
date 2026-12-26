@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import threading
+import warnings
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -417,9 +418,12 @@ class MaskedTurn:
         report = self._anonymizer.sweep(restored_text, self._mapping)
         return SweepReport(self._not_its_own(report.unknown_tokens), report.new_spans)
 
-    def counts(self) -> dict[str, int]:
+    @property
+    def value_counts(self) -> dict[str, int]:
         """How many values of each type the turn masked, such as ``{"PERSON": 2, "NIP": 1}``.
 
+        A value counts once however often it was written, where
+        :attr:`AnonymizationResult.entity_counts` counts every place masked in one text.
         A placeholder the caller wrote, which stands for itself in the mapping, is not counted.
         A surname written alone is a value of its own, ``<OSOBA_1:nazwisko:celownik>`` a
         ``PERSON``, as it was when it had a token of its own, and counts once where the mapping
@@ -432,6 +436,15 @@ class MaskedTurn:
             if value != token
         }
         return dict(Counter(kind for kind, _ in values))
+
+    def counts(self) -> dict[str, int]:
+        """Return :attr:`value_counts`, under its name up to 0.5.2. Deprecated."""
+        warnings.warn(
+            "MaskedTurn.counts() is deprecated: use the property MaskedTurn.value_counts",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self.value_counts
 
     def _message(self, message: Mapping[str, Any], text: _Text) -> dict[str, Any]:
         """Copy one message with `text` applied to everything in it that carries data."""

@@ -642,7 +642,7 @@ def test_a_pdf_is_written_as_a_docx_file_a_paragraph_a_line(tmp_path, anonymizer
 
 
 def test_a_picture_is_read_by_ocr_and_written_as_text(tmp_path, anonymizer, monkeypatch):
-    monkeypatch.setattr(ocr, "is_available", lambda: True)
+    monkeypatch.setattr(ocr, "ocr_available", lambda: True)
     monkeypatch.setattr(ocr, "ocr_image", lambda path: f"Dowód: Jan Kowalski, PESEL {PESEL}")
     source = tmp_path / "skan.jpg"
     source.write_bytes(b"\xff\xd8")
@@ -655,7 +655,7 @@ def test_a_picture_is_read_by_ocr_and_written_as_text(tmp_path, anonymizer, monk
 
 
 def test_a_picture_without_ocr_is_refused(tmp_path, anonymizer, monkeypatch):
-    monkeypatch.setattr(ocr, "is_available", lambda: False)
+    monkeypatch.setattr(ocr, "ocr_available", lambda: False)
     source = tmp_path / "skan.png"
     source.write_bytes(b"\x89PNG")
     with pytest.raises(UnsupportedFileError, match="ocr_unavailable"):
@@ -985,7 +985,7 @@ def test_a_missing_extra_exits_with_three_and_says_what_to_install(tmp_path, cap
 
 
 def test_a_scan_without_ocr_exits_with_three(tmp_path, capsys, monkeypatch):
-    monkeypatch.setattr(ocr, "is_available", lambda: False)
+    monkeypatch.setattr(ocr, "ocr_available", lambda: False)
     source = tmp_path / "skan.png"
     source.write_bytes(b"\x89PNG")
     assert _cli("--file", source) == 3

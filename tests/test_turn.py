@@ -217,7 +217,7 @@ def test_a_surname_written_alone_in_a_note_is_the_same_person_and_comes_back_as_
         "<OSOBA_1:nazwisko:narzędnik> na poniedziałek."
     )
     assert turn.restore(masked["content"]) == note
-    assert turn.counts() == {"PERSON": 4}
+    assert turn.value_counts == {"PERSON": 4}
 
 
 def test_a_surname_s_token_a_model_writes_comes_back_as_the_surname_alone():
@@ -342,7 +342,7 @@ def test_counts_leave_out_placeholders_the_caller_wrote():
     turn = anonymizer.turn()
     masked = turn.mask("Pole <PESEL_1> wypełnia Jan Kowalski, PESEL 50810112354")
     assert masked == "Pole <PESEL_1> wypełnia <OSOBA_1>, PESEL <PESEL_2>"
-    assert turn.counts() == {"PERSON": 1, "PESEL": 1}
+    assert turn.value_counts == {"PERSON": 1, "PESEL": 1}
 
 
 ANTHROPIC = [

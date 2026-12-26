@@ -983,8 +983,8 @@ def czesc_ocr(katalog: Path) -> None:
 
     obraz = katalog / "skan.png"
     Image.new("L", (60, 40), 255).save(obraz)
-    print("tesseract na tej maszynie:", ocr.is_available())
-    if not ocr.is_available():
+    print("tesseract na tej maszynie:", ocr.ocr_available())
+    if not ocr.ocr_available():
         print("  bez programu:", proba(lambda: extract_text(obraz)))
     bin_ = katalog / "bin"
     bin_.mkdir(exist_ok=True)
@@ -1001,7 +1001,7 @@ def czesc_ocr(katalog: Path) -> None:
     gs.chmod(0o755)
     stare = os.environ["PATH"]
     os.environ["PATH"] = f"{bin_}{os.pathsep}{stare}"
-    ocr.is_available.cache_clear()
+    ocr.ocr_available.cache_clear()
 
     def wywolan() -> int:
         ile = len(dziennik.read_text(encoding="utf-8").splitlines()) if dziennik.exists() else 0
@@ -1009,7 +1009,7 @@ def czesc_ocr(katalog: Path) -> None:
         return ile
 
     try:
-        print("atrapa dostępna:", ocr.is_available())
+        print("atrapa dostępna:", ocr.ocr_available())
         dst = katalog / "skan-kopia.txt"
         mask_file(obraz, dst, maskujacy())
         print("  PNG ->", dst.read_text(encoding="utf-8"), "| wywołań", wywolan())
@@ -1038,7 +1038,7 @@ def czesc_ocr(katalog: Path) -> None:
             print("    argumenty:", slad.read_text(encoding="utf-8")[:160])
     finally:
         os.environ["PATH"] = stare
-        ocr.is_available.cache_clear()
+        ocr.ocr_available.cache_clear()
 
 
 # --- RAG ----------------------------------------------------------------------------------------

@@ -387,11 +387,11 @@ def _from_pdf(path: Path, max_chars: int | None) -> str:
             found = [_pdf.page_text(page)]
             scan = _pdf.is_a_scan(page, found[0])
             pictures = pictures or scan
-            if scan and ocr.is_available():
+            if scan and ocr.ocr_available():
                 found.append(_pdf.tidied(ocr.ocr_page(page)))
             found = [text for text in (*found, *_pdf.notes_of(page)) if text.strip()]
             texts = texts or bool(found)
-            if scan and not ocr.is_available():
+            if scan and not ocr.ocr_available():
                 unread.append(number)
                 found.append(UNREAD_PAGE_MARKER)
             yield "\n".join(found)
@@ -400,7 +400,7 @@ def _from_pdf(path: Path, max_chars: int | None) -> str:
     if _pdf.has_xfa(reader):
         logger.warning("%s holds a form of the XFA kind, which is not read", _kind(path))
     if not texts:
-        if not pictures and ocr.is_available():
+        if not pictures and ocr.ocr_available():
             # Letters drawn as lines, or nothing: an empty text would pass for the whole file.
             raise UnsupportedFileError(UNREADABLE)
         _require_ocr()
@@ -610,7 +610,7 @@ def _from_image(path: Path, max_chars: int | None) -> str:
 
 def _require_ocr() -> None:
     """Refuse the file when reading it needs OCR and OCR is not installed."""
-    if not ocr.is_available():
+    if not ocr.ocr_available():
         raise UnsupportedFileError(OCR_UNAVAILABLE)
 
 

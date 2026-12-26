@@ -85,6 +85,9 @@ after it. New features and fixes go out under the third number, also when a fix 
 masked, since that is what it is for. Each release says in `CHANGELOG.md` which of these it is.
 1.0.0 comes once the public API has settled.
 
+A public name that gets a better one stays as an alias that raises `DeprecationWarning` and names the
+new one, at least until the second number goes up. `tests/test_api_stability.py` lists the aliases.
+
 ## A release
 
 Merge to `main`, then tag the merged commit. `release.yml` stops at a tag that is not on `main` or

@@ -54,7 +54,7 @@ Everything `from polanon import ...` offers; `dir(polanon)` lists the same names
 - `Anonymizer`: the guards and settings of your own; every other way to mask starts from it
 - `default_guards`: the built-in guards, in the order that works
 - `AnonymizationResult`: what masking gives: `anonymized`, `mapping`, `spans`, `entity_counts`, `restore`
-- `MaskedTurn`: one call to a model, from `anonymizer.turn()`
+- `MaskedTurn`: one call to a model, from `anonymizer.turn()`; `value_counts` tells how many values of each type it masked
 - `StreamRestorer`: restores a stream, from `anonymizer.stream_restorer(mapping)`
 - `mask_known_values`: mask only what a mapping holds already
 - `leaked_tokens`: the tokens whose values a payload still holds
@@ -115,7 +115,7 @@ Everything `from polanon import ...` offers; `dir(polanon)` lists the same names
 
 ### Modules
 
-- `polanon.docs`: `extract_text`, `mask_file`, `mask_files`, `UnsupportedFileError`
+- `polanon.docs`: `extract_text`, `mask_file`, `mask_files`, `ocr_available`, `UnsupportedFileError`
 - `polanon.judge`: `OllamaJudge`, `RemoteJudge`
 - `polanon.keyfile`: `save_mapping`, `load_mapping`, `KeyFileError`
 - `polanon.policy`: `enabled_entities`, which reads types from a settings field

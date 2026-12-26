@@ -213,7 +213,7 @@ def test_a91_a_scan_is_logged_by_its_kind(ocr, tmp_path, caplog, monkeypatch):
     from polanon.docs import ocr as reader
     from tests.docs_files import pdf_lines, pdf_of
 
-    monkeypatch.setattr(reader, "is_available", lambda: ocr)
+    monkeypatch.setattr(reader, "ocr_available", lambda: ocr)
     monkeypatch.setattr(reader, "ocr_page", lambda page: "")
     path = tmp_path / f"skan_{MARKER}.pdf"
     # A scan OCR reads nothing on; or, without OCR, a scan beside a page of text.

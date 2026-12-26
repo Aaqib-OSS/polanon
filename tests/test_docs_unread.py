@@ -394,7 +394,7 @@ def tesseract(monkeypatch):
     fake = types.ModuleType("pytesseract")
     fake.image_to_string = lambda image, lang: seen.append(image.size) or f"skan {len(seen)}"
     monkeypatch.setitem(sys.modules, "pytesseract", fake)
-    monkeypatch.setattr(ocr, "is_available", lambda: True)
+    monkeypatch.setattr(ocr, "ocr_available", lambda: True)
     return seen
 
 
@@ -409,7 +409,7 @@ def test_a77_a_page_that_is_a_picture_is_marked_where_there_is_no_ocr(
     tmp_path, anonymizer, monkeypatch, caplog
 ):
     pytest.importorskip("pypdf")
-    monkeypatch.setattr(ocr, "is_available", lambda: False)
+    monkeypatch.setattr(ocr, "ocr_available", lambda: False)
     pdf_of(tmp_path / "a.pdf", pdf_lines((50, 700, "Umowa")), scans=2)
     with caplog.at_level(logging.WARNING):
         mask_file(tmp_path / "a.pdf", tmp_path / "a.txt", anonymizer)
