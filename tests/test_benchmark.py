@@ -113,11 +113,13 @@ def identifiers():
     return {name: run(guards, documents_of=name) for name in SETS if name != "core"}
 
 
-def test_the_sets_hold_every_document_of_the_folder_once():
-    names = [path.name for path in (SAMPLES / "identifiers").glob("*.txt")]
+@pytest.mark.parametrize("folder", ["identifiers", "documents"])
+def test_the_sets_hold_every_document_of_the_folder_once(folder):
+    names = [path.name for path in (SAMPLES / folder).glob("*.txt")]
+    assert names
     for name in names:
-        assert sum(belongs(name) for folder, belongs in SETS.values() if folder) == 1
-        load_gold(f"identifiers/{name}")
+        assert sum(belongs(name) for of, belongs in SETS.values() if of == folder) == 1
+        load_gold(f"{folder}/{name}")
 
 
 def test_every_labelled_number_and_foreign_address_is_masked_without_a_model(identifiers):
@@ -138,6 +140,26 @@ def test_the_documents_written_before_the_rules_are_masked_too(identifiers):
 def test_text_that_only_reads_like_identifiers_is_left_alone(identifiers):
     _, extra, _ = identifiers["plain"]
     assert extra == 0
+
+
+def test_papers_of_identity_foreign_addresses_and_companies_are_masked(identifiers):
+    totals, extra, _ = identifiers["documents"]
+    assert {name: score for name, score in totals.items() if score.right_type != score.gold} == {}
+    assert extra == 0
+
+
+def test_the_documents_of_another_author_are_masked_as_far_as_they_were(identifiers):
+    """Written without a look at the rules, which were not adjusted to them: 181 before R36."""
+    totals, extra, _ = identifiers["documents_blind"]
+    assert sum(score.gold for score in totals.values()) == 257
+    assert sum(score.masked for score in totals.values()) >= 215
+    assert extra <= 1
+
+
+def test_text_that_only_reads_like_documents_is_left_alone(identifiers):
+    """The one extra span is "WKR 604218", the shape of an identity card."""
+    _, extra, _ = identifiers["documents_plain"]
+    assert extra <= 1
 
 
 @needs_model

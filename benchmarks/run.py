@@ -24,8 +24,10 @@ benchmark. Nobody should quote these numbers as a general accuracy claim for any
 ``--set identifiers`` scores the documents of ``samples/identifiers`` instead: contract, customer
 and document numbers, case numbers, company registers and foreign addresses. ``blind`` is the part
 of them written before the rules and never used to adjust them, ``plain`` the text that reads like
-them and holds nothing to mask, where every span is an extra one. They are kept apart so that the
-numbers published for the first thirteen documents, Presidio's too, stay comparable.
+them and holds nothing to mask, where every span is an extra one. ``documents``,
+``documents_blind``, written by an author who did not see the rules, and ``documents_plain`` are the
+same for papers of identity, addresses abroad and the paperwork of companies. They are kept apart so
+that the numbers published for the first thirteen documents, Presidio's too, stay comparable.
 
 Usage:
     python benchmarks/run.py              # guards that need no model
@@ -33,7 +35,7 @@ Usage:
     python benchmarks/run.py --ner --markdown   # table ready to paste into the README
     python benchmarks/run.py --ner --paranoid   # the spaCy guard in mode="paranoid"
     python benchmarks/run.py --ner --institutions masked   # courts and offices masked too
-    python benchmarks/run.py --set identifiers   # or blind, plain: the numbers and addresses
+    python benchmarks/run.py --set identifiers   # or blind, plain, documents, ...
 """
 
 from __future__ import annotations
@@ -72,9 +74,20 @@ SETS: dict[str, tuple[str, Callable[[str], bool]]] = {
     ),
     "blind": ("identifiers", lambda name: name.startswith("blind_") and name not in _PLAIN),
     "plain": ("identifiers", lambda name: name in _PLAIN),
+    "documents": (
+        "documents",
+        lambda name: not name.startswith("slepy_") and name not in _PLAIN,
+    ),
+    "documents_blind": (
+        "documents",
+        lambda name: name.startswith("slepy_") and name not in _PLAIN,
+    ),
+    "documents_plain": ("documents", lambda name: name in _PLAIN),
 }
 #: Documents that hold nothing to mask.
-_PLAIN = frozenset({"zwykly_tekst.txt", "plain_text.txt", "blind_plain.txt"})
+_PLAIN = frozenset(
+    {"zwykly_tekst.txt", "plain_text.txt", "blind_plain.txt", "zwykle.txt", "slepy_zwykly.txt"}
+)
 
 #: How the configuration line names each value of ``--institutions``.
 INSTITUTIONS_SAID = {
