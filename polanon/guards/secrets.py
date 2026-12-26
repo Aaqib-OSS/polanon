@@ -85,6 +85,7 @@ _TAG = r"(?:</[A-Za-z][\w:.-]{{0,60}}[ \t]{{0,9}}>|<br[ \t]{{0,9}}/?>)"
 #: repeat went out in clear.
 _VALUE = (
     r"(?:\"(?P<dq>[^\"\n]{{1,200}})\"|'(?P<sq>[^'\n]{{1,200}})'"
+    r"|[„“«»](?P<pq>[^\"„“”«»\n]{{1,200}})[\"“”«»]"
     rf"|[\"']?(?P<bare>(?:(?!{_TAG})[^\s\"'{{stop}}]){{{{{{shortest}},}}}}?)[.,;)\]]?"
     rf"(?:(?={_TAG})|(?![^\s\"'{{stop}}])))"
 )
@@ -169,12 +170,21 @@ _ONE_WORD_SAID = re.compile(
     r"(?:(?P<said>[ \t]+brzmi(?:[ \t]+nast[ęe]puj[ąa]co)?[ \t]*:?)"
     r"|(?P<colon>(?:[ \t]+(?:to|jest|is))?[ \t]*:)|(?P<is>[ \t]+jest))"
     r"(?:(?<=:)[ \t]*\r?\n)?[ \t]*[\"'„“”]?(?P<value>[^\W\d_]{4,40})[\"'“”]?"
-    r"(?=[.,;!)]{0,2}[ \t]*(?:[\r\n<\"}]|\Z)|[.,;][ \t])"
+    r"(?=[.,;!)]{0,2}[ \t]*(?:[\r\n<\"}]|\Z)|[.,;][ \t]|(?(said)[ \t]+[-\u2013\u2014][ \t]|(?!)))"
+)
+#: The same in quotes, where it may be several words: "Hasło tymczasowe do konta to „zimowy sen”".
+_WORDS_SAID = re.compile(
+    r"(?i)(?<![A-Za-z0-9])(?P<label>has[łl](?:o|em)|password|passphrase)"
+    rf"(?P<between>(?:{_IN_BRACKETS})?{_WORD_BETWEEN}{{0,6}}?(?:{_IN_BRACKETS})?)"
+    r"(?:(?P<said>[ \t]+(?:to|jest|is|brzmi)(?:[ \t]+nast[ęe]puj[ąa]c[oey])?[ \t]*:?)"
+    r"|(?P<colon>[ \t]*:))(?:(?<=:)[ \t]*\r?\n)?[ \t]*[\"'„“«»]"
+    r"(?P<value>[^\W\d_]{2,30}(?:[ -][^\W\d_]{1,30}){1,9})[\"'“”«»]"
 )
 #: What a password opens and what kind it is, in the words between it and its value.
 _OF_AN_ACCOUNT = re.compile(
     r"(?i)(?<!\w)(?:kont(?:o|a|em)|panel[ua]?|poczt[ayę]|skrzynk[iaę]|system[ua]?|serwer[ua]?|sieci|wi-?fi"
-    r"|router[a]?|komputera|laptopa|telefonu|aplikacji|portalu|serwisu|platformy|sklepu|bazy|vpn"
+    r"|router[a]?|komputera|laptopa|tabletu|telefonu|drukarki|kamery|sejfu|alarmu"
+    r"|aplikacji|portalu|serwisu|platformy|sklepu|bazy|vpn"
     r"|crm|erp|ftp|ssh|bios|intranetu|banku|dysku|pliku|archiwum|logowania|u[żz]ytkowni(?:ka|czki)"
     r"|administratora|admina|klient(?:a|ki)|pracownika|go[śs]cia|dost[ęe]pu"
     r"|(?:tymczasow|jednorazow|startow|domy[śs]ln|pocz[ąa]tkow)(?:e|ym)"
@@ -194,6 +204,7 @@ _SAYS_OF_A_PASSWORD = re.compile(
     r"(?i)[^\W\d_]*(?:[nłtw]e|[sżcg]ze|[bmpr]e|[kg]ie|[ąe]ce|[aeiyąę]ć|jcie)"
     r"|(?:un|in)[a-z]*(?:ed|id|ct)|[a-z]+(?:ed|ing)"
     r"|has[łl][aoe]m?|passwords?|nazwisk[oa]|numer|pesel|telefon|e?mail|adres|login|username|imi[ęe]"
+    r"|brak|formularz|kontakt|link|za[łl][ąa]cznik|opcjonaln[ey]"
     r"|zmie[ńn]|wpisz|podaj|ustaw|patrz|zobacz|sprawd[źz]|zapytaj|wy[śs]lij|zapomnia[łl][ea]m"
     r"|instrukcja|poradnik|pomoc|minimum|maksimum|maximum|ci[ąa]g|[^\W\d_]*o[śs][ćc]|unknown|hidden"
     r"|secret|string|number|random|optional|default|missing|empty|expires?|strong|please|contact"
@@ -455,7 +466,7 @@ _MAY_BE_CODE = (_ASSIGNMENT, _NAMED_ASSIGNMENT, _SAID_AT_LENGTH)
 
 def _value_span(match: re.Match[str]) -> tuple[int, int]:
     """Return the extent of whichever value group took part in the match."""
-    for name in ("value", "dq", "sq", "tq", "bq", "cut", "bare"):
+    for name in ("value", "dq", "sq", "pq", "tq", "bq", "cut", "bare"):
         if name in match.re.groupindex and match.group(name) is not None:
             return match.span(name)
     return match.span()
@@ -476,8 +487,12 @@ def _keyed_credentials(text: str) -> Iterator[tuple[int, int]]:
                 yield start, end
 
 
-def _one_word_passwords(text: str) -> Iterator[tuple[int, int]]:
-    """The extent of every password a sentence gives as one word: "Hasło do konta brzmi: kotek"."""
+#: A phrase in quotes that names a button or a message: "Nie pamiętam hasła".
+_ABOUT_A_PASSWORD = re.compile(r"(?i)has[łl]|password|zmie[ńn]|wpisz|podaj")
+
+
+def _passwords_of_words(text: str) -> Iterator[tuple[int, int]]:
+    """The extent of every password without a digit that a sentence gives: "... brzmi: kotek"."""
     for match in _ONE_WORD_SAID.finditer(text):
         before = text[max(0, match.start() - 40) : match.start()]
         between = match["between"]
@@ -496,6 +511,16 @@ def _one_word_passwords(text: str) -> Iterator[tuple[int, int]]:
         if "\n" in text[match.end("between") : match.start("value")] and not value.islower():
             continue  # a heading on the next line
         yield match.span("value")
+    for match in _WORDS_SAID.finditer(text):
+        before = text[max(0, match.start() - 40) : match.start()]
+        between = match["between"]
+        someones = _OF_SOMEONE.search(before) is not None
+        if _OF_AN_ACCOUNT.search(between) is None and (between.strip() or not someones):
+            continue  # "Hasło naszej kampanii brzmi: „Razem dla rzeki”" is a slogan
+        if match["colon"] and not someones and _LABEL_STARTS.search(before) is None:
+            continue
+        if _ABOUT_A_PASSWORD.search(match["value"]) is None:
+            yield match.span("value")
 
 
 def _credentials_in_cells(text: str) -> Iterator[tuple[int, int]]:
@@ -576,7 +601,7 @@ class SecretsGuard(Guard):
         if not _may_name_a_credential(text):
             return spans
         spans.extend(
-            Span(start, end, "SECRET", 0.88, self.name) for start, end in _one_word_passwords(text)
+            Span(start, end, "SECRET", 0.88, self.name) for start, end in _passwords_of_words(text)
         )
         in_cells = [
             Span(start, end, "SECRET", 0.9, self.name)
