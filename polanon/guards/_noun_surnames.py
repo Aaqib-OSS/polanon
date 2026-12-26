@@ -36,11 +36,11 @@ SURNAMES = """
 """
 
 #: Forms of first names that a sentence far more often opens with as an ordinary word, folded: "Ale
-#: Żółw uciekł", "Dane Pisarz", "Any Kos". Beside them even a surname of the list settles nothing.
+#: Żółw uciekł", "Dane Pisarz", "MARKA KOZŁA". Beside them a surname of the list settles nothing.
 SELDOM_A_NAME = """
     age ago ale alone ani antonim any czeska czesku dane danie dano dany donate ide idzie inne inny
-    lesie line linie lino liny lubie luki marzenie maxima mie mile milo nadziei nadzieje nice nine
-    pole polo raise very wierze wita witka zoo zycie
+    lesie line linie lino liny lubie luki marka marzenie maxima mie mile milo nadziei nadzieje nice
+    nine pole polo raise very wierze wita witka zoo zycie
 """
 
 #: Plants that are first names, and plants of the list: "Malina Lipa" is a tea, not a person. The

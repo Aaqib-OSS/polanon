@@ -93,6 +93,8 @@ def test_a213_in_other_cases_orders_and_cells(text, names):
         "Kos Maja zadzwonił",
         "Ale Żółw uciekł",
         "Dane Pisarz",
+        "Marka Kozioł",
+        "MARKA KOZŁA",
         "Herbata Malina Lipa",
         "Inna Kawa",
         "Maks Żółwia",
