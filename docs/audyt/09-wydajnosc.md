@@ -41,6 +41,8 @@ pokrywa koszt A168.
 
 **Po R44** ([44-naprawy-r.md](44-naprawy-r.md)): zwykłe teksty w granicach szumu, 500 PESEL i cv+zalacznik wolniejsze o 1-4%; szczyt pamięci bez zmian.
 
+**Po R45** ([45-naprawy-s.md](45-naprawy-s.md)): czas w granicach szumu, szczyt pamięci identyczny; A159 zostaje.
+
 ## 1. Najważniejsze
 
 1. **400 znaków zawiesza maskowanie (A119).** Wzorzec współrzędnych po etykiecie „GPS” cofa się wykładniczo: każde
