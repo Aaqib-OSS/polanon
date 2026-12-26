@@ -118,8 +118,8 @@ well.
 |---|---|---:|---:|
 | `documents`, 3 documents, 189 values | no model | 121, 1, 1 | **189, 0, 0** |
 | | `pl_core_news_md` | 136, 6, 18 | **189, 0, 18** |
-| `documents_blind`, 3 documents, 257 values | no model | 181, 10, 1 | **215, 7, 1** |
-| | `pl_core_news_md` | 210, 13, 29 | **234, 7, 29** |
+| `documents_blind`, 3 documents, 257 values | no model | 181, 10, 1 | **216, 7, 1** |
+| | `pl_core_news_md` | 210, 13, 29 | **235, 7, 18** |
 | `documents_plain`, 2 documents, nothing to mask | no model | 0, 0, 2 | 0, 0, 1 |
 | | `pl_core_news_md` | 0, 0, 17 | 0, 0, 16 |
 
@@ -140,8 +140,8 @@ hold nothing to mask.
 |---|---|---:|---:|
 | `numbers`, 2 documents, 106 values | no model | 34, 3, 0 | **106, 0, 0** |
 | | `pl_core_news_md` | 41, 6, 10 | **106, 0, 10** |
-| `numbers_other`, 2 documents, 256 values | no model | 150, 12, 1 | **213, 4, 1** |
-| | `pl_core_news_md` | 168, 17, 22 | **227, 7, 23** |
+| `numbers_other`, 2 documents, 256 values | no model | 150, 12, 1 | **214, 4, 1** |
+| | `pl_core_news_md` | 168, 17, 22 | **228, 7, 23** |
 | `numbers_plain`, 2 documents, nothing to mask | no model | 0, 0, 3 | 0, 0, 3 |
 | | `pl_core_news_md` | 0, 0, 15 | 0, 0, 15 |
 
@@ -166,6 +166,31 @@ before them, so they are a regression check and no measure of what other texts g
 The extra ones are `"order_id": 600700800` and the like, nine digits a Polish phone may have. Had every
 name in "id" counted, `client_id`, `member_id`, `user_id` and `policy_id` among them, `keys_plain`
 would have 8. [`klucze_audytu.py`](klucze_audytu.py) counts the same for the results of an agent's tools.
+
+## Claims, cards, plates and streets without a number
+
+[`samples/papers/`](samples/papers/) holds four: claims, student and service cards, the PWZ of doctors,
+driving licences and land registers in groups, plates of Poland and of other countries, contracts in
+several formats, firms beside their NIP, REGON or KRS, and streets whose number is a word or that have none.
+Two of the four hold nothing to mask: versions, request ids, error codes, and the numbers of invoices and
+orders, which stay readable on purpose.
+
+| Set | Configuration | Before: masked, partial, extra | Now: masked, partial, extra |
+|---|---|---:|---:|
+| `papers`, 1 document, 98 values | no model | 16, 3, 0 | **98, 0, 0** |
+| | `pl_core_news_md` | 27, 14, 8 | **98, 0, 8** |
+| `papers_blind`, 1 document, 172 values | no model | 92, 1, 1 | **134, 0, 1** |
+| | `pl_core_news_md` | 121, 14, 16 | **162, 1, 16** |
+| `papers_plain`, 2 documents, nothing to mask | no model | 0, 0, 0 | 0, 0, 0 |
+| | `pl_core_news_md` | 0, 0, 23 | 0, 0, 23 |
+
+`papers` was written with the rules, so its 100% says nothing about other texts. `papers_blind` and one of
+the two without data were written by another language model that did not see the rules. Rules frozen before
+those were read masked **117** of the 172 values without a model and **146** with it, and that is the blind
+result. The rest came from reading what was missed, so the set is a regression check now. Before the
+scoring a few invented numbers in it were changed, because one stood inside another, and 15 numbers of
+invoices and orders were taken out of the values. Of the 38 it still misses without a model, 31 are names
+of people and towns in sentences.
 
 ## An AI agent's calls
 

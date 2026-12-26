@@ -29,6 +29,8 @@ them and holds nothing to mask, where every span is an extra one. ``documents``,
 same for papers of identity, addresses abroad and the paperwork of companies. ``numbers``,
 ``numbers_other``, by another author, and ``numbers_plain`` hold the numbers of patients,
 professions, cards, meters and contracts, and what other countries number people and companies by.
+``papers``, ``papers_blind``, by another author, and ``papers_plain`` hold claims, plates, licences,
+student cards, land registers and streets without a number, beside versions and invoices.
 ``keys`` holds customers and contracts under the names of their fields, and ``keys_plain`` what a
 program numbers.
 They are kept apart so that the numbers published for the first thirteen documents, Presidio's too,
@@ -91,6 +93,9 @@ SETS: dict[str, tuple[str, Callable[[str], bool]]] = {
     "numbers": ("numbers", lambda name: not name.startswith("obcy_") and name not in _PLAIN),
     "numbers_other": ("numbers", lambda name: name.startswith("obcy_") and name not in _PLAIN),
     "numbers_plain": ("numbers", lambda name: name in _PLAIN),
+    "papers": ("papers", lambda name: not name.startswith("slepy_") and name not in _PLAIN),
+    "papers_blind": ("papers", lambda name: name.startswith("slepy_") and name not in _PLAIN),
+    "papers_plain": ("papers", lambda name: name in _PLAIN),
     "keys": ("keys", lambda name: name not in _PLAIN),
     "keys_plain": ("keys", lambda name: name in _PLAIN),
 }
@@ -105,6 +110,8 @@ _PLAIN = frozenset(
         "niczyje.txt",
         "obcy_nic.txt",
         "klucze_techniczne.txt",
+        "slepy_pisma_nic.txt",
+        "pisma_niczyje.txt",
     }
 )
 

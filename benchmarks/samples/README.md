@@ -31,3 +31,8 @@ The patient was born in 1847, before the register began, so her PESEL belongs to
 countries, with addresses that have no postcode or stand in separate fields. The files named `obcy_`
 were written by another language model that did not see the rules. Everything in them
 is made up.
+
+`papers/` holds the numbers of claims, cards, doctors' licences, land registers and contracts, plates of
+several countries, and streets whose number is a word or that have none. `pisma_niczyje.txt` and
+`slepy_pisma_nic.txt` hold only text that reads like them. The files named `slepy_` were written by
+another language model that did not see the rules. Everything in them is made up.

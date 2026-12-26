@@ -113,7 +113,7 @@ def identifiers():
     return {name: run(guards, documents_of=name) for name in SETS if name != "core"}
 
 
-@pytest.mark.parametrize("folder", ["identifiers", "documents", "numbers", "keys"])
+@pytest.mark.parametrize("folder", ["identifiers", "documents", "numbers", "papers", "keys"])
 def test_the_sets_hold_every_document_of_the_folder_once(folder):
     names = [path.name for path in (SAMPLES / folder).glob("*.txt")]
     assert names
@@ -180,6 +180,27 @@ def test_text_that_only_reads_like_such_numbers_is_left_alone(identifiers):
     """The three were there before R48: a catalogue symbol "UK-50-116-3" and the word "alle"."""
     _, extra, _ = identifiers["numbers_plain"]
     assert extra <= 3
+
+
+def test_claims_plates_papers_and_streets_without_a_number_are_masked(identifiers):
+    totals, extra, _ = identifiers["papers"]
+    assert {name: score for name, score in totals.items() if score.masked != score.gold} == {}
+    assert extra == 0
+
+
+def test_the_papers_of_another_author_are_masked_as_far_as_they_were(identifiers):
+    """92 before R56 and 117 with rules written before the document was read; the rest came from
+    reading it. The one extra span is a Czech invoice's number with a REGON's check digit."""
+    totals, extra, _ = identifiers["papers_blind"]
+    assert sum(score.gold for score in totals.values()) == 172
+    assert sum(score.masked for score in totals.values()) >= 134
+    assert extra <= 1
+
+
+def test_technical_numbers_and_invoices_are_left_alone(identifiers):
+    """Versions, error codes, request ids, standards, invoices, orders and amounts."""
+    _, extra, _ = identifiers["papers_plain"]
+    assert extra == 0
 
 
 def test_customers_and_contracts_are_masked_under_their_keys_and_other_ids_are_not(identifiers):
