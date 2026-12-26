@@ -19,32 +19,20 @@ from polanon.guards._first_look import distinct_words, lowered
 from polanon.guards._labelled_numbers import (
     _CONTRACT_KIND,
     _NO,
+    _NOT_COUNTED,
     _NR,
+    _ONE,
     _SEP,
     _VALUE,
+    _YEARS,
     Found,
-    _is_a_number,
+    _is_somebodys,
 )
 
-#: Units and counted things after digits: "Licznik nr 1: 48213 kWh", "karta miejska: 12000 osób".
-_NOT_COUNTED = (
-    r"(?!\s?(?i:kwh|mwh|m3|m³|km|kg|szt|sztuk|os[óo]b|stron|punkt|pkt|razy|dni|wnios|posiadacz"
-    r"|people|users|items|points|pages|patients|st[üu]ck|personen|euro|z[łl]|pln|eur\b|usd|gbp|chf|wpis|znak|bajt"
-    r"|minut|godzin|miesi|cyfr)|\s?%)"
-)
 _NUMBER = _VALUE + _NOT_COUNTED
 _COLON = r"\s?:\s{0,3}"
 #: A few words between a number's name and its colon: "Nr licznika energii w lokalu: ".
 _ON = r"(?:(?:\s[^\W\d_]{1,20}){1,3}(?=\s?:))?"
-#: "2025", "2025/2026" and "03/2026" are when, not which.
-_YEARS = re.compile(
-    r"(?:(?:19|20)\d\d|0[1-9]|1[0-2])?(?:^|[/-])(?:19|20)\d\d|(?:19|20)\d\d[/-]\d\d"
-)
-
-
-def _is_somebodys(value: str) -> bool:
-    """Whether a value is a number somebody was given, not a year, a date or a school year."""
-    return _is_a_number(value) and _YEARS.fullmatch(value) is None
 
 
 def _digits(least: int) -> Callable[[str], bool]:
@@ -127,6 +115,34 @@ _FOREIGN_CUSTOMER = (
     rf"(?:no\b\.?|number)|z[äa]hlernummer|badge\s+{_NO}|library\s+card(?:\s+{_NO})?){_SEP}"
 )
 
+# ---------- customers and cases in a sentence ----------
+
+#: "Klient (nr 88120034)", "Pacjentka Ewa Lis (ID: 88120034)", "Klient ma numer 88120034". A phone
+#: may stand there as well, and is left to its own rule. "client (id 7)" is a program's.
+_SOMEBODY = r"(?:\s(?-i:[A-ZŁŚŻŹĆÓĄĘŃ])[^\W\d_]{1,20}(?:-[^\W\d_]{1,20})?){0,3}"
+_CUSTOMERS_ASIDE = (
+    rf"{_ONE}{_SOMEBODY},?\s?[(\[]\s?(?:{_NR}|id\b){_SEP}",
+    rf"(?:customer|member|patient|subscriber|student|employee){_SOMEBODY}\s?[(\[]\s?{_NO}{_SEP}",
+    rf"client{_SOMEBODY}\s?[(\[]\s?(?:no\b\.?|number){_SEP}",
+    rf"{_ONE}(?:,|\s+(?:ma|mia[łl]a?|posiada|otrzyma[łl]a?|dosta[łl]a?))\s+{_NR}{_SEP}",
+)
+_NO_PHONE = r"(?!(?:(?:\+|00)?48[ ]?)?[4-9]\d\d[ -]?\d{3}[ -]?\d{3}(?![ -]?\d))"
+#: "kod klienta: 88120034". What else has a code, a claim or an error, has it of its kind.
+_CODES = (
+    r"(?:kod|symbol)(?:u|em)?\s+(?:klient(?:a|ki)|abonent(?:a|ki)|pacjent(?:a|ki)|pracownika"
+    rf"|ubezpieczone(?:go|j)|cz[łl]onka)\b{_SEP}",
+    rf"(?:customer|patient|member|subscriber)\s+code\b{_SEP}",
+    rf"(?:customer|client|patient|member)\s+ref(?:erence)?\b\.?(?:\s+{_NO})?{_SEP}",
+)
+#: The number of a prosecutor's case: since 2016 with the unit's code, "4417-2.Ds.318.2025", and
+#: before it with a department, "2 Ds 145/24". "Ds." with a number and its year is one as well.
+_PROSECUTOR = (
+    r"(?<![\w.-])(?P<value>\d{4}-\d{1,2}\.Ds\.\d{1,6}\.\d{4}"
+    r"|(?:(?:\d{1,2}|[IVX]{1,5})\s)?Ds\.?\s?\d{1,6}[/.](?:20)?\d{2}"
+    # The register of investigations at a police station. Without a slash RSD is Serbia's dinar.
+    r"|RSD[ -]\d{1,6}/(?:20)?[0-3]\d)(?![\w/]|[.,]\d)"
+)
+
 # ---------- one country's shape each ----------
 
 _SIN = r"(?:SIN|(?i:social\s+insurance\s+number))\s?:?\s{0,2}"
@@ -148,6 +164,21 @@ def _rule(
 
 
 RULES: tuple[Rule, ...] = (
+    # --- customers and cases in a sentence ---
+    _rule(
+        "CUSTOMER_NUMBER",
+        "klien abonen pacjen customer client member patient subscriber student employee",
+        _after("|".join(_CUSTOMERS_ASIDE), _NO_PHONE + _NUMBER),
+        _is_somebodys,
+        r"[(\[]\s?(?:n|id|#)|,\s+n(?:r|umer)|[ałl]\s+n(?:r|umer)",
+    ),
+    _rule(
+        "CUSTOMER_NUMBER",
+        "kod symbol code ref",
+        _after("|".join(_CODES), _NUMBER),
+        _is_somebodys,
+    ),
+    _rule("CASE_NUMBER", "ds rsd", _PROSECUTOR, shape=r"ds\.?\s?\d|rsd[ -]\d"),
     # --- health and benefits ---
     _rule(
         "DOCUMENT_NUMBER",

@@ -15,21 +15,21 @@ from collections.abc import Iterator
 from polanon.guards._labelled_numbers import (
     _CONTRACT_KIND,
     _NO,
+    _NOT_COUNTED,
     _NR,
     _NUMMER,
     _OF_A_DAY,
     _SEP,
     Found,
+    _is_somebodys,
 )
 from polanon.guards._personal_numbers import (
     _COLON,
-    _NOT_COUNTED,
     _NUMBER,
     _ON,
     Rule,
     _after,
     _digits,
-    _is_somebodys,
     _rule,
     read,
 )

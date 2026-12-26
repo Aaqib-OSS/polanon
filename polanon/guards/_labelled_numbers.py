@@ -31,10 +31,32 @@ _SEP = rf"(?:\s+(?:to|{_IS}|ist|lautet)(?=\s))?\s{{0,3}}(?:[:#(\u2013\u2014-]\s{
 #: Whose the number is, before a colon: "Nr sprawy w kancelarii: ".
 _WHOSE = r"(?:(?:\s[^\W\d_]{1,20}){1,3}(?=\s{0,3}:))?"
 
+#: Units and counted things after digits: "Licznik nr 1: 48213 kWh", "karta miejska: 12000 osób".
+_NOT_COUNTED = (
+    r"(?!\s?(?i:kwh|mwh|m3|m³|km|kg|szt|sztuk|os[óo]b|stron|punkt|pkt|razy|dni|wnios|posiadacz"
+    r"|people|users|items|points|pages|patients|st[üu]ck|personen|euro|z[łl]|pln|eur\b|usd|gbp|chf|wpis|znak|bajt"
+    r"|minut|godzin|miesi|cyfr|linii|lines\b)|\s?%)"
+)
+#: What a group of digits after a number belongs to instead: "nr klienta 88120 15 maja", "nr umowy
+#: 44712 12:30", "nr klienta 88120 100 faktur".
+_NOT_A_GROUP = (
+    r"(?![ ]?(?:\d|r\b|rok)|:\d|\s?(?i:stycz|lut(?:y|ego)|mar(?:ca|zec)|kwie|maj|czerw"
+    r"|lip(?:ca|iec)|sierp|wrze[śs]|pa[źz]dz|listop|grud|jan(?:uar|\b)|feb|mar(?:ch|\b)|m[äa]rz|apr|may\b|jun|jul"
+    r"|aug|sep|oct|okt|nov|dec|dez|lat\b|ton\b|litr|faktur|zam[óo]wie|pozycj|rat\b"
+    r"|tys|mln|days|years|invoices|orders|(?:gr|cm|mm|gb|mb|ha|m2|m²|v|kv|kw)(?!\w)))"
+    + _NOT_COUNTED
+)
 #: A number of letters, digits and signs. It goes on through its signs, so a part is never taken
-#: for the whole, and ends before the dot of a sentence. Digits may stand in groups, "4471 2290".
+#: for the whole, and ends before the dot of a sentence. Digits may stand in groups, "4471 2290",
+#: and in uneven ones, "12345 678", "881 200 34", when nothing after them says they count something.
 _VALUE = (
-    r"(?P<value>\d{2,4}(?:[ ]{1,3}\d{3,4}){1,6}(?![ ]?(?:\d|r\b|rok))"
+    r"(?P<value>\d{5,7}(?:[ ](?!(?:19|20)\d\d\b)\d{3,5}){1,2}"
+    + _NOT_A_GROUP
+    # Two digits alone are as often a count, so nothing may come after them.
+    + r"|\d{5,7}(?:[ ]\d{3})?[ ]\d\d(?=\s*\Z|[ ]?[\n)\]]|[.,;](?:\s|\Z))"
+    + r"|(?=(?:\d[ ]?){5})\d{2,4}(?:[ ]\d{2,4}){1,6}"
+    + _NOT_A_GROUP
+    + r"|\d{2,4}(?:[ ]{1,3}\d{3,4}){1,6}(?![ ]?(?:\d|r\b|rok))"
     r"|[A-Za-z0-9]{1,24}(?:[/._-][A-Za-z0-9]{1,24}){0,7})"
     r"(?![\w/]|[._-]\w|,\d|\s?(?:zł|pln|eur|usd|gbp|[€$£%])(?!\w))"
 )
@@ -42,7 +64,7 @@ _FEWEST_DIGITS = 4
 #: And an amount, "contract number 12.50".
 _YEAR_OR_DATE = re.compile(
     r"(?:19|20)\d\d|\d+\.\d\d|\d{1,2}[./-]\d{1,2}[./-](?:\d\d){1,2}|(?:19|20)\d\d[./-]\d{1,2}[./-]\d{1,2}"
-    r"|\d{1,2}[./-](?:19|20)\d\d(?=r\b)"
+    r"|\d{1,2}[./-](?:19|20)\d\d(?=r\b)|\d{1,2} \d{1,2} (?:19|20)\d\d"
 )
 
 
@@ -50,6 +72,17 @@ def _is_a_number(value: str) -> bool:
     """Whether a value after a label is a number somebody gave, not a year, a date or a count."""
     fewest = _FEWEST_DIGITS + value.isdigit()
     return sum(map(str.isdigit, value)) >= fewest and _YEAR_OR_DATE.fullmatch(value) is None
+
+
+#: "2025", "2025/2026" and "03/2026" are when, not which.
+_YEARS = re.compile(
+    r"(?:(?:19|20)\d\d|0[1-9]|1[0-2])?(?:^|[/-])(?:19|20)\d\d|(?:19|20)\d\d[/-]\d\d"
+)
+
+
+def _is_somebodys(value: str) -> bool:
+    """Whether a value is a number somebody was given, not a year, a date or a school year."""
+    return _is_a_number(value) and _YEARS.fullmatch(value) is None
 
 
 #: What a database numbers its rows by: "8c1f0e2a-4b6d-4f0e-9a3c-5b7d9e1f2a3b".
@@ -76,9 +109,21 @@ _CONTRACT_KIND = (
     r"|(?:najm|dzier[żz]aw|zleceni|kredyt|po[żz]yczk|leasing|ubezpiecze|hipoteczn|got[óo]wkow"
     r"|konsumenck|sprzeda[żz]|kupn|abonenck|abonamentow|ramow|przedwst[ęe]pn|deweloperski|wsp[óo][łl]prac"
     r"|darowizn|rachunk|bankow|serwisow|dostaw|us[łl]ug|[śs]wiadczeni|licencyjn|inwestycyjn"
-    r"|turystyczn|mieszkaniow|lokal|mieszkani|powierzeni|przetwarzani|zawart|komunikacyjn|um[oó]w)"
+    r"|turystyczn|mieszkaniow|lokal|mieszkani|powierzeni|przetwarzani|zawart|komunikacyjn|um[oó]w"
+    r"|telekomunikacyjn|internet|telewizyjn|telefoniczn|kom[óo]rkow|mobiln|elektroniczn|drog[ąa]"
+    r"|medyczn|zdrowotn|opiek|energi|elektryczn|gaz|paliw|odprowadz|odbi[óo]r|ciep[łl]|wod[yęa]|[śs]ciek|odpad|wyw[óo]z"
+    r"|dost[ęe]p|dostarcz|kompleksow|robot|budowlan|remont|prowadzeni|kart[ęy]\s+kredytow"
+    r"|u[żz]ytkow|zachowani|poufno|wsp[óo][łl]dzia[łl]|ochron|monitoring|sprz[ąa]tani|szkoleni"
+    r"|edukacyjn|ksi[ęe]gow|prawn|doradcz|transportow|przew[óo]z|magazynow)"
     r"[^\W\d_]{0,8}))"
 )
+#: "Moja umowa ma numer", "polisie nadano nr", "umowa została zarejestrowana pod numerem".
+_HAS = (
+    r"(?:\s+(?:(?:ma|mia[łl]a|posiada|nosi|otrzyma[łl]a|dosta[łl]a)|nadano"
+    r"|(?:(?:zosta[łl]a|jest)\s+)?(?:zarejestrowan|wpisan|prowadzon|widniej)\w{1,2}\s+pod))?"
+)
+#: "polisa mieszkaniowa seria AB numer 1200456".
+_OF_A_SERIES = r"(?:,?\s+seri[aięy]\s+[A-Z]{1,4}(?=[\s,]))?"
 #: When it was signed, which may stand between: "Umowa najmu z dnia 3 maja 2026 r. nr".
 _MONTH = r"[^\W\d_]{3,12}"
 _OF_A_DAY = (
@@ -87,24 +132,33 @@ _OF_A_DAY = (
     r"(?:\s?(?:r\.|roku))?"
 )
 _CONTRACTS = (
-    rf"{_CONTRACT}{_CONTRACT_KIND}{{0,5}}(?:,?\s+{_OF_A_DAY},?)?\s+(?:o\s+)?{_NR}{_SEP}",
+    rf"{_CONTRACT}{_CONTRACT_KIND}{{0,8}}(?:,?\s+{_OF_A_DAY},?)?{_OF_A_SERIES}{_HAS},?\s+(?:o\s+)?{_NR}{_SEP}",
     rf"{_NR}\s+(?:umowy|um[oó]w|aneksu|polisy){_CONTRACT_KIND}{{0,4}}{_WHOSE}{_SEP}",
+    # A social insurance number is a PESEL.
+    rf"{_NR}\s+ubezpieczenia{_SEP}(?!\d{{11}}(?!\d))",
     rf"(?:contract|agreement|policy|lease|loan)\s+{_NO}{_SEP}",
+    r"(?:contract|agreement|policy|lease|loan)\s+(?:has|got|with|under)\s+(?:(?:the|a)\s+)?"
+    rf"(?:no\b\.?|number|nr\b\.?){_SEP}",
     rf"(?:vertrags|policen|versicherungsschein|darlehens){_NUMMER}{_SEP}",
 )
 
 # ---------- customers, patients, members ----------
 
 _CUSTOMER = (
-    r"(?:klient(?:a|ki|em)?|abonent(?:a|ki)?|pacjent(?:a|ki)?|ubezpieczon(?:ego|ej)"
+    r"(?:klient(?:a|ki|em|[óo]w|ek)?|abonent(?:a|ki|[óo]w)?|pacjent(?:a|ki|[óo]w|ek)?"
+    r"|ubezpieczon(?:ego|ej|ych)"
     r"|cz[łl]onk(?:a|owski)|albumu|indeksu|pracownika|studenta|ucznia|najemcy|p[łl]atnika"
     r"|[śs]wiadczeniobiorcy|kartoteki(?:\s+pacjent(?:a|ki))?|historii\s+choroby|szkody|roszczenia"
     r"|ppe|punktu\s+poboru)"
 )
+#: One of them in a sentence: "Klientka", "pacjentowi", "klienci".
+_ONE = (
+    r"(?:(?:klient|abonent|pacjent)(?:k[aięeą]|a|em|owi|ce|[óo]w|om|ami)?|klienci|abonenci"
+    r"|pacjenci)"
+)
 _CUSTOMERS = (
     rf"(?:{_NR}|id|identyfikator(?:a|em)?)\s+(?:ewidencyjny\s+)?{_CUSTOMER}\b{_WHOSE}{_SEP}",
-    r"(?:klient|abonent|pacjent)(?:k[aięeą]|a|em|owi|ce)?"
-    rf"\s+(?:(?:o\s+)?{_NR}|id\b){_SEP}",
+    rf"{_ONE}\s+(?:(?:o\s+)?{_NR}|id\b){_SEP}",
     r"(?:customer|client|member(?:ship)?|patient|subscriber|student|employee|claim|insured)\s+"
     rf"{_NO}{_SEP}",
     rf"(?:kunden|mitglieds|patienten|versicherten|versicherungs|personal|schaden|matrikel){_NUMMER}{_SEP}",
@@ -196,15 +250,6 @@ _CASES = (
 _GERMAN_CASE = (
     r"(?P<value>(?:[IVX]{1,5}|\d{1,4})\s[A-Z][A-Za-z]{0,3}\s\d{1,6}/\d{2}(?:\d{2})?)(?![\w/])"
 )
-#: The number of a prosecutor's case: since 2016 with the unit's code, "4417-2.Ds.318.2025", and
-#: before it with a department, "2 Ds 145/24". "Ds." with a number and its year is one as well.
-_PROSECUTOR = (
-    r"(?<![\w.-])(?P<value>\d{4}-\d{1,2}\.Ds\.\d{1,6}\.\d{4}"
-    r"|(?:(?:\d{1,2}|[IVX]{1,5})\s)?Ds\.?\s?\d{1,6}[/.](?:20)?\d{2}"
-    # The register of investigations at a police station. Without a slash RSD is Serbia's dinar.
-    r"|RSD[ -]\d{1,6}/(?:20)?[0-3]\d)(?![\w/]|[.,]\d)"
-)
-
 # ---------- vehicles, tax numbers, registers ----------
 
 _VIN_LABEL = (
@@ -264,13 +309,13 @@ RULES: tuple[_Rule, ...] = (
     _rule(
         "CONTRACT_NUMBER",
         "umow umów umó aneks polis contract agreement policy lease loan vertrag policen schein"
-        " darleh",
+        " darleh ubezpiecz",
         _after(_CONTRACTS, _VALUE),
         _is_a_number,
     ),
     _rule(
         "CUSTOMER_NUMBER",
-        "klient abonent pacjent ubezpieczon członk czlonk albumu indeksu pracownika studenta ucznia"
+        "klien abonen pacjen ubezpieczon członk czlonk albumu indeksu pracownika studenta ucznia"
         " najemcy płatnika platnika świadczeniobiorcy swiadczeniobiorcy kartoteki choroby szkody"
         " roszczenia ppe poboru customer client member patient subscriber student employee claim"
         " insured kunden mitglied versicher personal schaden matrikel",
@@ -284,8 +329,11 @@ RULES: tuple[_Rule, ...] = (
     ),
     _rule(
         "DOCUMENT_NUMBER",
-        "rejestracyjn",
-        _after((rf"dow[oó]d(?:u|em|zie)?\s+rejestracyjn\w{{1,3}}{_SERIES}{_SEP}",), _SERIES_VALUE),
+        "rejestracyjn rej.",
+        _after(
+            (rf"dow(?:[oó]d(?:u|em|zie)?|\.)\s?(?:rejestracyjn\w{{1,3}}|rej\.){_SERIES}{_SEP}",),
+            _SERIES_VALUE,
+        ),
     ),
     _rule(
         "DOCUMENT_NUMBER",
@@ -358,7 +406,6 @@ RULES: tuple[_Rule, ...] = (
         _is_a_document,
     ),
     _rule("CASE_NUMBER", "krs", _REGISTER_CASE),
-    _rule("CASE_NUMBER", "ds rsd", _PROSECUTOR),
     _rule(
         "CASE_NUMBER",
         "sprawy postępowa postepowa dochodze śledztw sledztw case docket",
@@ -523,6 +570,26 @@ def _registers_together(text: str) -> Iterator[Found]:
             yield name, *match.span("value")
 
 
+#: Kinds of which a sentence names several after one label.
+_LISTED = frozenset({"CONTRACT_NUMBER", "CUSTOMER_NUMBER"})
+_AND_ANOTHER = re.compile(
+    rf"(?i:,\s?|\s(?:i|oraz|and|und|&)\s(?:{_NR}\s)?)" + _VALUE + _NOT_COUNTED
+)
+
+
+def _shape(value: str) -> str:
+    return re.sub(r"[^\W\d_]", "A", re.sub(r"\d", "9", value))
+
+
+def _others(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
+    """Yield the numbers written after one as it is: "umowy nr 4471229018 i 4471229019"."""
+    shape = _shape(text[start:end])
+    match = _AND_ANOTHER.match(text, end)
+    while match is not None and _shape(match["value"]) == shape and _is_somebodys(match["value"]):
+        yield match.span("value")
+        match = _AND_ANOTHER.match(text, match.end("value"))
+
+
 def labelled_numbers(text: str, enabled: set[str]) -> Iterator[Found]:
     """Yield every number of an enabled type that the words before it name."""
     words = distinct_words(text)
@@ -538,6 +605,9 @@ def labelled_numbers(text: str, enabled: set[str]) -> Iterator[Found]:
             group = "us" if match.re.groupindex.get("us") and match["us"] else "value"
             if check is None or check(match[group]):
                 yield kind, *match.span(group)
+                if kind in _LISTED:
+                    for other in _others(text, *match.span(group)):
+                        yield kind, *other
     if "KRS" in enabled and "000" in text:
         yield from _krs_numbers(text)
     yield from (found for found in _registers_together(text) if found[0] in enabled)

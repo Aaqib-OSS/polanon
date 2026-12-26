@@ -78,9 +78,10 @@ _KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "CUSTOMER_NUMBER",
         re.compile(
             r"(?:nr|numer)(?:ewidencyjn|klient|pracownik|pacjent|abonent|licznik|szkody|roszczenia)"
+            r"|^(?:kod|symbol)(?:klienta|abonenta|pacjenta|pracownika)$|^customercode$"
         ),
     ),
-    ("CONTRACT_NUMBER", re.compile(r"(?:nr|numer)(?:umowy|polisy)")),
+    ("CONTRACT_NUMBER", re.compile(r"(?:nr|numer)(?:umowy|polisy|ubezpieczenia$)")),
     (
         "CUSTOMER_NUMBER",
         re.compile(
