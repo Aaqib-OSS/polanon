@@ -240,13 +240,14 @@ class GatewayConfig:
     unsupported: Literal["refuse", "drop", "pass"] = "refuse"
     max_body: int = 10 * 1024 * 1024
     timeout: float = 600.0
-    max_calls: int = 100
-    request_timeout: float = 60.0
     pii_map: bool = False
     workers: int = 1
     cors_origins: tuple[str, ...] = ()
     extension_token: str | None = field(default=None, repr=False)
+    # What came after 0.5.2 goes last: the fields are the arguments of a positional call too.
     pass_headers: tuple[str, ...] = ()
+    max_calls: int = 100
+    request_timeout: float = 60.0
 
     def __post_init__(self) -> None:
         """Refuse workers fewer than one, an origin no browser sends, a token no client can send.
