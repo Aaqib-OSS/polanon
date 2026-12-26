@@ -501,7 +501,8 @@ def _story(root: Any, touch: Callable[[], None], done: set[Any]) -> Iterator[Seg
 
     A paragraph is its own runs only: a text box anchored in one of them holds paragraphs of its
     own, which come after it. A value written one character in a cell, as in the boxes of a form, is
-    one segment, in the paragraph of its first box.
+    one segment, in the paragraph of its first box. The cells of a row have tabs between them, so
+    that a surname or a town is read under the heading of its column.
     """
     segments: list[Segment] = []
     #: The place of each paragraph's own text among them.
@@ -510,14 +511,62 @@ def _story(root: Any, touch: Callable[[], None], done: set[Any]) -> Iterator[Seg
         if paragraph is not None:
             places[paragraph] = len(segments)
         segments.append(segment)
+    paragraphs = set(places.values())
     for row in root.iter(_W + "tr"):
         _join_boxes(row, segments, places)
+        _in_columns(row, segments, places, paragraphs)
     yield from segments
+
+
+def _cells_of(row: Any) -> list[Any]:
+    """The cells of a table row, without those of a table inside one of them."""
+    return [tc for tc in row.iter(_W + "tc") if next(tc.iterancestors(_W + "tr")) is row]
+
+
+def _in_columns(
+    row: Any, segments: list[Segment], places: dict[Any, int], paragraphs: set[int]
+) -> None:
+    """Put the cells of a table row on one line, with a tab after each but the last.
+
+    A row that is a table of its own, with several paragraphs in a cell, sets two parties to a
+    contract side by side: it has no headings, and its lines are read as they stand.
+    """
+    cells = _cells_of(row)
+    held = [[places[p] for p in cell.iter(_W + "p")] for cell in cells]
+    if len(cells) < 2 or not all(held) or next(row.iter(_W + "tbl"), None) is not None:
+        return
+    # What a paragraph keeps beside its text, a field's code, stands after it and before the next.
+    last = held[-1][-1] + 1
+    while last < len(segments) and last not in paragraphs:
+        last += 1
+    starts = [cell[0] for cell in held]
+    parts = [segments[start:end] for start, end in zip(starts, [*starts[1:], last], strict=True)]
+    filled = [[part for part in cell if part.text.strip()] for cell in parts]
+    if max(map(len, filled)) > 1 and not any(
+        next(row.itersiblings(_W + "tr", preceding=above), None) is not None
+        for above in (True, False)
+    ):
+        return
+    for cell, inside, full in zip(cells, parts, filled, strict=True):
+        for part in inside:
+            part.end = " | " if any(part is one for one in full[:-1]) else ""
+            for run in part.runs:
+                if run.write is None and run.text == "\n":
+                    run.text = " "
+        inside[-1].end = "\t" * _columns(cell)
+    parts[-1][-1].end = "\n"
+
+
+def _columns(cell: Any) -> int:
+    """How many columns a cell takes. Word makes no more than 63, and a file may claim any."""
+    span = cell.find(f"{_W}tcPr/{_W}gridSpan")
+    value = "" if span is None else span.get(_W + "val", "")
+    return min(int(value), 63) if value.isascii() and value.isdigit() and int(value) else 1
 
 
 def _join_boxes(row: Any, segments: list[Segment], places: dict[Any, int]) -> None:
     """Move the characters a table row holds one in a cell into the segment of the first."""
-    cells = [tc for tc in row.iter(_W + "tc") if next(tc.iterancestors(_W + "tr")) is row]
+    cells = _cells_of(row)
     if len(cells) < 3:
         return
     held = [[places[p] for p in cell.iter(_W + "p") if segments[places[p]].text] for cell in cells]
