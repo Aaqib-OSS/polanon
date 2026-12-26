@@ -1,9 +1,9 @@
 # Raport końcowy audytu polanon 0.5.2
 
-Stan na 25 grudnia 2026: `main` = `v0.5.2` (`014bdbc`), gałąź `audyt/0.5.2`. Wszystkie dane w próbach są zmyślone.
+Stan na 26 grudnia 2026: `main` = `v0.5.2` (`014bdbc`), gałąź `audyt/0.5.2`. Wszystkie dane w próbach są zmyślone.
 
 **Części 1-11 opisują stan po R13.** Rundy R14-R17 dopisuje [część 12](#12-druga-partia-r14-r16), R18-R23
-[część 13](#13-trzecia-partia-r18-r23), a R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35): to w niej jest hierarchia A/B/C na dziś. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
+[część 13](#13-trzecia-partia-r18-r23), R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35), a R29-R34 [część 15](#15-piąta-partia-r29-r34): to w niej jest hierarchia A/B/C na dziś. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
 
 ## 1. Streszczenie
 
@@ -462,3 +462,68 @@ Po R30: 6095 testów przeszło, 1 pominięty, pokrycie 98%, `ruff` i `mypy` czys
 - Prawdziwych dostawców, modeli i `tesseract`.
 - Zbiorów zewnętrznych, FastPDN, mutantów oraz Pythona 3.11 i 3.13.
 - Części pamięciowych `strumien`, `bramka` i `niezmienniki`; pełna lista w [28-weryfikacja4.md](28-weryfikacja4.md).
+
+## 15. Piąta partia (R29-R34)
+
+Stan na dziś, po niezależnej weryfikacji: [34-weryfikacja5.md](34-weryfikacja5.md). **Ta część zastępuje listy otwartych pozycji i kolejność wydań z części wcześniejszych.**
+
+### Hierarchia na dziś `[policzone]`
+
+Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md), 261 pozycji:
+
+| | A | B | C | Razem |
+|---|---|---|---|---|
+| Wszystkie | 27 | 102 | 132 | 261 |
+| Otwarte | **0** | **11** | **45** | 56 |
+
+Zero otwartych A znaczy: żaden opisany zapis tej wagi już nie przecieka. Nie znaczy, że nie ma innych zapisów. Pozycje naprawione tylko w części, na przykład A18 i A22, są liczone jako zamknięte.
+
+### Co zamknięte
+
+| Runda | Pozycje i sha | Co zmienia dla użytkownika |
+|---|---|---|
+| [R29](29-ulepszenia-wydajnosc.md) | A168, A122, A123, A159, A124 i A154 (w części): `1c05903` | nazwiska nie zostają w pamięci spaCy; ok. 220 MB mniej RAM przy długim tekście; reguły szybsze o 8-15% na tekstach od 5 KB |
+| [R30](30-ulepszenia-jakosc.md) | A222-A227: `e85c5d2` | numery umów, klientów i dokumentów, adresy zagraniczne; trzy nowe typy domyślnie włączone |
+| [R31](31-ulepszenia-dokumentacja.md) | A232-A235 i A238 (opis): `3f49e1b`, `5428fb3` | pełne tabele opcji i typów, błędy mówią, co zrobić |
+| [R32](32-ulepszenia-ci.md) | A109-A114, A118: `508edf3`; A239, A240: `7b95ba1` | nic nie wychodzi do PyPI przed testami |
+| [R33](33-ulepszenia-api.md) | A243: `1b76d10`; A244-A249: `8500229` | `mask` i `restore` jednym wywołaniem, wywołania z 0.5.2 działają |
+
+### Co zostaje, waga B
+
+| ID | Co | Uwaga |
+|---|---|---|
+| A261 | kwadratowy czas reguły prawa jazdy, 32 KB to 4 s | **zrobić przed wydaniem**, mała zmiana |
+| A260 | średnik na końcu wiersza CSV odsłania nazwisko i miasto | **zrobić przed wydaniem** |
+| A255, A228 | częste zapisy numerów klienta i umowy, także pod kluczem w JSON-ie i w tabeli | zmierzyć nadmiar na agencie |
+| A236 | literówka w `enabled_entities` po cichu wyłącza typ | decyzja właściciela: ostrzeżenie |
+| A197, A213 | rzadsze zapisy w znacznikach i SQL; „Maja Żółw” bez modelu | |
+| A30 | czas rośnie kwadratowo z liczbą osób | 2000 osób: 7 s w R03, 15-16 s w R34 na obciążonej maszynie |
+| A105, A106, A108 | luki w testach, które wykazały mutanty | mutantów nie powtórzono |
+
+### Co zostaje, waga C
+
+- **Powstały w tej partii:** A253 i A254 (zbędne maski z R30, „Witam, NIP ...” to firma), A259 (kopia strażnika w trakcie czytania, R29).
+- Wykrywanie: A19, A20, A24-A27, A198-A202, A214-A217, A229-A231, A256, A257.
+- Rdzeń, indeks i czas: A03, A36, A37, A63, A125, A218-A221, A258.
+- API, wiersz poleceń i paczka: A05-A07, A237, A242, A250-A252.
+- Testy i opis: A107, A115-A117.
+
+### Ryzyka przed wydaniem
+
+1. **CI nie zostało uruchomione.** Zmiany w workflowach działają dopiero po `push`; Windows z pełnym zestawem dodatków pójdzie pierwszy raz.
+2. **Nadmiar na zwykłych tekstach nie jest zmierzony.** Zestawy kontrolne są małe i mają tego samego autora co reguły; A253 przeszło przez nie niezauważone.
+3. **Prawdziwe pliki i usługi:** kopie w Wordzie i Excelu, dostawcy, `tesseract`, FastPDN, zbiory zewnętrzne. Żadnego nie sprawdzono.
+4. **Zgodność:** nowe typy maskują więcej, a własny strażnik z typem `NR_UMOWY`, `NR_KLIENTA` lub `NR_DOKUMENTU` zostanie odrzucony.
+
+### Proponowana kolejność
+
+| Krok | Zawartość |
+|---|---|
+| pull request | ta gałąź; poczekać na zielone CI, zwłaszcza Windows |
+| przed `0.6.0` | A261, A260, A253, A254; ręcznie otwarte kopie DOCX i XLSX |
+| `0.6.0` | cała gałąź; drugi numer, bo zmienia zachowanie i odrzuca część plików i ustawień |
+| `0.6.x` | A255, A228, A236, A105, A106, potem reszta C |
+
+### Poprzeczka
+
+Po R34: 6232 testy przeszły, 1 pominięty, pokrycie 98%, `ruff` i `mypy` czyste. `main` = `v0.5.2`, bez nowych tagów, wersji nie podniesiono.
