@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from polanon._canonical import canonical
 from polanon._detection import detect
 from polanon._inflection import CASE_NAMES, case_of, inflected, surname_cases
-from polanon._known_parts import form_keys, is_login_of, known_parts, logins_of, person_parts
+from polanon._known_parts import form_keys, known_parts, login_owners, logins_of, person_parts
 from polanon._matching import (
     CASED_TOKEN_RE,
     TOKEN_RE,
@@ -127,6 +127,11 @@ class _TokenAllocator:
         self._persons: list[tuple[str, str]] = []
         #: The people the text being masked names, before all of them have tokens.
         self._expected: list[str] = []
+        #: A key of a surname's form -> the people of `_persons`, by place, and of `_expected`
+        #: whose surname gives it. Filled in at the first surname written alone, see `_surname`.
+        self._by_surname: dict[tuple[str, str], list[int]] = {}
+        self._indexed = 0
+        self._expected_by_surname: dict[tuple[str, str], list[int]] | None = None
         self._pseudonyms = pseudonyms
         self._taken = (
             None if pseudonyms is None else owner_lookup(pseudonyms, self._mapping, type_of)
@@ -219,7 +224,8 @@ class _TokenAllocator:
         A surname written before the person's whole name then finds the person; see
         :meth:`_surname`.
         """
-        self._expected = list(values)
+        self._expected = list(dict.fromkeys(values))
+        self._expected_by_surname = None
 
     def _surname(self, value: str, entity_type: str, keys: list[tuple[str, str]]) -> str | None:
         """Return the token of the one person whose surname `value` is, with its case, or None.
@@ -235,9 +241,7 @@ class _TokenAllocator:
         # its canonical form, or the second masking of a text would find two people in it.
         people = {canonical(self._mapping[token], entity_type) for token in holders}
         named_later: dict[str, str] = {}  # the canonical form of a person not known yet -> name
-        for name in self._expected:
-            if not self._gives(name, keys):
-                continue
+        for name in self._expected_with(keys):
             token = self._known_token(name)
             if token is None:
                 named_later.setdefault(canonical(name, entity_type), name)
@@ -253,20 +257,33 @@ class _TokenAllocator:
         return _surname_token(*next(iter(holders.items())))
 
     def _holders(self, keys: list[tuple[str, str]]) -> dict[str, list[str | None]]:
-        """Return the people known so far whose surname gives a form with one of `keys`."""
+        """Return the people known so far whose surname gives a form with one of `keys`.
+
+        Looked up by the forms: trying every person on every surname made a list of 2000 people
+        and their surnames take seconds.
+        """
+        for place in range(self._indexed, len(self._persons)):
+            for key in surname_cases(self._persons[place][1]):
+                self._by_surname.setdefault(key, []).append(place)
+        self._indexed = len(self._persons)
         holders: dict[str, list[str | None]] = {}
-        for token, value in self._persons:
+        for place in sorted({place for key in keys for place in self._by_surname.get(key, ())}):
+            token, value = self._persons[place]
             forms = surname_cases(value)
-            cases = [case for key in keys for case in forms.get(key, ())]
-            if cases:
-                holders[token] = list(dict.fromkeys(cases))
+            holders[token] = list(
+                dict.fromkeys(case for key in keys for case in forms.get(key, ()))
+            )
         return holders
 
-    @staticmethod
-    def _gives(name: str, keys: list[tuple[str, str]]) -> bool:
-        """Return whether the surname of the person `name` gives a form with one of `keys`."""
-        forms = surname_cases(name)
-        return any(key in forms for key in keys)
+    def _expected_with(self, keys: list[tuple[str, str]]) -> list[str]:
+        """Return the people the text names whose surname gives a form with one of `keys`."""
+        if self._expected_by_surname is None:
+            self._expected_by_surname = {}
+            for place, name in enumerate(self._expected):
+                for key in surname_cases(name):
+                    self._expected_by_surname.setdefault(key, []).append(place)
+        places = {place for key in keys for place in self._expected_by_surname.get(key, ())}
+        return [self._expected[place] for place in sorted(places)]
 
     def _known_token(self, name: str) -> str | None:
         """Return the token of the person `name` if the conversation knows them, or None."""
@@ -473,8 +490,7 @@ def _values_with_parts(
             forms.setdefault(key, whose)
         for key in opening_keys:
             opening.setdefault(key, whose)
-    for login in logins_of(text, [(name, "PERSON") for name in people]):
-        values += [(login, whose) for name, whose in people.items() if is_login_of(login, name)][:1]
+    values += login_owners(text, people)
     return values, forms, opening
 
 

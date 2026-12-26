@@ -22,7 +22,7 @@ wysłałem ofertę". The goat "Kozła" opening a sentence goes as Kozieł's geni
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from functools import lru_cache
 
 from polanon import _inflection
@@ -250,6 +250,7 @@ _LOGIN = re.compile(r"(?<![\w.-])[a-z0-9ąćęłńóśźż][a-z0-9ąćęłńóś
 #: as a login.
 _LOGIN_BEFORE = re.compile(r"(?:[a-z]{1,2}[._-]?)?")
 _LOGIN_AFTER = re.compile(r"(?:[._-][a-z]{1,2})?\d*")
+_NO_LETTER = re.compile(r"[^a-z]")
 
 
 def logins_of(text: str, values: Iterable[tuple[str, str]]) -> list[str]:
@@ -266,25 +267,47 @@ def logins_of(text: str, values: Iterable[tuple[str, str]]) -> list[str]:
         text: the text being masked.
         values: the known values as ``(value, entity_type)``, the parts of names among them.
     """
-    surnames = {
-        fold(value.lower())
-        for value, entity_type in values
-        if entity_type == "PERSON" and _gives_logins(value)
-    }
+    people = {value: "" for value, entity_type in values if entity_type == "PERSON"}
+    return [login for login, _ in login_owners(text, people)]
+
+
+def login_owners(text: str, people: Mapping[str, str]) -> list[tuple[str, str]]:
+    """Return the logins of `text`, as :func:`logins_of` reads them, each with whose it is.
+
+    Args:
+        text: the text being masked.
+        people: a person's name or a part of one -> its owner, such as the person's token. Of two
+            people a login may be made of, the first is its owner.
+    """
+    surnames: dict[str, tuple[int, str]] = {}
+    for place, (name, owner) in enumerate(people.items()):
+        if _gives_logins(name):
+            surnames.setdefault(fold(name.lower()), (place, owner))
     if not surnames:
         return []
-    found: list[str] = []
+    found: list[tuple[str, str]] = []
     for match in _LOGIN.finditer(text):
         word = fold(match[0])
-        # Every word meets every surname, so the few that hold one are told apart before any call.
-        if any(_made_of(word, surname) for surname in surnames if surname in word):
-            found.append(match[0])
+        # The surnames a word may be made of are looked up: trying every known surname on every
+        # word took seconds in a list of 2000 people.
+        owners = [
+            surnames[surname]
+            for surname in _surnames_in_login(word)
+            if surname in surnames and _made_of(word, surname)
+        ]
+        if owners:
+            found.append((match[0], min(owners)[1]))
     return found
 
 
-def is_login_of(login: str, surname: str) -> bool:
-    """Return whether `login`, one of :func:`logins_of`, is made of the known value `surname`."""
-    return _gives_logins(surname) and _made_of(fold(login), fold(surname.lower()))
+def _surnames_in_login(word: str) -> list[str]:
+    """Return every part of a folded word that :func:`_made_of` may take for its surname.
+
+    By :data:`_LOGIN_BEFORE` and :data:`_LOGIN_AFTER` it ends where a run of letters does, and
+    begins with the first run, after one or two letters of it, or with the second one.
+    """
+    first, *others = _NO_LETTER.split(word, maxsplit=2)
+    return [first, first[1:], first[2:], *others[:1]]
 
 
 def _gives_logins(value: str) -> bool:
