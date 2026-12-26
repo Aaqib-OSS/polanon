@@ -1165,7 +1165,8 @@ registration, an ID card or a number with a wrong check digit is masked under it
 the heading of its column in a CSV file. So it is in XML and HTML (`<nazwisko>Lis</nazwisko>`,
 `<td>KRS</td><td>0000123456</td>`), also when the tag never closes or only its `id` says what it
 holds, and under its column in SQL (`INSERT INTO k (nazwisko) VALUES ('Lis')`), with the columns
-taken from the `CREATE TABLE` in the same text when the `INSERT` names none.
+taken from the `CREATE TABLE` in the same text when the `INSERT` names none, and in the rows of a
+`COPY k (nazwisko) FROM stdin`, as `pg_dump` writes them.
 
 Text copied from PDFs, Word or macOS is read as a person would read it: letters written as a base
 letter plus an accent, no-break spaces and en dashes inside numbers, and invisible zero-width

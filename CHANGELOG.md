@@ -233,9 +233,13 @@ Both old names work as before and raise a `DeprecationWarning`.
 - **Rarer ways to name a value in markup and SQL are read:** a tag that never closes, `<nazwisko>Lis`; an
   `id`, `<span id="nazwisko">Lis</span>`; tags inside a string of JSON; an `INSERT` without columns,
   which takes them from the `CREATE TABLE` in the same text; `SELECT 'Lis' AS nazwisko`; and a surname
-  beside a first name in the cells of HTML or the rows of such an `INSERT`.
+  beside a first name in the cells of HTML or the rows of such an `INSERT`. So are the rows of
+  `COPY k (nazwisko) FROM stdin`, as `pg_dump` writes them, and `CAST('Lis' AS TEXT) AS nazwisko`.
 - **An entity of HTML in a value no longer hides it:** `Wi&#347;niewska`, `601&nbsp;234&nbsp;567` and
-  `jan&#64;example.com` are masked. Restoring writes the entities back.
+  `jan&#64;example.com` are masked, and so are those with `&thinsp;`, `&#8239;`, `&shy;`, `&ndash;`,
+  `&commat;` or `&period;`. Restoring writes the entities back.
+- **A password with spaces in Polish quotes is masked whole:** of "Hasło: „zimowy sen”" only the first
+  word was. In quotes a password of plain words is masked after a longer sentence too.
 - **A password of one word without a digit is masked where a sentence gives it:** "Hasło tymczasowe do
   konta brzmi: ...", "Hasłem do panelu jest ...". In "brzmi następująco: ..." the word before the password
   was masked with it.

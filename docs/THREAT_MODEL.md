@@ -84,7 +84,9 @@ tokens reach the provider, and puts the originals back into the answer, also whi
 - **A field that markup or SQL names in a way of its own.** The name of an element, its `name`, `id`
   and the like, a label, a heading and a column are read. A `class`, an attribute without quotes, an
   `id` on a heading, `<nazwisko> Żółw` with a space and no closing tag, `SELECT UPPER('Żółw') AS
-  nazwisko` and a lone surname in an `INSERT` whose columns the text does not give are not.
+  nazwisko`, `SELECT 'Żółw' nazwisko` without "AS" and a lone surname in an `INSERT` whose columns
+  the text does not give are not. An entity is read with its semicolon and written once: `&#347`
+  and `&amp;#347;` hide the letter they stand for.
 - **What `Anonymizer` passes on from your own guard.** `anonymize` and `anonymize_sync` let the error
   of a custom guard through as it is, with whatever it quotes; `MaskedTurn`, `mask_file` and the
   index refuse with an error of their own.

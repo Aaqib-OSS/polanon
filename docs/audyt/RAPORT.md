@@ -3,7 +3,7 @@
 Stan na 26 grudnia 2026: `main` = `v0.5.2` (`014bdbc`), gałąź `audyt/0.5.2`. Wszystkie dane w próbach są zmyślone.
 
 **Części 1-11 opisują stan po R13.** Rundy R14-R17 dopisuje [część 12](#12-druga-partia-r14-r16), R18-R23
-[część 13](#13-trzecia-partia-r18-r23), R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35), R29-R34 [część 15](#15-piąta-partia-r29-r34), a R36-R40 [część 16](#16-szósta-partia-r36-r40): to w niej jest hierarchia A/B/C na dziś. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
+[część 13](#13-trzecia-partia-r18-r23), R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35), R29-R34 [część 15](#15-piąta-partia-r29-r34), R36-R40 [część 16](#16-szósta-partia-r36-r40), a R41 i R42 [część 17](#17-siódma-partia-r41-i-r42): to w niej jest hierarchia A/B/C na dziś. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
 
 ## 1. Streszczenie
 
@@ -530,9 +530,9 @@ Po R34: 6232 testy przeszły, 1 pominięty, pokrycie 98%, `ruff` i `mypy` czyste
 
 ## 16. Szósta partia (R36-R40)
 
-Stan na dziś, po niezależnej weryfikacji: [40-weryfikacja6.md](40-weryfikacja6.md). **Ta część zastępuje listy otwartych pozycji i kolejność wydań z części wcześniejszych.**
+Stan na dziś, po niezależnej weryfikacji: [40-weryfikacja6.md](40-weryfikacja6.md). **Ta część zastępuje listy otwartych pozycji i kolejność wydań z części wcześniejszych.** Nowszą hierarchię ma [część 17](#17-siódma-partia-r41-i-r42).
 
-### Hierarchia na dziś `[policzone]`
+### Hierarchia po R41 `[policzone]`
 
 Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md), 292 pozycje, po R41:
 
@@ -622,3 +622,46 @@ R40 przerwał limit czasu tuż przed commitem. R63 powtórzyła poprzeczkę na t
 | czwarta | [24](24-naprawy-k.md), [25](25-naprawy-l.md), [26](26-naprawy-m.md), [27](27-naprawy-n.md), [35](35-naprawy-o.md) | [28](28-weryfikacja4.md) |
 | piąta | [29](29-ulepszenia-wydajnosc.md), [30](30-ulepszenia-jakosc.md), [31](31-ulepszenia-dokumentacja.md), [32](32-ulepszenia-ci.md), [33](33-ulepszenia-api.md) | [34](34-weryfikacja5.md) |
 | szósta | [36](36-ulepszenia-jakosc.md), [37](37-ulepszenia-dx.md), [38](38-ulepszenia-ci.md), [39](39-ulepszenia-api.md) | [40](40-weryfikacja6.md) |
+
+## 17. Siódma partia (R41 i R42)
+
+Stan na dziś, po niezależnej weryfikacji: [42-weryfikacja7.md](42-weryfikacja7.md). Naprawy: [41-naprawy-p.md](41-naprawy-p.md).
+
+### Hierarchia na dziś `[policzone]`
+
+Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md), 300 pozycji, liczone jak w części 16:
+
+| | A | B | C | Razem |
+|---|---|---|---|---|
+| Wszystkie | 28 | 109 | 163 | 300 |
+| Otwarte | **0** | **9** | **55** | 64 |
+
+**Żadna pozycja wagi A nie jest otwarta. Wagi B jest otwartych 9, więc nie zostają same pozycje tolerowane i ulepszenia:** A30, A105, A108, A213, A228, A236, A255, A260 i A287. To te same co po R41; żadnej z nich ta partia nie dotyczyła.
+
+### Co zamknięte
+
+| Runda | Pozycje i sha | Co zmienia dla użytkownika |
+|---|---|---|
+| R41 | A197: `24163a8`, `1afeb82`, `4ea4ae5`, `bb3773b`, `970bbe1`, `7bf80c7`, `cdcebb6`, `5a2afb1`, `c3201af`; A198: `842c464`, `8b07b7e`; A288: `581c0c0`; A289: `330e161` | rzadsze zapisy w HTML-u, SQL-u i JSON-ie, encje, hasło z jednego słowa |
+| R42 | **A298 (A): `0f0febb`** | krótka wiadomość z długim ciągiem spacji nie zatrzymuje już procesu; na `main` tego błędu nie ma |
+| R42 | A293, A294: `6cecbaa`; A295: `2d26ddc`; A296, A297: `11bb7e1` | zrzut `pg_dump`, więcej encji, hasło ze spacją w „…” |
+
+### Co zostaje
+
+- **Waga B:** tabela w [części 16](#co-zostaje-waga-b) obowiązuje bez zmian.
+- **Waga C:** lista z części 16 oraz A299 (rzadsze jawne zapisy) i A300 (zbędne maski po „Hasło do ...:”).
+- **Tolerowane w tej partii:** A290 i A291; dowody powtórzone, stan zgodny z opisem w `docs/THREAT_MODEL.md`.
+
+### Ryzyka i kolejność
+
+Ryzyka i kolejność z części 16 zostają. Dochodzi jedno: **po każdej zmianie reguł uruchamiać `wydajnosc wzorce`, a potem `wydajnosc ciagi`** (razem ok. 1,5 minuty). A298 rosło niezauważone przez kilkanaście rund, choć `ciagi` je pokazuje.
+
+### Czego nie sprawdziłem w tej partii
+
+- CI na GitHubie, Windows, Pythona 3.11 i 3.13, prawdziwych dostawców, Worda, Excela, `tesseract`, FastPDN i zbiorów zewnętrznych.
+- Mutantów na liniach z R42 i nadmiaru na dużym zbiorze zwykłych plików.
+- Prawdziwego zrzutu `pg_dump`; pełna lista w [42-weryfikacja7.md](42-weryfikacja7.md), część 7.
+
+### Poprzeczka
+
+Kod `0f0febb`: 6868 testów przeszło, 1 pominięty (`tesseract`), pokrycie 98%, haki, `ruff` i `mypy` czyste. `run.py --ner` bez zmian: 189 ze 190. `main` = `v0.5.2`, wersji nie podniesiono, niczego nie wypchnięto.

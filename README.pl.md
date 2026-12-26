@@ -1193,7 +1193,8 @@ JSON-ie (`"lastName": "Lis"`), w kodzie i adresie URL (`krs=0000123456`), w wier
 nagłówkiem kolumny w pliku CSV. Tak samo w XML-u i HTML-u (`<nazwisko>Lis</nazwisko>`,
 `<td>KRS</td><td>0000123456</td>`), także gdy znacznik się nie zamyka albo tylko jego `id` mówi,
 co w nim jest, oraz pod nazwą kolumny w SQL-u (`INSERT INTO k (nazwisko) VALUES ('Lis')`), a gdy
-`INSERT` nie wymienia kolumn, są one brane z `CREATE TABLE` w tym samym tekście.
+`INSERT` nie wymienia kolumn, są one brane z `CREATE TABLE` w tym samym tekście. Czytane są też
+wiersze `COPY k (nazwisko) FROM stdin`, jak zapisuje je `pg_dump`.
 
 Tekst skopiowany z PDF-ów, Worda albo macOS jest czytany tak, jak przeczytałby go człowiek: litery
 zapisane jako litera bazowa plus znak diakrytyczny, spacje niełamiące i półpauzy wewnątrz liczb oraz
