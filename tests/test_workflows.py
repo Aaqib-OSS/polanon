@@ -124,6 +124,10 @@ def test_nothing_is_published_before_the_tests_pass():
         assert _needs(RELEASE[name]) == {"pypi"}
 
 
+def test_a110_what_pypi_reads_is_checked_before_it_is_published():
+    assert "twine check --strict dist/*" in _commands(CI["package"])
+
+
 def test_the_job_that_may_publish_runs_nothing_but_the_upload():
     trusted = [n for n, job in RELEASE.items() if "id-token" in job.get("permissions", {})]
     assert trusted == ["pypi"]
