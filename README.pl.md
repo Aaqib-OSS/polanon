@@ -234,7 +234,9 @@ odpowiedź liczą się tak samo jak numery.
 | Bramka jako obraz Dockera, z modelem spaCy w środku | `docker pull ghcr.io/boromat/polanon-gateway:0.5` |
 
 Następnie użyj `default_guards()` z modelem albo `default_guards(with_ner=False)` bez niego.
-Inny model spaCy to kwestia jednego argumentu: `default_guards(spacy_model="pl_core_news_lg")`.
+Inny model spaCy to kwestia jednego argumentu: `default_guards(spacy_model="pl_core_news_lg")`, albo
+katalog modelu jako `str` lub `Path`. `with_ner` równe None albo będące tekstem, jak z ustawienia,
+którego nikt nie wczytał, to `TypeError`, a nie ciche `False`.
 Działają też nazwy pakietów skopiowane z pip (`pl-core-news-lg`). Model z lokalnego katalogu można
 podać jako ścieżkę; katalog musi zawierać `meta.json` i `config.cfg`. Brak pakietu albo katalogu
 z modelem jest zgłaszany już przy budowaniu detektorów, a sam model ładuje się przy pierwszym użyciu.
@@ -1346,7 +1348,10 @@ w miejscu, w którym biblioteka by ją zamaskowała. Telefon zapisany w mapowani
 także bez niego, polski rachunek i NIP także bez PL, a numer KRS, po swojej etykiecie, także bez
 zer. Dla całego ciała żądania, tekstu, bajtów albo wartości jak w JSON-ie,
 `leaked_tokens(body, mapping)` podaje tokeny, których wartości nadal by wyszły, nigdy same
-wartości, więc wynik można zapisać w logu; bramka sprawdza tak każde wywołanie.
+wartości, więc wynik można zapisać w logu; bramka sprawdza tak każde wywołanie. Obiekt, który nie
+jest JSON-em, na przykład data, `Decimal` albo własna klasa wiadomości klienta API, to `TypeError`, bo
+pusta lista mówiłaby, że nic z niego nie wycieka: podaj `default=str` albo funkcję, którą zapisujesz
+ciało żądania jako JSON.
 
 **Własne słowa.** Wewnętrzne nazwy, których żadna reguła nie może znać, takie jak kryptonim projektu
 albo nazwa klienta, trafiają na denylistę i są maskowane wszędzie, gdzie się pojawią, bez względu na

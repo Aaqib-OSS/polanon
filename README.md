@@ -226,7 +226,9 @@ and the restored answer matter as much as the numbers.
 | The gateway as a Docker image, with the spaCy model inside | `docker pull ghcr.io/boromat/polanon-gateway:0.5` |
 
 Then use `default_guards()` with the model, or `default_guards(with_ner=False)` without it.
-Another spaCy model is one argument away: `default_guards(spacy_model="pl_core_news_lg")`.
+Another spaCy model is one argument away: `default_guards(spacy_model="pl_core_news_lg")`, or a
+model's directory as a `str` or a `Path`. A `with_ner` that is None or a text, as a setting nobody
+read gives, is a `TypeError`, not a quiet `False`.
 Package names copied from pip work too (`pl-core-news-lg`). A local model directory can be passed
 as a path; it must contain `meta.json` and `config.cfg`. Missing packages or model directories are
 reported when the guards are built, while the model itself loads on first use.
@@ -1311,7 +1313,9 @@ means no value the mapping holds is left where the library would mask it. A phon
 its +48 is found without it, and so is a Polish account or NIP without its PL, and, after its label,
 a KRS number without its zeros. For a whole request body, a text, bytes or JSON-like,
 `leaked_tokens(body, mapping)` names the tokens whose values would still go out, never the values,
-so the result may be logged; the gateway runs it on every call.
+so the result may be logged; the gateway runs it on every call. An object that is not JSON, such as
+a date, a `Decimal` or a client's own message class, is a `TypeError`, since an empty list would say
+that nothing leaks from it: pass `default=str`, or the function you write the body as JSON with.
 
 **Words of your own.** In-house names no rule can know, such as a project codename or a client,
 go on a denylist and are masked wherever they appear, in any case and across line breaks:

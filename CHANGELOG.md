@@ -92,6 +92,29 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   a class in place of a mapping store raises `TypeError`,** where `MaskingUnavailableError` said that
   the store had failed. What was taken before, such as a guard that yields its spans, is taken still.
 
+- **A check that could not look says so, where it said that all was well.** These are deliberate
+  breaks: each call below was taken by 0.5.2 and gave an answer that could not be trusted.
+  - **`leaked_tokens` raises `TypeError` for an object it cannot read,** such as a client's message
+    class, a date, a `Decimal` or a generator, once the mapping holds a value. It returned `[]`, "nothing
+    leaks". Pass what will be sent, or `default=str`.
+  - **`sweep` raises `ValueError` for an entity type none of its guards finds,** `{"PESLE"}`, a single
+    string and an unknown `institutions`. It reported a clean answer. With no guards it checks the
+    tokens alone, as before.
+  - **`with_ner`, `arbiter`, `plain_input`, `lookup`, `as_held` and `originals` raise `TypeError` for
+    None, a text, a list or a function.** `with_ner=None`, from a setting nobody read, masked with the
+    rules alone, and `"false"` counted as True. True, False, 0, 1 and numpy's bool are taken as before.
+  - **`Pseudonyms.token(value, "OSOBA")` raises `ValueError`:** the type is `"PERSON"`. The token it gave
+    was none the index had, so a search for the passages to erase found nothing.
+  - **`mask_chunks` and `index_chunks` raise `TypeError` for a dict,** of which they masked the keys.
+  - **`extract_text(max_chars=-1)` raises `ValueError`;** it cut the last character off.
+  - **`OllamaJudge` and `RemoteJudge` raise `TypeError` for a setting of None.** With a model of None
+    every review failed, and each text went on masked by stage 1 alone.
+  - **`GatewayConfig` raises `ValueError` for an unknown `unsupported`,** which refused every image without
+    saying why, and `TypeError` for a limit, a switch or a key of a wrong type.
+- **An argument of a wrong type is a `TypeError` that names it, from every public call,** where some
+  said `'NoneType' object has no attribute 'replace'`. A few raised `AttributeError` before: a list of
+  guards in `MaskedTurn`, None as `spacy_model`, `entity_type_named` and `masked_name`.
+
 ### Deprecated
 
 - `MaskedTurn.counts()`: use the property `value_counts`. It counts each value once, where
@@ -111,6 +134,8 @@ Both old names work as before and raise a `DeprecationWarning`.
 - `Anonymizer(allowlist=["Zorza"])` and `sweep` take a plain list of names, as `denylist` does; an
   `Allowlist` works as before.
 - `Anonymizer.mask_file` and `Anonymizer.mask_files`, the functions of `polanon.docs` as methods.
+- `leaked_tokens(payload, mapping, default=...)`, as in `mask_data`.
+- `spacy_model` takes a `Path` as `fastpdn_dir` does, and `masked_name` a `str`.
 - `Mode`, `Institutions` and `UnknownBlocks` are exported from `polanon`, for type hints; a strict type
   checker refused the import.
 - The tests compare the public API with that of 0.5.2, call by call.

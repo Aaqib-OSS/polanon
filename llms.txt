@@ -57,7 +57,7 @@ Everything `from polanon import ...` offers; `dir(polanon)` lists the same names
 - `MaskedTurn`: one call to a model, from `anonymizer.turn()`; `value_counts` tells how many values of each type it masked
 - `StreamRestorer`: restores a stream, from `anonymizer.stream_restorer(mapping)`
 - `mask_known_values`: mask only what a mapping holds already
-- `leaked_tokens`: the tokens whose values a payload still holds
+- `leaked_tokens`: the tokens whose values a payload still holds; `default=str` for objects that are not JSON, a `TypeError` without it
 - `sweep`: look for invented tokens and new personal data in an answer
 - `SweepReport`: what `sweep` gives: `is_clean`, `unknown_tokens`, `new_spans`
 - `token_instructions`: the note that tells the model what tokens are

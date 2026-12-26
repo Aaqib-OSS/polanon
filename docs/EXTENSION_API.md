@@ -496,6 +496,10 @@ Umowę podpisał Jan Kowalski.
 - An argument that is only read is typed by what is read: a `mapping` is a
   `collections.abc.Mapping[str, str]` in every call but the Haystack components', and none modifies
   it. What comes back, `result.mapping`, is a `dict` of your own.
+- One thing has one name: `text` is what a call reads, `mapping` the conversation's tokens and
+  values, `default` a function for objects that are not JSON, in `mask_data` and `leaked_tokens`
+  alike. `sweep` says `restored_text`, since it wants the answer once it is restored. A method of
+  `Anonymizer` and the function of the same name take the same arguments. The tests hold them to it.
 - For annotations: `Mode`, `Institutions` and `UnknownBlocks` are the values of `mode=`,
   `institutions=` and `unknown_blocks=`; `TextFormat`, in `polanon.docs`, that of `text_format=`;
   `MappingStore` is the protocol a store of your own follows, `Guard` and `Judge` the classes to
@@ -521,6 +525,14 @@ Umowę podpisał Jan Kowalski.
 | `review` that returns something else than findings | `TypeError` naming the judge, whatever `judge_fallback` says |
 | a dict or a class in place of a mapping store | `TypeError` from `index_chunks`, `mask_query` and `stored_mapping` |
 | a whole result in place of `result.mapping` | `TypeError` that says so, from every call that takes a mapping |
+| None, a text or a function for a switch: `with_ner`, `arbiter`, `ml_filter`, `plain_input`, `lookup`, `as_held`, `originals` | `TypeError` naming the switch: None counted as off, and the text "false" as on |
+| an object that is not JSON-like in `mask_data` or `leaked_tokens` | `TypeError`, unless `default=` turns it into one |
+| a type no guard has, or an unknown `institutions`, in `sweep` | `ValueError`: nothing would be looked for, and the answer would look clean |
+| the label `"OSOBA"` in place of the type `"PERSON"` in `Pseudonyms.token` | `ValueError` naming the type |
+| a mapping store in place of its record in `Pseudonyms(collisions=...)` | `TypeError` that says to pass `store.collisions` |
+| None in place of a judge's `base_url`, `api_key` or `model` | `TypeError` when the judge is built |
+| the gateway's word for a turn, `unknown_blocks="pass"`, or a turn's for the gateway, `GatewayConfig(unsupported="keep")` | `ValueError` with the word used there |
+| any other argument of a wrong type | `TypeError` naming the argument; none quotes a value |
 
 `anonymize` and `anonymize_sync` let an error of your guard through as it is. A turn, `mask_file`,
 `mask_chunks` and `index_chunks` raise `MaskingUnavailableError` in its place: send nothing then. Its
