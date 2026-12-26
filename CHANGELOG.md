@@ -155,6 +155,24 @@ Both old names work as before and raise a `DeprecationWarning`.
 
 ### Fixed
 
+- **More places of a surname are read:** `INSERT ... SELECT 'Żółw'`, `= ANY(ARRAY['Żółw'])`,
+  `'Żółw' = nazwisko`, `<div>Nazwisko</div><div>Żółw</div>`, and a table without headings whose cells
+  have bold, a title or a bullet, `| **dr Szczepan** | **Żółw** |`.
+- **A value a formula works out is masked in its code:** `SUBSTITUTE("508-101-12354","-","")`, pieces
+  joined by `CHAR(32)` or `T()`, and ones cut inside a word, `"ABC"&"412345"`, `"Jan Kowal"&"ski"`.
+- **A PESEL that lost its zero is masked in the result of a tool** under any key, as it is in a text:
+  `{"osoba": 2270803624}`. It comes back as a string, with its zero.
+- **`leaked_tokens` reads more of what is sent:** bytes, sets, both values of a JSON key written twice,
+  a `name` that is a person's, a known phone written "601/234/567", a login with the surname first,
+  "wichrowski.jan", and, after its label, a known KRS number without its zeros.
+- **An argument of a wrong type is refused where it is given,** with a `TypeError` that says what was
+  expected and quotes no value: a mapping with a number or `None` in it, or a list of pairs, and
+  `known`, a denylist or an allowlist with anything but texts. They failed deep inside with an
+  `AttributeError`; `MaskedTurn` took such a mapping and failed later.
+- **`--mapping` and `--report` replace a file in one step.** A full disk left an empty file in place of
+  the mapping that restores the conversation. The new file is complete before it takes the place.
+- Reading a PDF no longer leaves the `pypdf` logger of the whole program at `ERROR`.
+- The `docs` extra declares `lxml`, which it imports.
 - `default_guards(denylist=None)` and `turn(known=None)` say to leave the argument out, and a turn or
   masked chunks passed as a mapping say to pass their `.mapping`. They failed with "'NoneType' object
   is not iterable" and "'MaskedTurn' object has no attribute 'get'".

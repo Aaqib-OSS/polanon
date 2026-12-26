@@ -165,8 +165,9 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   reads as a number. After the word "PESEL" or under it in a table such a number is masked. Without
   the word ten digits are masked only when they give a birth in 2000-2009, are no NIP and do not
   follow a word for another number, "nr zamówienia", or a sign such as "=" or "/": after those the
-  PESEL goes out. About one ten-digit number in 350 that is no PESEL is masked as one. A number of a
-  tool's result, not a text, needs a key that says "pesel".
+  PESEL goes out. About one ten-digit number in 350 that is no PESEL is masked as one, and so it is
+  among the numbers of a tool's result, where `{"osoba": 2270803624}` is masked whatever its key
+  says; it comes back as a string, with its zero. Eight or nine digits need a key that says "pesel".
 - **A value the layout of a PDF takes apart in other ways.** Two columns, words broken at the end of a
   line and digits set apart are put together. Three columns, and a word broken at the end of a page,
   are not, on purpose: three columns of prose look like a table of three, whose rows are read across,
@@ -321,7 +322,7 @@ of the file that it cannot read is left out of the copy, or has the whole file r
 | Part of a workbook | In the copy |
 |---|---|
 | Cells, comments, headers, footers, links | masked |
-| Formulas | texts in quotes, numbers of eight digits or more, both also where the code puts them together from pieces with `&`, `CONCATENATE`, `CONCAT` or `TEXTJOIN`, and a date that its row, its column or another cell tells is a birth date are masked; the rest of the code stays |
+| Formulas | texts in quotes, numbers of eight digits or more, both also where the code puts them together from pieces with `&`, `CONCATENATE`, `CONCAT` or `TEXTJOIN`, or works them out with `SUBSTITUTE`, `CHAR`, `T`, `TRIM`, `UPPER`, `LOWER` or `PROPER` from texts in it, and a date that its row, its column or another cell tells is a birth date are masked; the rest of the code stays |
 | Results of formulas, also in the cells an array formula fills beside its own | left out when worked out from a masked cell |
 | Titles of sheets, names of cells and tables, columns of tables | masked, and the formulas that use them follow; the name of a cell or a table cannot hold a `<`, so it becomes `OSOBA_1`, which restoring leaves as it is |
 | Filters, drop-down lists, conditional formatting, scenarios, chart sheets, number formats, cell styles, theme, properties | masked, every text |
@@ -348,6 +349,8 @@ What stays in the clear, or may:
 - **File names**, and the names of the XML parts inside the archive.
 - **Short numbers in the code of a formula, and a date nothing says is a birth date**: a
   `=DATE(1985,3,12)` with no label in its row or column, and a rule for a date no cell holds.
+- **A value the code of a formula makes in another way**, with `MID`, `REPLACE` or `REPT`, and a
+  surname cut in two that neither its ending nor a list tells, `"Jan Wich"&"ura"`.
 
 ## The gateway
 
