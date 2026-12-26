@@ -55,7 +55,7 @@ _ENTITY = re.compile(
 _SIGNS = frozenset("@.-+_ " + _SPACES + DASHES) | INVISIBLE
 #: A byte as an address in a link writes it, "jan.kowalski%40firma.example", "Pawe%C5%82", and as
 #: a program prints a string of bytes, "Pawe\\xb3".
-_BYTE = re.compile(r"%([0-9a-fA-F]{2})|\\+x([0-9a-fA-F]{2})")
+_BYTE = re.compile(r"%([0-9a-fA-F]{2})|(?<!\\)\\+x([0-9a-fA-F]{2})")
 #: What a byte of a link may stand for besides a letter: signs of an address, and what parts the
 #: fields of a link. A letter or a digit of ASCII is never written so.
 _SIGNS_OF_A_LINK = frozenset("@.-+_ :/=&?,;")

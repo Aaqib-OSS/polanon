@@ -12,7 +12,7 @@ import uuid
 import pytest
 
 from polanon import Anonymizer, default_guards
-from polanon._view import as_read
+from polanon._view import as_read, spells_out
 
 ANONYMIZER = Anonymizer(default_guards(with_ner=False))
 
@@ -345,6 +345,14 @@ def test_a20_long_runs_of_codes_are_read_in_linear_time():
         as_read(piece * 40_000)
         masked(piece * 2_000)
     assert time.perf_counter() - started < 20
+
+
+def test_a20_a_long_run_of_backslashes_is_searched_once():
+    """Tried at each of them, 64 KB took four seconds; read once, a few milliseconds."""
+    started = time.perf_counter()
+    as_read("\\" * 64_000 + "!")
+    spells_out("\\" * 64_000 + "!")
+    assert time.perf_counter() - started < 1
 
 
 def test_a20_a_link_never_writes_a_digit_as_a_byte():
