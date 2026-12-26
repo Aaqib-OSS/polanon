@@ -530,7 +530,9 @@ def podejrzany(nazwa: str, prob: int = 25) -> tuple[str, str, str, str, float, f
     los = random.Random(11)  # noqa: S311
     koniec_prob = time.monotonic() + 5
     if wzorzec := wszystkie_wzorce().get(nazwa):
-        drzewo = re._parser.parse(wzorzec.pattern, wzorzec.flags & ~re.UNICODE | re.UNICODE)  # type: ignore[attr-defined]
+        # Wzorzec z `re.ASCII` nie przyjmuje `re.UNICODE`; od R45 zatrzymywał cały pomiar.
+        znaki = re.ASCII if wzorzec.flags & re.ASCII else re.UNICODE
+        drzewo = re._parser.parse(wzorzec.pattern, wzorzec.flags & ~re.UNICODE | znaki)  # type: ignore[attr-defined]
         wejscia: set[tuple[str, str]] = set()
         for _ in range(prob):
             pompy: list[Any] = []

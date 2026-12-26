@@ -246,8 +246,7 @@ def _copied(text: str) -> Iterator[Named]:
     for match in _COPY.finditer(text):
         if match.start() < position:
             continue  # a row of the one before: read again from each, the rest took a square
-        columns = match["columns"].split(",")
-        names = [column.strip().strip('"') for column in columns]
+        names = [column.strip().strip('"') for column in match["columns"].split(",")]
         in_quotes = _AS_CSV.search(match["options"]) is not None
         named = _DELIMITER.search(match["options"])
         sign = named["sign"] if named is not None else "," if in_quotes else "\t"
@@ -257,14 +256,13 @@ def _copied(text: str) -> Iterator[Named]:
             end = len(text) if end < 0 else end
             line = text[position:end].rstrip("\r")
             cells = _cells_of_a_copy(line, sign, in_quotes=in_quotes)
-            if line == "\\." or len(cells) != len(columns):
+            if line == "\\." or len(cells) != len(names):
                 break
-            if [cell.strip('"') for cell in cells] != names:  # the headings CSV may start with
-                for column, cell in zip(names, cells, strict=True):
-                    quoted = in_quotes and len(cell) > 1 and cell[0] == cell[-1] == '"'
-                    if len(cell) > 2 * quoted and cell != "\\N":
-                        yield Named(column, position + quoted, position + len(cell) - quoted)
-                    position += len(cell) + 1
+            for column, cell in zip(names, cells, strict=True):
+                quoted = in_quotes and len(cell) > 1 and cell[0] == cell[-1] == '"'
+                if cell and cell != "\\N":
+                    yield Named(column, position + quoted, position + len(cell) - quoted)
+                position += len(cell) + 1
             position = end + 1
 
 
@@ -273,15 +271,15 @@ def _cells_of_a_copy(line: str, sign: str, *, in_quotes: bool) -> list[str]:
     pieces = line.split(sign)
     if not in_quotes or '"' not in line:
         return pieces
-    cells: list[str] = []
+    cells: list[list[str]] = []
     is_open = False
     for piece in pieces:
         if is_open:
-            cells[-1] += sign + piece
+            cells[-1].append(piece)
         else:
-            cells.append(piece)
+            cells.append([piece])
         is_open ^= piece.count('"') % 2 == 1
-    return cells
+    return [sign.join(cell) for cell in cells]
 
 
 def rows_without_names(text: str) -> Iterator[Table]:

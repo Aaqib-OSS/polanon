@@ -199,13 +199,14 @@ def test_a314_a_town_beside_its_label_is_still_masked():
         "&quot;:&quot;",
         "%22",
         "%7B%22",
+        *(",", '"' + "," * 999),  # a quote that never closes holds every comma after it
         "COPY k (a, b) FROM stdin CSV;\n",
         "COPY k (nazwisko) FROM stdin;\n",
         '"",',
         "~~",
     ],
 )
-def test_a308_codes_and_rows_are_read_in_linear_time(piece):
+def test_a315_codes_and_rows_are_read_in_linear_time(piece):
     def seconds(size):
         text = "COPY k (a, nazwisko) FROM stdin CSV;\n" + piece * (size // len(piece))
         started = time.perf_counter()
