@@ -77,6 +77,14 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   and German labels. A number of fewer than four digits, or of four digits alone, "umowa nr 1204",
   goes out, and so do the numbers of invoices and orders, on purpose. Under a key in JSON or a column
   of a table, `"customer_id": 88120034`, such a number goes out as well.
+- **A password that looks like a word, where the sentence does not say so.** "Hasło do konta brzmi:
+  zimowysen" is masked, since the sentence names what the password opens and ends with it. The same
+  word goes out after "to" or "is" without a colon, in the middle of a sentence, or as several words
+  without quotes, where it cannot be told from "hasło do poczty to podstawa".
+- **A field that markup or SQL names in a way of its own.** The name of an element, its `name`, `id`
+  and the like, a label, a heading and a column are read. A `class`, an attribute without quotes, an
+  `id` on a heading, `<nazwisko> Żółw` with a space and no closing tag, `SELECT UPPER('Żółw') AS
+  nazwisko` and a lone surname in an `INSERT` whose columns the text does not give are not.
 - **What `Anonymizer` passes on from your own guard.** `anonymize` and `anonymize_sync` let the error
   of a custom guard through as it is, with whatever it quotes; `MaskedTurn`, `mask_file` and the
   index refuse with an error of their own.

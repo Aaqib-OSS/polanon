@@ -534,14 +534,14 @@ Stan na dziś, po niezależnej weryfikacji: [40-weryfikacja6.md](40-weryfikacja6
 
 ### Hierarchia na dziś `[policzone]`
 
-Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md), 287 pozycji:
+Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md), 292 pozycje, po R41:
 
 | | A | B | C | Razem |
 |---|---|---|---|---|
-| Wszystkie | 27 | 105 | 155 | 287 |
-| Otwarte | **0** | **10** | **53** | 63 |
+| Wszystkie | 27 | 106 | 159 | 292 |
+| Otwarte | **0** | **9** | **53** | 62 |
 
-**Po R39 żadna pozycja wagi A nie jest otwarta. Wagi B jest otwartych 10:** A30, A105, A108, A197, A213, A228, A236, A255, A260 i A287.
+**Po R41 żadna pozycja wagi A nie jest otwarta. Wagi B jest otwartych 9:** A30, A105, A108, A213, A228, A236, A255, A260 i A287.
 
 Liczone jak w części 15: pozycja naprawiona w części jest zamknięta, poza A36 i A255, których reszta jest na listach poniżej. Zero otwartych A dotyczy opisanych zapisów, nie wszystkich możliwych.
 
@@ -554,6 +554,7 @@ Liczone jak w części 15: pozycja naprawiona w części jest zamknięta, poza A
 | [R38](38-ulepszenia-ci.md) | A277: `5225b4e`; A275, A276, A278, A279: `3100ef8` | koło bez dodatków sprawdzane na 3.11-3.13, haki równe poprzeczce |
 | [R39](39-ulepszenia-api.md) | A280, A281: `4d05709`; A282, A283: `2afe90f` | jaśniejsze nazwy, stare działają z ostrzeżeniem |
 | [R40](40-weryfikacja6.md) | A106: `2cda0c0` z R28 | status poprawiony: test już tego pilnuje |
+| [R41](41-naprawy-p.md) | A197, A198, A288, A289: `24163a8` do `8b07b7e` | rzadsze zapisy w HTML-u, SQL-u i JSON-ie, encje, hasło z jednego słowa; A290 i A291 tolerowane |
 
 Pozostałe commity tych rund, czyli testy, zbiory, przykłady i opisy:
 
@@ -570,7 +571,7 @@ Pozostałe commity tych rund, czyli testy, zbiory, przykłady i opisy:
 | A255, A228 | częste zapisy numerów klienta, umowy i polisy, także pod kluczem w JSON-ie i w tabeli | zmierzyć nadmiar na agencie |
 | A105 | żaden test nie pilnuje wspólnego mapowania plików DOCX | mały test; zepsucie podstawia cudze nazwisko |
 | A236 | literówka w `enabled_entities` po cichu wyłącza typ | decyzja właściciela, razem z A274 |
-| A197, A213 | rzadsze zapisy w znacznikach i SQL; „Maja Żółw” bez modelu | |
+| A213 | „Maja Żółw” bez modelu | |
 | A30 | czas rośnie kwadratowo z liczbą osób | |
 | A108, A287 | część zepsutych warunków nie zatrzymuje testów, także w ostatniej kontroli `leaked_tokens` | mutanty w [40-weryfikacja6.md](40-weryfikacja6.md); luki dopisały naprawy z R10-R22 |
 
@@ -578,7 +579,7 @@ Pozostałe commity tych rund, czyli testy, zbiory, przykłady i opisy:
 
 - **Nowe:** A262-A266 (rzadsze zapisy ze ślepego zbioru), A274, A284, A285 (maskowanie tekstów z danymi o 4-13% wolniejsze niż na `main`), A286 (test czasu pada na zajętej maszynie).
 - Zbędne maski z R30: A253, A254. Kopia strażnika w trakcie czytania: A259.
-- Wykrywanie: A19, A20, A24-A27, A198-A202, A214-A217, A229-A231, A257.
+- Wykrywanie: A19, A20, A24-A27, A199-A202, A214-A217, A229-A231, A257, A292.
 - Rdzeń, indeks i czas: A03, A36, A37, A63, A125, A218-A221, A258.
 - API, wiersz poleceń i paczka: A05-A07, A237, A242, A250-A252.
 - Testy i opis: A107, A115-A117.
