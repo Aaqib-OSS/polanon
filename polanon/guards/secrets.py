@@ -133,8 +133,8 @@ _NAMED_ASSIGNMENT = re.compile(
 _SAID = re.compile(
     r"(?i)(?<![A-Za-z0-9])(?:(?:has[łl](?:o|em)|password|kod\s+dost[ęe]pu)"
     r"(?:[ \t]+(?:do|dla|od|na)(?:[ \t]+[^\W\d_][\w-]{0,19}){1,3}?)?"
-    r"[ \t]+(?:to|brzmi|jest|is)(?:[ \t]+nast[ęe]puj[ąa]c[oey])?+[ \t]*:?"
-    r"|pass[ \t]*[:=])[ \t]*" + _VALUE.format(stop=",;", shortest=6)
+    r"[ \t]+(?:to|brzmi|jest|is)(?:[ \t]+nast[ęe]puj[ąa]c[oey])?+(?:[ \t]*+:)?+"
+    r"|pass[ \t]*[:=])[ \t]*+" + _VALUE.format(stop=",;", shortest=6)
 )
 #: A word between "hasło" and what gives it; one that joins two things starts another subject,
 #: "hasło i numer zamówienia: ZAM/2026/15".
@@ -149,10 +149,10 @@ _SAID_AT_LENGTH = re.compile(
     r"(?i)(?<![A-Za-z0-9])(?:has[łl](?:o|em|a)|password|kod\s+dost[ęe]pu)"
     rf"(?:{_IN_BRACKETS}{_WORD_BETWEEN}{{0,6}}?|{_WORD_BETWEEN}{{1,6}}?(?:{_IN_BRACKETS})?)"
     r"(?:[ \t]*:|[ \t]+[-\u2014](?=[ \t])"
-    r"|[ \t]+(?:to|brzmi|jest|is)(?:[ \t]+nast[ęe]puj[ąa]c[oey])?[ \t]*:?"
+    r"|[ \t]+(?:to|brzmi|jest|is)(?:[ \t]+nast[ęe]puj[ąa]c[oey])?(?:[ \t]*+:)?+"
     r"|[ \t]+(?:(?:zmienion|ustawion|zresetowan)[eoy][ \t]+na|(?:changed|set|reset)[ \t]+to"
     r"|(?:zmieni|ustawi|zresetowa)(?:li[śs]my|[łl][ea]m|[łl]a?|li)[ \t]+na)"
-    r"[ \t]*:?)(?:(?<=:)[ \t]*\r?\n)?[ \t]*" + _VALUE.format(stop=",;", shortest=6)
+    r"(?:[ \t]*+:)?+)(?:(?<=:)[ \t]*+\r?\n)?+[ \t]*+" + _VALUE.format(stop=",;", shortest=6)
 )
 #: A digit, or a symbol inside: "odwagi!" ends a sentence and "e-mail" is a word.
 _MADE_UP = re.compile(r"\d|[!#$%^&*+=?_](?=.)")
@@ -167,17 +167,17 @@ _NOT_SAID = re.compile(
 _ONE_WORD_SAID = re.compile(
     r"(?i)(?<![A-Za-z0-9])(?P<label>has[łl](?:o|em)|password|passphrase)"
     rf"(?P<between>(?:{_IN_BRACKETS})?{_WORD_BETWEEN}{{0,6}}?(?:{_IN_BRACKETS})?)"
-    r"(?:(?P<said>[ \t]+brzmi(?:[ \t]+nast[ęe]puj[ąa]co)?[ \t]*:?)"
+    r"(?:(?P<said>[ \t]+brzmi(?:[ \t]+nast[ęe]puj[ąa]co)?(?:[ \t]*+:)?+)"
     r"|(?P<colon>(?:[ \t]+(?:to|jest|is))?[ \t]*:)|(?P<is>[ \t]+jest))"
-    r"(?:(?<=:)[ \t]*\r?\n)?[ \t]*[\"'„“”]?(?P<value>[^\W\d_]{4,40})[\"'“”]?"
+    r"(?:(?<=:)[ \t]*+\r?\n)?+[ \t]*+[\"'„“”]?(?P<value>[^\W\d_]{4,40})[\"'“”]?"
     r"(?=[.,;!)]{0,2}[ \t]*(?:[\r\n<\"}]|\Z)|[.,;][ \t]|(?(said)[ \t]+[-\u2013\u2014][ \t]|(?!)))"
 )
 #: The same in quotes, where it may be several words: "Hasło tymczasowe do konta to „zimowy sen”".
 _WORDS_SAID = re.compile(
     r"(?i)(?<![A-Za-z0-9])(?P<label>has[łl](?:o|em)|password|passphrase)"
     rf"(?P<between>(?:{_IN_BRACKETS})?{_WORD_BETWEEN}{{0,6}}?(?:{_IN_BRACKETS})?)"
-    r"(?:(?P<said>[ \t]+(?:to|jest|is|brzmi)(?:[ \t]+nast[ęe]puj[ąa]c[oey])?[ \t]*:?)"
-    r"|(?P<colon>[ \t]*:))(?:(?<=:)[ \t]*\r?\n)?[ \t]*[\"'„“«»]"
+    r"(?:(?P<said>[ \t]+(?:to|jest|is|brzmi)(?:[ \t]+nast[ęe]puj[ąa]c[oey])?(?:[ \t]*+:)?+)"
+    r"|(?P<colon>[ \t]*:))(?:(?<=:)[ \t]*+\r?\n)?+[ \t]*+[\"'„“«»]"
     r"(?P<value>[^\W\d_]{2,30}(?:[ -][^\W\d_]{1,30}){1,9})[\"'“”«»]"
 )
 #: What a password opens and what kind it is, in the words between it and its value.

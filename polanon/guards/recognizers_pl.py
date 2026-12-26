@@ -445,7 +445,7 @@ TOWN_WITHOUT_COLON_PATTERN = re.compile(
 #: made, "zawarta 3 marca 2025 r. w Radomiu pomiędzy". See _locate_town.
 TOWN_OF_A_SEAT_PATTERN = re.compile(
     rf"(?:(?i:\bz\s+siedzib[ąa]\s+we?)\s+|(?i:\bzawart(?:a|y|e|ej|ego)\b)[^\n;]{{0,40}}?\s(?i:we?)\s+"
-    rf"(?={_TOWN}\s*,?\s*(?i:po)?(?i:między)\b))(?P<seat>{_TOWN})"
+    rf"(?={_TOWN}\s*+(?:,\s*+)?+(?i:po)?(?i:między)\b))(?P<seat>{_TOWN})"
     rf"|(?i:\bsiedziba){_WHOSE}[ \t]*:[ \t]*(?P<value>{_TOWN})"
     rf"(?![\w-]|[ \t]+(?:{_TOWN_WORD}[ \t]+){{0,3}}\d)"
 )
@@ -659,7 +659,7 @@ _BIRTH_WHOSE = (
 #: The place that may stand between the words and the date, "urodzony w Radomiu 12.03.1985", or
 #: whose date it is, "urodzeni: Anna - 12.03.1985", on their line: in a table the line under "Data
 #: urodzenia" starts with another column.
-_BIRTH_PLACE = rf"(?:(?<![\n\t])(?:(?i:we?)[ ]+)?{_TOWN}[ ]*[,:-]?[ ]*)?"
+_BIRTH_PLACE = rf"(?:(?<![\n\t])(?:(?i:we?)[ ]+)?{_TOWN}[ ]*+(?:[,:-][ ]*+)?+)?"
 
 #: The words above where they speak of more than one person, so of more than one date: "urodzeni
 #: 12.03.1985 i 14.05.1987", "Daty urodzenia: ...".
@@ -1310,7 +1310,7 @@ PATTERNS: list[Rule] = [
     (
         "BIRTH_DATE",
         re.compile(
-            rf"{_BIRTH_WORDS}{_BIRTH_WHOSE}[\"']?\s*(?:[:=-]\s*)?[\"']?{_BIRTH_PLACE}(?:odpowiednio\s+)?"
+            rf"{_BIRTH_WORDS}{_BIRTH_WHOSE}[\"']?\s*+(?:[:=-]\s*+)?+[\"']?{_BIRTH_PLACE}(?:odpowiednio\s+)?"
             r"(?i:(?:w\s+)?dni(?:u|ach)\s+|dnia\s+|dn\.\s*|on\s+|am\s+)?"
             # and 19850312, as databases keep a date
             rf"(?P<value>{_LISTED_DAYS}|{_BIRTH_DATE_VALUE}|(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?!\d)"
@@ -1571,7 +1571,7 @@ def _lost_its_zeros(text: str, match: re.Match[str]) -> bool:
 
 #: Words that introduce a bank account: "konto", "nr konta", "rachunek bankowy", "IBAN".
 _ACCOUNT_LABEL = re.compile(
-    r"(?i)\b(?:kont[aou]?|koncie|kontem|rachun\w*|iban|account|acct)"
+    r"(?i)\b(?:kont[aou]?|koncie|kontem|rachun\w{0,30}|iban|account|acct)"
     rf"(?:\s+(?:bankow\w*|bank|number|no\.?|nr\.?|numer))*{_LABEL_END}"
 )
 
@@ -2128,7 +2128,7 @@ _LOOSELY_GROUPED: tuple[tuple[str, re.Pattern[str], Callable[[str], bool]], ...]
         ("REGON", r"(?i:regon)", "", rf"(?:{_LOOSE_GAP}\d){{13}}(?!\d)", is_valid_regon),
         (
             "IBAN",
-            r"(?i:kont[aou]?|rachun\w*|iban|account)(?:[ \t]+(?i:bankow\w*|nr|numer)\.?)?",
+            r"(?i:kont[aou]?|rachun\w{0,30}|iban|account)(?:[ \t]+(?i:bankow\w*|nr|numer)\.?)?",
             r"(?:PL ?)?",
             rf"(?:{_LOOSE_GAP}\d){{25}}(?!\d)",
             lambda number: is_valid_iban("PL" + number.removeprefix("PL")),

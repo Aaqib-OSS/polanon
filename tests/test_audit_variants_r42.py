@@ -255,3 +255,39 @@ def test_the_added_forms_are_read_in_linear_time(piece):
     head = "SELECT 1; INSERT INTO k VALUES (1);\nCOPY k (id, nazwisko) FROM stdin;\n"
     masked(head + piece * (20_000 // len(piece)))
     assert time.perf_counter() - started < 5
+
+
+@pytest.mark.parametrize(
+    ("before", "repeated"),
+    [
+        ("hasłem to", " "),
+        ("hasło do konta brzmi następująco", " "),
+        ("hasłem(Ż) 9 zmienili na", " "),
+        ("Hasło do konta to", "\t"),
+        ("ur. w Żabce", " "),
+        ("data urodzenia", "\n"),
+        ("birthdate(])'='A-b", " "),
+        ("zawarta w Żabce", "\n"),
+        ("", "rachunŻ9"),
+    ],
+)
+def test_a298_a_run_of_spaces_after_a_label_is_read_in_linear_time(before, repeated):
+    """12 KB of spaces took from 3 s up to minutes: one such message stopped the process."""
+    masked("warm up")
+    started = time.perf_counter()
+    masked(before + repeated * (12_000 // len(repeated)))
+    assert time.perf_counter() - started < 2
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Hasło do konta brzmi  :   Zima2026!", "Hasło do konta brzmi  :   <SEKRET_1>"),
+        ("Hasłem to \t Zima2026!", "Hasłem to \t <SEKRET_1>"),
+        ("ur. w Żabce  ,  12.03.1985", "ur. w Żabce  ,  <DATA_URODZENIA_1>"),
+        ("urodzona   -   12.03.1985", "urodzona   -   <DATA_URODZENIA_1>"),
+        ("Data urodzenia\n:\n12.03.1985", "Data urodzenia\n:\n<DATA_URODZENIA_1>"),
+    ],
+)
+def test_a298_a_value_after_a_few_spaces_is_still_read(text, expected):
+    assert masked(text) == expected
