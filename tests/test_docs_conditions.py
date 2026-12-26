@@ -4,6 +4,8 @@ Each was found by breaking one condition at a time (benchmarks/mutanty_audytu.py
 one lost text, left a value in the clear or renamed what it should not. The people are invented.
 """
 
+import zipfile
+
 import pytest
 
 from polanon import Anonymizer, default_guards
@@ -180,3 +182,47 @@ def test_only_the_value_of_a_style_is_a_name_of_the_markup():
     assert _ooxml._place(word + "pStyle", word + "val") == "names"
     assert _ooxml._place(word + "sz", word + "val") == "known"
     assert _ooxml._place(word + "pStyle", word + "nieznany") == "known"
+
+
+def test_three_numbers_in_a_row_are_a_birth_date_only_under_its_label():
+    date = ["12", "03", "1985"]
+    assert [box.cells for box in _cells._dates_in_three(["Data urodzenia", *date], [])] == [
+        [1, 2, 3]
+    ]
+    assert [box.cells for box in _cells._dates_in_three(date, ["Data urodzenia"])] == [[0, 1, 2]]
+    assert _cells._dates_in_three(["Dostawa", *date], []) == []
+    assert _cells._dates_in_three(date, ["Dostawa"]) == []
+
+
+def test_only_the_declared_type_of_a_drawing_is_let_through(tmp_path):
+    for root, expected in (("svg", False), ("dane", True)):
+        path = tmp_path / f"{root}.zip"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("xl/a.xml", f'<!DOCTYPE {root} SYSTEM "x.dtd"><{root}><c/></{root}>')
+        assert _cells._count(path).doctype is expected
+
+
+def test_a_copy_calls_itself_macro_enabled_only_as_an_xlsm(tmp_path, anonymizer):
+    """Excel opens neither an .xlsx that says it holds macros nor an .xlsm that does not."""
+    pytest.importorskip("openpyxl")
+    row = f'<row r="1"><c r="A1"><v>{PESEL}</v></c><c r="B1"><f>1+1</f><v>2</v></c></row>'
+    for suffix, expected in ((".xlsx", False), (".xlsm", True)):
+        source, copy = tmp_path / f"a{suffix}", tmp_path / f"b{suffix}"
+        workbook_of(source, row)
+        mask_file(source, copy, anonymizer)
+        with zipfile.ZipFile(copy) as archive:
+            assert (b"macroEnabled" in archive.read("[Content_Types].xml")) is expected
+
+
+def test_the_title_of_a_missing_sheet_is_written_as_a_title_and_a_column_as_it_is():
+    pytest.importorskip("openpyxl")
+    from polanon.docs._places import Places
+
+    places = Places(lambda *_: iter(()))
+    places.unresolved(["'Jan Żółw'!A1", "Tabela[Anna Żółw]", "'Znany'!A1"], {"znany", "tabela"})
+    token = "<OSOBA_1:celownik>"
+    for segment in places.segments:
+        segment.runs[0].write(token)
+    assert list(places.sheets) == ["jan żółw"]
+    assert ":" not in places.sheets["jan żółw"], "no title of a sheet holds a colon"
+    assert places.columns == {"anna żółw": token}
