@@ -493,3 +493,13 @@ A276 | Haki mają `ruff` 0.17.3 i `mypy` 2.4.1, a CI bierze najnowsze (dziś 0.1
 A277 | `pre-commit run --all-files` pada: cztery pliki `slepy_*.json` z `b79fa50` (R36) nie kończą się znakiem nowego wiersza, więc zadanie `hooks` byłoby czerwone; poprzeczka haków nie uruchamiała | B | benchmarks/gold/documents/ | [odtworzone] | haki na `231030f` | **naprawione w 5225b4e** (R38), a `poprzeczka.sh` uruchamia haki od 3100ef8
 A278 | Koło bez dodatków sprawdza tylko Linux z 3.12, a zadanie `wheel` ma wszystkie dodatki: zależność potrzebna rdzeniowi tylko na 3.11 albo na Windows wyszłaby do PyPI | B | .github/workflows/ci.yml:261 | [odtworzone] | `import typing_extensions` w `policy.py` dla Pythona < 3.12: `.github/smoke.py` pada na 3.11, przechodzi na 3.12 i 3.13 | **naprawione w 3100ef8** (R38): zadanie `alone`
 A279 | Testy z rozpakowanego sdist są wymienione po nazwie, więc nowe pliki, np. `test_docs_examples.py` z R37, tam nie idą | C | .github/workflows/ci.yml:287 | [z kodu] | przeczytać krok „Test the unpacked sdist” | **naprawione w 3100ef8** (R38): cały zestaw ze wszystkimi dodatkami
+
+## R39 - ulepszenia II: powierzchnia publicznego API
+
+Szczegóły: [39-ulepszenia-api.md](39-ulepszenia-api.md). Testy: `tests/test_api_stability.py`.
+
+A280 | `MaskedTurn.counts()` liczy różne wartości, a `AnonymizationResult.entity_counts` zamaskowane miejsca, czego nazwa nie mówi | C | polanon/turn.py:424 | [odtworzone] | `test_a_turn_counts_values_and_a_result_the_places_they_were_masked_in` | **naprawione w 4d05709** (R39): `value_counts`, stara nazwa jako alias z ostrzeżeniem
+A281 | `ner_available` i `arbiter_available`, ale `polanon.docs.ocr.is_available` | C | polanon/docs/ocr.py | [z kodu] | `test_the_old_ocr_check_is_imported_and_forgets_its_answer_as_before` | **naprawione w 4d05709** (R39): `ocr_available`, stara nazwa jako alias z ostrzeżeniem
+A282 | `default_guards(denylist=None)` i `turn(known=None)` padają z „'NoneType' object is not iterable”, bez wskazówki | C | polanon/__init__.py:236, polanon/turn.py | [odtworzone] | `test_none_in_place_of_a_list_of_sensitive_values_is_refused_by_name` | **naprawione w 2afe90f** (R39); `None` nadal jest odrzucane
+A283 | Tura, `MaskedChunks` albo `StreamRestorer` podane zamiast mapowania dają błąd bez wskazówki (A246 objęło tylko wynik) | C | polanon/types.py:168 | [odtworzone] | `test_what_holds_a_mapping_is_not_taken_for_one` | **naprawione w 2afe90f** (R39)
+A284 | `sweep` nazywa tekst `restored_text`, a pozostałe wywołania `text` | C | polanon/output_sweep.py, polanon/__init__.py, polanon/turn.py | [z kodu] | sygnatury | otwarte; nazwa mówi, który tekst podać
