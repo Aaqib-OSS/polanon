@@ -9,7 +9,7 @@ import re
 from collections.abc import Callable, Iterator
 from itertools import takewhile
 
-from polanon.guards import _beside_names, _fields, _hashes, _labelled_numbers
+from polanon.guards import _beside_names, _fields, _hashes, _labelled_numbers, _personal_numbers
 from polanon.guards._first_look import Needed, lowered, may_hold
 from polanon.guards.base import Guard, not_found_yet
 from polanon.types import Span
@@ -2208,7 +2208,8 @@ class RegexGuard(Guard):
         # First, so that a contract's nine digits are its number and not a phone, which is as long.
         spans = [
             Span(start, end, entity_type, 1.0, self.name)
-            for entity_type, start, end in _labelled_numbers.labelled_numbers(text, enabled)
+            for read in (_labelled_numbers.labelled_numbers, _personal_numbers.personal_numbers)
+            for entity_type, start, end in read(text, enabled)
         ]
         lowercase = lowered(text)
         for entity_type, pattern, validator in PATTERNS:
@@ -2252,6 +2253,10 @@ _FIELD_VALUES: dict[str, re.Pattern[str]] = {
     "PL_PASSPORT": re.compile(rf"([A-Z]{{2}}(?:[ -]?|{_SERIES_NR})\d{{7}})(?!\w)", re.IGNORECASE),
     "PLATE": re.compile(r"([A-Za-z]{2,3} ?[A-Za-z0-9]{4,5})(?!\w)"),
     "LOCATION": re.compile(rf"({_TOWN})[ \t]*(?=$|[,(/])"),
+    "POSTAL_CODE": re.compile(
+        r"(\d{2}-\d{3}|\d{5}(?:-\d{4})?|\d{4}(?:[ ]?[A-Z]{2})?|\d{3} \d{2}"
+        r"|[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}|[A-Z]\d[A-Z] ?\d[A-Z]\d)(?![\w-])"
+    ),
 }
 
 

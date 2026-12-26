@@ -26,8 +26,10 @@ and document numbers, case numbers, company registers and foreign addresses. ``b
 of them written before the rules and never used to adjust them, ``plain`` the text that reads like
 them and holds nothing to mask, where every span is an extra one. ``documents``,
 ``documents_blind``, written by an author who did not see the rules, and ``documents_plain`` are the
-same for papers of identity, addresses abroad and the paperwork of companies. They are kept apart so
-that the numbers published for the first thirteen documents, Presidio's too, stay comparable.
+same for papers of identity, addresses abroad and the paperwork of companies, and ``numbers``,
+``numbers_other``, by another author, and ``numbers_plain`` for the numbers of patients, professions, cards, meters and
+contracts, and what other countries number people and companies by. They are kept apart so that the
+numbers published for the first thirteen documents, Presidio's too, stay comparable.
 
 Usage:
     python benchmarks/run.py              # guards that need no model
@@ -83,10 +85,21 @@ SETS: dict[str, tuple[str, Callable[[str], bool]]] = {
         lambda name: name.startswith("slepy_") and name not in _PLAIN,
     ),
     "documents_plain": ("documents", lambda name: name in _PLAIN),
+    "numbers": ("numbers", lambda name: not name.startswith("obcy_") and name not in _PLAIN),
+    "numbers_other": ("numbers", lambda name: name.startswith("obcy_") and name not in _PLAIN),
+    "numbers_plain": ("numbers", lambda name: name in _PLAIN),
 }
 #: Documents that hold nothing to mask.
 _PLAIN = frozenset(
-    {"zwykly_tekst.txt", "plain_text.txt", "blind_plain.txt", "zwykle.txt", "slepy_zwykly.txt"}
+    {
+        "zwykly_tekst.txt",
+        "plain_text.txt",
+        "blind_plain.txt",
+        "zwykle.txt",
+        "slepy_zwykly.txt",
+        "niczyje.txt",
+        "obcy_nic.txt",
+    }
 )
 
 #: How the configuration line names each value of ``--institutions``.

@@ -390,7 +390,8 @@ _STREET_ROMANCE_NUMBERED = (
 )
 
 _PO_BOX = (
-    r"\b(?:P\.?[ \t]?O\.?[ \t]?Box|Postfach|Postbus|Postboks|Postbox|Apartado"
+    r"\bPostfach[ \t]+\d{1,2}(?:[ ]\d{2}){1,2}\b(?![ ]?\d)"
+    r"|\b(?:P\.?[ \t]?O\.?[ \t]?Box|Postfach|Postbus|Postboks|Postbox|Apartado"
     r"|Case[ \t]+postale|Casella[ \t]+postale)[ \t]+\d{1,6}\b"
 )
 

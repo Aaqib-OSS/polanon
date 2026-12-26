@@ -42,6 +42,7 @@ _KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("IBAN", re.compile(r"iban|^nrb$|(?:nr|numer)(?:rachunku|konta)|^rachunek|^konto|account")),
     ("CREDIT_CARD", re.compile(r"(?:nr|numer)karty|^karta|cardn(?:o|umber|r)|creditcard")),
     ("PLATE", re.compile(r"nrrej|rejestrac|tablic|licen[cs]eplate|platen(?:o|umber)|^plate$")),
+    ("POSTAL_CODE", re.compile(r"kodpoczt|postalcode|postcode|postleitzahl|^zip(?:code)?$|^plz$")),
     ("LOCATION", re.compile(r"miejsceurodzenia|placeofbirth|birthplace")),
 )
 #: All of them at once: a cell of a table is a value far more often than the name of a field.
@@ -108,6 +109,7 @@ _ANY_NAME = re.compile(
     r"(?i)nazwisk|surname|last[\s_-]?name|family[\s_-]?name|nachname|pesel|krs|nip|dow[oó]d|dow\."
     r"|id[\s_-]?card|identity|paszport|passport|iban|nrb|kont|rachun|account|kart|card|rej|tablic"
     r"|plate|miasto|miejsc|city|town|ulic|street|adres|birth|urodz|data[\s_]*ur|dob|geburt|born"
+    r"|pocz|post|zip|plz"
 )
 
 

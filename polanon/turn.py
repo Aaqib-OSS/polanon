@@ -717,6 +717,7 @@ _FIELD_LABELS = {
     "PLATE": _Label('"nr_rej": ', quoted=True),
     "LOCATION": _Label('"miasto": ', quoted=True),
     "PERSON": _Label('"nazwisko": ', quoted=True),
+    "POSTAL_CODE": _Label('"kod_pocztowy": ', quoted=True, digits=range(4, 6)),
 }
 _STREET = _Label('"ulica": ', quoted=True)
 _ADDRESS = _Label('"adres": ', quoted=True)
