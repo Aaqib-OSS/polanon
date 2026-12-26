@@ -30,6 +30,12 @@ _ATTRIBUTE = re.compile(
 )
 _SPACE = re.compile(r"\s++|&nbsp;|&#160;")
 _SPACE_ENTITIES = ("&nbsp;", "&#160;")  # of one length
+#: What may stand right before a tag that never closes and still names the text after it. Glued to a
+#: word it is code, ``List<Nazwisko>``, and in ``<user>:<password>@host`` a place to fill in.
+_BEFORE_AN_UNCLOSED = re.compile(r"(?:^|[\s>\"';])\Z")
+#: The text such a tag names: right after it and up to the end of its line. After a space it is as
+#: often the sentence around a place to fill in, "Panie <nazwisko> Dziękujemy".
+_AFTER_AN_UNCLOSED = re.compile(r"[^\s@:/.,;|)\]}<>=\"'\\-][^\r\n]*")
 _LONGEST_NAME = 60
 _LONGEST_VALUE = 200
 _DEEPEST = 64
@@ -87,11 +93,16 @@ def _attributes_of(match: re.Match[str]) -> str:
 
 @dataclass
 class _Element:
-    """An open element: its name, the name an attribute gives its value, and the values in it."""
+    """An open element: its name, the name an attribute gives its value, and the values in it.
+
+    What it names if it never closes, and where a text has to start for that, are kept apart.
+    """
 
     name: str
     given: str | None
     values: list[Found] = field(default_factory=list)
+    text_at: int = -1
+    unclosed: list[Found] = field(default_factory=list)
 
     @property
     def tag(self) -> str:
@@ -177,9 +188,12 @@ class _Reader:
                 yield from self._open(name, match)
         yield from self._piece(position, len(self.text))
         yield from self._rows()
+        for element in self.open:
+            yield from element.unclosed
 
     def _piece(self, start: int, end: int) -> Iterator[Found]:
         """Read the text between two tags."""
+        self._name_without_a_close(start, end)
         start, end = self._trimmed(start, end)
         if start == end:
             return
@@ -228,6 +242,22 @@ class _Reader:
                 element.values.append((Named(element.name, start, end), False))
                 return
 
+    def _name_without_a_close(self, start: int, end: int) -> None:
+        """Keep the line right after an open tag, for when that never closes: ``<nazwisko>Żółw``."""
+        if not self.open or self.open[-1].text_at != start or self.open[-1].tag in _CAPTIONS:
+            return
+        element = self.open[-1]
+        line = _AFTER_AN_UNCLOSED.match(self.text, start, min(end, start + _LONGEST_VALUE + 1))
+        if line is None:
+            return
+        first, last = self._trimmed(*line.span())
+        if last - first > _LONGEST_VALUE:
+            return
+        spaced = any(map(str.isspace, self.text[first:last]))
+        element.unclosed.append((Named(element.name, first, last), spaced))
+        if element.given is not None:
+            element.unclosed.append((Named(element.given, first, last), True))
+
     def _open(self, name: str, match: re.Match[str]) -> Iterator[Found]:
         tag = name.lower()
         attributes = {
@@ -244,8 +274,12 @@ class _Reader:
             self.waits = False
         closed = match[_attributes_of(match)].endswith("/") or match[0].endswith("/&gt;")
         if tag not in _VOID and not closed:
-            self.open.append(_Element(name, given))
-            del self.open[: max(0, len(self.open) - _DEEPEST)]
+            before = self.text[max(0, match.start() - 1) : match.start()]
+            names = _BEFORE_AN_UNCLOSED.search(before) is not None
+            self.open.append(_Element(name, given, text_at=match.end() if names else -1))
+            for element in self.open[:-_DEEPEST]:  # a log of tags of which none closes
+                yield from element.unclosed
+            del self.open[:-_DEEPEST]
 
     @staticmethod
     def _held_by_an_attribute(match: re.Match[str]) -> tuple[int, int] | None:
@@ -260,7 +294,8 @@ class _Reader:
     def _close(self, tag: str) -> Iterator[Found]:
         """Close an element with all that is open in it; a tag that closes none is passed over.
 
-        Only a closed element names its text: ``List<Nazwisko> Lista`` is code.
+        One that never closes names only the line right after it, see `_name_without_a_close`:
+        ``List<Nazwisko> Lista`` is code.
         """
         for depth in range(len(self.open) - 1, -1, -1):
             if self.open[depth].tag == tag:
