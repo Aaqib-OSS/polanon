@@ -168,7 +168,7 @@ _ONE_WORD_SAID = re.compile(
     rf"(?P<between>(?:{_IN_BRACKETS})?{_WORD_BETWEEN}{{0,6}}?(?:{_IN_BRACKETS})?)"
     r"(?:(?P<said>[ \t]+brzmi(?:[ \t]+nast[ęe]puj[ąa]co)?[ \t]*:?)"
     r"|(?P<colon>(?:[ \t]+(?:to|jest|is))?[ \t]*:)|(?P<is>[ \t]+jest))"
-    r"(?:(?<=:)[ \t]*\r?\n)?[ \t]*[\"'„“”]?(?P<value>[^\W\d_]{6,40})[\"'“”]?"
+    r"(?:(?<=:)[ \t]*\r?\n)?[ \t]*[\"'„“”]?(?P<value>[^\W\d_]{4,40})[\"'“”]?"
     r"(?=[.,;!)]{0,2}[ \t]*(?:[\r\n<\"}]|\Z)|[.,;][ \t])"
 )
 #: What a password opens and what kind it is, in the words between it and its value.
@@ -195,10 +195,10 @@ _SAYS_OF_A_PASSWORD = re.compile(
     r"|(?:un|in)[a-z]*(?:ed|id|ct)|[a-z]+(?:ed|ing)"
     r"|has[łl][aoe]m?|passwords?|nazwisk[oa]|numer|pesel|telefon|e?mail|adres|login|username|imi[ęe]"
     r"|zmie[ńn]|wpisz|podaj|ustaw|patrz|zobacz|sprawd[źz]|zapytaj|wy[śs]lij|zapomnia[łl][ea]m"
-    r"|instrukcja|poradnik|pomoc|minimum|maksimum|maximum|ci[ąa]g|warto[śs][ćc]|unknown|hidden"
+    r"|instrukcja|poradnik|pomoc|minimum|maksimum|maximum|ci[ąa]g|[^\W\d_]*o[śs][ćc]|unknown|hidden"
     r"|secret|string|number|random|optional|default|missing|empty|expires?|strong|please|contact"
     r"|identycznie|podobnie|inaczej|dobrze|dziwnie|znajomo"
-    r"|nast[ęe]puj[ąa]co|sekret|tajemnic[aą]"
+    r"|nast[ęe]puj[ąa]co|poni[żz]ej|powy[żz]ej|sekret|tajemnic[aą]"
 )
 #: The six digits of a BLIK payment, "kod BLIK: 123456". "BLIK 123456 zł" is an amount.
 _BLIK = re.compile(
@@ -489,6 +489,8 @@ def _one_word_passwords(text: str) -> Iterator[tuple[int, int]]:
         if match["colon"] and not someones and _LABEL_STARTS.search(before) is None:
             continue
         value = match["value"]
+        if len(value) < 6 and not match["said"]:
+            continue  # "Hasło administratora: brak"
         if _SAYS_OF_A_PASSWORD.fullmatch(value) or _NO_CREDENTIAL.fullmatch(value):
             continue
         if "\n" in text[match.end("between") : match.start("value")] and not value.islower():

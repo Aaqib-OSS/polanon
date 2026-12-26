@@ -100,6 +100,11 @@ def test_a198_a_password_of_one_word_is_masked(before, after):
     assert masked(f"{before}zimowysen{after}") == f"{before}<SEKRET_1>{after}"
 
 
+def test_a198_a_short_word_is_a_password_only_after_the_word_that_quotes_it():
+    assert masked("Hasło do konta brzmi: kotek") == "Hasło do konta brzmi: <SEKRET_1>"
+    assert masked("Hasło użytkownika systemu: kotek") == "Hasło użytkownika systemu: kotek"
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -125,6 +130,9 @@ def test_a198_a_password_of_one_word_is_masked(before, after):
         "Password for the account is required",
         "Password for your account: unchanged",
         "Hasło i login do konta: administrator",
+        "Hasło klienta: jakość",
+        "Hasło do systemu firmy: powyżej",
+        "Hasło administratora: brak",
     ],
 )
 def test_a198_a_word_about_a_password_stays(text):
