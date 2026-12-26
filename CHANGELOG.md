@@ -112,7 +112,13 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Fixed
 
-- The source distribution holds `README.pl.md` and `llms.txt`, which its tests read.
+- The source distribution holds `README.pl.md` and `llms.txt`, which its tests read, and its tests
+  no longer look for the workflows, which it does not hold.
+- **A release cannot go out untested.** Publishing waited only for the tag, the version and this file
+  to agree. It now waits for every job of CI on the tagged commit, which has to be on `main`, and
+  uploads the very wheel and sdist those jobs tested: with every extra, on Linux and Windows, with
+  Python 3.11, 3.12 and 3.13. CI also runs every week, so a dependency's release that breaks a fresh
+  install, as tokenizers 1.0 did, shows before a user meets it.
 - **spaCy no longer keeps the words of the texts it read.** Its vocabulary held every surname, as
   written, until the process ended, and grew with every text. With spaCy 3.8 or later the words are
   freed once a text is read.

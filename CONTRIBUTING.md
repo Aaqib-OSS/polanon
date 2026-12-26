@@ -11,16 +11,30 @@ python -m spacy download pl_core_news_md
 pre-commit install
 ```
 
-Add `pip install -e ".[haystack]"` if you touch `polanon/integrations/haystack.py` or the Haystack
-examples: `tests/test_haystack.py` runs where the extra is installed, and a CI job of its own
-checks it with mypy and measures its coverage. Add `pip install anthropic openai` if you touch
-`examples/`: their tests run against the real SDKs, offline, and are skipped without them.
+**This install skips the tests of DOCX, XLSX and PDF files, of the gateway's server, of Haystack, of
+the arbiter's packages and of the examples:** `pytest` passes and only lists them as skipped (`-rs`
+says why). Install what you touch:
+
+| You touch | Add |
+|---|---|
+| `polanon/docs/` | `pip install -e ".[docs,ocr]"` |
+| `polanon/gateway/` | `pip install -e ".[gateway]"` |
+| `polanon/integrations/haystack.py`, the Haystack examples | `pip install -e ".[haystack]"` |
+| `polanon/guards/arbiter.py`, `polanon/guards/_fastpdn.py` | `pip install -e ".[arbiter]"` |
+| `examples/` | `pip install anthropic openai` |
+
+Or everything at once, as CI tests the wheel:
+
+```bash
+pip install -e ".[dev,ner,judge,arbiter,haystack,gateway,keyfile,docs,ocr]" anthropic openai
+```
 
 ## Quality bar
 
 - `ruff check .`, `ruff format --check .`, `mypy polanon` and `pytest --cov` pass locally. CI runs
-  them, runs the tests on Windows as well, then runs them again against the built wheel on Python
-  3.11, 3.12 and 3.13, and masks a document with a wheel installed on its own.
+  them and the `pre-commit` hooks, then runs the whole suite against the built wheel with every
+  extra, on Linux and Windows with Python 3.11, 3.12 and 3.13, and masks a document with a wheel
+  installed on its own. It runs every Monday too, with the newest release of each dependency.
 - The core imports nothing but the standard library at module level; spaCy, httpx and cryptography
   are loaded inside the functions that need them. `tests/test_layering.py` enforces it.
 - Type hints on every signature, Google-style docstrings on the public API.
@@ -67,3 +81,11 @@ scheme of stable pseudonyms, which gives an index built before other tokens than
 after it. New features and fixes go out under the third number, also when a fix changes what is
 masked, since that is what it is for. Each release says in `CHANGELOG.md` which of these it is.
 1.0.0 comes once the public API has settled.
+
+## A release
+
+Merge to `main`, then tag the merged commit. `release.yml` stops at a tag that is not on `main` or
+does not match the version and `CHANGELOG.md`, runs all of CI on it, and only then publishes the
+wheel and the sdist that CI tested. A red job publishes nothing: PyPI never lets a version be
+replaced. The tools that build the packages are pinned in `.github/build-requirements.txt`; its
+first lines say how to write it again.

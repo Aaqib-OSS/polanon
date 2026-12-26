@@ -4,15 +4,23 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Most dependencies have a lower bound only, so a release of one can break a fresh install on a
+  # day nobody commits: tokenizers 1.0 did. Every Monday the newest ones are tested.
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+  # release.yml runs all of this on the tag, and publishes the packages built here.
+  workflow_call:
 
 # Read-only by default: nothing here needs to write to the repository.
 permissions:
   contents: read
 
 # A new push to a pull request makes its previous run pointless. On main every commit keeps its
-# run: a cancelled one shows as failing on the README's badge until the next run ends.
+# run: a cancelled one shows as failing on the README's badge until the next run ends. The weekly
+# run has a group of its own, so it never takes a commit's place in the queue.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -52,6 +60,22 @@ jobs:
         run: |
           python benchmarks/run.py --ner --markdown
           python benchmarks/run_agent.py --ner --markdown
+
+  # What `pre-commit install` runs on a contributor's machine. mypy runs there in an environment
+  # with httpx alone, so it sees the library otherwise than the jobs that install the extras.
+  hooks:
+    name: The pre-commit hooks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Run every hook on every file
+        run: pip install pre-commit && pre-commit run --all-files --show-diff-on-failure
 
   haystack:
     name: The Haystack components
@@ -103,7 +127,7 @@ jobs:
       # test_gateway_server.py serves the gateway with uvicorn over real sockets, with and
       # without workers; the main job has no uvicorn and skips it.
       - name: Test the gateway, end to end
-        run: pytest tests/test_gateway_payloads.py tests/test_gateway_app.py tests/test_gateway_cli.py tests/test_gateway_server.py tests/test_gateway_workers.py tests/test_layering.py
+        run: pytest tests/test_gateway*.py tests/test_layering.py
 
   docs:
     name: Documents, the docs extra
@@ -137,11 +161,9 @@ jobs:
           pip install "pypdf==6.21.1" "python-docx==1.1.0" "openpyxl==3.1.0" &&
           pytest tests/test_docs_*.py -p no:cacheprovider
 
-  # The command line reads files and pipes in Windows's code pages and UTF-16 and writes UTF-8 to
-  # its console, which only Windows exercises; the rest of the suite runs there as well.
-  windows:
-    name: Tests on Windows
-    runs-on: windows-latest
+  arbiter:
+    name: The arbiter's packages
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -151,43 +173,26 @@ jobs:
           cache: pip
 
       - name: Install
-        run: pip install -e ".[dev,ner,judge]" anthropic openai
+        run: pip install -e ".[dev,arbiter]"
 
-      - name: Download the spaCy model
-        run: python -m spacy download pl_core_news_md
+      # FastPDN itself is not downloaded: a tokenizer and a network of a few bytes, made by the
+      # test, go through the real onnxruntime and tokenizers. tests/test_arbiter.py needs the spaCy
+      # model as well, and runs with the wheel.
+      - name: Test loading and reading a model
+        run: pytest tests/test_arbiter_runtime.py tests/test_fastpdn.py
 
-      - name: Test
-        run: pytest -p no:cacheprovider
+      # The oldest releases the extra allows. onnxruntime 1.18 needs numpy 1, which the newest spaCy
+      # does not take, so only the test that does without spaCy runs with them.
+      - name: Test against the oldest packages allowed
+        run: >-
+          pip install "onnxruntime==1.18.0" "tokenizers==0.19.0" "numpy<2" &&
+          pytest tests/test_arbiter_runtime.py -p no:cacheprovider
 
-  versions:
-    name: The built wheel on Python ${{ matrix.python }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.12", "3.13"]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ matrix.python }}
-          cache: pip
-
-      - name: Build and install the wheel with its extras
-        run: |
-          pip install build
-          python -m build --wheel
-          pip install "$(ls dist/polanon-*.whl)[ner,judge,keyfile]" pytest pytest-asyncio httpx \
-            anthropic openai
-          python -m spacy download pl_core_news_md
-
-      # The source tree is moved aside, so the tests import the installed wheel and nothing else.
-      - name: Test the installed wheel
-        run: mv polanon .polanon-source && python -m pytest -p no:cacheprovider
-
-  package:
-    name: Packages build, and the wheel works alone
+  # The only place the packages are built. Every job below tests these files, and the release
+  # publishes them, so what users install is what was tested. The tools that build them are pinned by
+  # hash in .github/build-requirements.txt, setuptools among them.
+  build:
+    name: Build the wheel and the sdist
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -196,11 +201,91 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Build the wheel and the sdist
+      - name: Build
         run: |
-          pip install build twine
-          python -m build
-          twine check --strict dist/*
+          pip install --require-hashes -r .github/build-requirements.txt
+          python -m build --no-isolation
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  # The whole suite, with every extra, against the installed wheel. On Windows this also exercises
+  # what only Windows has: code pages and UTF-16 in files and pipes, UTF-8 on the console.
+  wheel:
+    name: The wheel on ${{ matrix.os }}, Python ${{ matrix.python }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.12", "3.13"]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      # Without pytest-cov and the linters: only what the tests need to run.
+      - name: Install the wheel with its extras
+        run: |
+          wheel="$(ls dist/polanon-*.whl)"
+          pip install "$wheel[ner,arbiter,judge,haystack,gateway,keyfile,docs,ocr]" \
+            pytest pytest-asyncio pyyaml anthropic openai
+          python -m spacy download pl_core_news_md
+
+      # The source tree is moved aside, so the tests import the installed wheel and nothing else.
+      # Every package is installed here, so a test skipped for a missing one is a failure: that is
+      # how a whole file of tests once ran nowhere. Only the tesseract program is left out.
+      - name: Test the installed wheel
+        run: |
+          mv polanon .polanon-source
+          python -m pytest -p no:cacheprovider -rs | tee tests.txt
+          if grep SKIPPED tests.txt | grep -v tesseract | grep -E "could not import|is not installed"; then
+            exit 1
+          fi
+
+  package:
+    name: The wheel works alone, and the sdist runs its tests
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      - name: Check what PyPI will read
+        run: pip install twine && twine check --strict dist/*
+
+      # The tests that read the READMEs, the examples and the benchmarks, from the sdist alone.
+      - name: Test the unpacked sdist
+        run: |
+          mkdir "$RUNNER_TEMP/sdist" && tar xzf dist/polanon-*.tar.gz -C "$RUNNER_TEMP/sdist" --strip-components=1
+          cd "$RUNNER_TEMP/sdist"
+          python -m venv "$RUNNER_TEMP/from-sdist"
+          "$RUNNER_TEMP/from-sdist/bin/pip" install ".[dev,docs]" anthropic openai
+          "$RUNNER_TEMP/from-sdist/bin/python" -m pytest tests/test_documentation.py tests/test_readme_rag.py \
+            tests/test_examples.py tests/test_external_benchmark.py tests/test_report.py tests/test_keyfile.py
 
       # What `pip install polanon` gets: no dependencies at all, and a command on the PATH. The
       # README promises the core runs on the standard library alone.

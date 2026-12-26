@@ -394,11 +394,3 @@ def test_a102_the_help_says_that_an_argument_is_seen_by_others(capsys):
     with pytest.raises(SystemExit):
         main(["mask", "--help"])
     assert "process" in " ".join(capsys.readouterr().out.split())
-
-
-def test_a164_ci_runs_every_test_of_documents():
-    from pathlib import Path
-
-    root = Path(__file__).parents[1]
-    workflow = root.joinpath(".github/workflows/ci.yml").read_text(encoding="utf-8")
-    assert "tests/test_docs_*.py" in workflow
