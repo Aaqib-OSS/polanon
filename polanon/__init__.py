@@ -398,7 +398,9 @@ class Anonymizer:
     """Facade over the anonymization pipeline.
 
     Create one instance per process and pass the per-conversation `mapping` on every call. An
-    instance keeps no per-call state, so threads and coroutines can share it. The calls of one
+    instance keeps no per-call state, so threads and coroutines can share it, the language model
+    included. That saves memory and no time, since Python runs one thread of a process at a time;
+    to mask on more cores, start more processes. The calls of one
     conversation still go one after another, each with the mapping the one before returned: two at
     once, started from the same mapping, both give the next number out, and two people share a
     token. Texts masked at once share a :class:`MaskedTurn` instead.

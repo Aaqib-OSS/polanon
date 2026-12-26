@@ -936,9 +936,9 @@ What it does with a call:
   masked and restored on its own. With `POLANON_KEY` set to 64 hexadecimal characters, a person
   keeps one token in every call and in every grammatical case.
 
-By default the gateway masks one call at a time, in its own process: the spaCy model is not
-shared safely between threads, and Python runs one thread of a process at a time anyway. With
-the default guards 100 KB takes about 3 s to mask, so a second tool waits for the first.
+By default the gateway masks one call at a time, in its own process. Threads may share an
+`Anonymizer` and its spaCy model, but Python runs one thread of a process at a time, so a second
+one would gain nothing. With the default guards 100 KB takes about 3 s to mask, so a second tool waits for the first.
 `--workers N` masks N calls at once, each in a process of its own with its own copy of the model,
 on as many cores, while the gateway's own process keeps serving, streaming and restoring; on a
 machine with 16 threads four calls at once took as long as one. More workers than cores gain

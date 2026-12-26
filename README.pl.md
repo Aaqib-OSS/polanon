@@ -961,8 +961,9 @@ Co robi z jednym wywołaniem:
   wywołanie jest maskowane i przywracane osobno. Z `POLANON_KEY` ustawionym na 64 znaki
   szesnastkowe dana osoba ma jeden token w każdym wywołaniu i w każdym przypadku gramatycznym.
 
-Domyślnie bramka maskuje jedno wywołanie naraz, we własnym procesie: model spaCy nie jest
-bezpiecznie współdzielony między wątkami, a Python i tak wykonuje naraz jeden wątek procesu.
+Domyślnie bramka maskuje jedno wywołanie naraz, we własnym procesie. Wątki mogą dzielić jeden
+`Anonymizer` i jego model spaCy, ale Python wykonuje naraz jeden wątek procesu, więc drugi nic by
+nie przyspieszył.
 Z domyślnymi strażnikami zamaskowanie 100 KB trwa około 3 s, więc drugie narzędzie czeka na
 pierwsze. `--workers N` maskuje N wywołań naraz, każde w osobnym procesie z własną kopią modelu,
 na tylu rdzeniach, a własny proces bramki dalej obsługuje połączenia, strumienie i przywracanie;

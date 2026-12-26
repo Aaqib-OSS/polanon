@@ -1197,3 +1197,22 @@ def test_a27_only_the_normal_mode_leaves_a_country(monkeypatch):
     assert read("normal", "placeName", "Danii") == []
     assert read("paranoid", "placeName", "Danii") == ["Danii"]
     assert read("normal", "persName", "Pareto") == ["Pareto"]  # no theorem before it
+
+
+@needs_model
+def test_a03_eight_threads_share_one_anonymizer(guard):
+    """What the docstring of Anonymizer promises, with no cache to hide a mixed-up result."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    shared = Anonymizer([*default_guards(with_ner=False), NerGuard(cache_texts=0)])
+    towns = ("Radomiu", "Warszawie", "Krakowie", "Lublinie", "Gdyni", "Toruniu", "Kielcach")
+    texts = [
+        f"Umowę nr {n} podpisał Szczepan Żółw w {towns[n % 7]} dla firmy Orlen. PESEL {n}."
+        for n in range(56)
+    ]
+    alone = [shared.anonymize_sync(text) for text in texts]
+    assert all("Żółw" not in result.anonymized for result in alone)
+    with ThreadPoolExecutor(8) as pool:
+        together = list(pool.map(shared.anonymize_sync, texts * 3))
+    expected = [(result.anonymized, result.mapping) for result in alone] * 3
+    assert [(result.anonymized, result.mapping) for result in together] == expected

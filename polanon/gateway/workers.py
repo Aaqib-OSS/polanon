@@ -1,7 +1,7 @@
 """The processes that mask calls side by side, for a gateway started with ``--workers N``.
 
-One process masks one call at a time: the spaCy model is not shared safely between threads, and
-Python runs one thread of a process at a time anyway. So a gateway with more than one worker
+One process masks one call at a time: Python runs one thread of a process at a time, so a second
+thread, which may share the spaCy model, would gain nothing. So a gateway with more than one worker
 keeps serving HTTP, streams and restoring in its own process and hands the masking of each call
 to one of N processes of its own, each with an anonymizer and a model of its own. A process that
 is free takes the next call, so N calls at once are masked on N cores.
