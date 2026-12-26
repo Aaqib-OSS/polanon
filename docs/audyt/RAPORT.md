@@ -3,7 +3,7 @@
 Stan na 26 grudnia 2026: `main` = `v0.5.2` (`014bdbc`), gałąź `audyt/0.5.2`. Wszystkie dane w próbach są zmyślone.
 
 **Części 1-11 opisują stan po R13.** Rundy R14-R17 dopisuje [część 12](#12-druga-partia-r14-r16), R18-R23
-[część 13](#13-trzecia-partia-r18-r23), R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35), R29-R34 [część 15](#15-piąta-partia-r29-r34), R36-R40 [część 16](#16-szósta-partia-r36-r40), R41 i R42 [część 17](#17-siódma-partia-r41-i-r42), R43 [część 18](#18-ósma-partia-r43), R44 [część 19](#19-dziewiąta-partia-r44), R45 i R46 [część 20](#20-dziesiąta-partia-r45-i-r46), a R47-R52 [część 21](#21-jedenasta-partia-r47-r52): **to w niej jest hierarchia A/B/C na dziś**. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
+[część 13](#13-trzecia-partia-r18-r23), R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35), R29-R34 [część 15](#15-piąta-partia-r29-r34), R36-R40 [część 16](#16-szósta-partia-r36-r40), R41 i R42 [część 17](#17-siódma-partia-r41-i-r42), R43 [część 18](#18-ósma-partia-r43), R44 [część 19](#19-dziewiąta-partia-r44), R45 i R46 [część 20](#20-dziesiąta-partia-r45-i-r46), R47-R52 [część 21](#21-jedenasta-partia-r47-r52), a R53 i R54 [część 22](#22-dwunasta-partia-r53-i-r54): **to w niej jest hierarchia A/B/C na dziś**. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
 
 ## 1. Streszczenie
 
@@ -849,10 +849,49 @@ Zero otwartych A dotyczy opisanych zapisów, nie wszystkich możliwych: R52 znó
 
 Kod `fb08077`: kod wyjścia 0, 8071 testów przeszło, 1 pominięty (`tesseract`), pokrycie 99%. Z koła na 3.11 i 3.13 po 7861 zaliczonych. `main` = `v0.5.2`, wersji nie podniesiono, niczego nie wypchnięto.
 
-## Po R53
+## 22. Dwunasta partia (R53 i R54)
 
-[R53](53-naprawy-t.md) zamknęła A228 i A353 (`d7f53c6`), A229 (`420316f`), A230 i A352 (`30b8fb2`) oraz A159 (próg w `3572bb0`); A231 świadomie zostaje (`ad31612`).
+Stan na dziś, po niezależnej weryfikacji napraw R53: [54-weryfikacja10.md](54-weryfikacja10.md). **Listy z części 21 obowiązują z poprawkami podanymi niżej.**
 
-- **Otwarte B są cztery:** A236, A255, A260 i A287. Otwartych A nie ma.
-- Z list wagi C wyżej wypadają A229, A230 i A231, a dochodzą A354 (progi czasu nie mierzą kodu z `PYTHONPATH`) i A355 (liczby bez cudzysłowów w `IN (...)`).
-- Poprzeczka na `ad31612`: kod 0, 8136 testów, pokrycie 99%.
+### Czy zostaje jakakolwiek otwarta pozycja A albo B?
+
+- **A: nie, żadna znana.** R54 znalazła jednak nową, A356, i ją naprawiła: tabela w DOCX zostawiała nazwiska i adresy jawnie, także na `main`. Kilkadziesiąt rund jej nie zauważyło, więc „zero otwartych A” znaczy „żadnej znanej”, a nie „nie ma”.
+- **B: tak, pięć.** A236, A255, A260, A287 i nowa A360.
+
+| `[policzone]` | A | B | C | Razem |
+|---|---|---|---|---|
+| Wszystkie | 29 | 131 | 203 | 363 |
+| Otwarte | **0** | **5** | **44** | 49 |
+
+### Otwarte B
+
+| ID | Co | Czego trzeba |
+|---|---|---|
+| A260 | średnik na końcu wiersza CSV odsłania nazwisko i miasto; odtworzone dziś | poprawki; **zrobić przed wydaniem** |
+| A255 | „Klient (nr ...)”, „kod klienta: ...”, „Moja umowa ma numer ...” jawne; odtworzone dziś | pomiaru nadmiaru na agencie |
+| A360 | numer klienta pod samym `id`: `{"customer": {"id": 88120034}}` | jak A255 |
+| A236 | literówka w `enabled_entities` po cichu wyłącza typ; odtworzone dziś | decyzji właściciela, razem z A274 |
+| A287 | testy nie pilnują części warunków w `turn.py` i `keyfile.py` | testów |
+
+### Co domknięte
+
+| Runda | Pozycje i sha |
+|---|---|
+| [R53](53-naprawy-t.md) naprawy T | A228, A353: `d7f53c6`; A229: `420316f`; A230, A352: `30b8fb2`; A159: `3572bb0`; A231 świadomie zostaje: `ad31612` |
+| [R54](54-weryfikacja10.md) weryfikacja | A356: `fa36052`; A357, A358, A359: `7469e6d` |
+
+Z list wagi C w części 21 wypadają A229, A230 i A231. Dochodzą:
+
+- **jawne, rzadkie zapisy:** A355 (liczby w `IN (...)`), A361 (adresy bez numeru spoza krajów anglojęzycznych, wersaliki), A362 (tabela DOCX w tabeli),
+- **narzędzia:** A354 (progi czasu nie mierzą kodu z `PYTHONPATH`) i A363 (próg „czytanie tabel” za ciasny na szum).
+
+### Kierunki i kolejność
+
+1. **Pull request z tej gałęzi** i zielone CI. Na GitHubie nie było uruchomione ani razu; Windows i obrazu Dockera nikt nie sprawdził.
+2. **Przed `0.6.0`:** A260, A287, decyzja o A236 i ręcznie otwarte w Wordzie kopie DOCX z tabelami.
+3. **`0.6.x`:** A255 i A360 na jednym pomiarze agenta, potem nowa ślepa próba na tekstach i plikach, których autor reguł nie widział. A356 wyszła właśnie z takiej próby, a nie z testów.
+4. **Informacja dla użytkowników w opisie wydania:** kopie DOCX z tabelami zrobione wersją 0.5.2 lub starszą trzeba zamaskować ponownie.
+
+### Poprzeczka
+
+Kod `7469e6d`: kod wyjścia 0, 8163 testy przeszły, 1 pominięty (`tesseract`), pokrycie 99%. `main` = `v0.5.2`, wersji nie podniesiono, niczego nie wypchnięto.
