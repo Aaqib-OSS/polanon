@@ -117,3 +117,57 @@ def test_every_name_of_a_field_passes_the_first_look():
 @pytest.mark.parametrize("key", ["address", "home_address", "deliveryAddress"])
 def test_a353_an_address_under_its_english_key_is_masked_with_no_other_field(key):
     assert masked(f'{{"{key}": "Lipowa 5"}}') == f'{{"{key}": "<ADRES_1>"}}'
+
+
+# ---------- A229: a street with no number in digits ----------
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Rose Cottage, Mill Lane, Ashford, TN23 1AB", "<ADRES_1>, <MIEJSCE_1>, <KOD_POCZTOWY_1>"),
+        ("Rose Cottage\nMill Lane\nAshford\nTN23 1AB", "<ADRES_1>\n<MIEJSCE_1>\n<KOD_POCZTOWY_1>"),
+        ("Rose Cottage, Mill Lane, Ashford", "<ADRES_1>, <MIEJSCE_1>"),
+        ("Mill Cottages, Mill Lane.", "<ADRES_1>."),
+        ("I live at The Old Barn, Church Road.", "I live at <ADRES_1>."),
+        ("One Market Plaza, Suite 300", "<ADRES_1>"),
+        ("Our office: One Market Plaza, Boston", "Our office: <ADRES_1>, <MIEJSCE_1>"),
+        ("One Market Plaza\nBoston, MA 02108", "<ADRES_1>\n<MIEJSCE_1>, <KOD_POCZTOWY_1>"),
+        ("Twenty-One Oak Street, Boston, MA 02108", "<ADRES_1>, <MIEJSCE_1>, <KOD_POCZTOWY_1>"),
+    ],
+)
+def test_a229_a_street_without_digits_is_masked(text, expected):
+    assert masked(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "One Way, Suite 300",
+        "One Drive, Room 5",
+        "One Night in Boston",
+        "Opera House, Second Floor",
+        "White House, Congress",
+        "Our House, Our Rules",
+        "Three Blind Mice, Room 7",
+        "Five Steps Way, Step 300",
+    ],
+)
+def test_a229_other_words_with_capitals_stay(text):
+    assert masked(text) == text
+
+
+def test_a229_a_long_run_of_such_words_takes_no_longer_than_its_length():
+    from polanon.guards._foreign_addresses import foreign_addresses
+
+    for piece in (
+        "One Market ",
+        "Rose House ",
+        "One Market Lane, ",
+        "House, Mill ",
+        "Rose House\n",
+    ):
+        text = piece * 4_000
+        start = time.process_time()
+        list(foreign_addresses(text))
+        assert time.process_time() - start < 5, piece

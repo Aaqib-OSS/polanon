@@ -228,6 +228,18 @@ _UNIT = (
     r"(?:(?:Flat|Unit|Apartment|Apt|Suite|Ste|Studio|Floor|Room|Rm)\.?[ ]#?\d{0,4}[A-Za-z]?"
     r"|#[ ]?\d{1,4}[A-Za-z]?)"
 )
+#: A house number in words: "One Market Plaza", "Twenty-One Oak Street".
+_IN_WORDS = (
+    r"(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|Eleven|Twelve|(?:Thir|Four|Fif|Six|Seven"
+    r"|Eigh|Nine)teen|(?:Twenty|Thirty|Forty|Fifty|Sixty|Seventy|Eighty|Ninety)"
+    r"(?:-(?:[Oo]ne|[Tt]wo|[Tt]hree|[Ff]our|[Ff]ive|[Ss]ix|[Ss]even|[Ee]ight|[Nn]ine))?"
+    r"|One[ ]Hundred)"
+)
+#: A house with a name, and the last words of the names such houses have.
+_HOUSE_WORDS = (
+    "Cottage", "Lodge", "House", "Farm", "Barn", "Bungalow", "Villa", "Manor", "Grange"
+)  # fmt: skip
+_NAMED_HOUSE = rf"{_CAP}(?:[ ]{_CAP}){{0,2}}[ ](?:(?:{'|'.join(_HOUSE_WORDS)})s?|Farmhouse)"
 #: The street before the town, with the flat or the suite on either side of it: "Flat 4B, 12
 #: Kingfisher Road", "1234 N Maple St Apt 5B".
 _STREET_BEFORE = re.compile(
@@ -237,14 +249,25 @@ _STREET_BEFORE = re.compile(
 )
 
 
+# "One Market Plaza, Suite 300", before a town and its postcode.
+@cache
+def _street_in_words() -> re.Pattern[str]:
+    return re.compile(
+        rf"(?<![\w.,/-])(?P<street>(?:{_UNIT},?[ ])?{_IN_WORDS}(?:[ ]{_CAP}){{1,3}}"
+        rf"[ ]{_STREET_WORD.pattern}(?:,?[ ]{_UNIT})?)[ ]*,?[ ]*(?:\r?\n[ ]*)?\Z"
+    )
+
+
 # A house with a name and no number, or an estate: "Rose Cottage, Mill Lane", "Unit 4, Riverside
-# Industrial Estate". Only a British postcode after the town makes one a street.
+# Industrial Estate". Only a British postcode after the town makes one a street. On a line of its
+# own only a house's word makes it one: a person's name stands there too.
 @cache
 def _house_with_a_name() -> re.Pattern[str]:
     return re.compile(
-        rf"(?<![\w'\u2019&-])(?P<street>(?:(?:{_UNIT}|{_CAP}(?:[ ]{_CAP}){{0,3}}),[ ])?"
+        rf"(?<![\w'\u2019&-])(?P<street>(?:(?:{_UNIT}|{_CAP}(?:[ ]{_CAP}){{0,3}}),[ ]"
+        rf"|{_NAMED_HOUSE},?[ ]*\r?\n[ ]*)?"
         rf"(?:{_CAP}[ ]){{1,3}}(?:{_STREET_WORD.pattern}|(?:(?:Industrial|Trading|Retail)[ ])?"
-        r"(?:Estate|Park)))[ ]*,[ ]*(?:\r?\n[ ]*)?\Z"
+        r"(?:Estate|Park)))[ ]*(?:,[ ]*(?:\r?\n[ ]*)?|\r?\n[ ]*)\Z"
     )
 
 
@@ -287,6 +310,8 @@ def _british_and_american(text: str) -> Iterator[Found]:
         if name.split()[0].lower() in _NOT_TOWNS:
             continue
         street = _STREET_BEFORE.search(window[:start])
+        if street is None:
+            street = _street_in_words().search(window[:start])
         if street is None and not needs_a_street:
             street = _house_with_a_name().search(window[:start])
         if needs_a_street and street is None and (code["comma"] or "," not in town["gap"]):
@@ -324,9 +349,45 @@ def _english_end() -> re.Pattern[str]:
 @cache
 def _english_start() -> re.Pattern[str]:
     return re.compile(
-        rf"(?<![\w.,/-])\d{{1,5}}[A-Za-z]?(?:[-\u2013]\d{{1,5}})?"
-        rf"(?:[ ](?:{_CAP}|\d{{1,3}}(?:st|nd|rd|th))\.?){{1,4}}\Z"
+        rf"(?<![\w.,/-])(?:\d{{1,5}}[A-Za-z]?(?:[-\u2013]\d{{1,5}})?"
+        rf"(?:[ ](?:{_CAP}|\d{{1,3}}(?:st|nd|rd|th))\.?){{1,4}}"
+        rf"|{_IN_WORDS}(?:[ ]{_CAP}){{1,3}}|{_NAMED_HOUSE},(?:[ ]{_CAP}){{1,3}})\Z"
     )
+
+
+# A street with no number in digits that says so itself: a suite after a number in words, "One
+# Market Plaza, Suite 300", a town, "One Market Plaza, Boston", or a house's name before it, "Rose
+# Cottage, Mill Lane".
+@cache
+def _suite_in_words() -> re.Pattern[str]:
+    return re.compile(
+        rf"(?<![\w.,/-]){_IN_WORDS}(?:[ ]{_CAP}){{1,3}}[ ]{_STREET_WORD.pattern}"
+        rf"(?:,?[ ](?=\D{{0,12}}\d){_UNIT}(?!\w)|(?={_ITS_TOWN}))"
+    )
+
+
+@cache
+def _house_and_street() -> re.Pattern[str]:
+    return re.compile(
+        rf"(?<![\w'\u2019&-]){_NAMED_HOUSE},[ ](?:{_CAP}[ ]){{1,2}}(?:Street|St|Road|Rd|Lane|Ln"
+        r"|Avenue|Ave|Drive|Close|Crescent|Terrace|Gardens|Grove|Mews)(?!\w)\.?"
+    )
+
+
+def _streets_without_digits(text: str) -> Iterator[Found]:
+    """Yield "One Market Plaza, Suite 300", and "Rose Cottage, Mill Lane" with its house."""
+    if _A_NUMBER_IN_WORDS.search(text) is not None:
+        for match in _suite_in_words().finditer(text):
+            yield "ADDRESS", *match.span()
+    if any(word in text for word in _HOUSE_WORDS):
+        for match in _house_and_street().finditer(text):
+            end = match.end() - (match[0].endswith(".") and not match[0].endswith(_SHORTENED))
+            yield "ADDRESS", match.start(), end
+
+
+#: What every number in words starts with, looked for before a street is.
+_A_NUMBER_IN_WORDS = re.compile(r"\b(?:One|Tw|Th[ir]|F[iou]|Si|Se|Ei|Ni|Te|El)[a-z-]*[ ][A-Z]")
+_SHORTENED = ("St.", "Rd.", "Ln.", "Ave.")
 
 
 @cache
@@ -473,6 +534,7 @@ def foreign_addresses(text: str) -> Iterator[Found]:
     yield from _european(text)
     yield from _towns_without_a_code(text)
     yield from _one_field(text)
+    yield from _streets_without_digits(text)
     if _ANY_CODE.search(text) is None:
         return
     yield from _german(text)
