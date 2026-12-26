@@ -23,10 +23,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Every job has a limit: a test that hangs would hold its machine, and a release, for six hours.
 jobs:
   test:
     name: Lint, types and tests
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -66,6 +68,7 @@ jobs:
   hooks:
     name: The pre-commit hooks
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -80,6 +83,7 @@ jobs:
   haystack:
     name: The Haystack components
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -109,6 +113,7 @@ jobs:
   gateway:
     name: The gateway
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -132,6 +137,7 @@ jobs:
   docs:
     name: Documents, the docs extra
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -164,6 +170,7 @@ jobs:
   arbiter:
     name: The arbiter's packages
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -194,6 +201,7 @@ jobs:
   build:
     name: Build the wheel and the sdist
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -218,6 +226,7 @@ jobs:
     name: The wheel on ${{ matrix.os }}, Python ${{ matrix.python }}
     needs: build
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -243,7 +252,7 @@ jobs:
       - name: Install the wheel with its extras
         run: |
           wheel="$(ls dist/polanon-*.whl)"
-          pip install "$wheel[ner,arbiter,judge,haystack,gateway,keyfile,docs,ocr]" \
+          pip install "${wheel}[ner,arbiter,judge,haystack,gateway,keyfile,docs,ocr]" \
             pytest pytest-asyncio pyyaml anthropic openai
           python -m spacy download pl_core_news_md
 
@@ -265,6 +274,7 @@ jobs:
     name: The packages alone on ${{ matrix.os }}, Python ${{ matrix.python }}
     needs: build
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -299,6 +309,7 @@ jobs:
     name: What the packages hold, and what the commands say without an extra
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -353,6 +364,7 @@ jobs:
   docker:
     name: The gateway's image
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

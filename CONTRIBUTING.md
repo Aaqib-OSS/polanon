@@ -40,10 +40,16 @@ examples need Node.js. `tests/test_documentation.py` compares the table with wha
   extra, on Linux and Windows with Python 3.11, 3.12 and 3.13, and against the unpacked sdist. On
   the same systems and Pythons it installs the wheel and the sdist with no extra and masks a
   sentence. It runs every Monday too, with the newest release of each dependency.
-- `pre-commit run --all-files` passes too. ruff and mypy are pinned in the `dev` extra to the
-  releases in `.pre-commit-config.yaml`; `pre-commit autoupdate` changes one, you change the other.
+- `pre-commit run --all-files` passes too. After `pre-commit install` every commit runs it on the
+  files you changed: whitespace and ends of files, YAML, large files, private keys, actionlint for
+  the workflows, ruff, ruff-format, and mypy on the whole package. The first run downloads the
+  tools, Go for actionlint among them where it is not installed.
+- ruff and mypy are pinned in the `dev` extra to the releases in `.pre-commit-config.yaml`;
+  `pre-commit autoupdate` changes one, you change the other.
 - The core imports nothing but the standard library at module level; spaCy, httpx and cryptography
-  are loaded inside the functions that need them. `tests/test_layering.py` enforces it.
+  are loaded inside the functions that need them. `tests/test_layering.py` enforces it: it follows
+  relative and indirect imports and those by name, and runs `import polanon` with nothing else to
+  import.
 - Type hints on every signature, Google-style docstrings on the public API.
 - Tests for every behaviour change, and no network in them: the judges are tested with
   `httpx.MockTransport`. Coverage stays at 90% or above.

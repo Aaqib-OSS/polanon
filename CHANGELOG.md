@@ -228,7 +228,10 @@ Both old names work as before and raise a `DeprecationWarning`.
   on your machine. The unpacked sdist runs the whole suite, not a list of files.
 - **The `pre-commit` hooks check what CI checks.** mypy read only the changed files, so a commit could
   break a module that imports them; it reads the whole package now. The `dev` extra pins ruff and mypy
-  to the releases of the hooks, so a new one no longer fails a commit the hooks passed.
+  to the releases of the hooks, so a new one no longer fails a commit the hooks passed. actionlint
+  reads the workflows: `release.yml` runs on a tag alone, so a mistake in it showed during a release.
+- **The gateway's image is built with the tools that build the wheel,** pinned by hash. It took the
+  newest `build` in the job that may publish the image.
 - **spaCy no longer keeps the words of the texts it read.** Its vocabulary held every surname, as
   written, until the process ended, and grew with every text. With spaCy 3.8 or later the words are
   freed once a text is read.
