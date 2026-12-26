@@ -737,6 +737,30 @@ def test_the_files_of_one_case_share_their_tokens(tmp_path, anonymizer):
     assert mapping == {"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": PESEL, "<EMAIL_1>": EMAIL}
 
 
+def test_a105_a_second_docx_goes_on_with_the_mapping_of_the_first(tmp_path, anonymizer):
+    """Each file starting from an empty mapping, the first contract came back as another person's:
+    <OSOBA_1> was Jan Kowalski in it and Anna Nowak in the second one, and no test told."""
+    first = _docx(tmp_path, lambda d: d.add_paragraph("Umowę podpisał Jan Kowalski."))
+    first = first.rename(tmp_path / "1.docx")
+    second = _docx(tmp_path, lambda d: d.add_paragraph("Podpisali Anna Nowak i Jan Kowalski."))
+    second = second.rename(tmp_path / "2.docx")
+
+    out = tmp_path / "razem"
+    mapping = mask_files([first, second], out, anonymizer)
+    one = mask_file(first, tmp_path / "a.docx", anonymizer)
+    two = mask_file(second, tmp_path / "b.docx", anonymizer, mapping=one.mapping)
+
+    assert mapping["<OSOBA_1>"] == two.mapping["<OSOBA_1>"] == "Jan Kowalski"
+    for copy, held in (
+        (out / "1.docx", mapping),
+        (tmp_path / "a.docx", two.mapping),
+    ):
+        assert _restored(extract_text(copy), held) == "Umowę podpisał Jan Kowalski."
+    for copy, held in ((out / "2.docx", mapping), (tmp_path / "b.docx", two.mapping)):
+        assert "<OSOBA_1>" in extract_text(copy)
+        assert _restored(extract_text(copy), held) == "Podpisali Anna Nowak i Jan Kowalski."
+
+
 def test_a_value_first_recognised_in_a_later_file_is_masked_in_the_earlier_ones(
     tmp_path, anonymizer
 ):
