@@ -442,6 +442,9 @@ def wszystkie_wzorce() -> dict[str, re.Pattern[str]]:
             zbierz(f"{modul.name.removeprefix('polanon.')}.{nazwa}", wartosc)
         if modul.name.endswith("._personal_numbers"):  # kompilowane przy pierwszym użyciu
             zbierz("_personal_numbers.RULES", tuple(w[0] for w in wczytany.patterns()))
+        if modul.name.endswith("._labelled_numbers"):
+            wzory = (*(regula[2] for regula in wczytany.RULES), wczytany._AND_ANOTHER)
+            zbierz("_labelled_numbers.RULES", tuple(map(re.compile, wzory)))
     return {nazwy[wzor]: wzorzec for wzor, wzorzec in znalezione.items()}
 
 

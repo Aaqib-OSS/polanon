@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterator
+from functools import cache
 
 from polanon.guards._first_look import distinct_words
 
@@ -280,14 +281,16 @@ def _after(labels: tuple[str, ...], value: str) -> str:
 
 #: One rule: the entity type, the pieces of words one of which a text must hold, in lowercase, the
 #: pattern, and a check. Most texts hold no label of most rules, and looking for a piece of a word
-#: takes a hundredth of the time a pattern does.
-_Rule = tuple[str, tuple[str, ...], re.Pattern[str], Callable[[str], bool] | None]
+#: takes a hundredth of the time a pattern does. It is compiled when a text first holds one, as most
+#: programs meet few of them and compiling is a good part of ``import polanon``.
+_Rule = tuple[str, tuple[str, ...], str, Callable[[str], bool] | None]
+_compiled = cache(re.compile)
 
 
 def _rule(
     kind: str, needed: str, pattern: str, check: Callable[[str], bool] | None = None
 ) -> _Rule:
-    return kind, tuple(needed.split()), re.compile(pattern), check
+    return kind, tuple(needed.split()), pattern, check
 
 
 RULES: tuple[_Rule, ...] = (
@@ -572,9 +575,7 @@ def _registers_together(text: str) -> Iterator[Found]:
 
 #: Kinds of which a sentence names several after one label.
 _LISTED = frozenset({"CONTRACT_NUMBER", "CUSTOMER_NUMBER"})
-_AND_ANOTHER = re.compile(
-    rf"(?i:,\s?|\s(?:i|oraz|and|und|&)\s(?:{_NR}\s)?)" + _VALUE + _NOT_COUNTED
-)
+_AND_ANOTHER = rf"(?i:,\s?|\s(?:i|oraz|and|und|&)\s(?:{_NR}\s)?)" + _VALUE + _NOT_COUNTED
 
 
 def _shape(value: str) -> str:
@@ -584,10 +585,11 @@ def _shape(value: str) -> str:
 def _others(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
     """Yield the numbers written after one as it is: "umowy nr 4471229018 i 4471229019"."""
     shape = _shape(text[start:end])
-    match = _AND_ANOTHER.match(text, end)
+    another = _compiled(_AND_ANOTHER)
+    match = another.match(text, end)
     while match is not None and _shape(match["value"]) == shape and _is_somebodys(match["value"]):
         yield match.span("value")
-        match = _AND_ANOTHER.match(text, match.end("value"))
+        match = another.match(text, match.end("value"))
 
 
 def labelled_numbers(text: str, enabled: set[str]) -> Iterator[Found]:
@@ -601,7 +603,7 @@ def labelled_numbers(text: str, enabled: set[str]) -> Iterator[Found]:
                 break
         else:
             continue
-        for match in pattern.finditer(text):
+        for match in _compiled(pattern).finditer(text):
             group = "us" if match.re.groupindex.get("us") and match["us"] else "value"
             if check is None or check(match[group]):
                 yield kind, *match.span(group)

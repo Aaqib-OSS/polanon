@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterator
-from functools import cache
 
 from polanon.guards._first_look import distinct_words, lowered
 from polanon.guards._labelled_numbers import (
@@ -26,6 +25,7 @@ from polanon.guards._labelled_numbers import (
     _VALUE,
     _YEARS,
     Found,
+    _compiled,
     _is_somebodys,
 )
 
@@ -597,7 +597,6 @@ BESIDE_A_WORD: tuple[Rule, ...] = (
 )
 
 _ALL = RULES + BESIDE_A_WORD
-_compiled = cache(re.compile)
 
 
 def patterns(
