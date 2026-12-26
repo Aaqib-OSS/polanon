@@ -9,7 +9,7 @@ import re
 from collections.abc import Callable, Iterator
 from itertools import takewhile
 
-from polanon.guards import _beside_names, _fields, _labelled_numbers
+from polanon.guards import _beside_names, _fields, _hashes, _labelled_numbers
 from polanon.guards.base import Guard, not_found_yet
 from polanon.types import Span
 
@@ -323,8 +323,10 @@ ADDRESS_PATTERN = re.compile(
     # and an invoice line such as "TOTAL M0061 Catalyst 1" became an address cut mid-word.
     # PDF output and quick typing drop the space after the prefix's dot: "ul.Długa 5".
     # A file's name glues it to a word with "_": "skan_ul. Lipowa 5_v2.pdf".
-    rf"(?<![^\W_])(?i:{_STREET})(?:\.\s*|\s+)(?:(?:{_TITLE}|im\.|imienia)\s+){{0,{_TITLES}}}{_NAME_PART}"
-    rf"{_MORE_STREET_WORDS}\s+(?:{_HOUSE_OR_BLOCK_NR}\s*)?{_HOUSE}"
+    # "Mac OS X 10" is a system and no housing estate, "Aleja Gwiazd 5 gwiazdek" a rating.
+    rf"(?<![^\W_])(?<!(?i:mac) )(?i:{_STREET})(?:\.\s*|\s+)"
+    rf"(?:(?:{_TITLE}|im\.|imienia)\s+){{0,{_TITLES}}}{_NAME_PART}"
+    rf"{_MORE_STREET_WORDS}\s+(?:{_HOUSE_OR_BLOCK_NR}\s*)?{_HOUSE}(?!\d|[ ]gwiazd(?:ek|k[ai])\b)"
 )
 #: Right after a number, what it counts: "na ul. mieszka 5 osób", "mieszkam na Mokotowie 5 lat".
 _COUNTED_THING = (
@@ -347,6 +349,14 @@ _SHORT_HOUSE = (
     rf"(?:[ \t]*{_FLAT}[ \t]*\d{{1,4}}[A-Za-z]?)?(?!\d)"
 )
 
+#: Right after "10-200", what makes it a range of numbers and no postcode: "10-200 sztuk", "50-100
+#: osób". "m." and "os." are left out, as "30-001 m. Kraków" and "30-001 os. Kolorowe" are written.
+_NOT_A_RANGE = (
+    r"(?![ \t]*(?:(?:sztuk[ai]?|szt|os[óo]b\w*|uczestnik\w*|go[śs]ci|pracownik\w*|z[łl]|z[łl]ot\w+"
+    r"|PLN|EUR|USD|GBP|CHF|euro|tys|mln|km|cm|mm|kg|MB|GB|TB|kB|KB|ms|lat|dni|godzin\w*|minut\w*"
+    r"|stron\w*|s[łl][óo]w|znak[óo]w|wierszy|punkt[óo]w|pkt|razy)(?!\w)|%))"
+)
+
 #: A street written without its prefix, as forms and CVs often do: "Długa 5 m. 4, 00-238
 #: Warszawa". The postcode right after it is what makes it an address; without one, a capitalised
 #: word and a number are a product and its version ("Windows 11") far more often than a street. The
@@ -354,7 +364,7 @@ _SHORT_HOUSE = (
 ADDRESS_BEFORE_POSTCODE_PATTERN = re.compile(
     rf"(?<![\w.]){_NAME_PART}"
     rf"(?:[ \t]+(?:{_NAME_PART}|{_TITLE}|{_STREET_LINKS})){{0,{_STREET_WORDS - 1}}}[ \t]+"
-    rf"(?:{_HOUSE_NR}[ \t]*)?{_SHORT_HOUSE}(?=[ \t]*(?:,[ \t]*)?\d{{2}}-\d{{3}}\b)"
+    rf"(?:{_HOUSE_NR}[ \t]*)?{_SHORT_HOUSE}(?=[ \t]*(?:,[ \t]*)?\d{{2}}-\d{{3}}\b{_NOT_A_RANGE})"
 )
 
 #: A street without its prefix that a sentence names: "Adres: Japczaka 17", "zam. Długa 5",
@@ -764,6 +774,14 @@ _PASSPORT_LABEL = re.compile(
     r"(?i)(?:paszport\w*|passport)"
     r"(?:[\s:,]+(?:seri[aięy]|(?:i|o)\s+numer\w*|nr|no|numer\w*|number|to)\.?){0,3}"
     rf"{_LABEL_END}"
+)
+#: Words that end right before a product's code: "SKU AB1234567", "nr kat. AB1234567", "kod
+#: produktu: AB1234567", "EAN 5901234123457". A passport or a card is never called so.
+_PRODUCT_LABEL = re.compile(
+    r"(?i)(?<!\w)(?:sku|ean(?:-?(?:8|13))?|gtin|upc|isbn|p/n|part\s+(?:no|number)\.?"
+    r"|(?:nr|numer|kod)\.?\s+(?:kat\.|katalogow\w+|produktu|towaru|cz[ęe][śs]ci|artyku[łl]u)"
+    r"|kod\s+kreskowy|symbol\s+(?:produktu|towaru))"
+    r"(?:\s+(?:nr|numer|to))?\s*[:=#]?\s*\Z"
 )
 #: Words that end right before a PESEL: "PESEL:", "nr PESEL", "numer PESEL to", and the social
 #: insurance number a translated form asks for, which in Poland is the PESEL.
@@ -1200,16 +1218,16 @@ PATTERNS: list[Rule] = [
         ),
         None,
     ),
-    ("POSTAL_CODE", re.compile(r"\b\d{2}-\d{3}\b"), None),
+    ("POSTAL_CODE", re.compile(rf"\b\d{{2}}-\d{{3}}\b{_NOT_A_RANGE}"), None),
     # Glued to a word with "_" too, "log_10.1.2.3.txt", but not a version, "1.2.3.4rc1".
     (
         "IP_ADDRESS",
         re.compile(
             r"(?<![^\W_])(?:\d{1,3}\.){3}\d{1,3}(?!\d|(?i:a|b|c|rc|alpha|beta|dev|post)\d*(?![^\W_]))"
         ),
-        is_valid_ipv4,
-    ),
-    ("IP_ADDRESS", IPV6_PATTERN, is_valid_ipv6),
+        None,
+    ),  # see _LOCATORS
+    ("IP_ADDRESS", IPV6_PATTERN, None),  # see _LOCATORS
     ("MAC_ADDRESS", re.compile(r"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b"), None),
     # Cisco's dotted notation, the default in "show mac address-table" output. Digits alone in
     # that shape are a build or version number ("2024.1015.0001") far more often than a MAC.
@@ -1392,6 +1410,8 @@ def _locate_cards(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     # Right after "numer karty" the run is the card, its checksum broken by a typo or not.
     if _follows(_CARD_LABEL, text, match) and 12 <= sum(_width(g) for g in groups) <= 19:
         return [match.span()]
+    if _follows(_PRODUCT_LABEL, text, match):
+        return []
     found: list[tuple[int, int]] = []
     first = 0
     while first < len(groups):
@@ -1449,13 +1469,17 @@ def _longest_card(run: str, groups: list[tuple[int, int]], first: int) -> int | 
 
     A card is one compact group of 13-19 digits, or a four-digit group followed by groups of four
     to six digits, the last of which may be shorter. No issuer number starts with 0, which is
-    what keeps a phone number dialled as "0048 ..." from passing for a card.
+    what keeps a phone number dialled as "0048 ..." from passing for a card. Thirteen digits
+    together are the bar code of a product, and one in ten passes the checksum; the only cards
+    that short were Visa's, which start with 4.
     """
     if run[groups[first][0]] == "0":
         return None
     width = _width(groups[first])
     if width != 4:
         compact = 13 <= width <= 19 and is_valid_luhn(run[slice(*groups[first])])
+        if width == 13 and run[groups[first][0]] != "4":
+            return None
         return first if compact else None
     candidates: list[int] = []
     total = width
@@ -1517,6 +1541,8 @@ def _locate_passport(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     value = match.group()
     series = value[:2]
     if series.islower() or series in _DOCUMENT_SERIES or not value[2:].strip(" ").isdigit():
+        return []
+    if _follows(_PRODUCT_LABEL, text, match):
         return []
     return [match.span()]
 
@@ -1625,6 +1651,31 @@ def _locate_phone(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     ):
         return []
     return [match.span()]
+
+
+#: Words that end right before the number of a chapter or a version: "zgodnie z rozdziałem 1.2.3.4".
+_SECTION_LABEL = re.compile(
+    r"(?i)(?:(?<!\w)(?:rozdzia[łl]\w*|rozdz\.|podrozdzia[łl]\w*|sekcj\w+|section|chapter|punk(?:t|tu|cie|tem)"
+    r"|pkt\.?|ust\.|paragraf\w*|wersj\w+|version|wer\.|ver\.)|§)(?:[ ](?:nr|numer))?[ ]?\Z"
+)
+#: The masks of a subnet, 255.0.0.0 to 255.255.255.255, are the same in every network.
+_NETMASKS = frozenset(
+    str(ipaddress.IPv4Address(0xFFFFFFFF << zeros & 0xFFFFFFFF)) for zeros in range(25)
+)
+
+
+def _locate_ip(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
+    """Return an IP address unless it is the same on every machine or the number of a chapter.
+
+    The mask of a subnet, 127.0.0.1 and 0.0.0.0 point to nobody, and without them a model cannot
+    read a configuration. Any other four numbers are an address, but for "rozdział 1.2.3.4".
+    """
+    value = match.group()
+    if match.re is IPV6_PATTERN:
+        return [match.span()] if is_valid_ipv6(value) else []
+    if not is_valid_ipv4(value) or value in _NETMASKS or value in ("127.0.0.1", "0.0.0.0"):  # noqa: S104
+        return []
+    return [] if _follows(_SECTION_LABEL, text, match) else [match.span()]
 
 
 def _is_a_town_in_the_locative(town: str) -> bool:
@@ -1897,6 +1948,15 @@ _AMOUNT_AFTER = re.compile(r"\s?(?:z[łl]\w*|pln|eur|usd|gbp|chf|tys\w*|mln|mld)
 _AMOUNT_BEFORE = re.compile(r"(?:\b(?:z[łl]|pln|eur|usd|gbp|chf)|[€$])\s?:?\s?$", re.I)
 
 
+#: Words of a measurement right before a pair, and its unit after it: "wymiary 12.345, 23.456",
+#: "12.345, 23.456 mm". "szerokość" and "długość" are a latitude and a longitude too.
+_MEASURED_BEFORE = re.compile(
+    r"(?i)\b(?:wymiar\w*|rozmiar\w*|gabaryt\w*|pomiar\w*|dimensions?|size)"
+    r"(?:[ ]\(?\w{1,12}\)?)?[ ]?[:=]?[ ]?[(\[]?\Z"
+)
+_MEASURED_AFTER = re.compile(r"[ ]?(?:mm|cm|µm|um|kg|mg|ms)\b")
+
+
 def _locate_coordinates(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     """Return a point's coordinates when they are a latitude and a longitude.
 
@@ -1981,6 +2041,8 @@ def _stands_as_a_point(text: str, match: re.Match[str], letters: tuple[str, str]
     for neighbour in (_DECIMAL_BEFORE.search(before), _DECIMAL_AFTER.match(after)):
         if neighbour is not None and neighbour.group("joint") != between_points:
             return False
+    if _MEASURED_AFTER.match(after) or _MEASURED_BEFORE.search(before):
+        return False
     return _AMOUNT_AFTER.match(after) is None and _AMOUNT_BEFORE.search(before) is None
 
 
@@ -1995,6 +2057,7 @@ _LOCATORS: dict[str, Locator] = {
     "REGON": _locate_regon,
     "PHONE": _locate_phone,
     "IBAN": _locate_iban,
+    "IP_ADDRESS": _locate_ip,
     "CREDIT_CARD": _locate_cards,
     "PL_ID": _locate_pl_id,
     "PL_PASSPORT": _locate_passport,
@@ -2053,7 +2116,7 @@ class RegexGuard(Guard):
         ]
         # A label may name what a pattern above finds too, "KRS: 0000123456": one value, one span.
         spans = list(dict.fromkeys(spans))
-        return spans + not_found_yet(found, spans)
+        return _hashes.without_pieces_of_hashes(text, spans + not_found_yet(found, spans))
 
 
 #: What the value of a field must look like, when the name of the field says what it holds. The

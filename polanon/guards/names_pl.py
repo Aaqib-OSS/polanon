@@ -27,6 +27,7 @@ from functools import lru_cache
 from polanon.guards import (
     _beside_names,
     _fields,
+    _hashes,
     _markup,
     _noun_surnames,
     _pesel_names,
@@ -1431,6 +1432,7 @@ class PersonNameGuard(Guard):
                 for start, end in _names_in_cells(text)
             ]
             spans += not_found_yet(in_cells, spans)
+        spans = _hashes.without_pieces_of_hashes(text, spans)
         return sorted(spans, key=lambda span: span.start)
 
 
