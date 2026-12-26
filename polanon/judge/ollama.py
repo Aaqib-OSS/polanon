@@ -11,7 +11,7 @@ import logging
 import httpx
 
 from polanon.judge.base import Judge, JudgeError, JudgeFinding
-from polanon.judge.parsing import parse_findings, reply_content
+from polanon.judge.parsing import failed, parse_findings, reply_content
 from polanon.judge.prompt import JUDGE_SYSTEM_PROMPT, build_user_prompt
 
 logger = logging.getLogger(__name__)
@@ -60,9 +60,9 @@ class OllamaJudge(Judge):
         # the request it failed on, credentials in the URL included, and logger.exception prints
         # the cause as well.
         except httpx.HTTPStatusError as exc:
-            raise JudgeError(f"ollama judge failed: HTTP {exc.response.status_code}") from None
+            raise JudgeError(failed("ollama", exc)) from None
         except (httpx.HTTPError, ValueError, RecursionError) as exc:
-            raise JudgeError(f"ollama judge failed: {type(exc).__name__}") from None
+            raise JudgeError(failed("ollama", exc)) from None
         finally:
             if self._client is None:
                 await client.aclose()

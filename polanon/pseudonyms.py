@@ -236,7 +236,8 @@ def _key_bytes(key: object) -> bytes:
     if not isinstance(key, bytes | bytearray | memoryview):
         raise TypeError(
             f"the key is bytes, such as os.urandom(32), not {type(key).__name__}: "
-            "a password typed as text is far easier to guess"
+            "a password typed as text is far easier to guess. A key kept as hexadecimal text is "
+            "bytes.fromhex(text)"
         )
     return bytes(key)
 

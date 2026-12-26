@@ -53,11 +53,8 @@ from typing import TextIO
 from polanon import Anonymizer, __version__, _masked_by_default, default_guards
 from polanon._private_file import write_private
 from polanon.docs import (
-    IMAGE_TOO_LARGE,
     MASKABLE_SUFFIXES,
     OCR_UNAVAILABLE,
-    UNPACKS_TOO_LARGE,
-    UNREADABLE,
     UNSUPPORTED,
     UnsupportedFileError,
     extract_text,
@@ -94,16 +91,11 @@ PASSWORD_VARIABLE = "POLANON_KEY_PASSWORD"  # noqa: S105 - a variable's name, no
 #: Files read as documents rather than as text, with the docs extra or OCR.
 _DOCUMENTS = frozenset({".pdf", ".docx", ".xlsx", ".xlsm"}) | IMAGE_SUFFIXES
 
-#: Why a file could not be read or masked, as the command says it.
+#: Why a file could not be masked, where the command says it otherwise than the error's hint.
 _FILE_PROBLEMS = {
     UNSUPPORTED: "polanon masks "
     + ", ".join(sorted(MASKABLE_SUFFIXES))
     + " files; save it as one of them",
-    UNREADABLE: "the file is damaged, protected with a password, or not what its name says",
-    OCR_UNAVAILABLE: 'it is a scan, and OCR is not installed: pip install "polanon[ocr]", and '
-    "tesseract with its Polish language data",
-    UNPACKS_TOO_LARGE: "it unpacks to more than polanon reads",
-    IMAGE_TOO_LARGE: "its picture has more pixels than OCR reads",
 }
 
 # Longer byte order marks first: the UTF-32 LE mark starts with the UTF-16 LE one.
@@ -387,7 +379,11 @@ def _anonymizer(args: argparse.Namespace) -> Anonymizer | None:
             mode="paranoid" if args.paranoid else "normal",
         )
     except ModuleNotFoundError as exc:
-        print(f"polanon: {exc}", file=sys.stderr)
+        # The library's advice ends with a call of its own; here an option does the same.
+        advice = str(exc).split("; or call default_guards")[0]
+        print(
+            f"polanon: {advice}; or leave out --ner to mask with the rules alone", file=sys.stderr
+        )
         return None
     return Anonymizer(
         guards,
@@ -538,10 +534,8 @@ def _same(path: str) -> str:
 def _file_problem(exc: UnsupportedFileError, doing: str) -> int:
     """Say why a file could not be read or masked; OCR that is not installed is a missing piece."""
     which = exc.filename or "the file"
-    print(
-        f"polanon: cannot {doing} {which}: {_FILE_PROBLEMS.get(exc.reason, exc.reason)}",
-        file=sys.stderr,
-    )
+    problem = _FILE_PROBLEMS.get(exc.reason) or exc.hint or exc.reason
+    print(f"polanon: cannot {doing} {which}: {problem}", file=sys.stderr)
     return MISSING_MODEL if exc.reason == OCR_UNAVAILABLE else 2
 
 

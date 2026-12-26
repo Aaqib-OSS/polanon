@@ -14,7 +14,7 @@ from typing import Any
 from polanon._json import json_container
 from polanon._matching import SHORT_NUMBER, type_of
 from polanon.pipeline import known_values_in, tokens_of_whole_values_in
-from polanon.types import MaskingUnavailableError
+from polanon.types import MaskingUnavailableError, check_mapping
 
 #: Fields whose value names something in the API or in code rather than saying anything: an id, a
 #: type, a role, a model, a tool's name, the parameters a tool requires. The masking leaves them
@@ -82,7 +82,8 @@ def digits_of(number: float) -> str | None:
         return str(int(number))
     except ValueError:
         raise MaskingUnavailableError(
-            "a number with too many digits to be read was not checked, so it may not be sent"
+            "a number with too many digits to be read was not checked, so it may not be sent: "
+            "make it a string"
         ) from None
 
 
@@ -114,12 +115,14 @@ def leaked_tokens(payload: Any, mapping: Mapping[str, str]) -> list[str]:
     Raises:
         MaskingUnavailableError: for a payload nested too deeply to be read, or with a number too
             long to be, which nothing checked.
+        TypeError: for a whole result in place of its mapping.
     """
+    check_mapping(mapping)
     try:
         return _leaked(payload, mapping)
     except RecursionError:
         raise MaskingUnavailableError(
-            "the payload is nested too deeply to be checked, so it may not be sent"
+            "the payload is nested too deeply to be checked, so it may not be sent: flatten it"
         ) from None
 
 

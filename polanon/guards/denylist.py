@@ -117,7 +117,14 @@ class DenylistGuard(Guard):
     name = "denylist"
 
     def __init__(self, terms: Iterable[str]) -> None:
-        """Build the guard from a list of literal terms; empty lines are ignored."""
+        """Build the guard from a list of literal terms; empty lines are ignored.
+
+        Raises:
+            TypeError: for a single string, which would be read letter by letter.
+        """
+        if isinstance(terms, str):
+            # The term itself stays out of the message: it is what the caller wants kept hidden.
+            raise TypeError("denylist takes a list of terms, not a single string: pass [term]")
         cleaned = sorted({t.strip() for t in terms if t.strip()}, key=len, reverse=True)
         self.terms = cleaned
         shortened = [short for short in map(_shortened, cleaned) if short is not None]

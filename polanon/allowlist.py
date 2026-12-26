@@ -342,7 +342,13 @@ class Allowlist:
     """Public names that are never masked, matched word by word and in every case form."""
 
     def __init__(self, names: Iterable[str]) -> None:
-        """Build the allowlist; blank lines and names under two characters are ignored."""
+        """Build the allowlist; blank lines and names under two characters are ignored.
+
+        Raises:
+            TypeError: for a single string, which would be read letter by letter and allow nothing.
+        """
+        if isinstance(names, str):
+            raise TypeError("an Allowlist takes a list of names, not a single string: pass [name]")
         self._phrases: set[tuple[str, ...]] = set()
         for name in names:
             words = _words(name)

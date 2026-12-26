@@ -82,6 +82,17 @@ MAX_UNPACKED_BYTES = 200 * 1024 * 1024
 MAX_XLSX_CELLS = 2_000_000
 
 
+#: What to do about each reason, in English, for a log or a terminal.
+_WHAT_TO_DO = {
+    UNREADABLE: "the file is damaged, protected with a password, or not what its name says: open "
+    "it in its own program and save it again, without a password",
+    OCR_UNAVAILABLE: 'it is a scan, and OCR is not installed: pip install "polanon[ocr]", and '
+    "tesseract with its Polish language data",
+    UNPACKS_TOO_LARGE: "it unpacks to more than polanon reads: split it into smaller files",
+    IMAGE_TOO_LARGE: "its picture has more pixels than OCR reads: scan it at a lower resolution",
+}
+
+
 class UnsupportedFileError(ValueError):
     """A file that cannot be turned into text, or masked.
 
@@ -93,6 +104,7 @@ class UnsupportedFileError(ValueError):
         reason: the same reason, for a program to compare.
         filename: the file, named as it was given, where the function that raised it knows it,
             as :class:`OSError` names one.
+        hint: what to do about it, in English. A traceback shows it under the reason, as a note.
     """
 
     def __init__(self, reason: str, filename: str | None = None) -> None:
@@ -100,6 +112,15 @@ class UnsupportedFileError(ValueError):
         super().__init__(reason)
         self.reason = reason
         self.filename = filename
+        self.hint = _hint(reason)
+        if self.hint:
+            self.add_note(self.hint)
+
+
+def _hint(reason: str) -> str:
+    if reason == UNSUPPORTED:
+        return f"polanon reads {', '.join(sorted(SUPPORTED_SUFFIXES))} files: save it as one"
+    return _WHAT_TO_DO.get(reason, "")
 
 
 @contextlib.contextmanager

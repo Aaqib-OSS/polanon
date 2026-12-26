@@ -57,6 +57,7 @@ from polanon.types import (
     JudgeFallback,
     Span,
     _trim,
+    check_mapping,
     merge_spans,
 )
 
@@ -365,7 +366,11 @@ def mask_known_values(text: str, mapping: dict[str, str]) -> str:
 
     Returns:
         The text with every known value replaced by its token.
+
+    Raises:
+        TypeError: for a whole result in place of its mapping.
     """
+    check_mapping(mapping)
     parts: list[str] = []
     cursor = 0
     for start, end, token in known_values_in(text, mapping):

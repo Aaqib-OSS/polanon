@@ -93,6 +93,32 @@ class AnonymizationResult:
     entity_counts: dict[str, int] = field(default_factory=dict)
 
 
+def check_text(text: object) -> None:
+    """Raise TypeError for anything but a str, saying what to call instead."""
+    if isinstance(text, str):
+        return
+    kind = type(text).__name__
+    if isinstance(text, bytes | bytearray):
+        raise TypeError(f"the text is a str, not {kind}: decode it first, text.decode('utf-8')")
+    if isinstance(text, AnonymizationResult):
+        raise TypeError(f"the text is a str, not {kind}: pass result.anonymized")
+    raise TypeError(
+        f"the text is a str, not {kind}: for a record or a list of messages use "
+        "anonymizer.turn() with its mask_data, mask_messages and restore_data"
+    )
+
+
+def check_mapping(mapping: object) -> None:
+    """Raise TypeError for what is often passed in place of a mapping: a whole result, or a text."""
+    if isinstance(mapping, AnonymizationResult):
+        raise TypeError("the mapping is a dict of tokens and values: pass result.mapping")
+    if isinstance(mapping, str):
+        raise TypeError(
+            "the mapping is a dict of tokens and values, not a str: read a saved one with "
+            "json.loads, or a key file with polanon.keyfile.load_mapping"
+        )
+
+
 def merge_spans(spans: list[Span], text: str | None = None) -> list[Span]:
     """Resolve overlapping detections without unmasking anything a detector flagged.
 

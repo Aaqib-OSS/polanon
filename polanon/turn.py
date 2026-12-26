@@ -289,6 +289,12 @@ class MaskedTurn:
             MaskingUnavailableError: when masking fails, and for a block that cannot be masked
                 while `unknown_blocks` is "raise". Nothing of the list may be sent then.
         """
+        if isinstance(messages, str | Mapping):
+            kind = type(messages).__name__
+            raise TypeError(
+                f"mask_messages takes a list of messages, not a {kind}: pass [message], or a text "
+                "to turn.mask"
+            )
         originals = list(messages)
         return without_emptied(originals, self.mask_each(originals))
 
@@ -832,4 +838,8 @@ def _defused(text: str) -> str:
 
 def _failure(exc: Exception, what: str = "the text") -> str:
     """Name a failure without quoting anything: an error's own message may carry the text."""
-    return f"masking {what} failed with {failure_of(exc)}, so nothing may be sent to the model"
+    return (
+        f"masking {what} failed with {failure_of(exc)}, so nothing may be sent to the model; the "
+        "error itself may quote the text and is left out: to read it, mask an invented text of the "
+        "same shape with anonymize_sync()"
+    )

@@ -40,7 +40,7 @@ def detect(text: str, view: View | None, enabled: set[str], guards: list[Guard])
     # Half of an emoji a tool cut is no text spaCy takes: its error refused the whole call.
     seen = encodable(text if view is None else view.text)
     found = [
-        [span for span in guard.detect(seen, enabled) if _usable(span, guard, len(seen))]
+        [span for span in _spans_of(guard, seen, enabled) if _usable(span, guard, len(seen))]
         for guard in guards
     ]
     detected: list[Span] = []
@@ -52,6 +52,16 @@ def detect(text: str, view: View | None, enabled: set[str], guards: list[Guard])
         spans = without_quotes(spans, seen)
         detected.extend(spans if view is None else [view.to_original(span) for span in spans])
     return detected
+
+
+def _spans_of(guard: Guard, text: str, enabled: set[str]) -> list[Span]:
+    """Run one guard. A ``detect`` that ends without a ``return`` gives None: say so by name."""
+    spans: list[Span] | None = guard.detect(text, enabled)
+    if spans is None:
+        raise TypeError(
+            f"guard {guard.name!r} returned None: detect() returns a list of Span, [] for none"
+        )
+    return spans
 
 
 def _usable(span: Span, guard: Guard, length: int) -> bool:
@@ -66,7 +76,8 @@ def _usable(span: Span, guard: Guard, length: int) -> bool:
     if not 0 <= span.start <= span.end <= length:
         raise ValueError(
             f"guard {guard.name!r} returned the span {span.start}..{span.end}, "
-            f"outside a text of {length} characters"
+            f"outside a text of {length} characters: count start and end in the text detect() "
+            "is given, end exclusive, as re.Match.span() does"
         )
     problem = custom_type_problem(span.entity_type)
     if problem is not None:

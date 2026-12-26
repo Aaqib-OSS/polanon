@@ -108,7 +108,9 @@ def _arbiter_guards(args: argparse.Namespace) -> list[Guard]:
             with_ner=True, spacy_model=args.spacy_model, arbiter=True, fastpdn_dir=args.fastpdn_dir
         )
     except ModuleNotFoundError as exc:
-        raise ValueError(str(exc)) from None
+        # The library's advice ends with a call of its own; here an option does the same.
+        advice = str(exc).split("; or call default_guards")[0]
+        raise ValueError(f"{advice}; or leave out --arbiter") from None
 
 
 def worker_anonymizer(args: argparse.Namespace) -> Anonymizer:

@@ -25,8 +25,9 @@ model, the remote judges need httpx, and both are imported lazily so neither is 
 identifiers.
 """
 
+import difflib
 import importlib.util
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
 from polanon._detection import custom_type_problem
@@ -58,6 +59,7 @@ from polanon.pipeline import _anonymize_stage1, anonymize, mask_known_values
 from polanon.policy import (
     CASED_TOKEN_PATTERN,
     ENTITY_TYPES,
+    LABEL_TO_ENTITY,
     TOKEN_PATTERN,
     Mode,
     check_mode,
@@ -72,6 +74,8 @@ from polanon.types import (
     MaskingUnavailableError,
     NerModelUnavailableError,
     Span,
+    check_mapping,
+    check_text,
     merge_spans,
 )
 
@@ -205,7 +209,7 @@ def default_guards(
     """
     if isinstance(denylist, str):
         # The term itself stays out of the message: it is what the caller wants kept hidden.
-        raise TypeError("denylist takes a list of terms, not a single string")
+        raise TypeError("denylist takes a list of terms, not a single string: pass [term]")
     check_mode(mode)
     guards: list[Guard] = [
         RegexGuard(),
@@ -300,7 +304,10 @@ def _require_spacy(spacy_model: str) -> None:
         raise ModuleNotFoundError(f"the language model guard needs spaCy: {hint}")
     if isinstance(model, Path):
         if not (model / "meta.json").is_file() or not (model / "config.cfg").is_file():
-            raise ModuleNotFoundError(f"no spaCy model at {model}")
+            raise ModuleNotFoundError(
+                f"no spaCy model at {model}: give the directory that holds the model's meta.json "
+                "and config.cfg, or the name of an installed model, such as pl_core_news_md"
+            )
     elif importlib.util.find_spec(model) is None:
         raise ModuleNotFoundError(f"the spaCy model {model!r} is not installed: {hint}")
 
@@ -319,6 +326,43 @@ def ner_available(spacy_model: str = "pl_core_news_md") -> bool:
     except ModuleNotFoundError:
         return False
     return True
+
+
+def _guard_list(guards: object) -> list[Guard]:
+    """The guards as a list, or a TypeError that names the slip: a function, one guard, a class."""
+    if not isinstance(guards, Iterable):
+        name = getattr(guards, "__name__", None)
+        if name is not None:
+            raise TypeError(f"guards takes a list of guards, not {name}: call it, {name}()")
+        raise TypeError(f"guards takes a list of guards: pass [{type(guards).__name__}(...)]")
+    listed = list(guards)
+    for guard in listed:
+        if isinstance(guard, type):
+            raise TypeError(f"guards takes instances: pass {guard.__name__}(), not the class")
+        if not hasattr(guard, "detect"):
+            raise TypeError(
+                f"guards takes a list of guards, not of {type(guard).__name__}: start from "
+                "default_guards(), and see polanon.Guard for one of your own"
+            )
+    return listed
+
+
+def _unknown_types(unknown: set[str], declared: frozenset[str]) -> str:
+    """Say which entity types are unknown, and which ones were probably meant."""
+    known = [*ENTITY_TYPES, *sorted(declared)]
+    meant = []
+    for name in sorted(unknown):
+        upper = name.upper()
+        close = difflib.get_close_matches(upper, known, n=1, cutoff=0.75)
+        found = upper if upper in known else LABEL_TO_ENTITY.get(upper, *close[:1])
+        if found is not None:
+            meant.append(f"{found!r} for {name!r}")
+    hint = f" Did you mean {', '.join(meant)}?" if meant else ""
+    return (
+        f"unknown entity types {sorted(unknown)}: nothing would mask them.{hint} The built-in "
+        f"types are {', '.join(ENTITY_TYPES)}; a custom guard lists its own in "
+        "Guard.entity_types."
+    )
 
 
 class Anonymizer:
@@ -368,6 +412,8 @@ class Anonymizer:
                 :mod:`polanon.institutions`.
 
         Raises:
+            TypeError: for guards that are not a list of guards, such as ``default_guards`` without
+                its parentheses, and an allowlist or pseudonyms of another type.
             ValueError: for an entity type that is neither built in nor declared in a guard's
                 ``entity_types``, such as a typo, which would otherwise switch masking off
                 without a word; for a declared type that cannot label a token; for an unknown
@@ -375,7 +421,7 @@ class Anonymizer:
         """
         check_institutions(institutions)
         # A generator is read once: checked below and then kept, it left no guard to mask with.
-        guards = list(guards)
+        guards = _guard_list(guards)
         for guard in guards:
             for entity_type in sorted(guard.entity_types):
                 problem = custom_type_problem(entity_type)
@@ -384,27 +430,37 @@ class Anonymizer:
         declared = frozenset().union(*(guard.entity_types for guard in guards))
         self.guards = guards
         self.judge = judge
+        if isinstance(enabled, str):
+            raise ValueError(
+                "enabled takes a set of entity types, not a single string: pass {'PESEL'}, or read "
+                "a comma-separated list with polanon.policy.enabled_entities"
+            )
         self.enabled = set(_masked_by_default(guards)) if enabled is None else set(enabled)
         unknown = self.enabled - set(ENTITY_TYPES) - declared
         if unknown:
-            raise ValueError(
-                f"unknown entity types {sorted(unknown)}: nothing would mask them. The built-in "
-                f"types are {', '.join(ENTITY_TYPES)}; a custom guard lists its own in "
-                "Guard.entity_types."
-            )
+            raise ValueError(_unknown_types(unknown, declared))
+        if judge_fallback not in list(JudgeFallback):
+            choices = " or ".join(repr(choice.value) for choice in JudgeFallback)
+            raise ValueError(f"judge_fallback is {choices}, not {judge_fallback!r}")
         self.judge_fallback = JudgeFallback(judge_fallback)
+        if allowlist is not None and not hasattr(allowlist, "drop_allowed"):
+            raise TypeError("allowlist is an Allowlist: pass Allowlist([...]) with the names")
+        if pseudonyms is not None and not hasattr(pseudonyms, "allocate"):
+            raise TypeError("pseudonyms is a Pseudonyms: pass Pseudonyms(key), not the key")
         self.allowlist = allowlist
         self.pseudonyms = pseudonyms
         self.institutions: Institutions = institutions
 
     async def anonymize(
-        self, text: str, mapping: dict[str, str] | None = None
+        self, text: str, mapping: Mapping[str, str] | None = None
     ) -> AnonymizationResult:
         """Mask `text`, reusing any tokens already allocated in `mapping`.
 
         The detectors run in a worker thread, so the event loop stays free. Without an event loop
         to await on, use :meth:`anonymize_sync`.
         """
+        check_text(text)
+        check_mapping(mapping)
         return await anonymize(
             text,
             enabled=self.enabled,
@@ -418,7 +474,7 @@ class Anonymizer:
         )
 
     def anonymize_sync(
-        self, text: str, mapping: dict[str, str] | None = None
+        self, text: str, mapping: Mapping[str, str] | None = None
     ) -> AnonymizationResult:
         """Mask `text` without an event loop, reusing any tokens already allocated in `mapping`.
 
@@ -437,9 +493,12 @@ class Anonymizer:
             The masked text with its spans, entity counts and the conversation's full mapping.
 
         Raises:
+            TypeError: for a `text` that is not a str, or a whole result in place of its mapping.
             RuntimeError: when this anonymizer has a stage-2 judge. Judges are asynchronous, and
                 running one behind a blocking call would hide its network I/O and its failures.
         """
+        check_text(text)
+        check_mapping(mapping)
         if self.judge is not None:
             raise RuntimeError(
                 f"anonymize_sync() cannot run the stage-2 judge {self.judge.name!r}, because "
@@ -457,12 +516,14 @@ class Anonymizer:
         )
 
     @staticmethod
-    def restore(text: str, mapping: dict[str, str]) -> str:
+    def restore(text: str, mapping: Mapping[str, str]) -> str:
         """Replace every known token with its original value. Unknown tokens are left untouched.
 
         A person's token with a case, ``<OSOBA_1:wołacz>``, comes back declined, as
         :meth:`MaskedTurn.restore` describes.
         """
+        check_text(text)
+        check_mapping(mapping)
         return restored(text, mapping)
 
     @staticmethod
@@ -474,10 +535,13 @@ class Anonymizer:
         `escape` is applied to every value put back, for a response in JSON; see
         :meth:`MaskedTurn.stream_restorer`.
         """
+        check_mapping(mapping)
         return StreamRestorer(mapping, escape=escape)
 
     def sweep(self, restored_text: str, mapping: dict[str, str]) -> SweepReport:
         """Check a restored answer for invented tokens and unexpected personal data."""
+        check_text(restored_text)
+        check_mapping(mapping)
         return sweep(
             restored_text,
             mapping,
