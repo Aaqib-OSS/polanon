@@ -301,3 +301,50 @@ def test_a197f_an_alias_names_its_value(text, expected):
 )
 def test_a197f_an_alias_that_names_no_value_stays(text):
     assert masked(text) == text
+
+
+# --- A197 (g): cells of HTML with a first name and a surname, without a heading ---
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "<tr><td>Szczepan</td><td>Żółw</td></tr>",
+            "<tr><td><OSOBA_1></td><td><OSOBA_2></td></tr>",
+        ),
+        (
+            "<table><tr><td>1</td><td> <b>Anna</b> </td><td>\n  Mak\n</td><td>Kadry</td>"
+            "</tr></table>",
+            "<table><tr><td>1</td><td> <b><OSOBA_1></b> </td><td>\n  <OSOBA_2>\n</td><td>Kadry</td>"
+            "</tr></table>",
+        ),
+        (
+            "<tr><td>Żółw</td><td>Szczepan</td></tr>",
+            "<tr><td><OSOBA_1></td><td><OSOBA_2></td></tr>",
+        ),
+        (
+            "&lt;td&gt;Szczepan&lt;/td&gt;&lt;td&gt;Żółw&lt;/td&gt;",
+            "&lt;td&gt;<OSOBA_1>&lt;/td&gt;&lt;td&gt;<OSOBA_2>&lt;/td&gt;",
+        ),
+    ],
+)
+def test_a197g_a_surname_in_the_cell_beside_a_first_name_is_masked(text, expected):
+    assert masked(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("<tr><td>Szczepan</td><td>Karlino</td></tr>", "<td>Karlino</td>"),
+        ("<tr><td>Anna</td><td>Kadry</td></tr>", "<td>Kadry</td>"),
+        (
+            "<table><tr><th>Imię</th><th>Projekt</th></tr><tr><td>Anna</td><td>Żółw</td></tr></table>",
+            "<td>Żółw</td>",
+        ),
+        ("<tr><td>Krzesło</td><td>Żółw</td></tr>", "<tr><td>Krzesło</td><td>Żółw</td></tr>"),
+        ("<p>Szczepan</p><p>Regulamin</p>", "<p>Regulamin</p>"),
+    ],
+)
+def test_a197g_another_word_beside_a_first_name_stays(text, kept):
+    assert kept in masked(text)

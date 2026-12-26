@@ -24,6 +24,7 @@ _TAG = re.compile(
     r"(?P<escaped_attributes>(?:[ \t]{1,9}[^&<>]{0,300})?)/?&gt;"
     r"|<!--|-->|<!\[CDATA\[|\]\]>|<[!?][^<>]*+>"
 )
+_CELL_TAG = re.compile(r"(?i)(?:<|&lt;)t[dh]\b")
 _ATTRIBUTE = re.compile(
     r"(?<![\w:.-])(?P<name>[^\W\d][\w:.-]{0,60})\s{0,9}=\s{0,9}"
     r"(?:\\?\"(?P<dq>[^\"\\]{1,200})\\?\"|\\?'(?P<sq>[^'\\]{1,200})\\?')"
@@ -184,6 +185,8 @@ class _Reader:
         self.names_a_field = names_a_field
         self.open: list[_Element] = []
         self.table = _Rows()
+        #: Every table read so far.
+        self.tables: list[_tables.Table] = []
         #: The last text, when short enough for a label, and whether it names the next one: for
         #: certain after a colon, "<b>Hasło:</b>", or by the element it stands in, "<dt>Hasło</dt>".
         self.label = ""
@@ -378,6 +381,7 @@ class _Reader:
 
     def _rows(self) -> Iterator[Found]:
         for table in self.table.take():
+            self.tables.append(table)
             for one in _tables.named_in(self.text, table, self.names_a_field):
                 yield one, True
 
@@ -391,3 +395,13 @@ def named(text: str, names_a_field: Callable[[str], bool]) -> Iterator[Found]:
     """
     if "<" in text or "&lt;" in text:
         yield from _Reader(text, names_a_field).read()
+
+
+def tables(text: str) -> list[_tables.Table]:
+    """Return the tables of a text written in HTML, for what the cells tell about each other."""
+    if _CELL_TAG.search(text) is None:
+        return []
+    reader = _Reader(text, lambda _: False)
+    for _ in reader.read():
+        pass
+    return reader.tables

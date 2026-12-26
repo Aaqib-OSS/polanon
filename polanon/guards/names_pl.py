@@ -24,7 +24,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 
-from polanon.guards import _beside_names, _fields, _pesel_names, _tables
+from polanon.guards import _beside_names, _fields, _markup, _pesel_names, _tables
 from polanon.guards.base import Guard, not_found_yet
 from polanon.types import Span
 
@@ -1798,8 +1798,8 @@ def _around_first_name(
 
 
 #: What stands around a first name that fills a cell. A comma with a space after it is prose.
-_CELL_AFTER = re.compile(r"[\"']?(?: *[|;\t]|,(?! ))|'\s{0,9}[,)]")
-_CELL_BEFORE = re.compile(r"(?:[|;\t] *|,)[\"']?$")
+_CELL_AFTER = re.compile(r"[\"']?(?: *[|;\t]|,(?! ))|'\s{0,9}[,)]|\s{0,99}(?:<|&lt;)")
+_CELL_BEFORE = re.compile(r"(?:[|;\t] *|,)[\"']?$|(?:>|&gt;)\s*$")
 
 
 def _fills_a_cell(text: str, word: _Word) -> bool:
@@ -1819,9 +1819,13 @@ def _names_in_cells(text: str) -> Iterator[tuple[int, int]]:
     "Radom" the unlisted "Skawina" stays, under "Kowalska" any one word is a surname. A heading
     that names something other than a surname settles it as well. The cell after the first name is
     tried before the one in front of it. The rows of an INSERT that names no columns are read so,
-    too: ``INSERT INTO k VALUES ('Szczepan', 'Żółw')``.
+    too: ``INSERT INTO k VALUES ('Szczepan', 'Żółw')``, and so are the cells of HTML.
     """
-    for table in (*_tables.tables(text), *_tables.rows_without_names(text)):
+    for table in (
+        *_tables.tables(text),
+        *_tables.rows_without_names(text),
+        *_markup.tables(text),
+    ):
         rows = [[text[start:end] for start, end in row] for row in table.rows]
         if table.separator == "," and not _is_csv(text, table.rows):
             continue
