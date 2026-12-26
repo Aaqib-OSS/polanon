@@ -137,3 +137,29 @@ def test_a197c_a_letter_written_as_an_entity_is_read_as_the_letter(text, expecte
 )
 def test_a197c_an_entity_in_plain_text_stays(text):
     assert masked(text) == text
+
+
+# --- A288: a space, a digit or a sign of an address written as an entity ---
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Tel. 601&nbsp;234&nbsp;567", "Tel. <TELEFON_1>"),
+        ("Tel. 601&#160;234&#xA0;567", "Tel. <TELEFON_1>"),
+        ("jan.testowy&#64;example&#46;com", "<EMAIL_1>"),
+        ("PESEL &#53;0810112354", "PESEL <PESEL_1>"),
+        ("Klient: Szczepan&nbsp;Kowalski", "Klient: <OSOBA_1>"),
+        ("<b>Hasło:</b>&nbsp;Zima2026!", "<b>Hasło:</b>&nbsp;<SEKRET_1>"),
+    ],
+)
+def test_a288_a_value_with_entities_in_it_is_masked(text, expected):
+    assert masked(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Cena:&nbsp;5&nbsp;zł&nbsp;&#64;&nbsp;szt.", "<td>&nbsp;</td><td>&#160;</td>", "&nbsp;"],
+)
+def test_a288_entities_without_a_value_stay(text):
+    assert masked(text) == text

@@ -43,13 +43,16 @@ _FULLWIDTH_OFFSET = 0xFEE0
 #: it stands for. A run of backslashes counts as one: JSON encoded twice writes a break "\\n".
 _ESCAPE = re.compile(r'\\+(?:([nrt"/])|u([0-9a-fA-F]{4}))')
 _ESCAPED = {"n": "\n", "r": "\r", "t": "\t", '"': '"', "/": "/"}
-#: A letter as HTML and XML may write it: "&#379;" or "&#x17B;" for "Ż", "&oacute;" for "ó". What
+#: A character as HTML and XML may write it: "&#379;" or "&#x17B;" for "Ż", "&oacute;" for "ó",
+#: "&#64;" for "@" to hide an address from robots, "&nbsp;" between the groups of a number. What
 #: else is written so, "&amp;" or "&#38;", is read as it stands: decoded, "&lt;" would open a tag.
 _ENTITY = re.compile(
-    r"&(?:#\d{2,6}|#[xX][0-9a-fA-F]{2,5}|(?:AE|ae|OE|oe|sz)lig"
+    r"&(?:nbsp|#\d{2,6}|#[xX][0-9a-fA-F]{2,5}|(?:AE|ae|OE|oe|sz)lig"
     r"|[A-Za-z](?:acute|breve|caron|cedil|circ|dblac|dot|grave|macr|ogon|ring|slash|strok|tilde|uml))"
     r";"
 )
+#: What such an entity may stand for besides a letter or a digit: signs of an address or a number.
+_SIGNS = frozenset("@.-+_\u00a0")
 #: Halves of a character above U+FFFF, which JSON writes as two escapes, "\ud83d\ude00".
 _HIGH_SURROGATES = range(0xD800, 0xDC00)
 _LOW_SURROGATES = range(0xDC00, 0xE000)
@@ -148,7 +151,8 @@ def detection_view(text: str) -> View | None:
     "<OSOBA_1:nazwisko:celownik>". Token-shaped text that a turn with ``plain_input`` wrote in
     square brackets, "[OSOBA_1:Kowalski]", is read the same way.
 
-    A letter written as an entity, "&#379;" or "&oacute;", is read as the letter.
+    A letter, a digit, a space or a sign of an address written as an entity, "&#379;", "&oacute;",
+    "&nbsp;" or "&#64;", is read as the character.
 
     The marks of Markdown between a label and its value, "**Hasło:** Zima2026!", are read as spaces.
     """
@@ -232,8 +236,10 @@ def _read_at(text: str, index: int) -> tuple[str, int]:
         if decoded is not None:
             return decoded
     entity = _ENTITY.match(text, index)
-    if entity is not None and (letter := unescape(entity[0])).isalpha():
-        return letter, entity.end()
+    if entity is not None:
+        written = unescape(entity[0])
+        if written.isalnum() or written in _SIGNS:
+            return read_cluster(written), entity.end()
     end = index + 1
     while end < len(text) and unicodedata.combining(text[end]):
         end += 1
