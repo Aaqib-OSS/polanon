@@ -3,7 +3,7 @@
 Stan na 26 grudnia 2026: `main` = `v0.5.2` (`014bdbc`), gałąź `audyt/0.5.2`. Wszystkie dane w próbach są zmyślone.
 
 **Części 1-11 opisują stan po R13.** Rundy R14-R17 dopisuje [część 12](#12-druga-partia-r14-r16), R18-R23
-[część 13](#13-trzecia-partia-r18-r23), R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35), R29-R34 [część 15](#15-piąta-partia-r29-r34), R36-R40 [część 16](#16-szósta-partia-r36-r40), R41 i R42 [część 17](#17-siódma-partia-r41-i-r42), R43 [część 18](#18-ósma-partia-r43), R44 [część 19](#19-dziewiąta-partia-r44), a R45 i R46 [część 20](#20-dziesiąta-partia-r45-i-r46): **to w niej jest hierarchia A/B/C na dziś**. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
+[część 13](#13-trzecia-partia-r18-r23), R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35), R29-R34 [część 15](#15-piąta-partia-r29-r34), R36-R40 [część 16](#16-szósta-partia-r36-r40), R41 i R42 [część 17](#17-siódma-partia-r41-i-r42), R43 [część 18](#18-ósma-partia-r43), R44 [część 19](#19-dziewiąta-partia-r44), R45 i R46 [część 20](#20-dziesiąta-partia-r45-i-r46), a R47-R52 [część 21](#21-jedenasta-partia-r47-r52): **to w niej jest hierarchia A/B/C na dziś**. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
 
 ## 1. Streszczenie
 
@@ -768,3 +768,83 @@ Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md), 319 pozycji. Naprawione w cz
 ### Poprzeczka
 
 Kod `58d00ad`: kod wyjścia 0, 7530 testów przeszło, 1 pominięty (`tesseract`), pokrycie 99%. `run.py --ner` bez zmian: 189 ze 190. `main` = `v0.5.2`, wersji nie podniesiono, niczego nie wypchnięto.
+
+## 21. Jedenasta partia (R47-R52)
+
+Stan na dziś, po niezależnej weryfikacji ulepszeń R47-R51: [52-weryfikacja9.md](52-weryfikacja9.md). **Ta część zastępuje listy otwartych pozycji i kolejność z części wcześniejszych.**
+
+### Hierarchia na dziś `[policzone]`
+
+Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md), 351 pozycji. Naprawione w części i odrzucone liczą się jako zamknięte, poza A255.
+
+| | A | B | C | Razem |
+|---|---|---|---|---|
+| Wszystkie | 28 | 125 | 198 | 351 |
+| Otwarte | **0** | **5** | **42** | 47 |
+
+Zero otwartych A dotyczy opisanych zapisów, nie wszystkich możliwych: R52 znów znalazła B (A348) w miejscu, które uchodziło za domknięte.
+
+### Co domknięte od R47
+
+| Runda | Pozycje i sha |
+|---|---|
+| [R47](47-ulepszenia-wydajnosc.md) wydajność | A124, A125, A220, A221, A285, A322, A218 w części: `0455be2`; A219 odrzucone |
+| [R48](48-ulepszenia-wykrywanie.md) wykrywanie | A323, A324, A325: `d28afd4`, `60bac71` |
+| [R49](49-ulepszenia-dokumentacja.md) dokumentacja | A330, A331, A332: `08515c2`; A116, A117, A118, A329: `2ec194e` |
+| [R50](50-ulepszenia-ci.md) CI i wydanie | A115: `4215544`; A286, A305, A337: `2b2cfb9`; A242: `b551187`; A334, A335: `cf29b79` |
+| [R51](51-ulepszenia-api.md) API | A338-A345: `300a578` |
+| [R52](52-weryfikacja9.md) weryfikacja | A348, A349: `fb08077` |
+
+### Liczby, które się poprawiły
+
+| Pomiar | `main` | Po R46 | Dziś |
+|---|---|---|---|
+| Umowa 50 KB, same reguły | 334 ms | 353 ms | **260 ms** |
+| E-mail, same reguły | 33 ms | 37 ms | **27 ms** |
+| Umowa, ze spaCy | 1001 ms | 1044 ms | **934 ms** |
+| `run.py --ner`, 190 wartości | 188 | 189 | 189, 6 nadmiarowych |
+| `numbers_other`, 256 wartości, reguły / spaCy | nie mierzono | 150 / 168 | **213 / 227**; ślepo 175 / 189 |
+| Testy | nie mierzono | 7530 | **8071** |
+
+### Co zostaje, waga B
+
+| ID | Co | Czego trzeba |
+|---|---|---|
+| A260 | średnik na końcu wiersza CSV odsłania nazwisko i miasto; odtworzone dziś | poprawki; **zrobić przed wydaniem** |
+| A255, A228 | część zapisów numerów klienta i umowy („kod klienta: ...”, „Klient (nr ...)”) oraz angielskie klucze `customer_id`, `contract_number` | pomiaru nadmiaru na agencie |
+| A236 | literówka w `enabled_entities` po cichu wyłącza typ | decyzji właściciela, razem z A274 |
+| A287 | testy nie pilnują części warunków w `turn.py` i `keyfile.py` | testów |
+
+### Co zostaje, waga C
+
+- **Jawne, rzadkie zapisy:** A229, A257, A262-A265, A299, A301, A306, A307, A317, A318, A326, A328, A350.
+- **Zbędne maski:** A230, A231, A253, A254, A266, A292, A300, A303, A304, A319, A327.
+- **Indeks, model i czas:** A37, A258, A259, A320, A321.
+- **API, wiersz poleceń i CI:** A237, A250-A252, A274, A284, A333, A336, A346, A347, A351.
+- **Tolerowane z uzasadnieniem:** A290 i A291.
+
+### Ryzyka
+
+1. **CI nie było uruchomione na GitHubie,** a Windows i obrazu Dockera nikt nie sprawdził. Limity czasu zadań są oszacowane.
+2. **Zerwania zgodności z R49 i R51:** wywołania, które 0.5.2 przyjmowało, kończą się błędem. Najczęściej trafi się `leaked_tokens` z datą w treści; naprawa to `default=str`.
+3. **Skuteczność na nowych tekstach jest niższa niż na zbiorach w repozytorium:** ślepo 68% bez modelu i 74% ze spaCy na trudnym `numbers_other`. Drugiej ślepej próby po poprawkach nie było.
+4. **Każda runda, która dodaje reguły, wnosi drobne regresy** (A314, A315, A349).
+5. **Prawdziwe pliki i usługi:** Word, Excel, dostawcy, `tesseract` i FastPDN. Żadnego nie sprawdzono.
+
+### Proponowana kolejność
+
+| Krok | Zawartość |
+|---|---|
+| pull request | ta gałąź; poczekać na zielone CI, zwłaszcza `wheel` na Windows i `docker` |
+| przed `0.6.0` | A260, A253, A254, A287; decyzja o A236; ręcznie otwarte kopie DOCX i XLSX |
+| `0.6.0` | cała gałąź; drugi numer, bo zmienia zachowanie i odrzuca część plików i ustawień |
+| `0.6.x` | A255, A228, nowa ślepa próba, potem reszta C |
+
+### Czego nie sprawdziłem w tej partii
+
+- CI na GitHubie, Windows, obrazu Dockera, prawdziwych dostawców, Worda, Excela, `tesseract`, FastPDN i zbiorów zewnętrznych.
+- Testów z sdist i z najstarszymi pakietami w R52 (zrobiła to R50) oraz pełnej próby mutantów.
+
+### Poprzeczka
+
+Kod `fb08077`: kod wyjścia 0, 8071 testów przeszło, 1 pominięty (`tesseract`), pokrycie 99%. Z koła na 3.11 i 3.13 po 7861 zaliczonych. `main` = `v0.5.2`, wersji nie podniesiono, niczego nie wypchnięto.

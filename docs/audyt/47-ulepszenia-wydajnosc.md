@@ -65,6 +65,7 @@ Pamięć się więc nie zmniejszyła: ta runda daje czas.
 - **Błędna bramka to wyciek**, więc: bramki słowne *dowodzi* test, przechodząc drzewo wzorca (każda droga musi zawierać słowo), a
   bramki z cyfr sprawdzają przykłady ułożone z budowy reguły.
 - **Zysk uboczny:** dotychczasowa bramka w `secrets` przepuszczała `Haſło: Zima2026!` (z „ſ”), które `(?i)` czyta jak „s”. Teraz jest maskowane.
+  **Sprostowanie (R52):** ten zapis był maskowany także wcześniej, inną regułą; jawny był dopiero w znacznikach, `<b>Paſsword:</b> Zima2026!`.
 - Wejścia wrogie: żadna z nowych bramek nie rośnie ponadliniowo (`podejrzany` z `wydajnosc wzorce`).
 
 ## 3. A220 - jedno czytanie tabel
