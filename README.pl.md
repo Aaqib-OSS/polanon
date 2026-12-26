@@ -203,7 +203,7 @@ Porównanie na podstawie własnej dokumentacji i kodu źródłowego każdego z p
 Trzynaście własnych dokumentów biblioteki polanon nie jest neutralnym terenem:
 napisał je jej autor i dostrajał na nich reguły, a Presidio dostał tylko polski model, także do
 trzech faktur z zagranicy. Neutralne są polskie wiersze OpenPII od ai4privacy i KPWr od CLARIN-PL:
-na mierzonych częściach polanon nigdy nie był strojony, a różnica maleje tam do pięciu punktów
+na mierzonych częściach polanon nigdy nie był strojony, a różnica maleje tam do sześciu punktów
 i osiem razy mniej fałszywych alarmów, z remisem na osobach, gdzie pracuje ten sam model spaCy.
 Presidio wygrywa na losowych kodach bez etykiety, które czyta wzorcami o niskiej pewności,
 oznaczającymi też kody produktów i numery zamówień. Własny sędzia polanon, model czytający
@@ -481,6 +481,7 @@ z atrapami płatnych usług:
 |---|---|---|
 | Tura rozmowy z narzędziem | [`tools_offline.py`](https://github.com/boromat/polanon/blob/main/examples/tools_offline.py) | nic |
 | Odpowiedź przywracana w trakcie strumieniowania | [`streaming_offline.py`](https://github.com/boromat/polanon/blob/main/examples/streaming_offline.py) | nic |
+| Odmowa wysłania, gdy maskowanie zawiedzie, i sprawdzenie odpowiedzi przed pokazaniem | [`refusal_offline.py`](https://github.com/boromat/polanon/blob/main/examples/refusal_offline.py) | nic |
 | Pliki jednej sprawy z jednym mapowaniem | [`documents_offline.py`](https://github.com/boromat/polanon/blob/main/examples/documents_offline.py) | nic |
 | Indeks wyszukiwania, w którym są same tokeny | [`rag_offline.py`](https://github.com/boromat/polanon/blob/main/examples/rag_offline.py) | nic |
 | Ten sam indeks w potoku Haystacka 3 | [`haystack_rag.py`](https://github.com/boromat/polanon/blob/main/examples/haystack_rag.py) | `polanon[haystack]` |
@@ -1703,9 +1704,12 @@ class EmployeeIdGuard(Guard):
         ]
 
 
-anonymizer = Anonymizer([*default_guards(with_ner=False), EmployeeIdGuard()])
-anonymizer.anonymize_sync("Wniosek EMP-11111").anonymized  # "Wniosek <EMPLOYEE_ID_1>"
+anonymizer = Anonymizer([EmployeeIdGuard(), *default_guards(with_ner=False)])  # własny pierwszy
+anonymizer.anonymize_sync("Nr pracownika: EMP-11111").anonymized  # "Nr pracownika: <EMPLOYEE_ID_1>"
 ```
+
+Za wbudowanymi strażnikami własny przegrałby taki remis: one też czytają numer po „Nr pracownika”,
+jako `<NR_KLIENTA_1>`.
 
 Gdy wykrycia się nakładają, o tym, które wygrywa, decyduje wynik (score): 1.0 dla wartości, za którą
 ręczy suma kontrolna, etykieta albo oficjalny format, 0.85 dla statystycznego przypuszczenia;

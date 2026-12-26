@@ -79,6 +79,18 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   `ValueError` for a str.
 - **`mask_files` counts the files that clash,** "files 1 and 3 of the list", where its `ValueError`
   quoted their names: files are named after people.
+- **A judge's class in place of a judge, `Anonymizer(judge=OllamaJudge)`, raises `TypeError`.** Every
+  review failed, and with the default `judge_fallback` the text went on masked by stage 1 alone, with
+  a warning in the log.
+- **A guard with a single string as `entity_types` raises `TypeError`.** `"KOD"` was read letter by
+  letter, so `KOD` was not enabled, and a guard that respects `enabled`, as the documents show it,
+  masked nothing and said nothing. Write `frozenset({"KOD"})`.
+- **More mistakes are told by name:** a guard with an `async` `detect` or tuples in place of `Span`, a
+  judge that returns no findings, `None` fed to a `StreamRestorer`, a path in place of a text, one path
+  given to `mask_files`, a copy named after a directory or in one that is not there, a list given to
+  `enabled_entities`, and guards in place of an `Anonymizer` in `mask_file` and `Gateway`. **A dict or
+  a class in place of a mapping store raises `TypeError`,** where `MaskingUnavailableError` said that
+  the store had failed. What was taken before, such as a guard that yields its spans, is taken still.
 
 ### Deprecated
 
@@ -111,6 +123,8 @@ Both old names work as before and raise a `DeprecationWarning`.
 - Examples that need no key and no network: `tools_offline.py`, a turn with a tool,
   `streaming_offline.py`, `documents_offline.py` and `rag_offline.py`. The READMEs' examples of
   streaming and of Haystack run as they are copied, and the tests run every example there is.
+- `examples/refusal_offline.py`: a call refused when a detector fails, and an answer held back when
+  the model invents a person or an address.
 - **An error says what it is about.** `MaskingUnavailableError` names the guard that failed, and
   `filename` the file; a note on the error, which a traceback shows, counts the file or the message
   among those given. `polanon --file a --file b --out DIR` names the file it could not mask.
@@ -165,6 +179,17 @@ Both old names work as before and raise a `DeprecationWarning`.
 
 ### Fixed
 
+- **The READMEs' example of a detector puts your guard first.** After the built-in ones it lost its
+  own type once they read a number after "Nr pracownika": `<NR_KLIENTA_1>`, not `<EMPLOYEE_ID_1>`.
+- The READMEs give the lead over Presidio on OpenPII as six points, not five: 3,765 values masked whole
+  against 3,456, of 5,255.
+- **Two changes of earlier releases were missing from this file.** Since 0.5.0 the gateway answers JSON
+  nested deeper than Python parses with a 400, `invalid_json`; it was an unhandled error. Since 0.4.2
+  `polanon.gateway.__main__.main`, called with an `environ` of its own, refuses `--workers` with exit
+  status 2 when `POLANON_KEY` there is not the one of the process, which the workers read. The command
+  itself never meets it.
+- `CONTRIBUTING.md` names the two programs some tests need, tesseract and Node.js, and a test compares
+  its table of extras with what the tests skip.
 - **More places of a surname are read:** `INSERT ... SELECT 'Żółw'`, `= ANY(ARRAY['Żółw'])`,
   `'Żółw' = nazwisko`, `<div>Nazwisko</div><div>Żółw</div>`, and a table without headings whose cells
   have bold, a title or a bullet, `| **dr Szczepan** | **Żółw** |`.

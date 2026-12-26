@@ -197,7 +197,7 @@ Only Presidio was run, with the scripts in `benchmarks/`. polanon's own thirteen
 documents are not neutral ground: its author wrote them and tuned its rules on them, and Presidio
 had only the Polish model, also for the three invoices from abroad. The Polish rows of ai4privacy's
 OpenPII and CLARIN-PL's KPWr are: polanon was never tuned on the parts measured, and on them the
-gap narrows to five points and eight times fewer false alarms, with a tie on people, where the same
+gap narrows to six points and eight times fewer false alarms, with a tie on people, where the same
 spaCy model does the work. Presidio wins on random codes written without a label, which it reads
 with low-score patterns that also mark product codes and order numbers. polanon's own judge, a model
 that reads the masked text on your machine, takes such codes from their context instead: with the
@@ -467,6 +467,7 @@ them, with stand-ins for the paid services:
 |---|---|---|
 | A chat turn with a tool | [`tools_offline.py`](https://github.com/boromat/polanon/blob/main/examples/tools_offline.py) | nothing |
 | An answer restored while it streams | [`streaming_offline.py`](https://github.com/boromat/polanon/blob/main/examples/streaming_offline.py) | nothing |
+| A call refused when the masking fails, an answer checked before it is shown | [`refusal_offline.py`](https://github.com/boromat/polanon/blob/main/examples/refusal_offline.py) | nothing |
 | The files of one case, with one mapping | [`documents_offline.py`](https://github.com/boromat/polanon/blob/main/examples/documents_offline.py) | nothing |
 | A search index that holds tokens only | [`rag_offline.py`](https://github.com/boromat/polanon/blob/main/examples/rag_offline.py) | nothing |
 | The same index in a Haystack 3 pipeline | [`haystack_rag.py`](https://github.com/boromat/polanon/blob/main/examples/haystack_rag.py) | `polanon[haystack]` |
@@ -1659,9 +1660,12 @@ class EmployeeIdGuard(Guard):
         ]
 
 
-anonymizer = Anonymizer([*default_guards(with_ner=False), EmployeeIdGuard()])
-anonymizer.anonymize_sync("Wniosek EMP-11111").anonymized  # "Wniosek <EMPLOYEE_ID_1>"
+anonymizer = Anonymizer([EmployeeIdGuard(), *default_guards(with_ner=False)])  # yours first
+anonymizer.anonymize_sync("Nr pracownika: EMP-11111").anonymized  # "Nr pracownika: <EMPLOYEE_ID_1>"
 ```
+
+After the built-in guards, yours would lose such a tie: they read a number after "Nr pracownika" too,
+as `<NR_KLIENTA_1>`.
 
 The score decides who wins where detections overlap: 1.0 for a value a checksum, a label or an
 official format vouches for, 0.85 for a statistical guess; the judge's findings score 0.5. A Polish

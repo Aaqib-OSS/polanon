@@ -29,6 +29,10 @@ Or everything at once, as CI tests the wheel:
 pip install -e ".[dev,ner,judge,arbiter,haystack,gateway,keyfile,docs,ocr]" anthropic openai
 ```
 
+Two tests need a program pip does not install, and are skipped without it: a real scan needs
+tesseract with its Polish data (`apt install tesseract-ocr tesseract-ocr-pol`), and the JavaScript
+examples need Node.js. `tests/test_documentation.py` compares the table with what the tests skip.
+
 ## Quality bar
 
 - `ruff check .`, `ruff format --check .`, `mypy polanon` and `pytest --cov` pass locally. CI runs

@@ -554,6 +554,7 @@ OUTCOMES = {
     "haystack_openai.py": ("haystack", "Gotowe: "),
     "haystack_rag.py": ("haystack", "Pełnomocnikiem jest Anna Nowak."),
     "openai_chat.py": ("openai", "Gotowe: jan.kowalski@example.com, Jana Kowalskiego, "),
+    "refusal_offline.py": (None, "refused: masking the text failed with ConnectionError"),
     "rag_offline.py": (None, "Pełnomocnikiem Jan Kowalski jest Anna Nowak, tel. 600 100 200."),
     "streaming_offline.py": (None, "Szanowny Panie Janie Kowalski, umowa dla PESEL 50810112354"),
     "tools_offline.py": (None, "Szanowny Panie Janie Kowalski, faktura na 1230.5 zł"),

@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -25,17 +26,23 @@ from polanon import (
     Anonymizer,
     DenylistGuard,
     Guard,
+    InMemoryMappingStore,
+    Judge,
+    JudgeFinding,
     MaskingUnavailableError,
+    MockJudge,
     Pseudonyms,
     RegexGuard,
     Span,
     default_guards,
     leaked_tokens,
     mask_known_values,
+    stored_mapping,
 )
 from polanon import __main__ as cli
-from polanon.docs import UnsupportedFileError, extract_text, mask_file
+from polanon.docs import UnsupportedFileError, extract_text, mask_file, mask_files
 from polanon.gateway import __main__ as gateway
+from polanon.policy import enabled_entities
 
 ROOT = Path(__file__).resolve().parent.parent
 TEXT = "Jan Kowalski, PESEL 50810112354"
@@ -164,8 +171,12 @@ def test_the_one_call_example_prints_what_it_shows(name):
 
 
 def offline_example():
-    """What the offline example prints, run on its own as the README says to."""
-    command = [sys.executable, str(ROOT / "examples" / "tools_offline.py")]
+    return example("tools_offline.py")
+
+
+def example(script):
+    """What an example prints, run on its own as the README says to."""
+    command = [sys.executable, str(ROOT / "examples" / script)]
     done = subprocess.run(  # noqa: S603 - the repository's own example
         command,
         capture_output=True,
@@ -255,6 +266,42 @@ class Returns(Guard):
         return self.value
 
 
+class Declares(Returns):
+    """A guard that finds nothing and declares the types it is given."""
+
+    def __init__(self, entity_types):
+        super().__init__([])
+        self.entity_types = entity_types
+
+
+class Async(Guard):
+    name = "async"
+
+    async def detect(self, text, enabled):
+        return []
+
+
+class Finds(Judge):
+    """A judge whose review gives what it is given."""
+
+    name = "mine"
+
+    def __init__(self, value):
+        self.value = value
+
+    async def review(self, masked_text):
+        return self.value
+
+
+def judged(findings):
+    """What a text gives with such a judge, where a judge that fails would be passed over."""
+    return asyncio.run(rules(judge=Finds(findings)).anonymize(TEXT))
+
+
+def indexer():
+    return rules(pseudonyms=Pseudonyms(os.urandom(32)))
+
+
 def rules(**settings):
     return Anonymizer(default_guards(with_ner=False), **settings)
 
@@ -276,6 +323,10 @@ def result():
         (lambda: rules(judge_fallback="stop"), ValueError, "'send_stage1' or 'block'"),
         (lambda: rules(allowlist="ZUS"), TypeError, "[name]"),
         (lambda: rules(allowlist=7), TypeError, "Allowlist([...])"),
+        (lambda: rules(enabled={1}), TypeError, "'PESEL'"),
+        (lambda: rules(judge=MockJudge), TypeError, "MockJudge(...)"),
+        (lambda: rules(judge="ollama"), TypeError, "OllamaJudge()"),
+        (lambda: Anonymizer([Declares("KOD")]), TypeError, "frozenset({'KOD'})"),
         (lambda: rules(pseudonyms=b"k" * 32), TypeError, "Pseudonyms(key)"),
         (lambda: Allowlist("ZUS"), TypeError, "[name]"),
         (lambda: DenylistGuard("Zorza"), TypeError, "[term]"),
@@ -293,6 +344,25 @@ def result():
         (lambda: mask_known_values(TEXT, result()), TypeError, "result.mapping"),
         (lambda: rules().turn().mask_messages({"role": "user"}), TypeError, "[message]"),
         (lambda: Anonymizer([Returns(None)]).anonymize_sync(TEXT), TypeError, "'mine'"),
+        (lambda: Anonymizer([Returns(7)]).anonymize_sync(TEXT), TypeError, "[] for none"),
+        (lambda: Anonymizer([Returns([(0, 3, "PESEL")])]).anonymize_sync(TEXT), TypeError, "Span("),
+        (lambda: Anonymizer([Async()]).anonymize_sync(TEXT), TypeError, "plain def"),
+        (lambda: judged(None), TypeError, "[] for none"),
+        (lambda: judged(["Kowalski"]), TypeError, "JudgeFinding("),
+        (lambda: rules().anonymize_sync(Path("Kowalski.txt")), TypeError, "extract_text(path)"),
+        (lambda: rules().turn().restore(None), TypeError, "NoneType"),
+        (lambda: Anonymizer.stream_restorer({}).feed(None), TypeError, "skip a chunk"),
+        (lambda: enabled_entities(["PESEL"]), TypeError, "Anonymizer(enabled=...)"),
+        (lambda: enabled_entities(None), TypeError, "'PESEL, NIP'"),
+        (lambda: indexer().index_chunks([TEXT], {}), TypeError, "InMemoryMappingStore()"),
+        (lambda: indexer().index_chunks([TEXT], InMemoryMappingStore), TypeError, "not the class"),
+        (lambda: indexer().mask_query(TEXT, None), TypeError, "get(tokens)"),
+        (lambda: stored_mapping({}, "<OSOBA_1>"), TypeError, "InMemoryMappingStore()"),
+        (lambda: mask_files("Kowalski.txt", "kopie", rules()), TypeError, "[path]"),
+        (lambda: mask_file("Kowalski.txt", "k.txt", Anonymizer), TypeError, "not the class"),
+        (lambda: mask_file("Kowalski.txt", "k.txt", {}), TypeError, "Anonymizer(default_guards())"),
+        (lambda: mask_file("Kowalski.txt", "kopia", rules()), ValueError, "end the copy's name"),
+        (lambda: mask_file("Kowalski.txt", ".", rules()), ValueError, "mask_files"),
         (
             lambda: Anonymizer([Returns(None)]).turn().mask(TEXT),
             MaskingUnavailableError,
@@ -308,6 +378,118 @@ def test_an_error_says_what_to_do_and_quotes_no_value(slip, error, advice):
     assert "Kowalski" not in message
     assert "50810112354" not in message
     assert "Zorza" not in message
+
+
+def test_what_worked_before_the_checks_works_still():
+    """Any iterable of spans or findings, and a store that is a dict of its own kind."""
+
+    class Yields(Guard):
+        name = "yields"
+
+        def detect(self, text, enabled):
+            yield Span(0, 3, "PERSON")
+
+    class Table(dict):
+        def get(self, tokens):
+            return {token: self[token] for token in tokens if token in self}
+
+        def add(self, entries):
+            held = self.get(entries)
+            self.update({token: entry for token, entry in entries.items() if token not in held})
+            return held
+
+    assert Anonymizer([Yields()]).anonymize_sync("Jan je").anonymized == "<OSOBA_1> je"
+    assert judged(iter([JudgeFinding("PESEL", "OTHER")])).judge_hits == 1
+    table = Table()
+    masked = indexer().index_chunks([TEXT], table).texts[0]
+    assert Anonymizer.restore(masked, stored_mapping(table, masked)) == TEXT
+
+
+def test_a_copy_for_a_directory_that_is_not_there_names_the_directory(tmp_path):
+    source = tmp_path / "notatka.txt"
+    source.write_text(TEXT, encoding="utf-8")
+    with pytest.raises(FileNotFoundError) as caught:
+        mask_file(source, tmp_path / "nie ma" / "kopia.txt", rules())
+    assert caught.value.filename == str(tmp_path / "nie ma")
+
+
+def test_the_gateway_says_what_it_is_built_from():
+    pytest.importorskip("httpx")
+    from polanon.gateway.app import Gateway, GatewayConfig
+
+    with pytest.raises(TypeError, match=r"Anonymizer\(default_guards\(\)\)"):
+        Gateway(default_guards(with_ner=False), GatewayConfig())
+    with pytest.raises(TypeError, match=r"GatewayConfig\(upstream=\.\.\.\)"):
+        Gateway(rules(), "https://api.example.com/v1")
+
+
+#: The rows of polanon and of Presidio in the table of benchmarks/README.md, values masked whole.
+LEAD = re.compile(
+    r"^\| polanon, guards \+ `pl_core_news_md` \| \*\*(\d,\d{3}) "
+    r".*?^\| Presidio [^|]*\| (\d,\d{3}) \(",
+    re.MULTILINE | re.DOTALL,
+)
+
+
+def test_the_lead_over_presidio_is_the_one_the_table_gives():
+    """The values masked whole on OpenPII, of 5,255, as benchmarks/README.md lists them."""
+    page = read("benchmarks/README.md")
+    ours, theirs = LEAD.search(page).groups()
+    points = round((int(ours.replace(",", "")) - int(theirs.replace(",", ""))) / 5255 * 100)
+    words = {5: ("five", "pięciu"), 6: ("six", "sześciu"), 7: ("seven", "siedmiu")}[points]
+    assert f"narrows to {words[0]} points" in " ".join(read("README.md").split())
+    assert f"maleje tam do {words[1]} punktów" in " ".join(read("README.pl.md").split())
+
+
+#: What a test that needs a package skips without, where the package is not named in an extra.
+BROUGHT_BY = {
+    "docx": "python-docx",
+    "PIL": "pillow",
+    "haystack": "haystack-ai",
+    "numpy": "spacy",
+    "pl_core_news_md": "spacy",  # installed by the next line of the setup
+    "yaml": "pre-commit",
+    "httpx2": "anthropic",
+}
+
+
+def test_contributing_says_what_to_install_for_every_test_that_is_skipped():
+    """Each ``importorskip`` is met by the first install or by a row of the table."""
+    page = read("CONTRIBUTING.md")
+    extras = tomllib.loads(read("pyproject.toml"))["project"]["optional-dependencies"]
+
+    def installs(command):
+        """The packages a ``pip install`` brings: those of its extras, and those it names."""
+        named = re.search(r"\[([\w,]+)\]", command)
+        wanted = [
+            need for extra in (named[1].split(",") if named else ()) for need in extras[extra]
+        ]
+        wanted += [word for word in command.split()[2:] if re.fullmatch(r"[\w-]+", word)]
+        return {re.match(r"[\w-]+", need)[0] for need in wanted}
+
+    first = installs(re.search(r"^pip install .*$", page, re.MULTILINE)[0])
+    table = [row[1].strip("`") for row in rows(page) if row[1].startswith("pip install")]
+    offered = first.union(*map(installs, table))
+    skipped = set()
+    for path in (ROOT / "tests").glob("*.py"):
+        for call in re.findall(r"importorskip\((.*?)\)", path.read_text(encoding="utf-8")):
+            skipped |= {name.split(".")[0] for name in re.findall(r"^\"([\w.]+)\"", call)}
+    assert {"docx", "openpyxl", "pypdf", "uvicorn", "haystack", "onnxruntime"} <= skipped
+    needed = {name: BROUGHT_BY.get(name, name) for name in skipped}
+    assert {name for name, package in needed.items() if package not in offered} == set()
+    everything = installs(re.findall(r"^pip install .*$", page, re.MULTILINE)[1])
+    assert offered <= everything
+    assert "Node.js" in page
+    assert "tesseract-ocr-pol" in page
+
+
+def test_the_refusing_example_sends_nothing_and_holds_a_doubtful_answer():
+    first, down, invented = example("refusal_offline.py").split(":\n  sent: ")[1:]
+    assert "shown:" in first
+    assert "Kowalski" not in first.splitlines()[0]
+    assert down.splitlines()[0].strip() == "nothing"
+    assert "shown:" not in down + invented
+    assert "held:" in invented
 
 
 def test_a_command_without_its_model_names_an_option_not_a_call(capsys, tmp_path):

@@ -41,7 +41,7 @@ Key facts:
 - A judge is passed as `Anonymizer(guards, judge=OllamaJudge())` (`from polanon.judge import OllamaJudge`). With a judge only `await anonymizer.anonymize(text)` works; `anonymize_sync` raises `RuntimeError`.
 - Command line: `polanon --file umowa.txt --mapping mapping.json > masked.txt`; add `--ner` to use the spaCy model, without it the command uses the rules alone. `--institutions readable|readable_with_town|masked` sets what the names of courts and offices become, and `--skip TYPE`, repeatable, leaves a type unmasked, named as a type or as its tokens' label (`--skip GPS`). On Windows, read the input with `--file` and write the mapping with `--mapping` rather than piping text in or using `2>`. The masked text always goes to stdout, and Windows PowerShell 5.1's `>` saves it as UTF-16, which `polanon --file` reads back.
 
-- A detector of your own is a `Guard` subclass with `name`, `entity_types` and `detect(text, enabled)`, which returns `Span(start, end, entity_type, score, source)` objects: `Anonymizer([MyGuard(), *default_guards(with_ner=False)])`. A custom type is in capital letters and underscores, is its tokens' label and is on by default; on a tie of scores the earlier guard wins. docs/EXTENSION_API.md, "Extending polanon in Python", has a whole example.
+- A detector of your own is a `Guard` subclass with `name`, `entity_types` and `detect(text, enabled)`, which returns `Span(start, end, entity_type, score, source)` objects: `Anonymizer([MyGuard(), *default_guards(with_ner=False)])`. A custom type is in capital letters and underscores, is its tokens' label and is on by default; on a tie of scores the earlier guard wins, so put yours first. `entity_types` is a set, `frozenset({"KOD"})`: a single string raises `TypeError`. docs/EXTENSION_API.md, "Extending polanon in Python", has a whole example.
 
 ## Public names
 
@@ -144,7 +144,7 @@ Names for `enabled=` and `--skip`, with the token's label where it differs; all 
 - `UnsupportedFileError` from `polanon.docs` (a `ValueError`): `reason` is a code such as `"unreadable"`, `hint` says what to do and `filename` names the file, which the message leaves out.
 - `KeyFileError` from `polanon.keyfile` (a `ValueError`), with `WrongPasswordError`, `CorruptKeyFileError` and `UnsupportedKeyFileError`.
 - `PseudonymCollisionError`: two values keep getting one stable token; check the key and the store.
-- `ValueError` and `TypeError` for a wrong argument say what to pass instead. Messages never quote the text being masked.
+- `ValueError` and `TypeError` for a wrong argument say what to pass instead. Messages never quote the text being masked. A judge's class, a dict in place of a store, `None` fed to a `StreamRestorer` (skip a chunk without text) and one path given to `mask_files` are among them.
 
 ## Docs
 
@@ -157,6 +157,7 @@ Names for `enabled=` and `--skip`, with the token's label where it differs; all 
 
 - [A turn with a tool, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/tools_offline.py): runs with nothing but polanon, and prints what the model received and what the reader gets
 - [A stream, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/streaming_offline.py): what the reader is shown for each fragment
+- [Refusing, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/refusal_offline.py): sends nothing when a detector fails, looks for leaked values before the call, and holds back an answer with invented tokens or new personal data
 - [Files, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/documents_offline.py): two files of one case with one mapping
 - [A search index, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/rag_offline.py): stable tokens and a mapping store, without a framework
 - [Anthropic SDK](https://raw.githubusercontent.com/boromat/polanon/main/examples/anthropic_chat.py): a conversation whose history keeps masked text only, restored as it streams

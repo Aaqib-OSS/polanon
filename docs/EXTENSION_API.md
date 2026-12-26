@@ -514,7 +514,12 @@ Umowę podpisał Jan Kowalski.
 | a span outside the text | `ValueError` naming the guard, on the text that shows it |
 | `detect` without a `return` | `TypeError` naming the guard |
 | an error inside `detect` | the same error, with a note naming the guard |
+| `detect` that is `async`, or returns tuples in place of `Span` | `TypeError` naming the guard |
+| `entity_types = "KOD"`, a string in place of `frozenset({"KOD"})` | `TypeError` naming the guard, when the `Anonymizer` is built |
 | a class or one guard in place of a list of guards | `TypeError` when the `Anonymizer` is built |
+| a judge's class in place of a judge | `TypeError` when the `Anonymizer` is built |
+| `review` that returns something else than findings | `TypeError` naming the judge, whatever `judge_fallback` says |
+| a dict or a class in place of a mapping store | `TypeError` from `index_chunks`, `mask_query` and `stored_mapping` |
 | a whole result in place of `result.mapping` | `TypeError` that says so, from every call that takes a mapping |
 
 `anonymize` and `anonymize_sync` let an error of your guard through as it is. A turn, `mask_file`,
@@ -528,3 +533,6 @@ people, so these messages leave a document's name out; `error.filename` has it, 
 `UnsupportedFileError` and on `MaskingUnavailableError`. The `OSError` of a file that cannot be
 opened is Python's own, and names it. Test a guard with `anonymize_sync` and
 invented text.
+
+[`examples/refusal_offline.py`](../examples/refusal_offline.py) has a guard that reads a database, and
+shows the call refused when the database is down.
