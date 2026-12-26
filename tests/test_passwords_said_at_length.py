@@ -57,3 +57,18 @@ def test_a185_a_longer_sentence_about_a_password_stays(text):
 
 def test_a185_whom_to_ask_about_a_password_is_an_address():
     assert masked("Hasło wyślemy na adres: biuro1@x.example") == "Hasło wyślemy na adres: <EMAIL_1>"
+
+
+# --- A289: "następująco" before the password was taken for it ---
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        "Hasło brzmi następująco: ",
+        "Hasło do konta klienta brzmi następująco: ",
+        "Hasło do konta jest następujące: ",
+    ],
+)
+def test_a289_the_word_before_the_password_is_not_it(before):
+    assert masked(f"{before}Zima2026!") == f"{before}<SEKRET_1>"

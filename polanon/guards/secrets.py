@@ -132,7 +132,7 @@ _NAMED_ASSIGNMENT = re.compile(
 _SAID = re.compile(
     r"(?i)(?<![A-Za-z0-9])(?:(?:has[łl](?:o|em)|password|kod\s+dost[ęe]pu)"
     r"(?:[ \t]+(?:do|dla|od|na)(?:[ \t]+[^\W\d_][\w-]{0,19}){1,3}?)?"
-    r"[ \t]+(?:to|brzmi|jest|is)[ \t]*:?"
+    r"[ \t]+(?:to|brzmi|jest|is)(?:[ \t]+nast[ęe]puj[ąa]c[oey])?+[ \t]*:?"
     r"|pass[ \t]*[:=])[ \t]*" + _VALUE.format(stop=",;", shortest=6)
 )
 #: A word between "hasło" and what gives it; one that joins two things starts another subject,
