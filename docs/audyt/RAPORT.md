@@ -3,7 +3,7 @@
 Stan na 26 grudnia 2026: `main` = `v0.5.2` (`014bdbc`), gałąź `audyt/0.5.2`. Wszystkie dane w próbach są zmyślone.
 
 **Części 1-11 opisują stan po R13.** Rundy R14-R17 dopisuje [część 12](#12-druga-partia-r14-r16), R18-R23
-[część 13](#13-trzecia-partia-r18-r23), R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35), R29-R34 [część 15](#15-piąta-partia-r29-r34), R36-R40 [część 16](#16-szósta-partia-r36-r40), a R41 i R42 [część 17](#17-siódma-partia-r41-i-r42): to w niej jest hierarchia A/B/C na dziś. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
+[część 13](#13-trzecia-partia-r18-r23), R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35), R29-R34 [część 15](#15-piąta-partia-r29-r34), R36-R40 [część 16](#16-szósta-partia-r36-r40), R41 i R42 [część 17](#17-siódma-partia-r41-i-r42), R43 [część 18](#18-ósma-partia-r43), R44 [część 19](#19-dziewiąta-partia-r44), a R45 i R46 [część 20](#20-dziesiąta-partia-r45-i-r46): **to w niej jest hierarchia A/B/C na dziś**. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
 
 ## 1. Streszczenie
 
@@ -627,7 +627,7 @@ R40 przerwał limit czasu tuż przed commitem. R63 powtórzyła poprzeczkę na t
 
 Stan na dziś, po niezależnej weryfikacji: [42-weryfikacja7.md](42-weryfikacja7.md). Naprawy: [41-naprawy-p.md](41-naprawy-p.md).
 
-### Hierarchia na dziś `[policzone]`
+### Hierarchia po R42 `[policzone]`
 
 Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md), 300 pozycji, liczone jak w części 16:
 
@@ -697,3 +697,74 @@ Naprawy: [44-naprawy-r.md](44-naprawy-r.md). Niezależnej weryfikacji jeszcze ni
 - **Granica się przesunęła:** częste kraje, maski podsieci i 127.0.0.1 wychodzą czytelnie, co opisuje `THREAT_MODEL.md`.
 - Lista miast po „Miasto ...” była uzupełniona z pamięci i czeka na porównanie z rejestrem (A303).
 - Poprzeczka na `f9bc786`: kod 0, 7123 testy, pokrycie 98%. `main` = `v0.5.2`, niczego nie wypchnięto.
+
+## 20. Dziesiąta partia (R45 i R46)
+
+Stan na dziś, po niezależnej weryfikacji R41-R45: [46-weryfikacja8.md](46-weryfikacja8.md). Naprawy: [45-naprawy-s.md](45-naprawy-s.md). **Ta część zastępuje listy otwartych pozycji i kolejność z części wcześniejszych.**
+
+### Hierarchia na dziś `[policzone]`
+
+Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md), 319 pozycji. Naprawione w części liczą się jako zamknięte, poza A255.
+
+| | A | B | C | Razem |
+|---|---|---|---|---|
+| Wszystkie | 28 | 113 | 178 | 319 |
+| Otwarte | **0** | **5** | **43** | 48 |
+
+**Żadna pozycja wagi A nie jest otwarta. Wagi B jest otwartych pięć, więc cel „żadnej otwartej A/B” nie jest spełniony.** Zero otwartych A dotyczy opisanych zapisów, nie wszystkich możliwych: R46 znalazła trzy nowe B w miejscach, które uchodziły za naprawione.
+
+### Co domknięte od R41
+
+| Runda | Pozycje i sha |
+|---|---|
+| [R41](41-naprawy-p.md) | A197: `24163a8`, `1afeb82`, `4ea4ae5`, `bb3773b`, `970bbe1`, `7bf80c7`, `cdcebb6`, `5a2afb1`, `c3201af`; A198: `842c464`, `8b07b7e`; A288: `581c0c0`; A289: `330e161` |
+| [R42](42-weryfikacja7.md) | A298 (A): `0f0febb`; A293, A294: `6cecbaa`; A295: `2d26ddc`; A296, A297: `11bb7e1` |
+| [R43](43-naprawy-q.md) | A213: `0d61505`, `f5f72ac`; A30: `ef48f29`; A105: `95c52c0`; A108: `4bb5361`, `8801b8b`, `5907402`; A107: `8801b8b`; A110, strażnik `twine check`: `0d64e64` |
+| [R44](44-naprawy-r.md) | A24, A25, A26: `a864d6e`; A27: `de14dd3`; A19, A20, A302: `7fc6461`, `b1000df`, `f9d9aae`, `261584d`; A200, A202, A216: `cf60075`; A03: `7789ba7` |
+| [R45](45-naprawy-s.md) | A215: `4da1719`; A201, A217: `71b1cfd`; A36, A199: `319833d`; A63, A214: `f6bfef1`; A05, A07: `7e80220`; A06: `cd54fff` |
+| [R46](46-weryfikacja8.md) | A308-A314: `4ee9657`; A309, A315: `4ee9657`, `58d00ad`; A316: `58d00ad` |
+
+### Co zostaje, waga B
+
+| ID | Co | Czego trzeba |
+|---|---|---|
+| A260 | średnik na końcu wiersza CSV odsłania nazwisko i miasto | poprawki; **zrobić przed wydaniem** |
+| A255, A228 | częste zapisy numerów klienta, umowy i polisy, także pod kluczem w JSON-ie | pomiaru nadmiaru na agencie |
+| A236 | literówka w `enabled_entities` po cichu wyłącza typ | decyzji właściciela, razem z A274 |
+| A287 | testy nie pilnują części warunków w `turn.py` i `keyfile.py`; opisany warunek w `leaks.py` jest już pilnowany | testów |
+
+### Co zostaje, waga C i ulepszenia
+
+- **Jawne, rzadkie zapisy:** A229, A257, A262-A265, A299, A301, A306, A307, A317, A318.
+- **Zbędne maski:** A230, A231, A253, A254, A266, A292, A300, A303, A304, A319.
+- **Indeks, model i czas:** A37, A218-A221, A258, A259, A285.
+- **API, wiersz poleceń i paczka:** A237, A242, A250-A252, A274, A284.
+- **Testy i opis:** A115-A117, A125, A286, A305.
+- **Tolerowane z uzasadnieniem:** A290 i A291; dowody powtórzone, stan zgodny z `docs/THREAT_MODEL.md`.
+
+### Ryzyka
+
+1. **Każda runda napraw wnosiła regresy** (A298, A313, A314, A315). Po zmianie reguł uruchamiać `wydajnosc wzorce`, potem `wydajnosc ciagi`, ale to nie wystarcza: A315 leży w pętli, a nie we wzorcu, więc żaden z nich go nie pokazuje; znalazł je dopiero test liniowości.
+2. **Koszt reguł rośnie** (A285): wobec `main` e-mail +18%, umowa +11%, ze spaCy 8-12%. Pamięć bez zmian.
+3. **CI nie było uruchomione na GitHubie.** Krok z najstarszymi pakietami prawdopodobnie będzie czerwony (A305), a na zajętej maszynie może paść A286.
+4. **Prawdziwe pliki i usługi:** Word, Excel, dostawcy, `tesseract`, FastPDN i zbiory zewnętrzne. Żadnego nie sprawdzono.
+
+### Proponowana kolejność
+
+| Krok | Zawartość |
+|---|---|
+| przed pull requestem | A305 i A286, żeby CI nie padało bez powodu |
+| pull request | ta gałąź; poczekać na zielone CI, zwłaszcza Windows |
+| przed `0.6.0` | A260, A253, A254, A287; ręcznie otwarte kopie DOCX i XLSX |
+| `0.6.0` | cała gałąź; drugi numer, bo zmienia zachowanie i odrzuca część plików i ustawień |
+| `0.6.x` | A255, A228, A236, A285, potem reszta C |
+
+### Czego nie sprawdziłem w tej partii
+
+- CI na GitHubie, Windows, Pythona 3.11 i 3.13.
+- Prawdziwych dostawców, Worda, Excela, `tesseract`, FastPDN i zbiorów zewnętrznych.
+- Pełnej próby mutantów i części skryptów wymienionych w [46-weryfikacja8.md](46-weryfikacja8.md), część 7.
+
+### Poprzeczka
+
+Kod `58d00ad`: kod wyjścia 0, 7530 testów przeszło, 1 pominięty (`tesseract`), pokrycie 99%. `run.py --ner` bez zmian: 189 ze 190. `main` = `v0.5.2`, wersji nie podniesiono, niczego nie wypchnięto.

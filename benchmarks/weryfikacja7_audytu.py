@@ -558,6 +558,8 @@ def _() -> str:
         .replace("_", "-")
         for w in wymagane
     }
+    # Dwa do jednorazowego eksportu FastPDN (komentarz przy `arbiter`), numpy instaluje onnxruntime.
+    znane |= {"torch", "transformers", "numpy"}
     inne = {
         "docx": "python-docx",
         "PIL": "pillow",
