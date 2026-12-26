@@ -236,3 +236,8 @@ def test_a260_what_follows_a_surname_in_its_cell_does_not_hide_it(after):
 @pytest.mark.parametrize("value", ["Pole, max 50 znaków", "wymagane, jun.", "Podaj, dr"])
 def test_a260_a_remark_in_a_field_for_a_surname_stays(value):
     assert masked(f"nazwisko;uwagi\n{value};brak") == f"nazwisko;uwagi\n{value};brak"
+
+
+def test_a108_headings_with_a_space_after_a_comma_are_three_names_at_least():
+    assert re.search("Żółw|Karlino", masked("nazwisko, imie, miasto\nŻółw, Zyta, Karlino")) is None
+    assert masked("Miasto, telefon\nKarlino, jutro") == "Miasto, telefon\nKarlino, jutro"
