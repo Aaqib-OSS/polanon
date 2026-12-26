@@ -87,6 +87,8 @@ _LOOKS_LATIN = (
     rf"(?<!{_LOOKALIKE})(?:{_LOOKALIKE}{{1,40}}(?={_LATIN})|(?<={_LATIN}){_LOOKALIKE}{{1,40}}"
     rf"|(?<![^\W_]){_CAPITAL_LOOKALIKE}{{2,3}}(?=\d{{2}}))"
 )
+#: Any of the three. An escape is tried only where a run of backslashes starts.
+_CODE = re.compile(rf"(?<!\\)(?:{_ESCAPE.pattern})|{_ENTITY.pattern}|{_BYTE.pattern}")
 #: Halves of a character above U+FFFF, which JSON writes as two escapes, "\ud83d\ude00".
 _HIGH_SURROGATES = range(0xD800, 0xDC00)
 _LOW_SURROGATES = range(0xDC00, 0xE000)
@@ -396,7 +398,7 @@ def read_cluster(cluster: str) -> str:
 
 def spells_out(text: str) -> bool:
     """Return whether `text` writes a character as a code: an escape, an entity or a byte."""
-    return any(code.search(text) is not None for code in (_ESCAPE, _ENTITY, _BYTE))
+    return _CODE.search(text) is not None
 
 
 def as_read(text: str) -> str:
