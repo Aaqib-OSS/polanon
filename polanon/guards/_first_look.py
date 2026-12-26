@@ -93,7 +93,9 @@ def read_once(read: Callable[[str], Iterable[T]]) -> Callable[[str], tuple[T, ..
 
 @read_once
 def _distinct_words(text: str) -> Iterable[str]:
-    yield " ".join(set(lowered(text).split()))
+    # In the order of the text, not of a set: the headings of a table come first, where a look for
+    # one ends at once. A set put them anywhere, and reading one table took 22 or 32 ms by chance.
+    yield " ".join(dict.fromkeys(lowered(text).split()))
 
 
 def distinct_words(text: str) -> str:

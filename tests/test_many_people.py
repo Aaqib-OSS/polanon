@@ -8,7 +8,7 @@ import random
 import pytest
 
 from polanon import Anonymizer, _known_parts, default_guards, pipeline
-from polanon._known_parts import _gives_logins, _made_of, login_owners, logins_of
+from polanon._known_parts import _gives_logins, _made_of, logins_of, surnames_of
 from polanon.guards.names_pl import fold
 
 ANONYMIZER = Anonymizer(default_guards(with_ner=False))
@@ -47,7 +47,7 @@ def test_a30_a_word_does_not_try_every_surname(monkeypatch):
     monkeypatch.setattr(_known_parts, "_made_of", lambda *a: calls.append(1) or real(*a))
     people = {person.split()[1]: f"<OSOBA_{n}>" for n, person in enumerate(_people(500), 1)}
     text = " ".join(["umowa", "j.wichaoaowski", "wichboaowski85"] * 50)
-    assert login_owners(text, people)[:2] == [
+    assert logins_of(text, surnames_of(people))[:2] == [
         ("j.wichaoaowski", "<OSOBA_1>"),
         ("wichboaowski85", "<OSOBA_2>"),
     ]
@@ -76,8 +76,7 @@ def test_a30_a_login_is_told_as_trying_every_surname_tells_it():
                 if _gives_logins(name) and _made_of(fold(word), fold(name.lower()))
             ][:1]
         ]
-        assert login_owners(login, {name: name for name in surnames}) == expected, login
-        assert logins_of(login, [(name, "PERSON") for name in surnames]) == [w for w, _ in expected]
+        assert logins_of(login, surnames_of({name: name for name in surnames})) == expected, login
         found += len(expected)
     assert found > 400
 

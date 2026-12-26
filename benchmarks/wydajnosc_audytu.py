@@ -227,7 +227,13 @@ def nakladki(a: Anonymizer, suma: dict[str, float]) -> Iterator[None]:
         zmierz(straznik, "detect", f"strażnik {straznik.name}")
         if hasattr(straznik, "_review"):
             zmierz(straznik, "_review", f"filtr ML ({straznik.name})")
-    for nazwa in ("detection_view", "without_institutions", "_resolved", "_remember", "logins_of"):
+    for nazwa in (
+        "detection_view",
+        "without_institutions",
+        "_resolved",
+        "_known_from",
+        "logins_of",
+    ):
         zmierz(pipeline, nazwa, nazwa)
     for nazwa in ("place_known_values", "form_matches", "towns_of_places", "merge_spans"):
         zmierz(pipeline, nazwa, nazwa)

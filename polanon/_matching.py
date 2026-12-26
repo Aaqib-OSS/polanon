@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from array import array
 from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -90,12 +91,18 @@ _GROUPED_TYPES = frozenset(
 #: Up to this many values are searched for one by one, each in a single regex pass; beyond it,
 #: every value is found in one pass over the text.
 _FEW_VALUES = 128
+#: In a text this short they are searched for one by one however many they are. The tables the one
+#: pass needs take ten times longer to build, and each message that names somebody new needs others.
+_SHORT_TEXT = 300
 
 #: The one-pass search looks up the first characters of a value at every position, then a longer
 #: prefix where those match. Values that share a first name are told apart by the longer prefix,
 #: which grows for a group that still shares it across many lengths.
 _KEY_CHARS = 4
 _PREFIX_CHARS = (8, 16, 32, 64)
+#: Up to this many values with the same first characters are kept as a plain list and compared one
+#: by one. Nearly every value is one of so few, and the prefixes took four dictionaries for each.
+_FEW_ALIKE = 8
 
 #: Values sharing a prefix are looked up by each of their lengths where it occurs. Past this many
 #: lengths the group is keyed by a longer prefix, and past the longest one it is searched for one
@@ -372,16 +379,17 @@ class _Removal:
 
     text: str
     #: Positions in `text` right after a replaced run, and how many characters all the runs up to
-    #: and including that one removed.
-    gaps: list[int]
-    removed: list[int]
+    #: and including that one removed. Arrays: every space between two words is such a run when the
+    #: groups are taken out, and as lists they were half of the memory a long text took.
+    gaps: array[int]
+    removed: array[int]
 
     @classmethod
     def of(cls, source: str, pattern: re.Pattern[str], replacement: str) -> _Removal:
         """Replace every match of `pattern` in `source` with `replacement`."""
         pieces: list[str] = []
-        gaps: list[int] = []
-        removed: list[int] = []
+        gaps = array("q")
+        removed = array("q")
         cursor = 0
         total = 0
         for run in pattern.finditer(source):
@@ -471,7 +479,7 @@ class Haystack:
         return self.ungrouped.back(start), self.ungrouped.back(end - 1) + 1
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Needle:
     """A known value as it is searched for, and how its occurrences may be masked."""
 
@@ -481,6 +489,8 @@ class Needle:
     read: str
     payload: str
     folds: bool
+    #: `read` as :func:`skeleton` reads it, for the search whatever the letter case.
+    folded: str
     #: An identifier with its groups taken out, or None for any other value.
     ungrouped: str | None
 
@@ -537,13 +547,16 @@ def forget() -> None:
     from polanon._known_parts import forget as forget_parts
     from polanon._places import forget as forget_towns
     from polanon.output_sweep import forget as forget_answers
+    from polanon.pipeline import forget as forget_known
 
     _prepared_needles.cache_clear()
+    _needle.cache_clear()
     _prepared_tables.cache_clear()
     _value_keys.cache_clear()
     _token_keys.cache_clear()
     forget_answers()
     forget_canonical()
+    forget_known()
     forget_parts()
     forget_surnames()
     forget_towns()
@@ -570,16 +583,22 @@ def _prepared_needles(values: tuple[tuple[str, str], ...]) -> tuple[Needle, ...]
     return tuple(sorted(found.values(), key=lambda needle: (-len(needle.read), needle.folds)))
 
 
+@lru_cache(maxsize=_KEYED_VALUES)
 def _needle(value: str, payload: str) -> Needle | None:
-    """How a value is searched for, or None for one with no letter and no digit."""
+    """How a value is searched for, or None for one with no letter and no digit.
+
+    Kept until :func:`forget`: a set of values grows with each message of a conversation, and the
+    search for all of them was prepared anew for the one that came.
+    """
     read = reading(value)
     if not any(char.isalnum() for char in read):
         return None
     entity_type = held_type(payload) or payload
+    folded = skeleton(read)
     ungrouped = None
     if entity_type in _GROUPED_TYPES:
-        ungrouped = _GROUP_SEPARATOR.sub("", skeleton(read))
-    return Needle(value.strip(), read, payload, folds(entity_type), ungrouped)
+        ungrouped = _GROUP_SEPARATOR.sub("", folded)
+    return Needle(value.strip(), read, payload, folds(entity_type), folded, ungrouped)
 
 
 def occurrences(haystack: str, wanted: list[str]) -> list[list[int]]:
@@ -589,7 +608,7 @@ def occurrences(haystack: str, wanted: list[str]) -> list[list[int]]:
     first characters at every position, because searching for each of tens of thousands of values
     in turn made masking a 1 MB export of customer records take most of a minute.
     """
-    if len(wanted) <= _FEW_VALUES:
+    if len(wanted) <= _FEW_VALUES or len(haystack) <= _SHORT_TEXT:
         return [_each(haystack, needle) for needle in wanted]
     found: list[list[int]] = [[] for _ in wanted]
     tables, pending = _prepared_tables(tuple(wanted))
@@ -601,21 +620,34 @@ def occurrences(haystack: str, wanted: list[str]) -> list[list[int]]:
 
 @lru_cache(maxsize=_PREPARED)
 def _prepared_tables(wanted: tuple[str, ...]) -> tuple[_Tables, tuple[tuple[int, str], ...]]:
-    """The prefix tables of many strings, and the strings searched for one by one instead."""
-    tables: _Tables = {}
-    pending = list(enumerate(wanted))
+    """The tables of many strings, and the strings searched for one by one instead."""
+    few: dict[int, dict[str, list[tuple[int, str]]]] = {}
+    for index, needle in enumerate(wanted):
+        size = min(len(needle), _KEY_CHARS)
+        few.setdefault(size, {}).setdefault(needle[:size], []).append((index, needle))
+    pending: list[tuple[int, str]] = []
+    for table in few.values():
+        for key in [key for key, alike in table.items() if len(alike) > _FEW_ALIKE]:
+            pending += table.pop(key)
+    by_prefix: _ByPrefix = {}
     for prefix_chars in _PREFIX_CHARS:
-        _index(tables, pending, prefix_chars)
-        pending = _crowded(tables)
-    return tables, tuple(pending)
+        _index(by_prefix, pending, prefix_chars)
+        pending = _crowded(by_prefix)
+    return {size: {**table, **by_prefix.get(size, {})} for size, table in few.items()}, tuple(
+        pending
+    )
 
 
-#: First characters -> a longer prefix, by how many characters it has -> length -> the string
-#: itself -> its positions in the list searched for.
-_Tables = dict[int, dict[str, dict[int, dict[str, dict[int, dict[str, list[int]]]]]]]
+#: A longer prefix, by how many characters it has -> length -> the string itself -> its positions
+#: in the list searched for.
+_Prefixes = dict[int, dict[str, dict[int, dict[str, list[int]]]]]
+_ByPrefix = dict[int, dict[str, _Prefixes]]
+#: How many first characters -> the characters -> the few strings that start with them, each after
+#: its position in the list searched for, or the prefixes of many.
+_Tables = dict[int, dict[str, list[tuple[int, str]] | _Prefixes]]
 
 
-def _index(tables: _Tables, wanted: list[tuple[int, str]], prefix_chars: int) -> None:
+def _index(tables: _ByPrefix, wanted: list[tuple[int, str]], prefix_chars: int) -> None:
     for index, needle in wanted:
         size = min(len(needle), _KEY_CHARS)
         prefix = needle[:prefix_chars]
@@ -624,7 +656,7 @@ def _index(tables: _Tables, wanted: list[tuple[int, str]], prefix_chars: int) ->
         by_length.setdefault(len(needle), {}).setdefault(needle, []).append(index)
 
 
-def _crowded(tables: _Tables) -> list[tuple[int, str]]:
+def _crowded(tables: _ByPrefix) -> list[tuple[int, str]]:
     """Take out of `tables` the strings that share a prefix across many lengths."""
     crowded: list[tuple[int, str]] = []
     for table in tables.values():
@@ -645,6 +677,12 @@ def _scan(haystack: str, tables: _Tables, found: list[list[int]]) -> None:
             by_prefix = table.get(haystack[start : start + size])
             if by_prefix is None:
                 continue
+            if isinstance(by_prefix, list):
+                for index, needle in by_prefix:
+                    if haystack.startswith(needle, start) and start >= free_from[index]:
+                        found[index].append(start)
+                        free_from[index] = start + len(needle)
+                continue
             for prefix_size, prefixes in by_prefix.items():
                 lengths = prefixes.get(haystack[start : start + prefix_size])
                 if lengths is None:
@@ -657,6 +695,8 @@ def _scan(haystack: str, tables: _Tables, found: list[list[int]]) -> None:
 
 
 def _each(haystack: str, needle: str) -> list[int]:
+    if needle not in haystack:  # nearly always, and no pattern is needed to tell
+        return []
     return [match.start() for match in re.finditer(re.escape(needle), haystack)]
 
 
@@ -667,6 +707,10 @@ class _Found:
     written: list[list[int]]
     read: list[list[int]]
     ungrouped: list[list[int]]
+
+    def holds(self, index: int) -> bool:
+        """Whether the needle at `index` occurs at all."""
+        return bool(self.written[index] or self.read[index] or self.ungrouped[index])
 
 
 def _find(text: str, haystack: Haystack, found: list[Needle]) -> _Found:
@@ -679,7 +723,7 @@ def _find(text: str, haystack: Haystack, found: list[Needle]) -> _Found:
         if not needle.folds and not (haystack.as_written and needle.read == needle.written)
     ]
     for indices, searched, wanted in (
-        (folding, haystack.folded, [skeleton(found[i].read) for i in folding]),
+        (folding, haystack.folded, [found[i].folded for i in folding]),
         (exact_case, haystack.text, [found[i].read for i in exact_case]),
     ):
         for index, positions in zip(indices, occurrences(searched, wanted), strict=True):
@@ -841,8 +885,9 @@ def place_known_values(
     found = needles(values)
     where = _find(text, haystack, found)
     placer = _Placer(Ranges(occupied), text, absorb=absorb, cross_occupied=cross_occupied)
-    for index in range(len(found)):
-        _place_each(placer, text, haystack, found[index], where, index)
+    for index, needle in enumerate(found):
+        if where.holds(index):
+            _place_each(placer, text, haystack, needle, where, index)
     return Placement(placer.matches, placer.crossing)
 
 
@@ -870,7 +915,7 @@ def payloads_placed(
     where = _find(text, haystack, found)
     placed: set[str] = set()
     for index, (value, needle) in enumerate(wanted):
-        if where.written[index] or where.read[index] or where.ungrouped[index]:
+        if where.holds(index):
             placer = _Placer(occupied(value), text, absorb=False, cross_occupied=False)
             _place_each(placer, text, haystack, needle, where, index)
             if placer.matches:

@@ -60,6 +60,18 @@ Import kosztuje na gałęzi 338 ms wobec 230 ms na `main` (A320).
 
 **Po R53** ([53-naprawy-t.md](53-naprawy-t.md)): **A159 zamknięte.** CSV z 3000 wierszy trwa 470 ms wobec 483 ms na `main` i 909 ms po R18. Umowa ok. +1% (247 -> 249 ms), proza bez danych -16%, szczyt pamięci identyczny. Czytania tabel pilnują dwie nowe pozycje w `progi_wydajnosci.py`.
 
+**Po R55** ([55-ulepszenia-wydajnosc.md](55-ulepszenia-wydajnosc.md)): mapowanie jest przygotowywane raz, a nie przy każdym tekście, więc rozdziały 4 i 7 opisują stan sprzed tej zmiany. Zwykły tekst szybszy o 0-5%, wynik maskowania identyczny.
+
+| | Po R54 | Po R55 |
+|---|---|---|
+| krótki tekst bez danych, 0 / 100 / 400 / 1600 osób w mapowaniu | 0,7 / 2,9 / 10,3 / 43,3 ms | 0,6 / 0,8 / 1,8 / 6,2 ms |
+| `leaked_tokens` na taki tekst, 100 / 400 / 1600 osób | 1,2 / 5,0 / 24,5 ms | 0,2 / 1,2 / 5,7 ms |
+| rozmowa, 200 wiadomości, każda z nową osobą: reguły / ze spaCy | 2,25 / 4,85 s | 0,80 / 3,31 s |
+| 2000 nazwisk: reguły / ze spaCy | 860 / 1971 ms | 734 / 1849 ms |
+| szczyt `tracemalloc`, reguły: umowa / cv+zalacznik / 2000 nazwisk | 1,8 / 6,6 / 14,3 MB | 1,4 / 4,9 / 12,8 MB |
+
+RSS ze spaCy bez zmian (411 MB). Rozmowy pilnują dwie nowe pozycje w `progi_wydajnosci.py`.
+
 ## 1. Najważniejsze
 
 1. **400 znaków zawiesza maskowanie (A119).** Wzorzec współrzędnych po etykiecie „GPS” cofa się wykładniczo: każde

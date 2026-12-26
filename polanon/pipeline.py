@@ -16,18 +16,27 @@ import logging
 import re
 from bisect import bisect_right
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 from polanon._canonical import canonical
 from polanon._detection import detect
 from polanon._inflection import CASE_NAMES, case_of, inflected, surname_cases
-from polanon._known_parts import form_keys, known_parts, login_owners, logins_of, person_parts
+from polanon._known_parts import (
+    form_keys,
+    known_parts,
+    login_surname,
+    logins_of,
+    person_parts,
+    surnames_of,
+)
 from polanon._matching import (
     CASED_TOKEN_RE,
     TOKEN_RE,
     Haystack,
     Ranges,
+    _needle,
     base_token,
     folds,
     form_matches,
@@ -36,7 +45,6 @@ from polanon._matching import (
     payloads_placed,
     place_known_values,
     reading,
-    skeleton,
     surname_holder,
     token_keys,
     type_of,
@@ -51,7 +59,7 @@ from polanon.guards.recognizers_pl import LABELLED_KRS
 from polanon.institutions import Institutions, towns_of_places, without_institutions
 from polanon.judge.base import Judge, JudgeError, JudgeFinding
 from polanon.judge.parsing import MIN_FINDING_CHARS
-from polanon.policy import ENTITY_TYPES, SURNAME, token_for
+from polanon.policy import ENTITY_TYPES, LABEL_TO_ENTITY, SURNAME, token_for
 from polanon.pseudonyms import Pseudonyms, owner_lookup
 from polanon.types import (
     ADDED_SOURCE,
@@ -139,32 +147,41 @@ class _TokenAllocator:
         self._taken = (
             None if pseudonyms is None else owner_lookup(pseudonyms, self._mapping, type_of)
         )
+        for token in reserved:
+            self._mapping.setdefault(token, token)
+        self._has_read_the_mapping = False
+
+    def _read_the_mapping(self) -> None:
+        """Learn the values and the numbers the conversation holds, before the first allocation.
+
+        Most messages of a long conversation hold nothing to mask, and read it for nothing.
+        """
+        if self._has_read_the_mapping:
+            return
+        self._has_read_the_mapping = True
         # A store may give the mapping back in another order, and the oldest token of a person is
         # the one with the lowest number in any.
-        for token, value in sorted(existing_mapping.items(), key=lambda entry: _number(entry[0])):
-            holder = surname_holder(token)
-            if holder is not None:
-                self._reserve(holder)  # the number stays the person's, whatever the mapping lost
+        for token, value in sorted(self._mapping.items(), key=lambda entry: _number(entry[0])):
+            match = TOKEN_RE.fullmatch(token)
+            if match is None:
+                holder = surname_holder(token)
+                if holder is not None:
+                    # The number stays the person's, whatever the mapping lost.
+                    self._reserve(TOKEN_RE.fullmatch(holder))
                 continue
-            entity_type = type_of(token)
-            if entity_type is None:
-                continue
-            self._reserve(token)
+            self._reserve(match)
             if value != token:
+                entity_type = LABEL_TO_ENTITY.get(match["label"], match["label"])
                 for key in token_keys(value, entity_type):
                     self._by_value.setdefault(key, token)
                 self._know_person(token, value, entity_type)
-        for token in reserved:
-            self._reserve(token)
-            self._mapping.setdefault(token, token)
 
-    def _reserve(self, token: str) -> None:
+    def _reserve(self, match: re.Match[str] | None) -> None:
         """Advance the counter for token numbers of at most six digits.
 
         Longer numbers are not reserved in the counter; numbered allocation still never reuses
         a token already present in the mapping.
         """
-        match = TOKEN_RE.fullmatch(token)
         # Long input numbers may be identifiers, and int() rejects very long digit strings.
         if match is not None and len(match.group("n")) <= _COUNTED_DIGITS:
             label, number = match.group("label"), int(match.group("n"))
@@ -176,6 +193,7 @@ class _TokenAllocator:
         Any key the value shares with a value seen before means the same value: an identifier
         written once with its groups apart and once together keeps one token.
         """
+        self._read_the_mapping()
         keys = token_keys(value, entity_type)
         for key in keys:
             known = self._by_value.get(key)
@@ -407,12 +425,14 @@ def known_values_in(text: str, mapping: Mapping[str, str]) -> list[tuple[int, in
 
     A part of a value and a form of a surname come with the token of the value.
     """
-    values, forms, opening = _values_with_parts(text, mapping)
+    known, forms, opening, surnames = _values_with_parts(tuple(mapping.items()))
+    values = [*known, *logins_of(text, surnames)]
     haystack = Haystack.of(text, detection_view(text))
-    hidden = {value.strip() for token, value in mapping.items() if value != token}
+    written = list(CASED_TOKEN_RE.finditer(text))
+    hidden = _hidden(mapping) if written else set()
     occupied = [
         part
-        for match in CASED_TOKEN_RE.finditer(text)
+        for match in written
         if mapping.get(base_token(match)) != base_token(match) and match[0] not in hidden
         for part in _sheltered(match)
     ]
@@ -491,18 +511,37 @@ def _held(mapping: Mapping[str, str]) -> list[tuple[str, str]]:
     ]
 
 
+def _hidden(mapping: Mapping[str, str]) -> set[str]:
+    """The values of a mapping, one of which may itself look like a token."""
+    return {value.strip() for token, value in mapping.items() if value != token}
+
+
+#: How many mappings the values stay prepared for. Every text of a call is masked and checked
+#: against one mapping, or one that grows.
+_PREPARED = 8
+
+
+@lru_cache(maxsize=_PREPARED)
 def _values_with_parts(
-    text: str, mapping: Mapping[str, str]
-) -> tuple[list[tuple[str, str]], dict[str, str], dict[str, str]]:
-    """Return what hides the values of a mapping in `text`: them, their parts and the forms.
+    entries: tuple[tuple[str, str], ...],
+) -> tuple[
+    tuple[tuple[str, str], ...],
+    Mapping[str, str],
+    Mapping[str, str],
+    Mapping[str, tuple[int, str]],
+]:
+    """Return what hides the values of a mapping's `entries` in a text, for any text.
 
     They are the known values :func:`_mask_stage1` masks, each with the token to write in its
     place: the values with their tokens, then the parts that identify on their own, "Kowalski" of
-    "Jan Kowalski", the handle of a profile's link and the logins `text` holds, with the token of
-    the value they are of. The forms, "Wróbla" of "Paweł Wróbel", come as
-    :func:`~polanon._known_parts.form_keys` gives them, those that open a sentence last.
+    "Jan Kowalski", and the handle of a profile's link, with the token of the value they are of.
+    The forms, "Wróbla" of "Paweł Wróbel", come as :func:`~polanon._known_parts.form_keys` gives
+    them, those that open a sentence after the others. Last are the surnames that
+    :func:`~polanon._known_parts.logins_of` finds the logins of a text with.
+
+    Kept until :func:`forget`: the last check reads every text of a call against one mapping.
     """
-    held = _held(mapping)
+    held = _held(dict(entries))
     # A surname that became two people's keeps a token of its own too, which is the one to write.
     held.sort(key=lambda pair: surname_holder(pair[1]) is not None)
     values = list(held)
@@ -524,8 +563,7 @@ def _values_with_parts(
             forms.setdefault(key, whose)
         for key in opening_keys:
             opening.setdefault(key, whose)
-    values += login_owners(text, people)
-    return values, forms, opening
+    return tuple(values), forms, opening, surnames_of(people)
 
 
 def _token_of_a_part(token: str, written: str, mapping: Mapping[str, str]) -> str:
@@ -584,10 +622,11 @@ def _masked_already(text: str, mapping: dict[str, str]) -> list[tuple[int, int]]
     colon that names no case is text (see :func:`_sheltered`). So is a surname's token the mapping
     holds, ``<OSOBA_8:nazwisko:celownik>``, even where it no longer holds the person's own.
     """
-    hidden = {value.strip() for token, value in mapping.items() if value != token}
+    written = list(CASED_TOKEN_RE.finditer(text))
+    hidden = _hidden(mapping) if written else set()
     return [
         part
-        for match in CASED_TOKEN_RE.finditer(text)
+        for match in written
         if match[0] not in hidden
         and (_holds(mapping, base_token(match)) or _holds(mapping, match[0]))
         for part in _sheltered(match)
@@ -767,31 +806,105 @@ def _count(counts: dict[str, int], token: str) -> None:
 _TRUSTED_SCORE = 0.9
 
 
-def _remember(
-    known: dict[tuple[str, bool], tuple[str, str]],
-    forms: dict[str, str],
-    value: str,
-    entity_type: str,
-    *,
-    trusted: bool,
-    opening: dict[str, str] | None = None,
-) -> None:
-    """Add a value to the known values, with the parts of it that identify on their own.
+@dataclass
+class _Known:
+    """The values to mask wherever a text holds them, with the parts and the forms of each.
 
-    The forms of a person's surname go to `forms`, and those that may open a sentence to
-    `opening`, each read as :func:`skeleton` reads them.
+    What the search needs of a value is worked out once, when it is added: a message of a long
+    conversation is short, and going through 400 people again for each took nearly all its time.
     """
-    known.setdefault((value.strip(), folds(entity_type)), (value, entity_type))
-    for part in known_parts(value, entity_type, trusted=trusted):
-        known.setdefault((part, folds(entity_type)), (part, entity_type))
-    for part in person_parts(value, entity_type):
-        known.setdefault((part, folds("PERSON")), (part, "PERSON"))
-    inside, opening_keys = form_keys(value, entity_type, trusted=trusted)
-    for key in inside:
-        forms.setdefault(key, entity_type)
-    if opening is not None:
-        for key in opening_keys:
-            opening.setdefault(key, entity_type)
+
+    #: A value and whether its letter case matters -> the value as written, and its type.
+    values: dict[tuple[str, bool], tuple[str, str]] = field(default_factory=dict)
+    #: The forms of the surnames, and those that may open a sentence, as :func:`form_matches` looks
+    #: them up. One that is a known value is masked as one, and is in neither.
+    forms: dict[str, str] = field(default_factory=dict)
+    opening: dict[str, str] = field(default_factory=dict)
+    #: The surnames that logins are made of, for :func:`logins_of`; whose they are is not asked.
+    surnames: dict[str, tuple[int, str]] = field(default_factory=dict)
+    #: Every value as the search reads it, whatever its letter case.
+    readings: set[str] = field(default_factory=set)
+
+    def copy(self) -> _Known:
+        """Return the same values, to add those of one text to."""
+        return _Known(
+            self.values.copy(),
+            self.forms.copy(),
+            self.opening.copy(),
+            self.surnames.copy(),
+            self.readings.copy(),
+        )
+
+    def holds(self, value: str, entity_type: str) -> bool:
+        """Whether the value is known already, in this letter case where it matters."""
+        return (value.strip(), folds(entity_type)) in self.values
+
+    def add(self, value: str, entity_type: str) -> None:
+        """Add one value by itself, unless it is known."""
+        key = (value.strip(), folds(entity_type))
+        if key in self.values:
+            return
+        self.values[key] = (value, entity_type)
+        needle = _needle(value, entity_type)
+        if needle is not None:
+            self.readings.add(needle.folded)
+            self.forms.pop(needle.folded, None)
+            self.opening.pop(needle.folded, None)
+        surname = login_surname(value) if entity_type == "PERSON" else None
+        if surname is not None:
+            self.surnames.setdefault(surname, (0, ""))
+
+    def remember(self, value: str, entity_type: str, *, trusted: bool) -> None:
+        """Add a value with the parts of it that identify on their own, and with its forms."""
+        self.add(value, entity_type)
+        for part in known_parts(value, entity_type, trusted=trusted):
+            self.add(part, entity_type)
+        for part in person_parts(value, entity_type):
+            self.add(part, "PERSON")
+        inside, opening = form_keys(value, entity_type, trusted=trusted)
+        for forms, keys in ((self.forms, inside), (self.opening, opening)):
+            for key in keys:
+                if key not in self.readings:
+                    forms.setdefault(key, entity_type)
+
+
+#: The entries of the latest mappings, and the values known from each; the newest is first.
+_latest: list[tuple[tuple[tuple[str, str], ...], _Known]] = []
+
+
+def _known_from(mapping: Mapping[str, str]) -> _Known:
+    """Return the known values of a mapping, for the caller to add to.
+
+    Prepared once for a mapping, and for one that grew, as with every message that names somebody
+    new, from what it was. The values come in the order of the mapping either way.
+    """
+    global _latest
+    entries = tuple(mapping.items())
+    if not entries:
+        return _Known()
+    before = _latest
+    grown = max(
+        (held for held in before if entries[: len(held[0])] == held[0]),
+        key=lambda held: len(held[0]),
+        default=None,
+    )
+    if grown is not None and len(grown[0]) == len(entries):
+        return grown[1].copy()
+    known = _Known() if grown is None else grown[1].copy()
+    for token, value in entries[0 if grown is None else len(grown[0]) :]:
+        entity_type = held_type(token)
+        if entity_type is not None and value != token:
+            known.remember(value, entity_type, trusted=False)
+    others = [held for held in before if held is not grown]
+    _latest = [(entries, known), *others[: _PREPARED - 1]]
+    return known.copy()
+
+
+def forget() -> None:
+    """Drop the values prepared for the latest mappings."""
+    global _latest
+    _latest = []
+    _values_with_parts.cache_clear()
 
 
 def _mask_stage1(
@@ -846,33 +959,27 @@ def _mask_stage1(
     detected = without_institutions(detected, text, view, institutions, enabled)
     merged = _resolved(detected, text)
 
-    known: dict[tuple[str, bool], tuple[str, str]] = {}
-    forms: dict[str, str] = {}
-    opening: dict[str, str] = {}
-    for token, value in existing_mapping.items():
-        entity_type = held_type(token)
-        if entity_type is not None and value != token:
-            _remember(known, forms, value, entity_type, trusted=False, opening=opening)
+    known = _known_from(existing_mapping)
     absorbed = _absorbed(merged, detected, text, tokens, haystack)
     for span in merged + absorbed:
         value = text[span.start : span.end]
         trusted = span.score >= _TRUSTED_SCORE
-        _remember(known, forms, value, span.entity_type, trusted=trusted, opening=opening)
+        known.remember(value, span.entity_type, trusted=trusted)
     # What the forms and the towns add is a value of its own, masked in the next message wherever it
     # stands, and so it is here: "Wróbla", told a name in "aneks dla Wróbla", went out in the
     # "Oferta Wróbla" of the line below.
     for _ in range(_PLACING_PASSES):
-        spans = _placed(text, merged, tokens, known, forms, opening, haystack, view, institutions)
+        spans = _placed(text, merged, tokens, known, haystack, view, institutions)
         found = [(text[span.start : span.end], span.entity_type) for span in spans]
         fresh = [
             (value, entity_type)
             for value, entity_type in found
-            if (value.strip(), folds(entity_type)) not in known
+            if not known.holds(value, entity_type)
         ]
         if not fresh:
             break
         for value, entity_type in fresh:
-            _remember(known, forms, value, entity_type, trusted=False, opening=opening)
+            known.remember(value, entity_type, trusted=False)
 
     reserved = (base_token(match) for match in CASED_TOKEN_RE.finditer(text))
     masking = _substitute(text, spans, _TokenAllocator(existing_mapping, reserved, pseudonyms))
@@ -890,23 +997,20 @@ def _placed(
     text: str,
     merged: list[Span],
     tokens: list[tuple[int, int]],
-    known: dict[tuple[str, bool], tuple[str, str]],
-    forms: dict[str, str],
-    opening: dict[str, str],
+    known: _Known,
     haystack: Haystack,
     view: View | None,
     institutions: Institutions,
 ) -> list[Span]:
     """Return what to mask: the detections `merged` and every occurrence of the known values.
 
-    The logins `text` makes of the known surnames join `known`, and the forms that are known values
-    leave `forms` and `opening`.
+    The logins `text` makes of the known surnames join `known`.
     """
-    for login in logins_of(text, known.values()):
-        known.setdefault((login, folds("PERSON")), (login, "PERSON"))
+    for login, _ in logins_of(text, known.surnames):
+        known.add(login, "PERSON")
     occupied = [(span.start, span.end) for span in merged] + tokens
     placement = place_known_values(
-        text, haystack, known.values(), occupied, absorb=True, cross_occupied=True
+        text, haystack, known.values.values(), occupied, absorb=True, cross_occupied=True
     )
     held = Ranges(tokens)
     matches = [found for found in placement.matches if not held.overlaps(found[0], found[1])]
@@ -915,15 +1019,10 @@ def _placed(
     occurrences = matches + [
         found for found in placement.crossing if not held.overlaps(found[0], found[1])
     ]
-    if forms or opening:
-        for value, _ in known.values():
-            key = skeleton(reading(value))  # a known value is masked as one
-            forms.pop(key, None)
-            opening.pop(key, None)
     taken = occupied + [(start, end) for start, end, _ in occurrences]
-    occurrences += form_matches(haystack, forms, taken, capital_tells_a_name)
-    occurrences += form_matches(haystack, opening, taken, capital_opens_a_sentence)
-    places = [value for value, entity_type in known.values() if entity_type == "LOCATION"]
+    occurrences += form_matches(haystack, known.forms, taken, capital_tells_a_name)
+    occurrences += form_matches(haystack, known.opening, taken, capital_opens_a_sentence)
+    places = [value for value, entity_type in known.values.values() if entity_type == "LOCATION"]
     taken = occupied + [(start, end) for start, end, _ in occurrences]
     towns = towns_of_places(text, view, institutions, places, taken)
     occurrences += [(start, end, "LOCATION") for start, end in towns]
@@ -971,13 +1070,13 @@ def _absorbed(
     ]
     if not differing:
         return []
-    known: dict[tuple[str, bool], tuple[str, str]] = {}
+    known = _Known()
     for span in standing:
         trusted = span.score >= _TRUSTED_SCORE
-        _remember(known, {}, text[span.start : span.end], span.entity_type, trusted=trusted)
+        known.remember(text[span.start : span.end], span.entity_type, trusted=trusted)
     occupied = [(span.start, span.end) for span in standing] + tokens
     placement = place_known_values(
-        text, haystack, known.values(), occupied, absorb=True, cross_occupied=True
+        text, haystack, known.values.values(), occupied, absorb=True, cross_occupied=True
     )
     covered = Ranges((start, end) for start, end, _ in placement.matches)
     return [span for span in differing if not covered.overlaps(span.start, span.end)]

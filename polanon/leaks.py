@@ -159,6 +159,7 @@ def _leaked(
     # inside it, a password typed as "<ADMIN_2024>", is found; the masking reads it so too.
     # Left out of the mapping, it read as a token of another conversation and hid the value.
     standing = {token: value for token, value in mapping.items() if value == token}
+    searched = {**standing, **values}
     leaked: set[str] = set()
     numbers = known_numbers(values)
     for held in _read(payload, None, default):
@@ -167,10 +168,10 @@ def _leaked(
             if digits in numbers:
                 leaked.add(numbers[digits][0])
             continue
-        found = known_values_in(held, {**standing, **values}) if held else []
+        found = known_values_in(held, searched) if held else []
         if found:
             leaked.update(token for _, _, token in found)
-            leaked.update(tokens_of_whole_values_in(held, {**standing, **values}))
+            leaked.update(tokens_of_whole_values_in(held, searched))
     return sorted(leaked)
 
 

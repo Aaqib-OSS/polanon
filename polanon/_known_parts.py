@@ -22,7 +22,7 @@ wysłałem ofertę". The goat "Kozła" opening a sentence goes as Kozieł's geni
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from functools import lru_cache
 
 from polanon import _inflection
@@ -254,8 +254,13 @@ _LOGIN_AFTER = re.compile(r"(?:[._-][a-z]{1,2})?\d*")
 _NO_LETTER = re.compile(r"[^a-z]")
 
 
-def logins_of(text: str, values: Iterable[tuple[str, str]]) -> list[str]:
-    """Return the words of `text` that are logins made of the surname of a known person.
+def login_surname(value: str) -> str | None:
+    """Return a surname as :func:`logins_of` looks it up, or None for what gives no login."""
+    return fold(value.lower()) if _gives_logins(value) else None
+
+
+def logins_of(text: str, surnames: Mapping[str, tuple[int, str]]) -> list[tuple[str, str]]:
+    """Return the words of `text` that are logins made of a known person's surname, and whose.
 
     A backup's settings an agent read held "user.name=Tomasz Malinowski" and the directory
     "/home/tmalinowski": the surname was masked, the login made of it went out. A word in
@@ -267,24 +272,9 @@ def logins_of(text: str, values: Iterable[tuple[str, str]]) -> list[str]:
 
     Args:
         text: the text being masked.
-        values: the known values as ``(value, entity_type)``, the parts of names among them.
+        surnames: a surname as :func:`login_surname` gives it -> its place and its owner, such as
+            the person's token. Of two people a login may be made of, the first is its owner.
     """
-    people = {value: "" for value, entity_type in values if entity_type == "PERSON"}
-    return [login for login, _ in login_owners(text, people)]
-
-
-def login_owners(text: str, people: Mapping[str, str]) -> list[tuple[str, str]]:
-    """Return the logins of `text`, as :func:`logins_of` reads them, each with whose it is.
-
-    Args:
-        text: the text being masked.
-        people: a person's name or a part of one -> its owner, such as the person's token. Of two
-            people a login may be made of, the first is its owner.
-    """
-    surnames: dict[str, tuple[int, str]] = {}
-    for place, (name, owner) in enumerate(people.items()):
-        if _gives_logins(name):
-            surnames.setdefault(fold(name.lower()), (place, owner))
     if not surnames:
         return []
     found: list[tuple[str, str]] = []
@@ -300,6 +290,16 @@ def login_owners(text: str, people: Mapping[str, str]) -> list[tuple[str, str]]:
         if owners:
             found.append((match[0], min(owners)[1]))
     return found
+
+
+def surnames_of(people: Mapping[str, str]) -> dict[str, tuple[int, str]]:
+    """Return what :func:`logins_of` looks surnames up in: a person's name or part -> its owner."""
+    surnames: dict[str, tuple[int, str]] = {}
+    for place, (name, owner) in enumerate(people.items()):
+        surname = login_surname(name)
+        if surname is not None:
+            surnames.setdefault(surname, (place, owner))
+    return surnames
 
 
 def _surnames_in_login(word: str) -> list[str]:

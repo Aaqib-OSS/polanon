@@ -168,6 +168,8 @@ def _nominative(words: list[str]) -> str | None:
 def _agreeing(first: str, last: str) -> set[tuple[str, str]]:
     """Return the nominatives of `first` as a first name and `last` as a surname that agree."""
     first_names = _first_name(first)
+    if not first_names:
+        return set()  # of the two orders of a name, one is nearly always such
     surnames = _surname(last)
     return {
         (first_name, surname)

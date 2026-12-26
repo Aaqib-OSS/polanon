@@ -299,6 +299,10 @@ Both old names work as before and raise a `DeprecationWarning`.
   for every value: 50 KB against 200 people took seconds.
 - **Tables are read faster,** and the rules for foreign companies run only where a text holds a legal
   form.
+- **A short message in a long conversation is masked six times faster with 400 people known,** and
+  checked four times faster by `leaked_tokens`: the values of a mapping are prepared once, not for
+  each text. A list of names takes 15% less time, and a long text a quarter less memory with the
+  rules alone.
 - **A number cut in two is put together when the passages come out of order,** in `index_chunks` and
   `mask_chunks`: a PESEL, a NIP, a REGON, a KRS, a card and an account, not a phone number or a name.
 - **A label in bold or a value in backticks no longer hides what it names:** `**Hasło:** Zima2026!`,

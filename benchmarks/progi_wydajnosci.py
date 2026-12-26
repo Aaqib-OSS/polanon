@@ -1,4 +1,4 @@
-"""Progi czasu i pamięci (A125): kod 1, gdy maskowanie zwolniło albo urosło wobec R47.
+"""Progi czasu i pamięci (A125): kod 1, gdy maskowanie zwolniło albo urosło wobec R55.
 
     python benchmarks/progi_wydajnosci.py [--ner]
 
@@ -8,7 +8,9 @@ szybkości maszyny. Nic innego nie powinno wtedy liczyć. Pamięć to szczyt `tr
 między przebiegami.
 Dwie pozycje bez spaCy pilnują A159: „tabela CSV” to maskowanie 3000 wierszy, a „czytanie tabel”
 samo szukanie nazw kolumn, bo jego podwojenie ginęłoby w zapasie całego maskowania.
-Próg to wynik z R47, a dla tabel z R53, z zapasem: 20% dla czasu, 15% dla pamięci.
+Dwie kolejne pilnują A364: „krótkie teksty” to 100 zdań bez danych przy mapowaniu z 400 osób, a
+„rozmowa” to 100 wiadomości, z których każda dodaje osobę.
+Próg to wynik z R55, ze spaCy i dla tabel z R47 i R53, z zapasem: 20% dla czasu, 15% dla pamięci.
 Bez sieci, dane zmyślone.
 """
 
@@ -22,23 +24,26 @@ import time
 import tracemalloc
 from collections.abc import Callable
 
-from wydajnosc_audytu import anonimizator, korpusy
+from niezmienniki_audytu import losowe_osoby
+from wydajnosc_audytu import ZDANIA, anonimizator, korpusy
 
-from polanon import _matching
+from polanon import Anonymizer, _matching
 from polanon.guards._fields import fields
 
-#: Wynik z R47: czas w krotnościach pracy wzorcowej i szczyt pamięci w MB.
+#: Zmierzony wynik: czas w krotnościach pracy wzorcowej i szczyt pamięci w MB.
 WZORZEC: dict[bool, dict[str, tuple[float, float]]] = {
     False: {
-        "czat": (0.36, 0.1),
-        "email": (1.27, 0.2),
-        "umowa": (12.4, 1.6),
-        "500 PESEL": (3.56, 1.7),
-        "500 nazwisk": (9.98, 3.4),
-        "2000 nazwisk": (42.2, 13.5),
-        "proza bez danych": (8.14, 1.4),
-        "tabela CSV": (23.5, 4.1),
-        "czytanie tabel": (1.34, 2.8),
+        "czat": (0.34, 0.1),
+        "email": (1.21, 0.1),
+        "umowa": (11.5, 1.1),
+        "500 PESEL": (3.54, 1.4),
+        "500 nazwisk": (8.42, 3.0),
+        "2000 nazwisk": (36.5, 11.7),
+        "proza bez danych": (7.61, 0.8),
+        "tabela CSV": (23.5, 3.9),
+        "czytanie tabel": (1.08, 2.8),
+        "krótkie teksty": (10.7, 2.7),
+        "rozmowa": (13.6, 0.7),
     },
     True: {
         "czat": (1.36, 3.3),
@@ -78,6 +83,21 @@ def tabela() -> str:
     return "\n".join(["lp;miasto;dzial;kwota", *wiersze])
 
 
+def rozmowy(a: Anonymizer) -> dict[str, Callable[[str], object]]:
+    """Dwa zadania, w których płaci się za mapowanie, a nie za tekst."""
+    los = random.Random(364)  # noqa: S311
+    znane = {f"<OSOBA_{i}>": o for i, o in enumerate(losowe_osoby(400, los), 1)}
+    zdania = [f"{los.choice(ZDANIA)} ({i})" for i in range(100)]
+    wiadomosci = [
+        {"role": "user", "content": f"{los.choice(ZDANIA)} Dzwonił {osoba}."}
+        for osoba in losowe_osoby(100, los)
+    ]
+    return {
+        "krótkie teksty": lambda _: [a.anonymize_sync(zdanie, znane) for zdanie in zdania],
+        "rozmowa": lambda _: a.turn().mask_messages(wiadomosci),
+    }
+
+
 def main() -> int:
     """Zmierz każdy korpus i zwróć 1, gdy któryś przekracza próg."""
     parser = argparse.ArgumentParser(description="Progi czasu i pamięci.")
@@ -88,14 +108,19 @@ def main() -> int:
     wzorcowy = teksty["umowa"]
     a.anonymize_sync(teksty["czat"])
     zle = 0
+    zadania: dict[str, Callable[[str], object]] = {}
     if not ner:
         teksty["tabela CSV"] = teksty["czytanie tabel"] = tabela()
+        zadania |= {"czytanie tabel": fields, **rozmowy(a)}
+        teksty |= dict.fromkeys(("krótkie teksty", "rozmowa"), "")
     for nazwa, tekst in teksty.items():
         if nazwa == "cv+zalacznik":  # umowa cztery razy; nic nowego nie mówi
             continue
         krotnosci = []
-        zadanie: Callable[[str], object] = fields if nazwa == "czytanie tabel" else a.anonymize_sync
-        for _ in range(3 if ner else 9 if len(tekst) < 20_000 else 5):
+        zadanie = zadania.get(nazwa, a.anonymize_sync)
+        # Czytanie tabel trwa ok. 22 ms, więc prób jest więcej (A363).
+        razy = 3 if ner else 25 if nazwa == "czytanie tabel" else 9 if len(tekst) < 20_000 else 5
+        for _ in range(razy):
             przed = praca(wzorcowy)
             _matching.forget()
             start = time.perf_counter()

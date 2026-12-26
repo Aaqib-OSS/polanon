@@ -1423,10 +1423,12 @@ class PersonNameGuard(Guard):
             for match in _NAME_LOGIN.finditer(text)
             if _login_names_a_person(match)
         ]
+        # A long text says most of its words many times: each is folded, and kept, once.
+        read: dict[str, tuple[str, str]] = {}
         words = [
-            _Word(match.start(), match.end(), match.group(), fold(match.group()))
+            _Word(match.start(), match.end(), *(read.get(match[0]) or _read_into(read, match[0])))
             for match in _WORD.finditer(text)
-            if not any(start <= match.start() < end for start, end in logins)
+            if not logins or not any(start <= match.start() < end for start, end in logins)
         ]
         if "nino" in distinct_words(text):
             british = {match.start() for match in _BRITISH_NUMBER.finditer(text)}
@@ -1437,6 +1439,9 @@ class PersonNameGuard(Guard):
         index = 0
         taken = 0
         while index < len(words):
+            if not _may_open_a_person(words, index):
+                index += 1
+                continue
             found = _person_at(text, words, index, taken)
             if found is None:
                 index += 1
@@ -1464,6 +1469,24 @@ class PersonNameGuard(Guard):
             spans += not_found_yet(in_cells, spans)
         spans = _hashes.without_pieces_of_hashes(text, spans)
         return sorted(spans, key=lambda span: span.start)
+
+
+def _read_into(read: dict[str, tuple[str, str]], word: str) -> tuple[str, str]:
+    """Add a word with its folded form to `read`, and return the two."""
+    found = read[word] = (word, fold(word))
+    return found
+
+
+def _may_open_a_person(words: list[_Word], index: int) -> bool:
+    """Whether :func:`_person_at` may find anybody at a word, told from it and the one before.
+
+    It does at an initial, at a first name and after a form of address or a job title.
+    """
+    word = words[index]
+    if len(word.text) == 1 or word.key in NAME_FORMS:
+        return True
+    before = words[index - 1].key if index else ""
+    return before in HONORIFICS or before in _ROLES
 
 
 #: "NINO", the National Insurance number of Britain, which reads as "Nina" when she is called. It

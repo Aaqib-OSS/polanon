@@ -752,10 +752,10 @@ def test_a_mapping_s_keys_are_worked_out_once_per_call_however_many_texts_use_it
     _matching.forget()
     anonymizer = Anonymizer(default_guards(with_ner=False))
     for _ in range(3):
-        anonymizer.anonymize_sync("Bez danych.", {"<TELEFON_1>": "600 100 200"})
+        anonymizer.anonymize_sync("Dzwonił Adam Nowak.", {"<TELEFON_1>": "600 100 200"})
     assert calls.count("600 100 200") == 1
     _matching.forget()
-    anonymizer.anonymize_sync("Bez danych.", {"<TELEFON_1>": "600 100 200"})
+    anonymizer.anonymize_sync("Dzwonił Adam Nowak.", {"<TELEFON_1>": "600 100 200"})
     assert calls.count("600 100 200") == 2
 
 
@@ -770,10 +770,10 @@ def test_a_person_s_canonical_form_is_worked_out_once_per_call(monkeypatch):
     _matching.forget()
     anonymizer = Anonymizer(default_guards(with_ner=False))
     for _ in range(3):
-        anonymizer.anonymize_sync("Bez danych.", {"<OSOBA_1>": "Jan Kowalski"})
+        anonymizer.anonymize_sync("Dzwonił Adam Nowak.", {"<OSOBA_1>": "Jan Kowalski"})
     assert read.count("Jan Kowalski") == 1
     _matching.forget()
-    anonymizer.anonymize_sync("Bez danych.", {"<OSOBA_1>": "Jan Kowalski"})
+    anonymizer.anonymize_sync("Dzwonił Adam Nowak.", {"<OSOBA_1>": "Jan Kowalski"})
     assert read.count("Jan Kowalski") == 2
 
 
@@ -913,9 +913,10 @@ def test_the_search_for_known_values_is_prepared_once_per_set_of_values():
 
     _matching.forget()
     values = {f"<OSOBA_{n}>": f"Osobowa{n} Testowa" for n in range(1, 151)}
-    texts = [f"Wpis {n}: Osobowa{n} Testowa dzwoniła." for n in range(1, 41)]
+    more = " Prosi o kontakt w sprawie faktury, która do dziś nie została opłacona." * 5
+    texts = [f"Wpis {n}: Osobowa{n} Testowa dzwoniła.{more}" for n in range(1, 41)]
     masked = [mask_known_values(text, values) for text in texts]
-    assert masked[0] == "Wpis 1: <OSOBA_1> dzwoniła."
+    assert masked[0] == f"Wpis 1: <OSOBA_1> dzwoniła.{more}"
     assert _matching._prepared_needles.cache_info().misses == 1
     assert _matching._prepared_tables.cache_info().hits >= len(texts) - 1
     masker = Anonymizer([RegexGuard()])
