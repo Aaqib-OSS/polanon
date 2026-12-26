@@ -470,3 +470,16 @@ A263 | Rzadsze zapisy adresów jawne lub ukryte w części: „via dei Mille 12/
 A264 | Numery dokumentów jawne: „my driving licence (no. 15092/17/1261)”, paszport małymi literami w następnym zdaniu, „des Reisepasses C7VHT3K29”, „włoskiej karty identyfikacyjnej ...” | C | polanon/guards/_labelled_numbers.py | [odtworzone] | jak A262 | otwarte
 A265 | Pisma spółek: sygnatura „RDF/618204/26/357”, „Siedziba i adres: miejsc. PIŃCZÓW”, „lok. 6” po ulicy z przecinkiem, „Fundacji ...” w dopełniaczu, „w likwidacji” po nazwie | C | polanon/guards/company_pl.py, polanon/guards/recognizers_pl.py | [odtworzone] | jak A262 | otwarte
 A266 | Nadmiar: „WKR 604218” ma kształt dowodu i pasującą cyfrę kontrolną, więc bez etykiety jest dowodem | C | polanon/guards/recognizers_pl.py (`_locate_id_card`) | [odtworzone] | `run.py --set documents_plain`; `anonymize_sync("WKR 604218")` | otwarte
+
+## R37 - ulepszenia II: dokumentacja i DX
+
+Szczegóły: [37-ulepszenia-dx.md](37-ulepszenia-dx.md). Testy: `tests/test_docs_examples.py`, `tests/test_error_context.py`. A267-A272 występują też na `main`.
+
+A267 | Przykład strumieniowania w obu README, uruchomiony po kolei, wypisuje co innego, niż pokazuje: `result` pochodzi już z przykładu o dokumentach, a `stream` nie istnieje | C | README.md:415, README.pl.md:429 | [odtworzone] | `test_docs_examples.py` na `98aaef0`: pada | **naprawione w f1eb5d9** (R37): przykład jest samodzielny
+A268 | Przykład Haystacka w obu README nie działa po skopiowaniu: brak embeddera, retrievera, promptu i modelu; w przykładzie z Claude'em brak `question` | C | README.md:427, README.md:665, README.pl.md:441, README.pl.md:686 | [odtworzone] | jak A267 | **naprawione w f1eb5d9** (R37)
+A269 | `llms.txt` pomija 30 z 48 publicznych nazw, a `dir(polanon)` podpowiada 34 niepubliczne, w tym `threading` i `difflib` | C | llms.txt, polanon/__init__.py | [odtworzone] | `test_llms_txt_lists_the_public_names_and_no_other` | **naprawione w 32c5814 i 2163188** (R37)
+A270 | Odmowa maskowania nie mówi, który detektor zawiódł | C | polanon/types.py (`failure_of`), polanon/_detection.py | [odtworzone] | `dokumentacja bledy` | **naprawione w 585cc93** (R37)
+A271 | Przy kilku plikach lub wiadomościach `MaskingUnavailableError` nie mówi, której dotyczy, także w wierszu poleceń | C | polanon/docs/mask.py, polanon/turn.py, polanon/__main__.py | [odtworzone] | `dokumentacja bledy` | **naprawione w 585cc93** (R37)
+A272 | `ValueError` z `mask_files` cytuje nazwy dokumentów, a pliki nazywa się od ludzi; log i `UnsupportedFileError` już je pomijają | C | polanon/docs/mask.py:180, polanon/docs/mask.py:186 | [odtworzone] | `test_files_that_clash_are_counted_and_not_named` | **naprawione w 585cc93** (R37)
+A273 | `Judge` i `MappingStore` są do własnej implementacji, a `docs/EXTENSION_API.md` tylko je wymienia, bez kontraktu i przykładu | C | docs/EXTENSION_API.md | [z kodu] | rozdziały „A judge” i „A mapping store” | **naprawione w 2b10898** (R37)
+A274 | `enabled_entities` cytuje w błędzie całe pole ustawień: wpisane tam nazwisko trafia do komunikatu | C | polanon/policy.py:131 | [odtworzone] | `enabled_entities("Szczepan Wichrowski")` | otwarte; pole wypełnia administrator, a cytat pomaga znaleźć literówkę; do decyzji razem z A236
