@@ -23,7 +23,9 @@ _NO = r"(?:no\b\.?|number|nr\b\.?|num\b\.?|id\b|#)"
 #: The German word for a number, glued to what it counts: "Kundennummer", "Kunden-Nr.".
 _NUMMER = r"(?:nummer|[ -]?nr\b\.?|[ -]?id\b)"
 #: Between a label and its value: "to", "is" or "lautet", and one sign or a bracket.
-_SEP = r"(?:\s+(?:to|is|ist|lautet)(?=\s))?\s{0,3}(?:[:#(\u2013\u2014-]\s{0,3})?"
+#: "The case number is 12000 higher" compares two of them.
+_IS = r"is(?!\s+\d+\s+(?:higher|lower|more|less|fewer|times|percent)\b)"
+_SEP = rf"(?:\s+(?:to|{_IS}|ist|lautet)(?=\s))?\s{{0,3}}(?:[:#(\u2013\u2014-]\s{{0,3}})?"
 #: Whose the number is, before a colon: "Nr sprawy w kancelarii: ".
 _WHOSE = r"(?:(?:\s[^\W\d_]{1,20}){1,3}(?=\s{0,3}:))?"
 

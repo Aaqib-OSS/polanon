@@ -225,6 +225,11 @@ def test_a_letterhead_ends_at_a_blank_line():
     assert "FIRMA" not in masked(text)
 
 
+def test_a_number_said_with_is_is_told_from_a_comparison():
+    assert masked("Customer number is 88120034.") == "Customer number is <NR_KLIENTA_1>."
+    assert masked("Case number is 12000 higher") == "Case number is 12000 higher"
+
+
 def test_two_words_and_sa_are_a_company_after_a_quick_look():
     assert masked("Umowa z Lipowy Bank SA wygasła") == "Umowa z <FIRMA_1> wygasła"
     assert masked("zamówienie od Lipex\u00a0SA") == "zamówienie od <FIRMA_1>"
