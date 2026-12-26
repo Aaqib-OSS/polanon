@@ -225,7 +225,15 @@ async def test_the_choice_of_what_to_mask_reaches_the_provider_and_the_extension
         "polanon.gateway._build.default_guards",
         lambda **options: [*default_guards(with_ner=False), CourtModel()],
     )
-    argv = ["--upstream", "https://provider.test/v1", "--institutions", "masked", "--skip", "GPS"]
+    argv = [
+        "--rules-only",
+        "--upstream",
+        "https://provider.test/v1",
+        "--institutions",
+        "masked",
+        "--skip",
+        "GPS",
+    ]
     anonymizer, _ = _anonymizer(_parser().parse_args(argv), {})
     provider = Provider()
     gateway = Gateway(

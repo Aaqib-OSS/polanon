@@ -141,6 +141,13 @@ module = ["polanon.integrations.haystack"]
 disallow_untyped_decorators = false
 warn_return_any = false
 
+[[tool.mypy.overrides]]
+# The same for uvicorn, which only the gateway extra brings: without it, H11Protocol is Any. The
+# gateway job in CI checks this module with uvicorn installed.
+module = ["polanon.gateway._server"]
+disallow_subclassing_any = false
+warn_unused_ignores = false
+
 [tool.coverage.run]
 source = ["polanon"]
 branch = true
