@@ -24,6 +24,7 @@ uvicorn = pytest.importorskip("uvicorn")
 
 from polanon import Anonymizer, default_guards  # noqa: E402
 from polanon.gateway.app import Gateway, GatewayConfig  # noqa: E402
+from polanon.guards.base import Guard  # noqa: E402
 
 PESEL = "50810112354"
 #: How each masking process builds its anonymizer: pickled, so a partial, never a lambda.
@@ -214,56 +215,54 @@ def test_an_extension_masks_and_restores_through_a_real_server_without_an_upstre
     assert (provider.status_code, provider.json()["error"]["code"]) == (404, "no_upstream")
 
 
-_PEOPLE = ("Jan Kowalski", "Anna Nowak", "Piotr Wiśniewski", "Ewa Zielińska")
-_PLACES = ("Gdańska", "Krakowa", "Poznania", "Lublina")
+class _Meeting(Guard):
+    """Holds a text until a second process has one to mask as well.
+
+    A process that masks leaves its number in the folder. Were the calls masked one after another,
+    nobody would come to the first, and after the wait its call would fail.
+    """
+
+    name = "meeting"
+
+    def __init__(self, folder):
+        self.folder = folder
+
+    def detect(self, text, enabled):
+        if "Pismo nr" in text:
+            (self.folder / str(os.getpid())).touch()
+            deadline = time.monotonic() + 30
+            while len(os.listdir(self.folder)) < 2:
+                if time.monotonic() > deadline:
+                    raise TimeoutError("no other process masked at the same time")
+                time.sleep(0.01)
+        return []
 
 
-def _letter(n, size=20_000):
-    """An invented letter of about `size` characters, a different one for every `n`."""
-    lines = []
-    for line in range(size // 100):
-        lines.append(
-            f"Pismo nr {n}/{line}: {_PEOPLE[line % 4]} z {_PLACES[line % 4]} prosi o kontakt "
-            f"pod numerem 600 100 {line % 1000:03d} w sprawie umowy. "
-        )
-    return "".join(lines)
+def _meeting(folder):
+    return Anonymizer([_Meeting(folder), *default_guards(with_ner=False)])
 
 
-def _ask(url, n):
-    letter = _letter(n)
-    question = {"model": "echo", "messages": [{"role": "user", "content": letter}]}
-    answer = httpx.post(f"{url}/chat/completions", json=question, timeout=120)
-    assert answer.json()["choices"][0]["message"]["content"] == f"Echo: {letter}"
+def test_calls_at_once_are_masked_side_by_side_in_the_workers(upstream, tmp_path):
+    """With one worker the gateway masks one call at a time; two workers mask two.
 
+    Two calls come at once, and neither is let go before both are being masked. This was read from
+    the time four calls took at once and in a row, which failed on a busy machine."""
 
-@pytest.mark.skipif((os.cpu_count() or 1) < 2, reason="masking side by side needs two cores")
-def test_calls_at_once_are_masked_side_by_side_in_the_workers(upstream):
-    """With one worker the gateway masks one call at a time, and four calls at once took as long
-    as four in a row. Two workers mask two at a time, so four at once must take clearly less:
-    about half as long. A limit in seconds would fail on a slower machine, or under
-    `pytest --cov`, which runs both alike, so the two are compared, each the faster of two runs."""
-    calls = 4
-
-    def fastest(run):
-        times = []
-        for _ in range(2):
-            began = time.perf_counter()
-            run()
-            times.append(time.perf_counter() - began)
-        return min(times)
+    def ask(n):
+        letter = f"Pismo nr {n}: Jan Kowalski prosi o kontakt pod numerem 600 100 {n:03d}."
+        question = {"model": "echo", "messages": [{"role": "user", "content": letter}]}
+        answer = httpx.post(f"{url}/chat/completions", json=question, timeout=120)
+        return letter, answer.json()
 
     config = GatewayConfig(upstream=upstream, workers=2)
-    with _served(Gateway(BUILD(), config, build=BUILD)) as url, ThreadPoolExecutor(calls) as tools:
-        _ask(url, -1)
-
-        def in_a_row():
-            for n in range(calls):
-                _ask(url, n)
-
-        def at_once():
-            list(tools.map(functools.partial(_ask, url), range(calls)))
-
-        assert fastest(at_once) < 0.75 * fastest(in_a_row)
+    app = Gateway(BUILD(), config, build=functools.partial(_meeting, tmp_path))
+    with _served(app) as url, ThreadPoolExecutor(2) as tools:
+        _Provider.received = []
+        for letter, answer in tools.map(ask, (1, 2)):
+            assert answer["choices"][0]["message"]["content"] == f"Echo: {letter}", answer
+    masked_by = {int(name) for name in os.listdir(tmp_path)}
+    assert len(masked_by) == 2
+    assert os.getpid() not in masked_by
     sent = b" ".join(_Provider.received).decode()
     assert "Kowalski" not in sent
     assert "600 100" not in sent

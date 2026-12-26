@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+import polanon
 from polanon import (
     DEFAULT_ENABLED,
     Allowlist,
@@ -200,9 +201,14 @@ def test_an_older_call_works_without_a_warning(name, rules, note):
 
 
 def test_the_library_calls_no_deprecated_name_itself():
+    # Where Python finds the package: the source tree is moved aside when the wheel is tested, and
+    # this passed there with nothing read.
+    library = Path(polanon.__file__).parent
+    files = sorted(library.rglob("*.py"))
+    assert len(files) > 20
     used = [
-        f"{path.relative_to(ROOT)}:{number}"
-        for path in sorted((ROOT / "polanon").rglob("*.py"))
+        f"{path.relative_to(library)}:{number}"
+        for path in files
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
         if re.search(r"\bturn\.counts\(|\bocr\.is_available\b", line) and "deprecated" not in line
     ]

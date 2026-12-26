@@ -135,7 +135,9 @@ def test_a144_a_number_in_the_boxes_of_a_word_form_is_one_value(
 ):
     docx = pytest.importorskip("docx")
     source, target = tmp_path / "a.docx", tmp_path / "b.docx"
-    docx_of(source, f"{before}<w:tbl>{_row(row)}</w:tbl>")
+    # python-docx before 1.1.1 reads no table without its grid, which Word always writes.
+    grid = f"<w:tblGrid>{'<w:gridCol/>' * row.count('<w:tc>')}</w:tblGrid>"
+    docx_of(source, f"{before}<w:tbl>{grid}{_row(row)}</w:tbl>")
     assert list(mask_file(source, target, anonymizer).mapping.values()) == [value]
     old, new = (docx.Document(str(path)).tables[0].rows[0].cells for path in (source, target))
     assert len(old) == len(new)  # every box stays, the first with the token

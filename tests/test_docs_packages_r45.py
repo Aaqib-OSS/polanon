@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+import polanon
 from polanon.docs import UnsupportedFileError, extract_text
 
 from .docs_files import pdf_with_text
@@ -107,7 +108,8 @@ def test_a05_a_level_the_application_sets_meanwhile_is_kept(pypdf_logger):
 
 
 def _imported_by_the_readers():
-    for path in (ROOT / "polanon" / "docs").glob("*.py"):
+    # Where Python finds the package: the job that tests the wheel moves the source tree aside.
+    for path in (Path(polanon.__file__).parent / "docs").glob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Import):
                 yield from (alias.name.partition(".")[0] for alias in node.names)
