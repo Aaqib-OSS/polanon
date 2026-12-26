@@ -43,6 +43,86 @@ Key facts:
 
 - A detector of your own is a `Guard` subclass with `name`, `entity_types` and `detect(text, enabled)`, which returns `Span(start, end, entity_type, score, source)` objects: `Anonymizer([MyGuard(), *default_guards(with_ner=False)])`. A custom type is in capital letters and underscores, is its tokens' label and is on by default; on a tie of scores the earlier guard wins. docs/EXTENSION_API.md, "Extending polanon in Python", has a whole example.
 
+## Public names
+
+Everything `from polanon import ...` offers; `dir(polanon)` lists the same names.
+
+### Masking and restoring
+
+- `mask`: mask one text with the defaults
+- `restore`: put the originals back into a text
+- `Anonymizer`: the guards and settings of your own; every other way to mask starts from it
+- `default_guards`: the built-in guards, in the order that works
+- `AnonymizationResult`: what masking gives: `anonymized`, `mapping`, `spans`, `entity_counts`, `restore`
+- `MaskedTurn`: one call to a model, from `anonymizer.turn()`
+- `StreamRestorer`: restores a stream, from `anonymizer.stream_restorer(mapping)`
+- `mask_known_values`: mask only what a mapping holds already
+- `leaked_tokens`: the tokens whose values a payload still holds
+- `sweep`: look for invented tokens and new personal data in an answer
+- `SweepReport`: what `sweep` gives: `is_clean`, `unknown_tokens`, `new_spans`
+- `token_instructions`: the note that tells the model what tokens are
+
+### Settings
+
+- `DEFAULT_ENABLED`: the types masked by default
+- `ENTITY_TYPES`: every built-in type and its token's label
+- `Allowlist`: names that stay readable, made once and shared
+- `WELL_KNOWN_NAMES`: a ready list for it
+- `Mode`: the values of `mode=`: "normal", "paranoid"
+- `Institutions`: the values of `institutions=`: "readable", "readable_with_town", "masked"
+- `UnknownBlocks`: the values of `unknown_blocks=`: "raise", "drop", "keep"
+- `JudgeFallback`: the values of `judge_fallback=`: "send_stage1", "block"
+- `ner_available`: whether spaCy and its model are installed
+- `arbiter_available`: whether the arbiter can run
+
+### Stable tokens and search indexes
+
+- `Pseudonyms`: computes tokens from a secret key
+- `MappingStore`: the protocol of a store of what tokens stand for
+- `InMemoryMappingStore`: one in memory, for tests and a single process
+- `StoredValue`: what a store keeps for a token
+- `MaskedChunks`: what `index_chunks` and `mask_chunks` give: `texts`, `mapping`, `mappings`
+- `stored_mapping`: the mapping of the tokens in some texts, read from a store
+
+### Tokens
+
+- `TOKEN_PATTERN`: a regular expression for a token
+- `CASED_TOKEN_PATTERN`: the same with a grammatical case or a surname's part
+- `token_for`: the token of a type and a number
+- `tokens_in`: the set of tokens in a text
+
+### Detectors
+
+- `Guard`: the class to subclass
+- `Span`: what a guard returns
+- `merge_spans`: resolves spans that overlap
+- `RegexGuard`: identifiers, contacts, addresses, dates
+- `InternationalGuard`: identifiers of other countries
+- `PersonNameGuard`: Polish names in every case
+- `CompanyGuard`: companies by legal form
+- `SecretsGuard`: passwords, keys and tokens of services
+- `DenylistGuard`: the terms you list
+- `Judge`: the class of a second review to subclass
+- `JudgeFinding`: what a judge returns
+- `MockJudge`: a judge for tests
+
+### Errors
+
+- `MaskingUnavailableError`: masking could not run: send nothing
+- `NerModelUnavailableError`: spaCy or its model is missing
+- `JudgeError`: a judge failed
+- `PseudonymCollisionError`: two values keep getting one stable token
+
+### Modules
+
+- `polanon.docs`: `extract_text`, `mask_file`, `mask_files`, `UnsupportedFileError`
+- `polanon.judge`: `OllamaJudge`, `RemoteJudge`
+- `polanon.keyfile`: `save_mapping`, `load_mapping`, `KeyFileError`
+- `polanon.policy`: `enabled_entities`, which reads types from a settings field
+- `polanon.report`: `replacement_report`
+- `polanon.gateway`: `polanon.gateway.app.Gateway` and `GatewayConfig`, an ASGI application
+- `polanon.integrations`: `polanon.integrations.haystack`
+
 ## Entity types
 
 Names for `enabled=` and `--skip`, with the token's label where it differs; all but `DATE` are on by default (`DEFAULT_ENABLED`): `PERSON` (OSOBA), `ORG` (FIRMA), `LOCATION` (MIEJSCE), `PESEL`, `NIP`, `REGON`, `KRS`, `PL_ID` (DOWOD), `PL_PASSPORT` (PASZPORT), `DRIVING_LICENCE` (PRAWO_JAZDY), `IBAN`, `CREDIT_CARD` (KARTA), `EMAIL`, `LINK`, `PHONE` (TELEFON), `POSTAL_CODE` (KOD_POCZTOWY), `SECRET` (SEKRET), `IP_ADDRESS` (IP), `MAC_ADDRESS` (MAC), `ADDRESS` (ADRES), `PLATE` (REJESTRACJA), `VIN`, `DATE` (DATA), `BIRTH_DATE` (DATA_URODZENIA), `TAX_ID` (NR_PODATKOWY), `COMPANY_ID` (NR_REJESTROWY), `BANK_ACCOUNT` (KONTO), `LAND_REGISTER` (KW), `PARCEL` (DZIALKA), `CASE_NUMBER` (SYGNATURA), `COORDINATES` (GPS), `KSEF`, `CASE_REFERENCE` (ZNAK_SPRAWY), `CONTRACT_NUMBER` (NR_UMOWY), `CUSTOMER_NUMBER` (NR_KLIENTA), `DOCUMENT_NUMBER` (NR_DOKUMENTU), `OTHER` (INNE). `OTHER` comes from the judge only.
@@ -59,9 +139,9 @@ Names for `enabled=` and `--skip`, with the token's label where it differs; all 
 
 ## Errors
 
-- `MaskingUnavailableError` (a `RuntimeError`): masking could not run; send nothing. `NerModelUnavailableError` is one, and its message holds the install command.
+- `MaskingUnavailableError` (a `RuntimeError`): masking could not run; send nothing. The message names the guard that failed; `filename` is the file, where one was being masked. `NerModelUnavailableError` is one, and its message holds the install command.
 - `JudgeError`: the judge failed; raised only with `judge_fallback="block"`, otherwise `result.judge_failed` is true.
-- `UnsupportedFileError` from `polanon.docs` (a `ValueError`): `reason` is a code such as `"unreadable"`, `hint` says what to do.
+- `UnsupportedFileError` from `polanon.docs` (a `ValueError`): `reason` is a code such as `"unreadable"`, `hint` says what to do and `filename` names the file, which the message leaves out.
 - `KeyFileError` from `polanon.keyfile` (a `ValueError`), with `WrongPasswordError`, `CorruptKeyFileError` and `UnsupportedKeyFileError`.
 - `PseudonymCollisionError`: two values keep getting one stable token; check the key and the store.
 - `ValueError` and `TypeError` for a wrong argument say what to pass instead. Messages never quote the text being masked.
@@ -70,12 +150,15 @@ Names for `enabled=` and `--skip`, with the token's label where it differs; all 
 
 - [README](https://raw.githubusercontent.com/boromat/polanon/main/README.md): installation, the main API, what is detected, streaming, the judge, adding a detector, and a comparison with Presidio and other libraries
 - [Threat model](https://raw.githubusercontent.com/boromat/polanon/main/docs/THREAT_MODEL.md): what the masking covers, what it does not, and what stays the application's job
-- [Extension API](https://raw.githubusercontent.com/boromat/polanon/main/docs/EXTENSION_API.md): the contract of `/polanon/mask` and `/polanon/restore`, which a browser extension calls and a self-hosted server may serve, and how to add a detector, a type and a policy in Python
+- [Extension API](https://raw.githubusercontent.com/boromat/polanon/main/docs/EXTENSION_API.md): the contract of `/polanon/mask` and `/polanon/restore`, which a browser extension calls and a self-hosted server may serve, and how to add a detector, a type, a policy, a judge and a mapping store in Python
 - [Changelog](https://raw.githubusercontent.com/boromat/polanon/main/CHANGELOG.md): what changed in each release
 
 ## Examples
 
 - [A turn with a tool, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/tools_offline.py): runs with nothing but polanon, and prints what the model received and what the reader gets
+- [A stream, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/streaming_offline.py): what the reader is shown for each fragment
+- [Files, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/documents_offline.py): two files of one case with one mapping
+- [A search index, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/rag_offline.py): stable tokens and a mapping store, without a framework
 - [Anthropic SDK](https://raw.githubusercontent.com/boromat/polanon/main/examples/anthropic_chat.py): a conversation whose history keeps masked text only, restored as it streams
 - [OpenAI-compatible API](https://raw.githubusercontent.com/boromat/polanon/main/examples/openai_chat.py): the same for OpenAI, OpenRouter, Azure, vLLM or a local Ollama
 - [Haystack, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/haystack_rag.py): a masked index and masked questions; `haystack_openai.py` is the same with OpenAI
