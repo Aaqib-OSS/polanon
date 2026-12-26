@@ -177,6 +177,8 @@ Both old names work as before and raise a `DeprecationWarning`.
   Belgium, Switzerland, Sweden, Denmark and Czechia, NHS numbers and EINs as `TAX_ID`; EORI, LEI, RHB
   and RPWDL as `COMPANY_ID`. A contract after "Umowa:", a REGON in groups or with its branch, a land
   register number without its slashes.
+- A customer's or a contract's number under its Polish key, `"nr_klienta": "7741-B"`, `nr_umowy`,
+  `nr_licznika`, in JSON, in a column and in a turn, as after its label.
 - A postcode under `zip`, `plz` or `kod_pocztowy`, a street under `strasse`, a town under `ort`; the
   town of a British, American or German street with no postcode; a British house with a name and no
   number; "Straße des 17. Juni 435" and a Postfach in groups.

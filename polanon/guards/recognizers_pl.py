@@ -2242,6 +2242,8 @@ class RegexGuard(Guard):
         return _hashes.without_pieces_of_hashes(text, spans + not_found_yet(found, spans))
 
 
+#: Four digits, together or apart: what a number after a label in a sentence has at least.
+_FOUR_DIGITS = r"(?=(?:[^ \d]{0,20}\d){4})"
 #: What the value of a field must look like, when the name of the field says what it holds. The
 #: check digit is not asked for, as it is not after the same label in a sentence.
 _FIELD_VALUES: dict[str, re.Pattern[str]] = {
@@ -2256,9 +2258,13 @@ _FIELD_VALUES: dict[str, re.Pattern[str]] = {
     "PLATE": re.compile(r"([A-Za-z]{2,3} ?[A-Za-z0-9]{4,5})(?!\w)"),
     "LOCATION": re.compile(rf"({_TOWN})[ \t]*(?=$|[,(/])"),
     "TAX_ID": re.compile(r"((?:[A-Z]{2} ?)?\d(?:[ ./-]?\d){7,13}[A-Z]{0,2})(?![\w/-])"),
-    "CUSTOMER_NUMBER": re.compile(r"((?:[A-Z]{1,5}[ /-]?)?\d{4,18})(?![\w/.-])"),
+    "CUSTOMER_NUMBER": re.compile(
+        r"((?:[A-Z]{1,5}[ /-]?)?\d{4,18}"
+        rf"|{_FOUR_DIGITS}[A-Z0-9]{{1,16}}(?:[/.-][A-Z0-9]{{1,16}}){{1,5}})(?![\w/.-])"
+    ),
     "CONTRACT_NUMBER": re.compile(
-        r"((?=[^ ]{0,20}\d{3})[A-Z0-9]{1,16}(?:[/.-][A-Z0-9]{1,16}){0,5})(?![\w/.-])"
+        rf"((?:(?=[^ ]{{0,20}}\d{{3}})|{_FOUR_DIGITS})"
+        r"[A-Z0-9]{1,16}(?:[/.-][A-Z0-9]{1,16}){0,5})(?![\w/.-])"
     ),
     "POSTAL_CODE": re.compile(
         r"((?:[A-Z]{2} )?\d{5}(?:-\d{4})?|\d{2}-\d{3}|\d{4}(?:[ ]?[A-Z]{2})?|\d{3} \d{2}"

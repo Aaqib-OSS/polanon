@@ -361,6 +361,8 @@ _BESIDE_A_STREET = _words(
     september october november december januar februar märz mai juni juli oktober dezember monday
     tuesday wednesday thursday friday saturday sunday minuten zimmer parzelle please bitte thanks
     arbeit planung betrieb bau summer winter spring autumn case order return
+    kapitel absatz abschnitt hinweis tabelle abbildung anhang seite siehe chapter section volume
+    episode figure table appendix page note see
     uk usa england germany deutschland
     """
 )
