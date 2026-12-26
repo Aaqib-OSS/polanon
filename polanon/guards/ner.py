@@ -122,8 +122,7 @@ _REGISTER_NAME = re.compile(
 #: obowiązuje inna stawka" is about the law: a country of millions tells nobody apart, and with a
 #: token in its place the model cannot tell whose law it is. A country named seldom stays masked,
 #: and so do the forms that are surnames, "Niemiec", "Czech", "Włoch" and "Węgier".
-COUNTRIES = frozenset(
-    """
+_COUNTRIES = """
     polska polski polsce polskę polską rzeczpospolita rzeczypospolitej rp
     niemcy niemcom niemczech niemcami czechy czechom czechach czechami
     słowacja słowacji słowację słowacją ukraina ukrainy ukrainie ukrainę ukrainą
@@ -138,8 +137,8 @@ COUNTRIES = frozenset(
     grecja grecji grecję grecją turcja turcji turcję turcją węgry węgrom węgrzech węgrami
     chiny chin chinom chinach chinami japonia japonii japonię japonią indie indii indiach
     usa ue
-    """.split()
-)
+"""
+COUNTRIES = frozenset(_COUNTRIES.split())
 #: The scholars whose names a rule, a test or a unit bears, in the genitive, and the words before
 #: them. Both have to stand there: "test Turinga" is one, "Turinga" alone or "test Nowaka" is not.
 _EPONYMS = re.compile(

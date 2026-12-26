@@ -938,11 +938,11 @@ What it does with a call:
 
 By default the gateway masks one call at a time, in its own process. Threads may share an
 `Anonymizer` and its spaCy model, but Python runs one thread of a process at a time, so a second
-one would gain nothing. With the default guards 100 KB takes about 3 s to mask, so a second tool waits for the first.
-`--workers N` masks N calls at once, each in a process of its own with its own copy of the model,
-on as many cores, while the gateway's own process keeps serving, streaming and restoring; on a
-machine with 16 threads four calls at once took as long as one. More workers than cores gain
-nothing.
+one would gain nothing. With the default guards 100 KB takes about 3 s to mask, so a second tool
+waits for the first. `--workers N` masks N calls at once, each in a process of its own with its own
+copy of the model, on as many cores, while the gateway's own process keeps serving, streaming and
+restoring; on a machine with 16 threads four calls at once took as long as one. More workers than
+cores gain nothing.
 
 Each worker holds its own spaCy model: with `pl_core_news_md` about 330 MB for every worker, up to
 about 420 MB while it masks a text of 25 KB or more,

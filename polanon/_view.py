@@ -64,8 +64,9 @@ _SIGNS_OF_A_LINK = frozenset("@.-+_ :/=&?,;")
 _POLISH_LETTERS = frozenset("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ")
 _ONE_BYTE_ENCODINGS = ("iso8859_2", "cp1250")
 #: Cyrillic and Greek letters drawn as Latin ones, in the case they are drawn in: "\u0420L57 ..."
-#: opens an account with a Cyrillic "Р". They are read as Latin next to a Latin letter, where no
-#: word of another alphabet has them, and as two or three capitals glued to a number.
+#: opens an account with a Cyrillic letter for its "P". They are read as Latin next to a Latin
+#: letter, where no word of another alphabet has them, and as two or three capitals glued to a
+#: number.
 _LOOKALIKES = {
     chr(code): latin
     for latin, codes in {
