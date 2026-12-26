@@ -202,3 +202,63 @@ def test_a197d_a_tag_in_a_string_of_json_names_the_text_up_to_its_end(text, expe
 )
 def test_a197d_a_string_of_json_without_a_value_stays(text):
     assert masked(text) == text
+
+
+# --- A197 (e): an INSERT that names no columns ---
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "CREATE TABLE k (id INT PRIMARY KEY, nazwisko VARCHAR(50), haslo TEXT);\n"
+            "INSERT INTO k VALUES (1, 'Żółw', 'zielony kot');",
+            "CREATE TABLE k (id INT PRIMARY KEY, nazwisko VARCHAR(50), haslo TEXT);\n"
+            "INSERT INTO k VALUES (1, '<OSOBA_1>', '<SEKRET_1>');",
+        ),
+        (
+            "CREATE TABLE IF NOT EXISTS `baza`.`k` (\n  `id` int NOT NULL, -- numer, kolejny\n"
+            "  `kwota` decimal(10,2) DEFAULT '0,00',\n  `nazwisko` varchar(50) COMMENT 'np. (a',\n"
+            "  PRIMARY KEY (`id`),\n  KEY `ix` (`nazwisko`)\n) ENGINE=InnoDB;\n"
+            "INSERT INTO `k` VALUES (1,5.00,'Żółw'),(2,7.50,'Bździągwa');",
+            "CREATE TABLE IF NOT EXISTS `baza`.`k` (\n  `id` int NOT NULL, -- numer, kolejny\n"
+            "  `kwota` decimal(10,2) DEFAULT '0,00',\n  `nazwisko` varchar(50) COMMENT 'np. (a',\n"
+            "  PRIMARY KEY (`id`),\n  KEY `ix` (`nazwisko`)\n) ENGINE=InnoDB;\n"
+            "INSERT INTO `k` VALUES (1,5.00,'<OSOBA_1>'),(2,7.50,'<OSOBA_2>');",
+        ),
+        (
+            "create table dbo.[K] (key varchar(9), krs int)\ninsert dbo.K values ('a', 123456)",
+            "create table dbo.[K] (key varchar(9), krs int)\ninsert dbo.K values ('a', <KRS_1>)",
+        ),
+        (
+            "INSERT INTO k VALUES (1, 'Szczepan', 'Żółw', 'Kadry');",
+            "INSERT INTO k VALUES (1, '<OSOBA_1>', '<OSOBA_2>', 'Kadry');",
+        ),
+        (
+            "CREATE TABLE k (nazwisko TEXT);\nINSERT INTO k VALUES ('Szczepan', 'Żółw');",
+            "CREATE TABLE k (nazwisko TEXT);\nINSERT INTO k VALUES ('<OSOBA_1>', '<OSOBA_2>');",
+        ),
+    ],
+)
+def test_a197e_an_insert_without_columns_takes_them_from_the_create(text, expected):
+    assert masked(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "CREATE TABLE t (id INT, nazwa TEXT);\nINSERT INTO t VALUES (1, 'Krzesło');",
+        "CREATE TABLE k (id INT, nazwisko TEXT);\nINSERT INTO t VALUES (1, 'Krzesło');",
+        "CREATE TABLE k (nazwisko TEXT, dzial TEXT);\nINSERT INTO k VALUES (?, 'Kadry');",
+        "INSERT INTO t VALUES (1, 'Krzesło', 'Nowe');",
+        "INSERT INTO t VALUES (1, 'Kadry', 'Karlino'), (2, 'Płace', 'Radom');",
+        "INSERT INTO k (dzial, stanowisko) VALUES ('Kadry', 'Kierownik');",
+        "Wpisz into k values (nazwisko, 'Kadry')",
+    ],
+)
+def test_a197e_an_insert_that_names_no_person_stays(text):
+    assert masked(text) == text
+
+
+def test_a197e_a_town_beside_a_first_name_stays():
+    assert masked("INSERT INTO k VALUES ('Szczepan', 'Karlino');").endswith("', 'Karlino');")

@@ -53,6 +53,30 @@ _INSERT = re.compile(
     r"(?i)\b(?:INTO|INSERT(?!\s{1,20}INTO\b))\s{1,20}[^();]{1,200}\((?P<columns>[^()]{1,4000})\)"
     rf"{_GAP}(?:OVERRIDING\s{{1,9}}\w{{1,9}}\s{{1,9}}VALUE\s{{1,20}})?VALUES?{_GAP}(?=\()"
 )
+_TABLE = (
+    r"(?P<table>[^\W\d\[`\"][\w.$]{0,120}|(?:[\[`\"][^\[\]`\"\n]{1,60}[\]`\"]\.?|\w{1,60}\.){1,3})"
+)
+#: An INSERT that names no columns, up to its first row, and the table it fills. The CREATE of that
+#: table, when the text has it, as a dump of a database does, gives the columns in their order.
+_INSERT_ALL = re.compile(
+    rf"(?i)\b(?:INTO|INSERT(?!\s{{1,20}}INTO\b))\s{{1,20}}{_TABLE}{_GAP}VALUES?{_GAP}(?=\()"
+)
+_CREATE = re.compile(
+    r"(?i)\bCREATE\s{1,9}(?:\w{1,20}\s{1,9}){0,2}TABLE\s{1,9}(?:IF\s{1,9}NOT\s{1,9}EXISTS\s{1,9})?"
+    rf"{_TABLE}\s{{0,20}}\("
+)
+#: One column of a CREATE with its type and all else said about it, or a rule about the table.
+_COLUMN = re.compile(
+    rf"{_GAP}(?P<name>\"[^\"\n]{{1,60}}\"|`[^`\n]{{1,60}}`|\[[^\]\n]{{1,60}}\]|\w{{1,60}})"
+    r"(?P<rest>(?:[^,()'\"`-]|-(?!-)|--[^\n]*+|'(?:[^']|'')*+'|\"[^\"\n]*+\"|`[^`\n]*+`"
+    r"|\((?:[^()']|'[^']*+'|\([^()]*+\))*+\))*+)(?P<end>[,)])"
+)
+_NO_COLUMN = re.compile(
+    r"(?i)(?:CONSTRAINT\s|(?:PRIMARY|FOREIGN)\s{1,9}KEY\b|CHECK\s{0,9}\(|EXCLUDE\s|LIKE\s"
+    r"|(?:(?:UNIQUE|FULLTEXT|SPATIAL)\s{0,9})?(?:(?:KEY|INDEX)\b)?"
+    r"(?:\s{0,9}(?!(?:\w*char|\w*text|\w*int|binary|varbinary|numeric|decimal)\b)[\w`\"]{1,60})?"
+    r"\s{0,9}\()"
+)
 #: A column compared in a query, where ``=`` alone does not name it: ``nazwisko LIKE 'Żó%'``.
 _COMPARED = re.compile(
     r"(?<![\w.])(?P<key>[^\W\d][\w.]{1,59})[\"`\]]?\)?\s{0,9}"
@@ -98,16 +122,14 @@ def keyed(text: str) -> Iterator[Named]:
 
 def in_sql(text: str) -> Iterator[Named]:
     """Yield every value of a query with its column: ``INSERT INTO k (krs) VALUES (123456)``."""
-    for match in _INSERT.finditer(text) if "VALUE" in text or "alue" in text else ():
+    for match in _INSERT.finditer(text) if _may_insert(text) else ():
         columns = match["columns"].split(",")
-        position: int | None = match.end()
-        while position is not None:
-            position, values = _sql_values(text, position + 1)
-            for column, value in zip(columns, values, strict=False):
-                if value is not None:
-                    yield Named(column.strip(), *value)
-            following = None if position is None else _NEXT_ROW.match(text, position)
-            position = None if following is None else following.end()
+        for values in _sql_rows(text, match.end()):
+            yield from _under(columns, values)
+    for known, rows in _inserted_whole(text):
+        for values in rows:
+            if known is not None and len(known) == len(values):
+                yield from _under(known, values)
     if "'" not in text or _COMPARES.search(text) is None:
         return
     for match in _COMPARED.finditer(text):
@@ -122,6 +144,66 @@ def in_sql(text: str) -> Iterator[Named]:
             while start < end and text[end - 1] == "%":
                 end -= 1
             yield Named(match["key"], start, end)
+
+
+def rows_without_names(text: str) -> Iterator[Table]:
+    """Yield the rows of every INSERT whose columns neither it nor a CREATE in the text names."""
+    for known, found in _inserted_whole(text):
+        rows = [
+            [value or (0, 0) for value in values]
+            for values in found
+            if known is None or len(known) != len(values)
+        ]
+        if rows:
+            yield Table(rows, "(", False)
+
+
+def _may_insert(text: str) -> bool:
+    return "VALUE" in text or "alue" in text
+
+
+def _under(columns: list[str], values: list[tuple[int, int] | None]) -> Iterator[Named]:
+    for column, value in zip(columns, values, strict=False):
+        if value is not None:
+            yield Named(column.strip(), *value)
+
+
+def _inserted_whole(
+    text: str,
+) -> Iterator[tuple[list[str] | None, list[list[tuple[int, int] | None]]]]:
+    """Yield the rows of each INSERT that names no columns, with those its table is created with."""
+    inserts = list(_INSERT_ALL.finditer(text)) if _may_insert(text) else []
+    if not inserts:
+        return
+    created = {_table_name(match): _columns(text, match.end()) for match in _CREATE.finditer(text)}
+    for match in inserts:
+        yield created.get(_table_name(match)), list(_sql_rows(text, match.end()))
+
+
+def _table_name(match: re.Match[str]) -> str:
+    """The name of a table without its schema and its quotes: "k" for ``dbo.[K]``."""
+    return re.split(r"[.\[\]`\"]+", match["table"].strip('[]`"'))[-1].lower()
+
+
+def _columns(text: str, position: int) -> list[str]:
+    """The names of the columns of a CREATE, whose brackets open right before `position`."""
+    names = []
+    while (match := _COLUMN.match(text, position)) is not None:
+        position = match.end()
+        if _NO_COLUMN.match(text, match.start("name")) is None:
+            names.append(match["name"].strip('[]`"'))
+        if match["end"] == ")":
+            break
+    return names
+
+
+def _sql_rows(text: str, position: int | None) -> Iterator[list[tuple[int, int] | None]]:
+    """Yield the values of each row, the first of which opens at `position`."""
+    while position is not None:
+        position, values = _sql_values(text, position + 1)
+        yield values
+        following = None if position is None else _NEXT_ROW.match(text, position)
+        position = None if following is None else following.end()
 
 
 def _sql_values(text: str, position: int) -> tuple[int | None, list[tuple[int, int] | None]]:

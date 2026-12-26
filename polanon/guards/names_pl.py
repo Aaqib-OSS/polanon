@@ -1798,7 +1798,7 @@ def _around_first_name(
 
 
 #: What stands around a first name that fills a cell. A comma with a space after it is prose.
-_CELL_AFTER = re.compile(r"[\"']?(?: *[|;\t]|,(?! ))")
+_CELL_AFTER = re.compile(r"[\"']?(?: *[|;\t]|,(?! ))|'\s{0,9}[,)]")
 _CELL_BEFORE = re.compile(r"(?:[|;\t] *|,)[\"']?$")
 
 
@@ -1818,9 +1818,10 @@ def _names_in_cells(text: str) -> Iterator[tuple[int, int]]:
     neither, and of a column whose other cells beside first names do not say otherwise: under
     "Radom" the unlisted "Skawina" stays, under "Kowalska" any one word is a surname. A heading
     that names something other than a surname settles it as well. The cell after the first name is
-    tried before the one in front of it.
+    tried before the one in front of it. The rows of an INSERT that names no columns are read so,
+    too: ``INSERT INTO k VALUES ('Szczepan', 'Żółw')``.
     """
-    for table in _tables.tables(text):
+    for table in (*_tables.tables(text), *_tables.rows_without_names(text)):
         rows = [[text[start:end] for start, end in row] for row in table.rows]
         if table.separator == "," and not _is_csv(text, table.rows):
             continue
