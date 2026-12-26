@@ -156,6 +156,14 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   uploads the very wheel and sdist those jobs tested: with every extra, on Linux and Windows, with
   Python 3.11, 3.12 and 3.13. CI also runs every week, so a dependency's release that breaks a fresh
   install, as tokenizers 1.0 did, shows before a user meets it.
+- **The core is tried without any extra on every system it supports.** CI installs the wheel and the
+  sdist, each in an environment of its own, on Linux and Windows with Python 3.11, 3.12 and 3.13, and
+  masks and restores a sentence. Only the wheel was, on Linux with 3.12, and the tests ran with every
+  extra installed, which hides a dependency the core should not have. `.github/smoke.py` does the same
+  on your machine. The unpacked sdist runs the whole suite, not a list of files.
+- **The `pre-commit` hooks check what CI checks.** mypy read only the changed files, so a commit could
+  break a module that imports them; it reads the whole package now. The `dev` extra pins ruff and mypy
+  to the releases of the hooks, so a new one no longer fails a commit the hooks passed.
 - **spaCy no longer keeps the words of the texts it read.** Its vocabulary held every surname, as
   written, until the process ended, and grew with every text. With spaCy 3.8 or later the words are
   freed once a text is read.
