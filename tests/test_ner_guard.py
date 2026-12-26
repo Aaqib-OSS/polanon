@@ -80,13 +80,13 @@ class _Document:
 
 def test_a_lowercase_adjective_tagged_as_a_place_is_dropped():
     """Typed in lowercase, the Polish model tagged "polskiej" and "angielskiej" as places."""
-    text = "nie ma ani polskiej, ani angielskiej wersji dla Polski"
-    document = _Document([_Entity(text, word) for word in ("polskiej", "angielskiej", "Polski")])
+    text = "nie ma ani polskiej, ani angielskiej wersji dla Radomia"
+    document = _Document([_Entity(text, word) for word in ("polskiej", "angielskiej", "Radomia")])
 
     guard = NerGuard()
     guard._nlp = lambda _text: document
     found = [text[s.start : s.end] for s in guard.detect(text, {"LOCATION"})]
-    assert found == ["Polski"]
+    assert found == ["Radomia"]
 
 
 def test_a_business_abbreviation_tagged_as_a_company_is_dropped():
@@ -1152,3 +1152,48 @@ def test_a_case_after_a_token_s_colon_is_part_of_the_token():
     assert anonymizer.anonymize_sync(text, {}).anonymized == text
     defused = text.replace("<", "[").replace(">", "]")
     assert anonymizer.turn(plain_input=True).mask(text) == defused
+
+
+@needs_model
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Twierdzenie Bayesa i test Turinga omówimy jutro.",
+        "W Niemczech obowiązuje inna stawka.",
+        "Pan Młody i Pani Młoda wchodzą pierwsi.",
+        "Zakład Pracy wydaje świadectwo.",
+    ],
+)
+def test_a27_a_country_a_theorem_and_an_employer_stay(anonymizer, text):
+    assert anonymizer.anonymize_sync(text).anonymized == text
+
+
+@needs_model
+@pytest.mark.parametrize(
+    ("text", "hidden"),
+    [
+        ("Test Kowalskiego wypadł dobrze, a Bayesa zaprosimy jutro.", "Kowalskiego"),
+        ("Mieszka w Radomiu, a pracuje w Niemczech.", "Radomiu"),
+        ("Dzwonił Tomasz Niemiec z Warszawy.", "Niemiec"),
+        ("Dzwonił Tomasz Niemiec z Warszawy.", "Warszawy"),
+        ("Pani Anna Młoda podpisała umowę.", "Młoda"),
+    ],
+)
+def test_a27_a_person_and_a_town_beside_them_are_masked(anonymizer, text, hidden):
+    assert hidden not in anonymizer.anonymize_sync(text).anonymized
+
+
+def test_a27_only_the_normal_mode_leaves_a_country(monkeypatch):
+    """With a stand-in model: "paranoid" keeps every span, and so does a person's name."""
+    text = "Dane z Danii i Pareto"
+
+    def read(mode, label, word):
+        fresh = NerGuard(ml_filter=False, mode=mode)
+        monkeypatch.setattr(
+            fresh, "_get_pipeline", lambda: lambda piece: _Document([_Entity(piece, word, label)])
+        )
+        return [text[s.start : s.end] for s in fresh.detect(text, {"PERSON", "LOCATION"})]
+
+    assert read("normal", "placeName", "Danii") == []
+    assert read("paranoid", "placeName", "Danii") == ["Danii"]
+    assert read("normal", "persName", "Pareto") == ["Pareto"]  # no theorem before it

@@ -218,3 +218,41 @@ def test_a216_a_date_before_a_birth_is_masked(text):
 )
 def test_a216_a_day_of_something_else_is_no_birth_date(text):
     assert "URODZENIA" not in masked(text)
+
+
+# --- A27: words of a wedding, a letter, an employer and a law are nobody's names ---
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Pan Młody i Pani Młoda wchodzą pierwsi.",
+        "obrączka Pana Młodego, bukiet Pani Młodej",
+        "Pana Paczka czeka w punkcie.",
+        "Pana Rezerwacja została potwierdzona",
+        "Zakład Pracy wydaje świadectwo.",
+        "Zakład Pracy Chronionej zatrudnia 30 osób",
+        "Umowa Spółki z o.o. wymaga formy aktu.",
+        "Zarząd Spółki Akcyjnej podejmuje uchwały",
+    ],
+)
+def test_a27_ordinary_words_with_a_capital_stay(text):
+    assert masked(text) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "hidden"),
+    [
+        ("Klient Jan Młody", "Młody"),
+        ("dr Młody przyjmuje", "Młody"),
+        ("Pani Paczka dzwoniła", "Paczka"),
+        ("Pana Żółwia proszę o kontakt", "Żółwia"),
+        ("Zakład Pracy Chronionej Kowalczyk", "Kowalczyk"),
+        ("Zakład Stolarski Kowalczyk", "Kowalczyk"),
+        ("Umowa z Budex Sp. z o.o.", "Budex"),
+        ("Umowa Budex Spółki z o.o. wygasła", "Budex"),
+        ("Zarząd Spółka z o.o.", "Zarząd"),
+    ],
+)
+def test_a27_a_person_and_a_firm_are_still_masked(text, hidden):
+    assert hidden not in masked(text)

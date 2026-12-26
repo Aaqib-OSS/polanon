@@ -24,7 +24,12 @@ from polanon._quotes import unquoted
 from polanon._remembered import text_digest
 from polanon.guards._software_english import SOFTWARE_WORDS
 from polanon.guards.base import Guard
-from polanon.guards.names_pl import NAME_FORMS, fold, is_common_adjective
+from polanon.guards.names_pl import (
+    NAME_FORMS,
+    fold,
+    is_common_adjective,
+    names_a_wedding_couple,
+)
 from polanon.policy import Mode, check_mode
 from polanon.types import Span
 
@@ -111,6 +116,40 @@ _REGISTER_LABELS = """
 _REGISTER_NAME = re.compile(
     r"\bksi(?:[ęe]g(?:i|[aęeą]|om|ami|ach)|[ąa]g|[ęe]dze)\s+(wieczyst(?:ej|[aąe]|ych|ymi?)\b)",
     re.IGNORECASE,
+)
+
+#: Poland, its neighbours and the countries a Polish text names most, in their cases. "W Niemczech
+#: obowiązuje inna stawka" is about the law: a country of millions tells nobody apart, and with a
+#: token in its place the model cannot tell whose law it is. A country named seldom stays masked,
+#: and so do the forms that are surnames, "Niemiec", "Czech", "Włoch" and "Węgier".
+COUNTRIES = frozenset(
+    """
+    polska polski polsce polskę polską rzeczpospolita rzeczypospolitej rp
+    niemcy niemcom niemczech niemcami czechy czechom czechach czechami
+    słowacja słowacji słowację słowacją ukraina ukrainy ukrainie ukrainę ukrainą
+    białoruś białorusi białorusią litwa litwy litwie litwę litwą rosja rosji rosję rosją
+    francja francji francję francją hiszpania hiszpanii hiszpanię hiszpanią
+    włochy włochom włoszech włochami austria austrii austrię austrią
+    holandia holandii holandię holandią niderlandy niderlandów niderlandach
+    belgia belgii belgię belgią szwecja szwecji szwecję szwecją
+    norwegia norwegii norwegię norwegią dania danii danię danią
+    szwajcaria szwajcarii szwajcarię szwajcarią irlandia irlandii irlandię irlandią
+    anglia anglii anglię anglią portugalia portugalii portugalię portugalią
+    grecja grecji grecję grecją turcja turcji turcję turcją węgry węgrom węgrzech węgrami
+    chiny chin chinom chinach chinami japonia japonii japonię japonią indie indii indiach
+    usa ue
+    """.split()
+)
+#: The scholars whose names a rule, a test or a unit bears, in the genitive, and the words before
+#: them. Both have to stand there: "test Turinga" is one, "Turinga" alone or "test Nowaka" is not.
+_EPONYMS = re.compile(
+    r"(?i:twierdzeni\w+|tw\.|test\w{0,3}|praw\w{1,3}|wz[óo]r\w{0,3}|algorytm\w{0,3}|metod\w{1,3}"
+    r"|regu[łl]\w{1,2}|r[óo]wnani\w{1,3}|rozk[łl]ad\w{0,3}|zasad\w{1,3}|maszyn\w{1,3}|liczb\w{0,3}"
+    r"|sta[łl]\w{1,3}|kryteri\w{1,3}|nier[óo]wno[śs]\w{1,3}|tr[óo]jk[ąa]t\w{0,3}|schemat\w{0,3}"
+    r"|wsp[óo][łl]czynnik\w{0,3}|ci[ąa]g\w{0,3})[ \t]+"
+    r"(?P<name>Bayesa|Turinga|Pitagorasa|Talesa|Newtona|Ohma|Keplera|Eulera|Gaussa|Poissona"
+    r"|Archimedesa|Fibonacciego|Fermata|Pareto|Nyquista|Kirchhoffa|Maxwella|Plancka|Boltzmanna"
+    r"|Avogadra|Studenta|Bernoulliego|Pearsona|Spearmana|Euklidesa|Dijkstry)(?!\w)"
 )
 
 #: How far before a span the first word of the register's name is looked for: its longest form,
@@ -860,6 +899,27 @@ def _is_only_labels(fragment: str) -> bool:
     return all(word in LABEL_STOPWORDS for word in labels)
 
 
+def _names_nobody(text: str, start: int, end: int, entity_type: str) -> bool:
+    """Return whether a span is a well-known country or the scholar a theorem is called after.
+
+    Or the couple at a wedding, "Pani Młoda", or any employer, "Zakład Pracy".
+    """
+    words = unquoted(text[start:end]).lower().split()
+    if words == ["zakład", "pracy"] or names_a_wedding_couple(text, start, end):
+        return True
+    if entity_type != "PERSON" and words and all(word in COUNTRIES for word in words):
+        return True
+    return any(
+        eponym.start() <= start
+        and eponym.start("name") >= start - _EPONYM_REACH
+        and end <= eponym.end("name")
+        for eponym in _EPONYMS.finditer(text, max(0, start - _EPONYM_REACH), end + 1)
+    )
+
+
+#: The longest word before a scholar's name, with the spaces after it.
+_EPONYM_REACH = 24
+
 #: What stands around the words of a piece of a span: spaces, a colon, a bracket, a dash.
 _PIECE_EDGES = re.compile(r"^[\W_]+|[\W_]+$")
 
@@ -1381,6 +1441,10 @@ class NerGuard(Guard):
             if not named or _is_only_labels(named) or _is_lowercase_adjective(named):
                 continue
             offset = piece.index(stripped)
+            if self.mode == "normal" and _names_nobody(
+                text, piece_start + offset, piece_start + offset + len(stripped), entity_type
+            ):
+                continue
             spans.append(
                 Span(
                     piece_start + offset,

@@ -400,6 +400,22 @@ _NOT_SURNAMES = frozenset(
     )
 )
 
+#: The couple at a wedding, "Pan Młody", "Pani Młoda", in the cases of "pan" and "pani". After a
+#: first name or a title the word is a surname, "Jan Młody", "dr Młody".
+_WEDDING_COUPLE = frozenset(_words("mlody mlodego mlodemu mlodym mloda mlodej"))
+_SIR_OR_MADAM = frozenset(_words("pan pana panu panem panie pani pania"))
+#: What a letter calls the reader's own with "Pana": "Pana Paczka czeka". The noun is in the
+#: nominative there, and a surname after "Pana" would be in the genitive, "Pana Paczki". After
+#: "Pani" the two read alike, and the word stays a surname.
+_OF_THE_READER = frozenset(
+    _words(
+        """
+        paczka przesylka faktura umowa polisa karta wizyta rezerwacja sprawa zgoda skarga oferta
+        reklamacja platnosc subskrypcja aplikacja prosba decyzja opinia wiadomosc
+        """
+    )
+)
+
 #: Stems of common adjectives in -ski, -cki and -dzki: "ani polskiej, ani angielskiej wersji".
 _COMMON_ADJECTIVES = frozenset(
     _words(
@@ -2162,11 +2178,25 @@ def _before_a_listed_surname(
     return following is not None and _is_a_listed_surname(words[index], words[following], tags)
 
 
+def names_a_wedding_couple(text: str, start: int, end: int) -> bool:
+    """Whether `text[start:end]` is "Pan Młody" or "Pani Młoda", or the second word of it."""
+    words = [fold(word) for word in text[start:end].split()]
+    if len(words) == 1:
+        before = _WORD_BEFORE.search(text, max(0, start - _LOOK_BACK), start)
+        words = [fold(before[1]), *words] if before is not None else words
+    return len(words) == 2 and words[0] in _SIR_OR_MADAM and words[1] in _WEDDING_COUPLE
+
+
 def _addressed_surname(
     text: str, words: list[_Word], index: int, address: frozenset[Tag]
 ) -> tuple[int, int] | None:
     """A surname standing alone after a form of address: "z panem bednarkiem", "pani Wróbel"."""
     word = words[index]
+    before = words[index - 1].key
+    if (before in _SIR_OR_MADAM and word.key in _WEDDING_COUPLE) or (
+        before == "pana" and word.key in _OF_THE_READER
+    ):
+        return None
     surname = surname_reading(word.text)
     if surname is not None and _agrees(surname.tags, address):
         return index, index

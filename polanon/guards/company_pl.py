@@ -94,6 +94,18 @@ _PREFIX_FORMS = "|".join(
 #: Where a legal form ends: not inside a longer word or abbreviation ("SAMSUNG", "S.A.R.L.").
 _END = r"(?!\.?[\w'\u2019-])"
 
+#: "Zakład Pracy" is any employer, unless a name goes on: "Zakład Pracy Chronionej Kowalczyk".
+_ANY_EMPLOYER = re.compile(rf"Zakłady?{_GAP}(?:Pracy|PRACY)(?:{_GAP}Chronionej)?")
+
+#: What a text about companies says before the form in an oblique case: "Umowa Spółki z o.o.
+#: wymaga formy aktu", "Zarząd Spółki Akcyjnej". A firm called so has its form in the nominative,
+#: "Umowa Spółka z o.o.", or as an abbreviation.
+_ABOUT_A_COMPANY = re.compile(
+    rf"(?:Umow[aęyą]|Statut\w*|Akt|Zarząd\w*|Wspólni[ck]\w*|Udziałow\w+|Prezes\w*|Członk\w+|Kapitał\w*"
+    rf"|Rejestracj\w+|Założeni\w+|Likwidacj\w+|Siedzib\w+|Uchwał\w+|Zgromadzeni\w+)"
+    rf"{_GAP}Spół(?:ki|ce|kę|ką)(?![^\W\d_])[^\n]*"
+)
+
 #: Words that are never part of a company's name, whatever their case: "Faktura VAT Budex Sp. z
 #: o.o." names Budex, and "Szanowni Państwo" opens a letter.
 _NEVER_NAME_WORDS = r"VAT|PILNE|Re|Fwd?|Dotyczy|Temat|Pan|Pani|Państwo|Szanown[iya]"
@@ -247,9 +259,15 @@ class CompanyGuard(Guard):
             Span(m.start("value"), m.end("value"), "ORG", COMPANY_SCORE, self.name)
             for pattern in patterns
             for m in pattern.finditer(text)
+            if not _names_no_firm(m["value"])
         ]
         spans = _coalesce(spans)
         return spans + [span for span in _beside_a_nip(text) if not _overlaps(span, spans)]
+
+
+def _names_no_firm(value: str) -> bool:
+    """Whether the words before or after a legal form are no name: any employer, any contract."""
+    return bool(_ANY_EMPLOYER.fullmatch(value) or _ABOUT_A_COMPANY.fullmatch(value))
 
 
 def _beside_a_nip(text: str) -> Iterator[Span]:
