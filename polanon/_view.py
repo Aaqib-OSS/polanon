@@ -47,12 +47,12 @@ _ESCAPED = {"n": "\n", "r": "\r", "t": "\t", '"': '"', "/": "/"}
 #: "&#64;" for "@" to hide an address from robots, "&nbsp;" between the groups of a number. What
 #: else is written so, "&amp;" or "&#38;", is read as it stands: decoded, "&lt;" would open a tag.
 _ENTITY = re.compile(
-    r"&(?:nbsp|#\d{2,6}|#[xX][0-9a-fA-F]{2,5}|(?:AE|ae|OE|oe|sz)lig"
+    r"&(?:nbsp|ensp|emsp|thinsp|shy|ndash|hyphen|commat|period|plus|lowbar|#\d{2,6}|#[xX][0-9a-fA-F]{2,5}|(?:AE|ae|OE|oe|sz)lig"
     r"|[A-Za-z](?:acute|breve|caron|cedil|circ|dblac|dot|grave|macr|ogon|ring|slash|strok|tilde|uml))"
     r";"
 )
 #: What such an entity may stand for besides a letter or a digit: signs of an address or a number.
-_SIGNS = frozenset("@.-+_\u00a0")
+_SIGNS = frozenset("@.-+_ " + _SPACES + DASHES) | INVISIBLE
 #: Halves of a character above U+FFFF, which JSON writes as two escapes, "\ud83d\ude00".
 _HIGH_SURROGATES = range(0xD800, 0xDC00)
 _LOW_SURROGATES = range(0xDC00, 0xE000)
@@ -238,6 +238,8 @@ def _read_at(text: str, index: int) -> tuple[str, int]:
     entity = _ENTITY.match(text, index)
     if entity is not None:
         written = unescape(entity[0])
+        if written == _ZERO_WIDTH_SPACE and _between_words(text, index, entity.end()):
+            return " ", entity.end()
         if written.isalnum() or written in _SIGNS:
             return read_cluster(written), entity.end()
     end = index + 1
