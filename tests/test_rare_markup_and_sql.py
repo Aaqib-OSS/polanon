@@ -101,3 +101,39 @@ def test_a197b_an_id_names_the_one_text_of_its_element(text, expected):
 )
 def test_a197b_an_id_of_a_part_of_the_page_names_nothing(text):
     assert masked(text) == text
+
+
+# --- A197 (c): letters written as entities ---
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("<nazwisko>&#379;ółw</nazwisko>", "<nazwisko><OSOBA_1></nazwisko>"),
+        ("<nazwisko>&#x17B;&oacute;&lstrok;w</nazwisko>", "<nazwisko><OSOBA_1></nazwisko>"),
+        ("<nazwisko>&Zacute;repak</nazwisko>", "<nazwisko><OSOBA_1></nazwisko>"),
+        ("Klient: Anna Wi&#347;niewska", "Klient: <OSOBA_1>"),
+        ("Has&#322;o: zimowysen", "Has&#322;o: <SEKRET_1>"),
+        (
+            "<nazwisko>&#379;ółw</nazwisko>, czyli Żółw",
+            "<nazwisko><OSOBA_1></nazwisko>, czyli <OSOBA_1>",
+        ),
+    ],
+)
+def test_a197c_a_letter_written_as_an_entity_is_read_as_the_letter(text, expected):
+    result = ANONYMIZER.anonymize_sync(text)
+    assert result.anonymized == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "AT&amp;T i R&#38;D, 5 &lt; 6 &copy; 2026",
+        "&#60;nazwisko&#62; to nazwa pola",
+        "Kawiarnia &#8222;Pod Lip&#261;&#8221; i caf&eacute;",
+        "x &#0; &#1114112; &#xD800; &Zfoo; &#379",
+        "/szukaj?a=1&dot;b=2",
+    ],
+)
+def test_a197c_an_entity_in_plain_text_stays(text):
+    assert masked(text) == text

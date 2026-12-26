@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
+from html import unescape
 
 from polanon.policy import SURNAME
 from polanon.types import Span
@@ -42,6 +43,13 @@ _FULLWIDTH_OFFSET = 0xFEE0
 #: it stands for. A run of backslashes counts as one: JSON encoded twice writes a break "\\n".
 _ESCAPE = re.compile(r'\\+(?:([nrt"/])|u([0-9a-fA-F]{4}))')
 _ESCAPED = {"n": "\n", "r": "\r", "t": "\t", '"': '"', "/": "/"}
+#: A letter as HTML and XML may write it: "&#379;" or "&#x17B;" for "Ż", "&oacute;" for "ó". What
+#: else is written so, "&amp;" or "&#38;", is read as it stands: decoded, "&lt;" would open a tag.
+_ENTITY = re.compile(
+    r"&(?:#\d{2,6}|#[xX][0-9a-fA-F]{2,5}|(?:AE|ae|OE|oe|sz)lig"
+    r"|[A-Za-z](?:acute|breve|caron|cedil|circ|dblac|dot|grave|macr|ogon|ring|slash|strok|tilde|uml))"
+    r";"
+)
 #: Halves of a character above U+FFFF, which JSON writes as two escapes, "\ud83d\ude00".
 _HIGH_SURROGATES = range(0xD800, 0xDC00)
 _LOW_SURROGATES = range(0xDC00, 0xE000)
@@ -67,6 +75,8 @@ _NEEDS_VIEW = re.compile(
     # Only where a run of backslashes starts: tried at each of them, a long run took quadratic time.
     + r"(?<!\\)"
     + _ESCAPE.pattern
+    + "|"
+    + _ENTITY.pattern
     + "|"
     + _WORD_AFTER_THE_COLON
 )
@@ -137,6 +147,8 @@ def detection_view(text: str) -> View | None:
     written, and so are a surname's tokens, "<OSOBA_1:nazwisko>" and
     "<OSOBA_1:nazwisko:celownik>". Token-shaped text that a turn with ``plain_input`` wrote in
     square brackets, "[OSOBA_1:Kowalski]", is read the same way.
+
+    A letter written as an entity, "&#379;" or "&oacute;", is read as the letter.
 
     The marks of Markdown between a label and its value, "**Hasło:** Zima2026!", are read as spaces.
     """
@@ -219,6 +231,9 @@ def _read_at(text: str, index: int) -> tuple[str, int]:
         decoded = _unescaped(text, escape)
         if decoded is not None:
             return decoded
+    entity = _ENTITY.match(text, index)
+    if entity is not None and (letter := unescape(entity[0])).isalpha():
+        return letter, entity.end()
     end = index + 1
     while end < len(text) and unicodedata.combining(text[end]):
         end += 1
