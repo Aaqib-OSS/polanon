@@ -493,6 +493,12 @@ _LOOKED_FOR_FIRST = {
 #: The towns of the list beside first names, by their first word and folded.
 _LISTED_TOWNS = frozenset(_words(_beside_names.TOWNS))
 _WITHOUT_POLISH_LETTERS = str.maketrans("ąćęłńóśźż", "acelnoszz")
+#: The whole names of the other towns, for a line that says no more than "Miasto Karlino". Of the
+#: words that are adjectives too, "Miasto Nowe", none is a town there.
+_OTHER_TOWNS = (
+    frozenset(_words(_beside_names.SMALLER_TOWNS))
+    | frozenset(" ".join(name.split()) for name in _beside_names.TOWNS_AFTER_THEIR_LABEL.split(","))
+) - {"czarne", "dobra", "dobre", "nowe", "wysoka"}
 #: Words before a date that name no town: "Uwaga, dnia 5 maja 2026".
 _OPENS_A_NOTE = frozenset(
     _words("uwaga termin data spotkanie zebranie protokół umowa pismo decyzja uchwała witam proszę")
@@ -616,6 +622,13 @@ _DATE_VALUE = (
     rf"|\d{{1,2}}(?:st|nd|rd|th)?\s+(?i:{_EN_MONTHS})\.?,?\s+\d{{4}}"
     rf"|(?i:{_EN_MONTHS})\.?\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+\d{{4}}"
 )
+#: A year of two digits after a month's name, "12 maja 85", from 1930 on: "urodziny 12 maja 18:00"
+#: is an hour, and "urodziny 12 maja 40 osób" a count.
+_SHORT_YEAR = (
+    r"['\u2019]?[3-9]\d(?![\d:]|[.,]\d|[ ]?%"
+    r"|[ ]+(?:os[óo]b|lat|z[łl]|go[śs]ci|dzieci|sztuk|minut|km|PLN)(?!\w))"
+)
+_ROMAN_MONTH = r"(?:XI{0,2}|IX|IV|VI{0,3}|I{1,3})"
 #: A birth date is also written in capitals, "12 MARCA 1985", with the month in Roman numerals,
 #: "12 III 1985", with a year of two digits, "12.03.85", or from the year, "1985/03/12". Such text
 #: is a date only after its label: "10.12.24" is a version or a section as often.
@@ -623,9 +636,10 @@ _BIRTH_DATE_VALUE = (
     rf"{_DATE_VALUE}|\d{{1,2}}\s+(?i:{_MONTHS})\s+\d{{4}}"
     r"|\d{1,2}\.\s?\d{1,2}\.\s?(?:19|20)\d\d"
     rf"|\d{{1,2}}(?:-?go|\.)\s+(?i:{_MONTHS})\s+\d{{4}}"
-    r"|\d{1,2}[. ]\s?(?:XI{0,2}|IX|IV|VI{0,3}|I{1,3})[. ]\s?\d{4}"
+    rf"|\d{{1,2}}[. ]\s?{_ROMAN_MONTH}[. ]\s?\d{{4}}"
     r"|(?:19|20)\d\d[./-]\d{1,2}[./-]\d{1,2}"
     r"|(?:0?[1-9]|[12]\d|3[01])(?P<between>[.\-/])(?:0?[1-9]|1[0-2])(?P=between)\d{2}"
+    rf"|\d{{1,2}}\s+(?i:{_MONTHS})\s+{_SHORT_YEAR}"
 )
 #: Days in front of a date that lend them its year and mostly its month too: "12 i 14 maja 1985",
 #: "12, 13 oraz 14.05.1985", "12 maja i 14 czerwca 1985", "12/13 maja 1985". They are one value
@@ -645,7 +659,16 @@ _DAYS_OF_ONE_DATE = (
 )
 #: The same with a comma alone before the last day, "urodzeni 12, 14 maja 1985". Only after the
 #: words for a birth: in "Sala 5, 14 maja 1985 urodził się Jan" the 5 is no day.
-_LISTED_DAYS = rf"(?:{_LENT_DAY}(?:{_DAYS_JOINED}|,\s*)){{1,10}}{_LENDING_DATE}"
+#: There too a month may be in Roman numerals, "12 V i 14 V 1985", the year of two digits, "12 i 14
+#: maja 85", and the days the ends of a span, "między 12 a 14 maja 1985".
+_BORN_DAY = rf"(?:{_DAY}[. ][ ]?{_ROMAN_MONTH}\b|{_LENT_DAY})"
+_BORN_DATE = (
+    rf"(?:{_LENDING_DATE}|{_DAY}[. ][ ]?{_ROMAN_MONTH}[. ][ ]?(?:19|20)\d\d"
+    rf"|{_DAY}\s+(?i:{_MONTHS})\s+{_SHORT_YEAR})"
+)
+_LISTED_DAYS = (
+    rf"(?:(?:{_BORN_DAY}(?:{_DAYS_JOINED}|,\s*)){{1,10}}|{_BORN_DAY}\s+(?i:a|do)\s+){_BORN_DATE}"
+)
 #: Words that introduce a birth date: "ur.", "urodzona", "data urodzenia:", "DOB", "geb.", and
 #: the names code gives them, "birthday", "birth_date" or "dateOfBirth".
 _BIRTH_LABEL = (
@@ -703,7 +726,9 @@ _BORN_AFTER = (
     r"|(?:SI[ĘE][ ]+)?URODZI[ŁL](?:[AO]|[AY]M|EM|Y|I)?(?:[ ]+SI[ĘE])?\b"
     r"|przy(?:szed[łl]|sz[łl][aoy])[ ]+na[ ]+[śs]wiat\b"
     r"|na[ ]+[śs]wiat[ ]+przy(?:szed[łl]|sz[łl][aoy])\b"
-    r"|PRZY(?:SZED[ŁL]|SZ[ŁL][AOY])[ ]+NA[ ]+[ŚS]WIAT\b)"
+    r"|PRZY(?:SZED[ŁL]|SZ[ŁL][AOY])[ ]+NA[ ]+[ŚS]WIAT\b"
+    r"|urodz(?:on[yae]|eni)[ ]+zosta(?:[łl][ao]?|li)\b"
+    r"|zosta(?:[łl][ao]?|li)[ ]+urodz(?:on[yae]|eni)\b)"
 )
 _NOBODYS_BIRTH = (
     rf"(?!(?i:[ ]+si[ęe]\b)?{_SPACED}"
@@ -722,7 +747,16 @@ _BIRTH_DATE_BEFORE = re.compile(
     r"|[ \t\u00a0]*(?:\(|[ ](?:to|jest|[-\u2013\u2014])[ ]+(?:jest[ ]+)?)"
     r"(?i:(?:jego|jej|ich)[ ]+)?(?i:dat[aą]|dzie[ńn]|dniem)[ ]+(?i:urodzenia|urodzin)\b"
     r"(?![ \t]*[:=]|[ \t]+\d)"
+    r"|[ \t\u00a0]*\((?i:ur\.|urodz\.|born)\)"
     r")"
+)
+#: The same in English, "On 12 March 1985 Jan Nowak was born": who was born is a pronoun or has two
+#: names at least, since "On 12 March 2024 Polanon was born" is a product's day.
+_BORN_IN_ENGLISH = re.compile(
+    rf"(?<![\w./-])(?P<value>{_DATE_VALUE})(?!\d),?[ ]+"
+    rf"(?:(?i:he|she|I|they)"
+    rf"|(?!(?:The|Our|Project|Team|Company)\b){_NAME_PART}(?:[ ]+{_NAME_PART}){{1,3}})"
+    r"[ ]+(?:was|were)[ ]+born\b(?![ ]+(?:on|in)[ ]+\d)"
 )
 
 #: Registered IBAN length per country (ISO 13616 / the SWIFT IBAN registry). An IBAN is often
@@ -1329,7 +1363,7 @@ PATTERNS: list[Rule] = [
         "BIRTH_DATE",
         re.compile(
             rf"{_BIRTH_WORDS}{_BIRTH_WHOSE}[\"']?\s*+(?:[:=-]\s*+)?+[\"']?{_BIRTH_PLACE}(?:odpowiednio\s+)?"
-            r"(?i:(?:w\s+)?dni(?:u|ach)\s+|dnia\s+|dn\.\s*|on\s+|am\s+)?"
+            r"(?i:(?:w\s+)?dni(?:u|ach)\s+|dnia\s+|dn\.\s*|on\s+|am\s+)?(?i:(?:po)?mi[ęe]dzy\s+|od\s+)?"
             # and 19850312, as databases keep a date
             rf"(?P<value>{_LISTED_DAYS}|{_BIRTH_DATE_VALUE}|(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?!\d)"
         ),
@@ -1787,9 +1821,10 @@ def _town_of_a_form(text: str, match: re.Match[str]) -> bool:
         return True
     if match["item"]:
         return False  # "Partnerzy:", then "- Miasto Radom" is a list of offices
-    first = match["value"].split()[0].lower().translate(_WITHOUT_POLISH_LETTERS)
+    town = " ".join(match["value"].lower().translate(_WITHOUT_POLISH_LETTERS).split())
+    listed = town.split()[0] in _LISTED_TOWNS or town in _OTHER_TOWNS
     alone = text[start - 1 : start] in ("", "\n") and not after[0].strip()
-    return alone and text[end:].lstrip(" \t")[:1] in ("", "\r", "\n") and first in _LISTED_TOWNS
+    return alone and text[end:].lstrip(" \t")[:1] in ("", "\r", "\n") and listed
 
 
 def _locate_profile_link(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
@@ -2337,7 +2372,9 @@ _BIRTH_DATE_AFTER_LABEL = next(
 #: one, and the year of the last.
 _DATE_PARTS = re.compile(
     rf"(?P<day>{_DAY})(?:-?go\b|(?:st|nd|rd|th)\b|\.(?=[ ]))?"
-    rf"(?P<month>\s+(?i:{_MONTHS}|{_EN_MONTHS})\b\.?,?|\.\s?(?:1[0-2]|0?[1-9])\b\.?)?(?P<year>\s*\d{{4}}$)?"
+    rf"(?P<month>\s+(?i:{_MONTHS}|{_EN_MONTHS})\b\.?,?|\.\s?(?:1[0-2]|0?[1-9])\b\.?"
+    rf"|[. ][ ]?{_ROMAN_MONTH}\b\.?)?"
+    r"(?P<year>\s*(?:\d{4}|['\u2019]?[3-9]\d)$)?"
 )
 
 
@@ -2353,6 +2390,8 @@ def dates_of_one_value(value: str) -> list[str]:
     dates = []
     for day in days:
         month = (day["month"] or days[-1]["month"]).strip()
+        if month.startswith(".") and not month.strip(". ").isdigit():
+            month = month.strip(". ")  # "12.V" as "12 V"
         if month.startswith("."):
             dates.append(f"{day['day']}.{month.strip('. ')}.{days[-1]['year'].strip()}")
         else:
@@ -2388,12 +2427,13 @@ def _birth_dates_before(text: str) -> Iterator[tuple[int, int]]:
     """Yield the birth dates that stand before the words that name them: "... urodził się Jan"."""
     if _SAYS_BORN.search(text) is None:
         return
-    for match in _BIRTH_DATE_BEFORE.finditer(text):
-        yield match.span("value")
+    for pattern in (_BIRTH_DATE_BEFORE, _BORN_IN_ENGLISH):
+        for match in pattern.finditer(text):
+            yield match.span("value")
 
 
 #: A piece of all that :data:`_BIRTH_DATE_BEFORE` looks for. Most texts hold none.
-_SAYS_BORN = re.compile(r"(?i:urodz|na[ ]+[śs]wiat)")
+_SAYS_BORN = re.compile(r"(?i:urodz|na[ ]+[śs]wiat|\(ur\.\)|\bborn\b)")
 
 
 def _extents(

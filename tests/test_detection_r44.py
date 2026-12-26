@@ -131,3 +131,90 @@ HASHES = ("md5", "sha1", "sha256")
 )
 def test_a24_a_number_and_a_secret_outside_a_hash_are_masked(text, hidden):
     assert hidden not in masked(text)
+
+
+# --- A200: "Miasto Karlino" alone is a field, "Miasto Kobiet" a title ---
+
+
+@pytest.mark.parametrize(
+    "town",
+    ["Karlino", "Nowy Sącz", "Zielona Góra", "STALOWA WOLA", "Nowe Miasto nad Pilicą", "Wołów"],
+)
+def test_a200_a_town_of_the_register_alone_on_its_line_is_masked(town):
+    assert masked(f"Miasto {town}") == "Miasto <MIEJSCE_1>"
+    assert masked(f"Dane\n\nMiejscowość {town}\n") == "Dane\n\nMiejscowość <MIEJSCE_1>\n"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("Miasto Kobiet", "Miasto Aniołów", "Miasto Nowe", "Miasto Dobra", "Miasto Nowy Świat"),
+        *("Miasto Karlino ogłosiło przetarg", "Zamawiający: Miasto Karlino"),
+        *("Partnerzy:\n- Miasto Nowy Sącz\n- Powiat Lipski", "Miasto Karlino\nNIP 0000123458"),
+    ],
+)
+def test_a200_a_title_and_an_office_stay(text):
+    assert "MIEJSCE" not in masked(text)
+
+
+# --- A202: two birth dates that share a month or a year ---
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("urodzeni 12 V i 14 V 1985", "urodzeni <DATA_URODZENIA_1>"),
+        ("urodzeni 12.V i 14.VI.1985", "urodzeni <DATA_URODZENIA_1>"),
+        ("urodzeni między 12 a 14 maja 1985", "urodzeni między <DATA_URODZENIA_1>"),
+        ("urodzeni od 12 do 14 maja 1985", "urodzeni od <DATA_URODZENIA_1>"),
+        ("urodzeni 12 i 14 maja 85", "urodzeni <DATA_URODZENIA_1>"),
+        ("ur. 12 maja '85", "ur. <DATA_URODZENIA_1>"),
+    ],
+)
+def test_a202_days_that_share_their_year_are_masked_whole(text, expected):
+    assert masked(text) == expected
+
+
+def test_a202_each_date_is_masked_where_it_is_said_again():
+    found = masked("Urodzeni 12.V i 14 V 1985. Ten z 12 V 1985 jest starszy od tego z 14 V 1985.")
+    assert "1985" not in found
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("urodziny 12 maja 18:00", "urodziny 12 maja 40 osób", "urodziny od 12 do 14 osób"),
+        *("umowa między 12 a 14 maja 1985", "Sala 12 i 14 maja 85", "rozdział 12 V i 14 V 1985"),
+    ],
+)
+def test_a202_an_hour_a_count_and_a_date_of_no_birth_stay(text):
+    assert "URODZENIA" not in masked(text)
+
+
+# --- A216: a birth date in front of the words that name it ---
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "12.03.1985 r. urodzony został Jan",
+        "12.03.1985 została urodzona Anna",
+        "On 12.03.1985 Jan Nowak was born",
+        "12.03.1985 (ur.)",
+        "12.03.1985, she was born in Radom",
+    ],
+)
+def test_a216_a_date_before_a_birth_is_masked(text):
+    assert "<DATA_URODZENIA_1>" in masked(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("On 12.03.2024 Polanon was born", "On 12.03.2024 Project Phoenix was born"),
+        *("12.03.2024 (umowa)", "On 12.03.2024 it was reborn", "12.03.2024 zatrudniony został Jan"),
+        "On 12.03.2024 we met Jan Nowak, who was born in Radom",
+    ],
+)
+def test_a216_a_day_of_something_else_is_no_birth_date(text):
+    assert "URODZENIA" not in masked(text)

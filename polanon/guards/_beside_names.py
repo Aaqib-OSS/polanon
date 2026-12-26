@@ -78,6 +78,37 @@ zakliczyn zakroczym zaniemysl zarki zawadzkie zawichost zbaszyn zbaszynek zdroj 
 zloczew zmigrod zuromin zwierzyniec zychlin
 """
 
+#: Towns the two lists above leave out, as their name has more words, ends as towns do or is a
+#: surname too. Beside a first name none of them is read; after "Miasto" alone on its line they are.
+#: Written from memory, not from the register: a town missing here stays in the clear there. A comma
+#: apart.
+TOWNS_AFTER_THEIR_LABEL = """
+alwernia, andrychow, baranow sandomierski, bardo, barwice, biala piska, biala rawska, blachownia,
+bojanowo, bolimow, bolkow, borek wielkopolski, brzesc kujawski, buk, bystrzyca klodzka, chmielnik,
+chojna, chojnow, chorzow, ciezkowice, czarna bialostocka, czarna woda, czechowice-dziedzice,
+czerwiensk, dabrowa bialostocka, dabrowa gornicza, dabrowa tarnowska, dobre miasto, dobrzyn nad
+wisla, dolsk, dynow, glogow malopolski, gora kalwaria, gorowo ilaweckie, gorzow slaski, gryfow
+slaski, halinow, jablonowo pomorskie, janikowo, janow lubelski, janowiec wielkopolski, jaworzyna
+slaska, jedrzejow, jelcz-laskowice, jelenia gora, jordanow, jozefow, kalisz pomorski, kalwaria
+zebrzydowska, kamien krajenski, kamien pomorski, kamienna gora, kamiensk, kanczuga, kazimierz
+dolny, kazimierza wielka, klecko, klimontow, kobylka, konstantynow lodzki, kostrzyn nad odra,
+kowal, kowalewo pomorskie, kozuchow, krosno odrzanskie, krzanowice, krzepice, krzeszowice, krzyz
+wielkopolski, ladek-zdroj, lagow, lesna, lewin brzeski, lubniewice, lubsko, lutomiersk, lwowek,
+lwowek slaski, miasteczko krajenskie, miasteczko slaskie, miejska gorka, mieroszow, minsk
+mazowiecki, mirsk, moryn, mszana dolna, murowana goslina, niepolomice, nowa deba, nowa ruda, nowa
+sarzyna, nowa slupia, nowa sol, nowe brzesko, nowe miasteczko, nowe miasto lubawskie, nowe miasto
+nad pilica, nowe skalmierzyce, nowe warpno, nowogrod bobrzanski, nowy dwor gdanski, nowy dwor
+mazowiecki, nowy korczyn, nowy sacz, nowy staw, nowy targ, nowy tomysl, nowy wisnicz, olszyna,
+ozarow mazowiecki, ozorkow, paczkow, piechowice, piensk, podkowa lesna, prochowice, prusice,
+przemkow, radkow, radlow, radomysl wielki, radzionkow, raszkow, resko, ruda slaska, rudnik nad
+sanem, rzgow, sedziszow malopolski, sianow, siemianowice slaskie, skala, slawkow, sobotka, sokolow
+malopolski, sokolow podlaski, solec kujawski, stalowa wola, stary sacz, stoczek lukowski, stronie
+slaskie, strykow, sucha beskidzka, sulkowice, swiatniki gorne, swietochlowice, tarnowskie gory,
+tolkmicko, toszek, trzebiatow, tuchow, tuliszkow, tychowo, uniejow, warta, wojcieszow, wojkowice,
+wojnicz, wolow, wysokie mazowieckie, zabkowice slaskie, zagorow, zarow, zator, zawidow, zdunska
+wola, zdzieszowice, zelow, zerkow, ziebice, zielona gora, zielonka, zloty stok, zukowo
+"""
+
 #: Capitals and countries.
 ABROAD = """
 amsterdam anglia ateny austria belgia berlin bialorus bruksela budapeszt chiny czechy dania drezno
