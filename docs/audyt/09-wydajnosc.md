@@ -33,6 +33,8 @@ Rozdziały 1-11 opisują kod `v0.5.2` i zostają bez zmian. Część pozycji zam
 Kolejność z rozdziału 9: pozycje 4, 5 i 6 są wdrożone, a filtr ML liczy wektory przez numpy, wbrew radzie z rozdziału 10: ten zysk
 pokrywa koszt A168.
 
+**Po R39** ([40-weryfikacja6.md](40-weryfikacja6.md)): czas i pamięć jak przed R36. Zmierzone tego samego dnia na `main` teksty z danymi są jednak szybsze niż na gałęzi: reguły o 4-13%, ze spaCy o 6-10% (A285).
+
 ## 1. Najważniejsze
 
 1. **400 znaków zawiesza maskowanie (A119).** Wzorzec współrzędnych po etykiecie „GPS” cofa się wykładniczo: każde

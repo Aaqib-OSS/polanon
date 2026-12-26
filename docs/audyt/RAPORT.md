@@ -3,7 +3,7 @@
 Stan na 26 grudnia 2026: `main` = `v0.5.2` (`014bdbc`), gałąź `audyt/0.5.2`. Wszystkie dane w próbach są zmyślone.
 
 **Części 1-11 opisują stan po R13.** Rundy R14-R17 dopisuje [część 12](#12-druga-partia-r14-r16), R18-R23
-[część 13](#13-trzecia-partia-r18-r23), R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35), a R29-R34 [część 15](#15-piąta-partia-r29-r34): to w niej jest hierarchia A/B/C na dziś. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
+[część 13](#13-trzecia-partia-r18-r23), R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35), R29-R34 [część 15](#15-piąta-partia-r29-r34), a R36-R40 [część 16](#16-szósta-partia-r36-r40): to w niej jest hierarchia A/B/C na dziś. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
 
 ## 1. Streszczenie
 
@@ -465,9 +465,9 @@ Po R30: 6095 testów przeszło, 1 pominięty, pokrycie 98%, `ruff` i `mypy` czys
 
 ## 15. Piąta partia (R29-R34)
 
-Stan na dziś, po niezależnej weryfikacji: [34-weryfikacja5.md](34-weryfikacja5.md). **Ta część zastępuje listy otwartych pozycji i kolejność wydań z części wcześniejszych.**
+Stan po R34, czyli po niezależnej weryfikacji: [34-weryfikacja5.md](34-weryfikacja5.md). Listy otwartych pozycji i kolejność wydań zastępuje [część 16](#16-szósta-partia-r36-r40).
 
-### Hierarchia na dziś `[policzone]`
+### Hierarchia po R34 `[policzone]`
 
 Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md), 261 pozycji:
 
@@ -527,3 +527,97 @@ Zero otwartych A znaczy: żaden opisany zapis tej wagi już nie przecieka. Nie z
 ### Poprzeczka
 
 Po R34: 6232 testy przeszły, 1 pominięty, pokrycie 98%, `ruff` i `mypy` czyste. `main` = `v0.5.2`, bez nowych tagów, wersji nie podniesiono.
+
+## 16. Szósta partia (R36-R40)
+
+Stan na dziś, po niezależnej weryfikacji: [40-weryfikacja6.md](40-weryfikacja6.md). **Ta część zastępuje listy otwartych pozycji i kolejność wydań z części wcześniejszych.**
+
+### Hierarchia na dziś `[policzone]`
+
+Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md), 287 pozycji:
+
+| | A | B | C | Razem |
+|---|---|---|---|---|
+| Wszystkie | 27 | 105 | 155 | 287 |
+| Otwarte | **0** | **10** | **53** | 63 |
+
+**Po R39 żadna pozycja wagi A nie jest otwarta. Wagi B jest otwartych 10:** A30, A105, A108, A197, A213, A228, A236, A255, A260 i A287.
+
+Liczone jak w części 15: pozycja naprawiona w części jest zamknięta, poza A36 i A255, których reszta jest na listach poniżej. Zero otwartych A dotyczy opisanych zapisów, nie wszystkich możliwych.
+
+### Co zamknięte
+
+| Runda | Pozycje i sha | Co zmienia dla użytkownika |
+|---|---|---|
+| [R36](36-ulepszenia-jakosc.md) | A256, A261 i część A255: `edffdb0`, `7283383` | dokumenty tożsamości w zdaniu, adresy z większości Europy, pisma spółek; reguła prawa jazdy nie zatrzymuje już procesu |
+| [R37](37-ulepszenia-dx.md) | A267, A268: `f1eb5d9`; A269: `32c5814`, `2163188`; A270-A272: `585cc93`; A273: `2b10898` | każdy przykład z dokumentacji działa po skopiowaniu; błąd mówi, który detektor i który plik |
+| [R38](38-ulepszenia-ci.md) | A277: `5225b4e`; A275, A276, A278, A279: `3100ef8` | koło bez dodatków sprawdzane na 3.11-3.13, haki równe poprzeczce |
+| [R39](39-ulepszenia-api.md) | A280, A281: `4d05709`; A282, A283: `2afe90f` | jaśniejsze nazwy, stare działają z ostrzeżeniem |
+| [R40](40-weryfikacja6.md) | A106: `2cda0c0` z R28 | status poprawiony: test już tego pilnuje |
+
+Pozostałe commity tych rund, czyli testy, zbiory, przykłady i opisy:
+
+- R36: `b79fa50`, `afbfa8d`, `98aaef0`.
+- R37: `c1a392c`, `03bced8`, `0752789`, `22a6691`, `231030f`.
+- R38: `607ec50`, `afd6430`.
+- R39: `f4c617e`.
+
+### Co zostaje, waga B
+
+| ID | Co | Uwaga |
+|---|---|---|
+| A260 | średnik na końcu wiersza CSV odsłania nazwisko i miasto | **zrobić przed wydaniem** |
+| A255, A228 | częste zapisy numerów klienta, umowy i polisy, także pod kluczem w JSON-ie i w tabeli | zmierzyć nadmiar na agencie |
+| A105 | żaden test nie pilnuje wspólnego mapowania plików DOCX | mały test; zepsucie podstawia cudze nazwisko |
+| A236 | literówka w `enabled_entities` po cichu wyłącza typ | decyzja właściciela, razem z A274 |
+| A197, A213 | rzadsze zapisy w znacznikach i SQL; „Maja Żółw” bez modelu | |
+| A30 | czas rośnie kwadratowo z liczbą osób | |
+| A108, A287 | część zepsutych warunków nie zatrzymuje testów, także w ostatniej kontroli `leaked_tokens` | mutanty w [40-weryfikacja6.md](40-weryfikacja6.md); luki dopisały naprawy z R10-R22 |
+
+### Co zostaje, waga C
+
+- **Nowe:** A262-A266 (rzadsze zapisy ze ślepego zbioru), A274, A284, A285 (maskowanie tekstów z danymi o 4-13% wolniejsze niż na `main`), A286 (test czasu pada na zajętej maszynie).
+- Zbędne maski z R30: A253, A254. Kopia strażnika w trakcie czytania: A259.
+- Wykrywanie: A19, A20, A24-A27, A198-A202, A214-A217, A229-A231, A257.
+- Rdzeń, indeks i czas: A03, A36, A37, A63, A125, A218-A221, A258.
+- API, wiersz poleceń i paczka: A05-A07, A237, A242, A250-A252.
+- Testy i opis: A107, A115-A117.
+
+### Ryzyka przed wydaniem
+
+1. **CI nie zostało uruchomione** na GitHubie, a na Windows nie uruchomiono niczego. A286 może tam dać fałszywy czerwony wynik.
+2. **Nadmiar na zwykłych tekstach** mierzą tylko małe zbiory; „Witam, NIP ...” (A253) nadal daje `<FIRMA_1>`.
+3. **Prawdziwe pliki i usługi:** Word, Excel, dostawcy, `tesseract`, FastPDN i zbiory zewnętrzne. Żadnego nie sprawdzono.
+4. **Zgodność:** nowe typy maskują więcej, a `-W error::DeprecationWarning` zatrzyma kod ze starymi nazwami z R39.
+
+### Czego nie sprawdziłem w tej partii
+
+- CI na GitHubie, Windows, Dockera oraz Pythona 3.11 i 3.13. R38 i R39 podają, że na 3.11 i 3.13 testy przechodzą; R40 tego nie powtórzyła.
+- Prawdziwych dostawców, Worda, Excela, `tesseract`, FastPDN, zbiorów zewnętrznych i Presidio.
+- Skryptów `weryfikacja2`, `niezmienniki`, `bramka`, `dokumenty`, `strumien` i `prywatnosc` oraz części `wydajnosc` poza `pomiar`, `pamiec` i szczytem RSS.
+- Które z ocalałych mutantów w `polanon/docs` są nieszkodliwe: szerszym zestawem testów potwierdzono tylko 20 z plików prywatności.
+
+### Proponowana kolejność
+
+| Krok | Zawartość |
+|---|---|
+| przed pull requestem | A286, żeby CI nie padało bez powodu |
+| pull request | ta gałąź; poczekać na zielone CI, zwłaszcza Windows |
+| przed `0.6.0` | A260, A253, A254, A105, A287; ręcznie otwarte kopie DOCX i XLSX |
+| `0.6.0` | cała gałąź; drugi numer, bo zmienia zachowanie i odrzuca część plików i ustawień |
+| `0.6.x` | A255, A228, A236, A285, potem reszta C |
+
+### Poprzeczka
+
+R40, kod `f4c617e`: 6475 testów przeszło, 1 pominięty (`tesseract`), pokrycie 98%, haki, `ruff` i `mypy` czyste. `main` = `v0.5.2`, bez nowych tagów, wersji nie podniesiono.
+R40 przerwał limit czasu tuż przed commitem. R63 powtórzyła poprzeczkę na tym samym kodzie, z tym samym wynikiem, dopisała brakujące części raportu i zapisała całość `[odtworzone]`.
+
+### Wszystkie rundy od R14
+
+| Partia | Naprawy i ulepszenia | Weryfikacja |
+|---|---|---|
+| druga | [14](14-naprawy-c.md), [15](15-naprawy-d.md), [16](16-naprawy-e.md) | [17](17-weryfikacja.md) |
+| trzecia | [18](18-naprawy-f.md), [19](19-naprawy-g.md), [20](20-naprawy-h.md), [21](21-naprawy-i.md), [22](22-naprawy-j.md) | [23](23-weryfikacja3.md) |
+| czwarta | [24](24-naprawy-k.md), [25](25-naprawy-l.md), [26](26-naprawy-m.md), [27](27-naprawy-n.md), [35](35-naprawy-o.md) | [28](28-weryfikacja4.md) |
+| piąta | [29](29-ulepszenia-wydajnosc.md), [30](30-ulepszenia-jakosc.md), [31](31-ulepszenia-dokumentacja.md), [32](32-ulepszenia-ci.md), [33](33-ulepszenia-api.md) | [34](34-weryfikacja5.md) |
+| szósta | [36](36-ulepszenia-jakosc.md), [37](37-ulepszenia-dx.md), [38](38-ulepszenia-ci.md), [39](39-ulepszenia-api.md) | [40](40-weryfikacja6.md) |

@@ -10,7 +10,8 @@ Narzędzia tej rundy, bez sieci i na zmyślonych danych:
 - `benchmarks/dokumentacja_audytu.py python|cli|api|nazwy`: uruchamia przykłady z dokumentacji.
 
 **Stan po R30** ([30-ulepszenia-jakosc.md](30-ulepszenia-jakosc.md)): `run.py` 182 ze 190, 0 nadmiarowych; `run.py --ner` 189 ze 190, 6 nadmiarowych;
-`run_agent.py` 26 wycieków; `run_agent.py --ner` bez zmian. Po R36 ([36-ulepszenia-jakosc.md](36-ulepszenia-jakosc.md)) i R37 ([37-ulepszenia-dx.md](37-ulepszenia-dx.md)) te liczby są takie same. Reszta dokumentu opisuje `v0.5.2`.
+`run_agent.py` 26 wycieków; `run_agent.py --ner` bez zmian. Po R36 ([36-ulepszenia-jakosc.md](36-ulepszenia-jakosc.md)) i R37 ([37-ulepszenia-dx.md](37-ulepszenia-dx.md)) te liczby są takie same.
+R40 ([40-weryfikacja6.md](40-weryfikacja6.md)) powtórzyła je i mutanty: w `polanon/docs` przeżywa 24% (tu 31%), w reszcie 14% (tu 13%), ale w plikach prywatności 20 ze 158 (tu 0 z 42, A287). Reszta dokumentu opisuje `v0.5.2`.
 
 ## 1. Najważniejsze
 
