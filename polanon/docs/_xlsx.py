@@ -69,10 +69,12 @@ from polanon.docs._formulas import (
 from polanon.docs._ooxml import drop_notes, sweep
 from polanon.docs._places import Places, as_title
 from polanon.docs._segments import MASKED_TOKEN_RE, Run, Segment, single
+from polanon.guards.names_pl import reads_as_a_name
 from polanon.guards.recognizers_pl import (
     is_valid_iban,
     is_valid_nip,
     is_valid_pesel,
+    is_valid_pl_id,
     names_birth_dates,
 )
 
@@ -775,49 +777,57 @@ def _formula(
     with an `epoch` to count its days from, ``31118``: it is masked where its row or column says
     that it is a birth date, or when a cell holds the same one. What the code puts together,
     ``"508"&"101"&"12354"``, is read as the cell shows it: one text, whose token takes the place of
-    its first piece and leaves the others empty.
+    its first piece and leaves the others empty. A call the code tells the result of, such as
+    ``SUBSTITUTE("508-101-12354","-","")``, is read as that result, whose token takes the place of
+    the call, and the texts in it are read on their own as well.
     """
     joined = [part for run in joined_texts(formula) for part in _read_together(run)]
     inside = {piece.start for part in joined for piece in part}
+    calls = sorted(piece for part in joined for piece in part if piece.computed)
     groups = [(part[0].start, part) for part in joined]
+    following = 0
     for match in _IN_FORMULA.finditer(formula):
+        while following < len(calls) and calls[following].end <= match.start():
+            following += 1
         text = None if match.start() in inside else _in_formula(match, epoch)
-        if text is not None:
-            groups.append((match.start(), [Literal(match.start(), match.end(), text)]))
-    pieces = [piece for _, group in sorted(groups) for piece in group]
-    masked: dict[int, str] = {}
+        if text is None:
+            continue
+        call = calls[following] if following < len(calls) else None
+        if call is not None and call.start < match.start() and call.text == text:
+            continue  # T("Kowalski") says no more than what is in its quotes
+        groups.append((match.start(), [Literal(match.start(), match.end(), text)]))
+    groups.sort(key=lambda group: group[0])
+    masked: dict[Literal, str] = {}
 
     def rebuild() -> None:
         parts: list[str] = []
         cursor = 0
-        for index, piece in enumerate(pieces):
-            if index in masked:
+        for piece in sorted(masked):
+            if piece.start >= cursor:  # not in a call already replaced whole
                 parts.append(formula[cursor : piece.start])
-                parts.append('"' + masked[index].replace('"', '""') + '"')
+                parts.append('"' + masked[piece].replace('"', '""') + '"')
                 cursor = piece.end
         parts.append(formula[cursor:])
         write("".join(parts))
 
-    index = 0
-    for _, group in sorted(groups):
+    for _, group in groups:
         segment = Segment(end="\t")
         for piece in group:
 
-            def put(new: str, index: int = index) -> None:
-                masked[index] = new
+            def put(new: str, piece: Literal = piece) -> None:
+                masked[piece] = new
                 rebuild()
 
             # What TEXTJOIN writes between two texts stands nowhere, and stays.
             segment.runs.append(Run(piece.text, put if piece.end > piece.start else None))
-            index += 1
         if segment.text.strip():
             yield segment
 
 
 #: A piece of a number as long as an identifier is one of its own: "601234567"&"50810112354".
 _WHOLE_NUMBER = 9
-#: The digits of a Polish account number.
-_LONGEST_IDENTIFIER = 26
+#: The letters and digits of a Polish account number with its country.
+_LONGEST_IDENTIFIER = 28
 
 
 def _read_together(run: list[Literal]) -> Iterator[list[Literal]]:
@@ -825,41 +835,64 @@ def _read_together(run: list[Literal]) -> Iterator[list[Literal]]:
 
     "Jan Kowalski"&"50810112354" has no end of a word between the two, so neither rule would find
     its own. Digits run on into digits, which is a number cut up, unless one side is a number
-    already and the pieces do not make an identifier.
+    already and the pieces do not make an identifier. Letters run on into letters only where they
+    make a name, "Kowal"&"ski", and into digits only in the number of a document. The pieces of a
+    PESEL are read without the spaces and hyphens between them, ``"508"&CHAR(32)&"101"``: no rule
+    takes eleven digits set apart for one, but here a formula says that they belong together.
     """
+    run = list(run)
     part: list[Literal] = []
     whole = 0  # where the pieces of an identifier end, once one began
-    for index, piece in enumerate(run):
+    for index in range(len(run)):
         if index >= whole:
             whole = _identifier_from(run, index)
-            if part and not _runs_on(part[-1].text, piece.text):
+            digits = [_BLANKS.sub("", piece.text) for piece in run[index:whole]]
+            if is_valid_pesel("".join(digits)):
+                run[index:whole] = [
+                    piece._replace(text=text)
+                    for piece, text in zip(run[index:whole], digits, strict=True)
+                ]
+            if part and not _runs_on(part[-1].text, run[index].text):
                 yield from _of_two(part)
                 part = []
-        part.append(piece)
+        part.append(run[index])
     yield from _of_two(part)
 
 
 def _identifier_from(run: list[Literal], first: int) -> int:
-    """Where the pieces end that make a PESEL, a NIP or an account number, or `first` for none."""
-    digits = ""
+    """Where the pieces end that make an identifier with a checksum, or `first` for none.
+
+    A PESEL, a NIP, an account number, with "PL" or without, or the number of an identity card.
+    """
+    joined = ""
     for index in range(first, len(run)):
-        digits += re.sub(r"[\s-]", "", run[index].text)
-        if len(digits) > _LONGEST_IDENTIFIER or not digits.isdecimal():
+        joined += _BLANKS.sub("", run[index].text)
+        if len(joined) > _LONGEST_IDENTIFIER or _BEGINS_AN_IDENTIFIER.fullmatch(joined) is None:
             break
-        if index > first and (
-            is_valid_pesel(digits) or is_valid_nip(digits) or is_valid_iban("PL" + digits)
-        ):
+        if index > first and any(is_valid(joined) for is_valid in _CHECKSUMS):
             return index + 1
     return first
 
 
+#: What may stand between the digits of an identifier.
+_BLANKS = re.compile(r"[\s-]")
+#: What an identifier looks like as far as it goes: "PL61", "ABC", "508".
+_BEGINS_AN_IDENTIFIER = re.compile(r"(?i)(?:[a-z]{0,3}|pl\d*|[a-z]{3}\d{0,6}|\d+)", re.ASCII)
+_CHECKSUMS = (
+    is_valid_pesel,
+    lambda text: is_valid_nip(text.upper()),
+    lambda text: is_valid_iban(text.upper() if text[:1].isalpha() else f"PL{text}"),
+    lambda text: is_valid_pl_id(text.upper()),
+)
+
+
 def _of_two(part: list[Literal]) -> Iterator[list[Literal]]:
-    """The part, without what stands nowhere at its ends, where two pieces or more are left."""
+    """The part, without what stands nowhere at its ends, if it says more than a literal alone."""
     while part and part[-1].start == part[-1].end:
         part = part[:-1]
     while part and part[0].start == part[0].end:
         part = part[1:]
-    if len(part) > 1:
+    if len(part) > 1 or (part and part[0].computed):
         yield part
 
 
@@ -869,9 +902,23 @@ def _runs_on(before: str, after: str) -> bool:
         return True
     left, right = re.search(r"\d*$", before), re.match(r"\d*", after)
     head, tail = left[0] if left else "", right[0] if right else ""
+    if not head and not tail:
+        return _make_a_name(before, after)
     if not head or not tail:
         return False
     return max(len(head), len(tail)) < _WHOLE_NUMBER
+
+
+def _make_a_name(before: str, after: str) -> bool:
+    """Whether the end of one text and the start of the next are one first name or surname.
+
+    The second goes on in small letters, "Kowal"&"ski", or both are in capitals: "Kowalski"&"Jan" is
+    two names, each read on its own.
+    """
+    head, tail = re.search(r"[^\W\d_]+$", before), re.match(r"[^\W\d_]+", after)
+    if head is None or tail is None or not (tail[0].islower() or before.isupper()):
+        return False
+    return reads_as_a_name(head[0] + tail[0])
 
 
 def _in_formula(match: re.Match[str], epoch: datetime.datetime | None) -> str | None:

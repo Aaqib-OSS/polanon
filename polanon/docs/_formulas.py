@@ -14,8 +14,8 @@ from __future__ import annotations
 import re
 import zipfile
 from bisect import bisect_left, insort
-from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple
 from xml.parsers import expat
@@ -225,11 +225,16 @@ def number(raw: str) -> Any:
 
 
 class Literal(NamedTuple):
-    """A text or a number in a formula's code: where it stands, and what it says."""
+    """A text or a number in a formula's code: where it stands, and what it says.
+
+    `computed` is for a call whose arguments are all in the code, ``SUBSTITUTE("5-0","-","")``: it
+    stands for the whole call and says what the call gives.
+    """
 
     start: int
     end: int
     text: str
+    computed: bool = False
 
 
 _JOINERS = frozenset({"concatenate", "concat", "_xlfn.concat"})
@@ -242,13 +247,138 @@ _CODE = re.compile(
 )
 
 
+#: The longest text worked out from a formula: a few nested calls can ask for gigabytes.
+_LONGEST_COMPUTED = 10_000
+#: As deep as Excel lets calls stand in each other.
+_DEEPEST_CALL = 64
+
+
+def _whole_number(text: str) -> int:
+    """The number an argument is, or 0 for none and for one longer than any that means something."""
+    return int(text) if text.isdecimal() and len(text) < 10 else 0
+
+
+def _character(arguments: list[str]) -> str | None:
+    """``CHAR(32)`` or ``UNICHAR(32)``; past ASCII, CHAR reads the code page Windows has here."""
+    code = _whole_number(arguments[0]) if len(arguments) == 1 else 0
+    if not 0 < code < 0xD800:
+        return None
+    return bytes([code]).decode("cp1250", "replace") if 127 < code < 256 else chr(code)
+
+
+def _substituted(arguments: list[str]) -> str | None:
+    """``SUBSTITUTE(text, old, new)``; with a fourth argument only that one is put in."""
+    if len(arguments) not in (3, 4):
+        return None
+    text, old, new = arguments[:3]
+    if len(text) * max(1, len(new)) > _LONGEST_COMPUTED:
+        return None
+    if not old:
+        return text
+    if len(arguments) == 3:
+        return text.replace(old, new)
+    which = _whole_number(arguments[3])
+    if not which:
+        return None
+    parts = text.split(old)
+    if which >= len(parts):
+        return text
+    return old.join(parts[:which]) + new + old.join(parts[which:])
+
+
+def _of_one(change: Callable[[str], str]) -> Callable[[list[str]], str | None]:
+    return lambda arguments: change(arguments[0]) if len(arguments) == 1 else None
+
+
+#: The functions whose result is worked out where all their arguments are in the code.
+_COMPUTED: dict[str, Callable[[list[str]], str | None]] = {
+    "char": _character,
+    "unichar": _character,
+    "_xlfn.unichar": _character,
+    "substitute": _substituted,
+    "t": _of_one(str),
+    "trim": _of_one(lambda text: " ".join(filter(None, text.split(" ")))),
+    "upper": _of_one(str.upper),
+    "lower": _of_one(str.lower),
+    "proper": _of_one(str.title),
+}
+
+
+@dataclass
+class _Call:
+    """An open bracket of a formula: the function before it, and its arguments as far as known."""
+
+    name: str
+    start: int
+    #: None once something in it is not in the code, such as a cell.
+    arguments: list[str] | None = field(default_factory=lambda: [""])
+    #: Whether a text or a "&" has to come next.
+    wants_text: bool = True
+
+    def says(self, text: str) -> None:
+        if self.arguments is None or not self.wants_text:
+            self.arguments = None
+            return
+        self.arguments[-1] += text
+        self.wants_text = False
+        if len(self.arguments[-1]) > _LONGEST_COMPUTED:
+            self.arguments = None
+
+    def result(self) -> str | None:
+        if self.arguments is None or self.wants_text:
+            return None
+        if self.name in _JOINERS:
+            return "".join(self.arguments)
+        if not self.name:  # a bracket around a text
+            return self.arguments[0] if len(self.arguments) == 1 else None
+        compute = _COMPUTED.get(self.name)
+        return None if compute is None else compute(self.arguments)
+
+
+def computed_calls(code: str) -> dict[int, Literal]:
+    """The calls of a formula whose result its code tells, by where each starts: the outermost."""
+    found: list[Literal] = []
+    calls: list[_Call] = []
+    for match in _CODE.finditer(code):
+        kind, said = str(match.lastgroup), match[0]
+        if kind == "open":
+            calls.append(_Call(said[:-1].lower(), match.start()))
+            if len(calls) > _DEEPEST_CALL:
+                calls[-1].arguments = None
+        elif kind == "close" and calls:
+            call = calls.pop()
+            result = call.result()
+            if result is not None and call.name in _COMPUTED:
+                while found and found[-1].start > call.start:
+                    found.pop()  # a call inside this one
+                found.append(Literal(call.start, match.end(), result, computed=True))
+            if calls and result is None:
+                calls[-1].arguments = None
+            elif calls and result is not None:
+                calls[-1].says(result)
+        elif not calls or kind == "space":
+            continue
+        elif kind in ("text", "number"):
+            calls[-1].says(match["text"].replace('""', '"') if kind == "text" else said)
+        elif kind == "sign" and calls[-1].arguments is not None and not calls[-1].wants_text:
+            calls[-1].wants_text = True
+            if said == ",":
+                calls[-1].arguments.append("")
+        else:
+            calls[-1].arguments = None
+    return {call.start: call for call in found}
+
+
 def joined_texts(code: str) -> list[list[Literal]]:
     """The texts and numbers a formula puts together, "508"&"101"&"12354", each run of them.
 
     ``CONCATENATE``, ``CONCAT`` and ``TEXTJOIN`` put theirs together as ``&`` does. What
     ``TEXTJOIN`` writes between two of them is a literal of no length, which stands nowhere. A cell
-    or a function between two literals ends the run, as its value is not in the code.
+    or a function between two literals ends the run, as its value is not in the code, unless
+    :func:`computed_calls` works it out; such a call is a run on its own, too.
     """
+    computed = computed_calls(code)
+    after = 0  # where the call just read as one text ends
     runs: list[list[Literal]] = []
     run: list[Literal] = []
     # Each open bracket: its function, how many arguments ended, and what TEXTJOIN writes between.
@@ -258,16 +388,23 @@ def joined_texts(code: str) -> list[list[Literal]]:
 
     def close() -> None:
         nonlocal linked
-        if len(run) > 1:
+        if len(run) > 1 or (run and run[0].computed):
             runs.append(run.copy())
         run.clear()
         linked = False
 
     for match in _CODE.finditer(code):
         kind, said = str(match.lastgroup), match[0]
-        if kind == "space":
+        if kind == "space" or match.start() < after:
             continue
         name, ended, between = brackets[-1] if brackets else ("", 0, None)
+        call = computed.get(match.start())
+        if call is not None:
+            if not linked:
+                close()
+            run.append(call)
+            linked, after, previous = False, call.end, '"'
+            continue
         if kind == "text" or (kind == "number" and previous in ("", "=", "&", ",", "(")):
             if not linked:
                 close()
