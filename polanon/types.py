@@ -4,6 +4,7 @@ Keep this module stable: every other module depends on it.
 """
 
 from bisect import bisect_right, insort
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from operator import attrgetter
@@ -164,6 +165,11 @@ def check_mapping(mapping: object) -> None:
     """Raise TypeError for what is often passed in place of a mapping: a whole result, or a text."""
     if isinstance(mapping, AnonymizationResult):
         raise TypeError("the mapping is a dict of tokens and values: pass result.mapping")
+    if hasattr(mapping, "mapping") and not isinstance(mapping, Mapping):  # a turn, masked chunks
+        raise TypeError(
+            "the mapping is a dict of tokens and values: pass the .mapping of the "
+            f"{type(mapping).__name__}"
+        )
     if isinstance(mapping, str):
         raise TypeError(
             "the mapping is a dict of tokens and values, not a str: read a saved one with "

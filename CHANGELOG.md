@@ -155,6 +155,9 @@ Both old names work as before and raise a `DeprecationWarning`.
 
 ### Fixed
 
+- `default_guards(denylist=None)` and `turn(known=None)` say to leave the argument out, and a turn or
+  masked chunks passed as a mapping say to pass their `.mapping`. They failed with "'NoneType' object
+  is not iterable" and "'MaskedTurn' object has no attribute 'get'".
 - The rule for a driving licence took quadratic time on a long run of capitals after "kat.": 4 s for
   32 KB.
 - "Via GitHub 2.0" is no street, and "Siedziba: kraj POLSKA" no longer masks "kraj".

@@ -177,12 +177,14 @@ class MaskedTurn:
                 company. Leave it off when the model's own messages are sent back masked.
 
         Raises:
-            TypeError: when `known` is a single string, which would be read letter by letter, and
-                for a whole result in place of its mapping.
+            TypeError: when `known` is None or a single string, which would be read letter by
+                letter, and for a whole result in place of its mapping.
             ValueError: when the anonymizer has a stage-2 judge, which needs an event loop, or
                 for an `unknown_blocks` that is not "raise", "drop" or "keep".
             MaskingUnavailableError: when the known values cannot be made into a guard.
         """
+        if known is None:
+            raise TypeError("known takes a list of values, not None: leave it out for none")
         if isinstance(known, str):
             # The value itself stays out of the message: it is what the caller wants kept hidden.
             raise TypeError("known takes a list of values, not a single string")

@@ -225,7 +225,7 @@ def test_the_first_import_warns_of_nothing():
     assert (done.returncode, done.stdout.strip()) == (0, MASKED), done.stderr
 
 
-# The defaults and the names of the parameters.
+# The defaults: none is shared between calls, and None is refused where it could hide a mistake.
 
 
 def public_functions():
@@ -256,3 +256,27 @@ def test_no_default_is_shared_between_calls_and_every_name_is_in_snake_case():
         if isinstance(one.default, list | dict | set) or not re.fullmatch(r"_?[a-z0-9_]+", one.name)
     ]
     assert not wrong
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda a: default_guards(with_ner=False, denylist=None),
+        lambda a: a.turn(known=None),
+    ],
+)
+def test_none_in_place_of_a_list_of_sensitive_values_is_refused_by_name(call, rules):
+    """A setting that failed to load must not leave the names it holds in clear."""
+    with pytest.raises(TypeError, match="not None: leave it out"):
+        call(rules)
+
+
+def test_what_holds_a_mapping_is_not_taken_for_one(rules):
+    turn = rules.turn()
+    turn.mask(TEXT)
+    for holder in (turn, rules.mask_chunks([TEXT]), StreamRestorer(KNOWN)):
+        for call in (rules.anonymize_sync, rules.restore):
+            with pytest.raises(TypeError, match=r"pass the \.mapping of the") as caught:
+                call(MASKED, holder)
+            assert "Kowalski" not in str(caught.value)
+        assert rules.restore(MASKED, holder.mapping) == TEXT
