@@ -1,3 +1,6 @@
+# The quality bar of CONTRIBUTING.md, on every commit. ruff and mypy have the versions the dev extra
+# pins in pyproject.toml, so a commit these hooks pass is not refused by CI: change both together,
+# tests/test_workflows.py compares them.
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -10,14 +13,19 @@ repos:
         # The secrets guard is tested on PEM headers, which this hook cannot tell from a real key.
         exclude: ^tests/test_secrets_guard\.py$
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.3
+    rev: v0.17.8
     hooks:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.4.1
+    rev: v2.5.0
     hooks:
       - id: mypy
         additional_dependencies: [httpx]
-        files: ^polanon/
+        # `mypy polanon`, as CI runs it. Given the changed files alone, it did not see what a change
+        # breaks in the modules that import them.
+        args: [polanon]
+        pass_filenames: false
+        files: ^(polanon/|pyproject\.toml$)
+        types_or: [python, pyi, toml]

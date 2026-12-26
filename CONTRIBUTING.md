@@ -33,8 +33,11 @@ pip install -e ".[dev,ner,judge,arbiter,haystack,gateway,keyfile,docs,ocr]" anth
 
 - `ruff check .`, `ruff format --check .`, `mypy polanon` and `pytest --cov` pass locally. CI runs
   them and the `pre-commit` hooks, then runs the whole suite against the built wheel with every
-  extra, on Linux and Windows with Python 3.11, 3.12 and 3.13, and masks a document with a wheel
-  installed on its own. It runs every Monday too, with the newest release of each dependency.
+  extra, on Linux and Windows with Python 3.11, 3.12 and 3.13, and against the unpacked sdist. On
+  the same systems and Pythons it installs the wheel and the sdist with no extra and masks a
+  sentence. It runs every Monday too, with the newest release of each dependency.
+- `pre-commit run --all-files` passes too. ruff and mypy are pinned in the `dev` extra to the
+  releases in `.pre-commit-config.yaml`; `pre-commit autoupdate` changes one, you change the other.
 - The core imports nothing but the standard library at module level; spaCy, httpx and cryptography
   are loaded inside the functions that need them. `tests/test_layering.py` enforces it.
 - Type hints on every signature, Google-style docstrings on the public API.
@@ -87,5 +90,14 @@ masked, since that is what it is for. Each release says in `CHANGELOG.md` which 
 Merge to `main`, then tag the merged commit. `release.yml` stops at a tag that is not on `main` or
 does not match the version and `CHANGELOG.md`, runs all of CI on it, and only then publishes the
 wheel and the sdist that CI tested. A red job publishes nothing: PyPI never lets a version be
-replaced. The tools that build the packages are pinned in `.github/build-requirements.txt`; its
+replaced. To try the packages before the merge:
+
+```bash
+pip install build && python -m build
+python -m venv .venv-bare
+.venv-bare/bin/pip install dist/polanon-*.whl
+.venv-bare/bin/python .github/smoke.py
+```
+
+The tools that build the packages are pinned in `.github/build-requirements.txt`; its
 first lines say how to write it again.

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Cała poprzeczka jakości naraz: ruff, format, mypy i pełny pytest z pokryciem, w równoległych torach.
+# Cała poprzeczka jakości naraz: haki pre-commit (mogą poprawić pliki), ruff, format, mypy i pełny pytest z pokryciem, w równoległych torach.
 # Użycie z katalogu repozytorium: docs/audyt/poprzeczka.sh [VENV] [KATALOG_WYNIKÓW]
 # Najwyżej trzy tory ładują model spaCy (ok. 0,7 GB każdy): na maszynie z 2,5 GB wolnej pamięci
 # więcej by się nie zmieściło. Plik testów, którego nie ma na listach, trafia do toru 4.
@@ -20,6 +20,8 @@ testy() {
   echo "pytest tor $nr: kod $?" >> "$O/kody.txt"
 }
 sprawdz() { "$V/bin/$1" "${@:2}" > "$O/tor-$1-$2.txt" 2>&1; echo "$1 $2: kod $?" >> "$O/kody.txt"; }
+# Haki idą przed testami, bo zmieniają pliki. Rozpakowany sdist nie jest repozytorium, więc ich nie ma.
+if [ -e .git ]; then sprawdz pre-commit run --all-files; fi
 # Benchmark agenta trwa najdłużej, więc jego dwie rozłączne połowy idą za dwoma krótszymi torami.
 { testy 1 "${T1[@]}"; testy 5 $(pliki agent_benchmark benchmark) -k "not paranoid"; } &
 testy 2 "${T2[@]}" &
@@ -29,6 +31,7 @@ wait
 export COVERAGE_FILE=$O/cov.razem
 "$V/bin/python" -m coverage combine --keep "$O"/cov.[1-6] > /dev/null
 "$V/bin/python" -m coverage report > "$O/pokrycie.txt"; echo "pokrycie >= 90%: kod $?" >> "$O/kody.txt"
+[ -e "$O/tor-pre-commit-run.txt" ] && grep -v INFO "$O/tor-pre-commit-run.txt"
 grep -hE '^(SKIPPED|FAILED|ERROR)| (passed|failed)|error' "$O"/tor[1-6].txt
 sort "$O/kody.txt"; tail -1 "$O/pokrycie.txt"
 ! grep -qv 'kod 0$' "$O/kody.txt"

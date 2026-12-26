@@ -258,8 +258,45 @@ jobs:
             exit 1
           fi
 
+  # What `pip install polanon` gets, from the wheel and from the sdist: no dependencies at all. The
+  # job above installs every extra, so it would not notice a core that needs one of them, on Windows
+  # alone or on the oldest Python alone least of all.
+  alone:
+    name: The packages alone on ${{ matrix.os }}, Python ${{ matrix.python }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.12", "3.13"]
+    defaults:
+      run:
+        shell: bash
+    env:
+      SCRIPTS: ${{ matrix.os == 'windows-latest' && 'Scripts' || 'bin' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      - name: Install each in a new environment, mask and restore
+        run: |
+          for package in dist/polanon-*.whl dist/polanon-*.tar.gz; do
+            python -m venv --clear .venv-bare
+            ".venv-bare/$SCRIPTS/python" -m pip install "$package"
+            ".venv-bare/$SCRIPTS/python" .github/smoke.py
+          done
+
   package:
-    name: The wheel works alone, and the sdist runs its tests
+    name: What the packages hold, and what the commands say without an extra
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -277,18 +314,18 @@ jobs:
       - name: Check what PyPI will read
         run: pip install twine && twine check --strict dist/*
 
-      # The tests that read the READMEs, the examples and the benchmarks, from the sdist alone.
+      # The whole suite, from the sdist alone: a list of files kept here left out the new ones.
       - name: Test the unpacked sdist
         run: |
           mkdir "$RUNNER_TEMP/sdist" && tar xzf dist/polanon-*.tar.gz -C "$RUNNER_TEMP/sdist" --strip-components=1
           cd "$RUNNER_TEMP/sdist"
           python -m venv "$RUNNER_TEMP/from-sdist"
-          "$RUNNER_TEMP/from-sdist/bin/pip" install ".[dev,docs]" anthropic openai
-          "$RUNNER_TEMP/from-sdist/bin/python" -m pytest tests/test_documentation.py tests/test_readme_rag.py \
-            tests/test_examples.py tests/test_external_benchmark.py tests/test_report.py tests/test_keyfile.py
+          "$RUNNER_TEMP/from-sdist/bin/pip" install \
+            ".[dev,ner,arbiter,judge,haystack,gateway,keyfile,docs,ocr]" anthropic openai
+          "$RUNNER_TEMP/from-sdist/bin/python" -m spacy download pl_core_news_md
+          "$RUNNER_TEMP/from-sdist/bin/python" -m pytest -p no:cacheprovider -rs
 
-      # What `pip install polanon` gets: no dependencies at all, and a command on the PATH. The
-      # README promises the core runs on the standard library alone.
+      # A command on the PATH, and what it says when an extra is missing.
       - name: Install the wheel alone and mask a document
         working-directory: /tmp
         run: |

@@ -28,6 +28,11 @@ def _read(name):
 CI_EVENTS, CI = _read("ci.yml")
 _, RELEASE = _read("release.yml")
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+HOOKS = yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))["repos"]
+SYSTEMS = {"ubuntu-latest", "windows-latest"}
+PYTHONS = {
+    c.rsplit(" ", 1)[1] for c in PROJECT["classifiers"] if re.search(r"Python :: 3\.\d+$", c)
+}
 
 
 def _commands(job):
@@ -47,12 +52,46 @@ def test_the_wheel_is_tested_with_every_extra_python_and_system():
     job = CI["wheel"]
     extras = re.search(r"\$wheel\[([\w,]+)\]", _commands(job)).group(1).split(",")
     assert set(extras) == set(PROJECT["optional-dependencies"]) - {"dev"}
-    declared = {
-        c.rsplit(" ", 1)[1] for c in PROJECT["classifiers"] if re.search(r"Python :: 3\.\d+$", c)
-    }
-    assert set(job["strategy"]["matrix"]["python"]) == declared
-    assert set(job["strategy"]["matrix"]["os"]) == {"ubuntu-latest", "windows-latest"}
+    assert set(job["strategy"]["matrix"]["python"]) == PYTHONS
+    assert set(job["strategy"]["matrix"]["os"]) == SYSTEMS
     assert "could not import" in _commands(job), "a test skipped for a missing package must fail"
+
+
+def test_the_packages_are_tried_alone_on_every_python_and_system():
+    job = CI["alone"]
+    assert set(job["strategy"]["matrix"]["python"]) == PYTHONS
+    assert set(job["strategy"]["matrix"]["os"]) == SYSTEMS
+    commands = _commands(job)
+    assert "dist/polanon-*.whl dist/polanon-*.tar.gz" in commands
+    assert ".github/smoke.py" in commands
+    assert not re.search(r"\[\w", commands), "an extra would hide what the core needs"
+
+
+def test_the_sdist_runs_the_whole_suite_with_every_extra():
+    """A list of files, kept by hand, left out the tests of the documentation's examples."""
+    commands = _commands(CI["package"])
+    extras = re.search(r'"\.\[([\w,]+)\]"', commands).group(1).split(",")
+    assert set(extras) == set(PROJECT["optional-dependencies"])
+    assert "-m pytest" in commands
+    assert "tests/" not in commands
+
+
+def test_the_hooks_have_the_tools_the_quality_bar_has():
+    """The hooks had older releases than CI, and mypy read the changed files alone."""
+    revisions = {repo["repo"].rsplit("/", 1)[1]: repo["rev"] for repo in HOOKS}
+    pins = dict(
+        requirement.split("==")
+        for requirement in PROJECT["optional-dependencies"]["dev"]
+        if "==" in requirement
+    )
+    assert pins == {
+        "ruff": revisions["ruff-pre-commit"].removeprefix("v"),
+        "mypy": revisions["mirrors-mypy"].removeprefix("v"),
+    }
+    hooks = {hook["id"]: hook for repo in HOOKS for hook in repo["hooks"]}
+    assert {"ruff-check", "ruff-format", "mypy"} <= set(hooks)
+    assert hooks["mypy"]["args"] == ["polanon"]
+    assert hooks["mypy"]["pass_filenames"] is False
 
 
 @pytest.mark.parametrize(("job", "group"), [("docs", "docs"), ("gateway", "gateway")])
@@ -71,7 +110,7 @@ def test_the_packages_are_built_once_and_those_files_are_tested():
     builders = [n for n, job in CI.items() if re.search(r"python -m build", str(job))]
     assert builders == ["build"]
     assert "--require-hashes" in _commands(CI["build"])
-    for name in ("wheel", "package"):
+    for name in ("wheel", "alone", "package"):
         assert _needs(CI[name]) == {"build"}
         assert "actions/download-artifact" in _actions(CI[name])
 
