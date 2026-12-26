@@ -163,3 +163,42 @@ def test_a288_a_value_with_entities_in_it_is_masked(text, expected):
 )
 def test_a288_entities_without_a_value_stay(text):
     assert masked(text) == text
+
+
+# --- A197 (d): tags inside a string of JSON ---
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ('{"text":"<b>Hasło:</b> Zima2026!"}', '{"text":"<b>Hasło:</b> <SEKRET_1>"}'),
+        ('{"text": "<b>Nazwisko:</b> Żółw"}', '{"text": "<b>Nazwisko:</b> <OSOBA_1>"}'),
+        (
+            r'[{"html":"<span class=\"x\">Hasło</span>: Zima2026!", "id": 5}]',
+            r'[{"html":"<span class=\"x\">Hasło</span>: <SEKRET_1>", "id": 5}]',
+        ),
+        ("{'text': '<b>Nazwisko:</b> Żółw'}", "{'text': '<b>Nazwisko:</b> <OSOBA_1>'}"),
+        ('{"text":"<nazwisko>Żółw"}', '{"text":"<nazwisko><OSOBA_1>"}'),
+        ('{"nazwisko":"<b>Żółw</b>"}', '{"nazwisko":"<b><OSOBA_1></b>"}'),
+        (
+            '{"a":"Klient <i>nowy</i>","b":"Nazwisko: <b>Żółw</b>"}',
+            '{"a":"Klient <i>nowy</i>","b":"Nazwisko: <b><OSOBA_1></b>"}',
+        ),
+    ],
+)
+def test_a197d_a_tag_in_a_string_of_json_names_the_text_up_to_its_end(text, expected):
+    assert masked(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"text":"<b>Uwaga:</b> Regulamin"}',
+        '{"text":"<b>Nazwisko:</b>","dzial":"Kadry"}',
+        '{"text":"<b>Nazwisko</b>","dzial":"<i>Kadry</i>"}',
+        '{"text":"<b>Hasło:</b> Wpisz je poniżej"}',
+        '{"etykieta":"<b>Żółw</b>"}',
+    ],
+)
+def test_a197d_a_string_of_json_without_a_value_stays(text):
+    assert masked(text) == text

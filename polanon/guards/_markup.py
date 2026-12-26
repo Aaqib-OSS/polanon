@@ -36,6 +36,11 @@ _BEFORE_AN_UNCLOSED = re.compile(r"(?:^|[\s>\"';])\Z")
 #: The text such a tag names: right after it and up to the end of its line. After a space it is as
 #: often the sentence around a place to fill in, "Panie <nazwisko> Dziękujemy".
 _AFTER_AN_UNCLOSED = re.compile(r"[^\s@:/.,;|)\]}<>=\"'\\-][^\r\n]*")
+#: What stands before a string of JSON or of code that has tags in it, with its key if it has one,
+#: ``{"text": "<b>Hasło:</b> Zima2026!"}``, and after it.
+_BEFORE_A_STRING = re.compile(r"(?:[\"'](?P<key>[^\"'\n]{1,60})[\"']\s{0,20}:|[:=,(\[])\s{0,20}\Z")
+_FARTHEST_KEY = 110
+_AFTER_A_STRING = re.compile(r"\s{0,20}(?:[,}\])]|\Z)")
 _LONGEST_NAME = 60
 _LONGEST_VALUE = 200
 _DEEPEST = 64
@@ -184,11 +189,13 @@ class _Reader:
         self.label = ""
         self.waits = False
         self.certain = False
+        #: The quote that ends the string of JSON or of code these tags are in, if they are in one.
+        self.quote = ""
 
     def read(self) -> Iterator[Found]:
         position = 0
         for match in _TAG.finditer(self.text):
-            yield from self._piece(position, match.start())
+            yield from self._between(position, match.start())
             position = match.end()
             name = match["name"] or match["escaped"]
             if name is None:
@@ -200,10 +207,46 @@ class _Reader:
                 yield from self._close(name.lower())
             else:
                 yield from self._open(name, match)
-        yield from self._piece(position, len(self.text))
+        yield from self._between(position, len(self.text))
         yield from self._rows()
         for element in self.open:
             yield from element.unclosed
+
+    def _between(self, start: int, end: int) -> Iterator[Found]:
+        """Read what stands between two tags, but not the code around a string they are in."""
+        if self.quote:
+            closing = self._end_of_the_string(start, end)
+            if closing is None:
+                yield from self._piece(start, end)
+                return
+            yield from self._piece(start, closing)
+            self.quote = self.label = ""
+            self.waits = self.certain = False
+            start = closing + 1
+        opening = max(self._start_of_a_string(quote, start, end) for quote in "\"'")
+        if opening < 0:
+            yield from self._piece(start, end)
+            return
+        self.quote = self.text[opening]
+        yield from self._piece(opening + 1, end)
+        before = _BEFORE_A_STRING.search(self.text, max(start, opening - _FARTHEST_KEY), opening)
+        if before and before["key"] and not self.text[opening + 1 : end].strip():
+            self.label = before["key"]  # {"nazwisko": "<b>Żółw</b>"}
+            self.waits = self.certain = True
+
+    def _end_of_the_string(self, start: int, end: int) -> int | None:
+        """Where the string being read ends, if before `end`."""
+        at = self.text.find(self.quote, start, end)
+        while at >= 0 and _AFTER_A_STRING.match(self.text, at + 1) is None:
+            at = self.text.find(self.quote, at + 1, end)
+        return None if at < 0 else at
+
+    def _start_of_a_string(self, quote: str, start: int, end: int) -> int:
+        """Where the last such quote opens a string that runs on past `end`, or -1."""
+        at = self.text.rfind(quote, start, end)
+        if at < 0 or not _BEFORE_A_STRING.search(self.text, max(start, at - _FARTHEST_KEY), at):
+            return -1
+        return at
 
     def _piece(self, start: int, end: int) -> Iterator[Found]:
         """Read the text between two tags."""
