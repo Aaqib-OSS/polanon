@@ -71,11 +71,26 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   `TypeError`, and a str passed as a mapping `ValueError` and now `TypeError`.
 - **`Allowlist("ZUS")` and `DenylistGuard("Zorza")` raise `TypeError`,** as `default_guards(denylist=...)`
   did. Read letter by letter, the first allowed nothing and the second masked single letters.
-- `anonymize`, `anonymize_sync` and `Anonymizer.restore` are typed to take any `Mapping`, not only a
-  `dict`.
+- **Every call that takes a mapping is typed to take any `Mapping`,** not only a `dict`: `restore`,
+  `sweep`, `turn`, `stream_restorer`, `mask_chunks`, `mask_query`, `mask_known_values`, `mask_file` and
+  the rest. All of them read it and none modifies it. `StreamRestorer.mapping` is typed so too: to add
+  to it, keep the `dict` you passed. A whole result or a str in its place is a `TypeError` that says
+  what to pass, everywhere; some raised `'AnonymizationResult' object is not iterable`, or a
+  `ValueError` for a str.
 
 ### Added
 
+- **`mask(text)` and `restore(answer, mapping)`,** for one text with the default settings, and
+  `result.restore(answer)`. `mask` builds its guards once for the process. Without the spaCy model it
+  raises `NerModelUnavailableError`; `mask(text, with_ner=False)` uses the rules alone.
+- `Anonymizer()` without guards takes `default_guards()`, so `Anonymizer(institutions="masked")` works
+  as this file and the README wrote it.
+- `Anonymizer(allowlist=["Zorza"])` and `sweep` take a plain list of names, as `denylist` does; an
+  `Allowlist` works as before.
+- `Anonymizer.mask_file` and `Anonymizer.mask_files`, the functions of `polanon.docs` as methods.
+- `Mode`, `Institutions` and `UnknownBlocks` are exported from `polanon`, for type hints; a strict type
+  checker refused the import.
+- The tests compare the public API with that of 0.5.2, call by call.
 - **A quick start, every option and every type in both READMEs:** the options of `polanon` and
   `polanon-gateway` with their defaults, the gateway's variables, and the 37 entity types with their
   tokens. The tests compare the tables with the code.

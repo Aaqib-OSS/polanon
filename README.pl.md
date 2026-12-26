@@ -132,6 +132,31 @@ What the reader gets:
 | Wartość własnego rodzaju | [Dodawanie detektora](#dodawanie-detektora) |
 | Przed czym nie chroni | [Zanim zaczniesz na tym polegać](#zanim-zaczniesz-na-tym-polegać) |
 
+### Jeden tekst, jedno wywołanie
+
+Do jednego tekstu z ustawieniami domyślnymi wystarczy `mask`, bez `Anonymizer`, a wynik sam
+przywraca dane w odpowiedzi:
+
+```python
+from polanon import mask, restore
+
+result = mask("Jan Kowalski prosi o fakturę.", with_ner=False)
+print(result.anonymized)
+# <OSOBA_1> prosi o fakturę.
+print(result.restore("Faktura dla <OSOBA_1:dopełniacz> jest gotowa."))
+# Faktura dla Jana Kowalskiego jest gotowa.
+print(restore("Dzień dobry <OSOBA_1>", result.mapping))  # to samo, z zachowanego mapowania
+# Dzień dobry Jan Kowalski
+```
+
+Samo `mask(text)` czyta tekst także modelem spaCy, a gdy nie jest on zainstalowany, zgłasza
+`NerModelUnavailableError`, zamiast bez słowa zamaskować mniej; `with_ner=False` używa samych reguł.
+Detektory powstają raz i zostają na czas życia procesu. Z następnym tekstem rozmowy przekaż
+`result.mapping` jako drugi argument. Do każdego innego ustawienia zbuduj `Anonymizer`: bez
+detektorów `Anonymizer()` bierze `default_guards()`. Do adnotacji typów `polanon` eksportuje `Mode`,
+`Institutions` i `UnknownBlocks`, czyli wartości, które przyjmują `mode`, `institutions`
+i `unknown_blocks`.
+
 ## Po co kolejna biblioteka do danych osobowych
 
 Narzędzia ogólnego przeznaczenia powstają z myślą o języku angielskim. Polskie dane wymagają trzech
@@ -339,6 +364,10 @@ result.mapping  # {"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": "50810112354", ...}
 # Pliki jednej sprawy z jednym mapowaniem: osoba ma ten sam token we wszystkich.
 mapping = mask_files(["umowa.docx", "aneks.pdf", "klienci.xlsx"], "zamaskowane", anonymizer)
 ```
+
+`Anonymizer` ma obie także jako metody, bez importu z `polanon.docs`:
+`anonymizer.mask_file("umowa.docx", "umowa-zamaskowana.docx")` oraz
+`anonymizer.mask_files(paths, "zamaskowane")`. Każda przyjmuje dalej `mapping`, od którego ma zacząć.
 
 W wierszu poleceń `--file` czyta dokument jako tekst, a `--out` zapisuje zamiast tego jego
 zamaskowaną kopię; przy kilku `--file` `--out` to katalog na kopie, maskowane jednym mapowaniem.
@@ -1520,10 +1549,14 @@ czego dotyczy pytanie. Przekaż allowlistę, a te wykrycia zostaną odrzucone pr
 tokenów:
 
 ```python
-from polanon import WELL_KNOWN_NAMES, Allowlist, Anonymizer, default_guards
+from polanon import WELL_KNOWN_NAMES, Anonymizer, default_guards
 
-anonymizer = Anonymizer(default_guards(), allowlist=Allowlist(WELL_KNOWN_NAMES))
+anonymizer = Anonymizer(default_guards(), allowlist=WELL_KNOWN_NAMES)
 ```
+
+Wystarczy dowolna lista nazw: `allowlist=[*WELL_KNOWN_NAMES, "Zorza"]`. Zbudowany z niej `Allowlist`,
+którego wymagały wcześniejsze wersje, działa jak dotąd i powstaje raz, gdy dzieli go wiele obiektów
+`Anonymizer`.
 
 `WELL_KNOWN_NAMES` zawiera platformy i narzędzia biurowe, urzędy i programy do rozliczeń, takie
 jak ZUS, Płatnik, NFZ czy KSeF, oraz modele i narzędzia, które wymienia agent AI, takie jak

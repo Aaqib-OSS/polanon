@@ -51,13 +51,21 @@ class NerModelUnavailableError(MaskingUnavailableError, ModuleNotFoundError):
 
 @dataclass(frozen=True, order=True)
 class Span:
-    """A detected sensitive span in the ORIGINAL text. `end` is exclusive."""
+    """A detected sensitive span in the ORIGINAL text.
+
+    Attributes:
+        start: where the span starts, counted in characters of the original text.
+        end: where it ends, exclusive: ``original[span.start:span.end]`` is the value.
+        entity_type: the canonical type, a key of ``polanon.ENTITY_TYPES`` or a custom guard's own.
+        score: how sure the detector is, up to 1.0; it decides between types that overlap.
+        source: the name of the guard that found it, or ``"judge"``.
+    """
 
     start: int
     end: int
-    entity_type: str  # canonical name, see policy.ENTITY_TYPES
+    entity_type: str
     score: float = 1.0
-    source: str = "guard"  # guard | judge | denylist | manual
+    source: str = "guard"
 
     @property
     def length(self) -> int:
@@ -77,20 +85,40 @@ ADDED_SCORE = 0.75
 
 @dataclass
 class AnonymizationResult:
-    """Outcome of one `anonymize()` call.
+    """What masking one text gave.
 
     Its ``repr`` leaves out the original text and the mapping, so a log of the result holds what is
     safe to send and nothing else.
+
+    Attributes:
+        original: the text as it was given.
+        anonymized: the text with tokens, safe to send.
+        spans: every span that was replaced, in coordinates of the original text.
+        mapping: token -> original value, ``{"<OSOBA_1>": "Jan Kowalski"}``: the whole
+            conversation's, the one given with the text included. Pass it with the next text.
+        judge_hits: how many of the spans the stage-2 judge added.
+        judge_failed: True when the judge failed and the result is stage 1's alone.
+        entity_counts: entity type -> how many spans of it were replaced.
     """
 
     original: str = field(repr=False)
-    anonymized: str  # text with tokens, safe to send
-    spans: list[Span]  # all spans that were replaced, in original coordinates
-    # token -> original value, e.g. {"<OSOBA_1>": "Jan Kowalski"}
+    anonymized: str
+    spans: list[Span]
     mapping: dict[str, str] = field(repr=False)
-    judge_hits: int = 0  # number of spans contributed by stage 2
-    judge_failed: bool = False  # True if the judge errored/timed out and fallback was applied
+    judge_hits: int = 0
+    judge_failed: bool = False
     entity_counts: dict[str, int] = field(default_factory=dict)
+
+    def restore(self, text: str) -> str:
+        """Put this result's original values back into `text`, such as the model's answer.
+
+        ``result.restore(answer)`` is ``Anonymizer.restore(answer, result.mapping)``: a token the
+        mapping does not hold stays, and a person's token with a case comes back declined.
+        """
+        from polanon.stream_restore import restored  # it reads types, so it imports this module
+
+        check_text(text)
+        return restored(text, self.mapping)
 
 
 def check_text(text: object) -> None:

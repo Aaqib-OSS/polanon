@@ -16,7 +16,7 @@ import os
 import re
 import secrets
 from collections import deque
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -39,7 +39,7 @@ from polanon.docs.extract import (
     require_extra,
 )
 from polanon.turn import settled
-from polanon.types import MaskingUnavailableError
+from polanon.types import MaskingUnavailableError, check_mapping
 
 if TYPE_CHECKING:
     from polanon import Anonymizer
@@ -70,7 +70,7 @@ def mask_file(
     src: str | Path,
     dst: str | Path,
     anonymizer: Anonymizer,
-    mapping: dict[str, str] | None = None,
+    mapping: Mapping[str, str] | None = None,
 ) -> AnonymizationResult:
     """Write a masked copy of a file, in its own format, and return what masking it found.
 
@@ -108,6 +108,7 @@ def mask_file(
             neither read nor safe to leave out, or with a DTD. Nothing is written then.
         OSError: when `src` cannot be read or `dst` written.
     """
+    check_mapping(mapping)
     source, target = Path(src), Path(dst)
     with naming(source):
         masker = _plan(source, target, anonymizer)
@@ -120,7 +121,7 @@ def mask_files(
     paths: Iterable[str | Path],
     out_dir: str | Path,
     anonymizer: Anonymizer,
-    mapping: dict[str, str] | None = None,
+    mapping: Mapping[str, str] | None = None,
     *,
     text_format: TextFormat = "txt",
 ) -> dict[str, str]:
@@ -157,7 +158,7 @@ def _mask_case(
     paths: Iterable[str | Path],
     out_dir: str | Path,
     anonymizer: Anonymizer,
-    mapping: dict[str, str] | None = None,
+    mapping: Mapping[str, str] | None = None,
     *,
     text_format: TextFormat = "txt",
 ) -> tuple[dict[str, str], list[AnonymizationResult]]:
@@ -165,6 +166,7 @@ def _mask_case(
 
     The command line counts the tokens of every copy in its report, as the copies hold them.
     """
+    check_mapping(mapping)
     if text_format not in ("txt", "docx"):
         raise ValueError(f"text_format is 'txt' or 'docx', not {text_format!r}")
     sources = [Path(path) for path in paths]

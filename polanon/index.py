@@ -31,7 +31,13 @@ from polanon.guards.names_pl import capital_tells_a_name, noun_surname_nominativ
 from polanon.policy import TOKEN_PATTERN
 from polanon.pseudonyms import PseudonymCollisionError, Pseudonyms
 from polanon.stream_restore import restoring_key, tokens_written
-from polanon.types import AnonymizationResult, MaskingUnavailableError, Span, failure_of
+from polanon.types import (
+    AnonymizationResult,
+    MaskingUnavailableError,
+    Span,
+    check_mapping,
+    failure_of,
+)
 
 if TYPE_CHECKING:
     from polanon import Anonymizer
@@ -169,6 +175,7 @@ def mask_chunks(
     :func:`_laid_out`.
     """
     texts = _chunks(chunks)
+    check_mapping(mapping)
     _no_judge(anonymizer, "mask_chunks")
     return _masked_chunks(anonymizer, _laid_out(anonymizer, texts), mapping)[0]
 
@@ -254,6 +261,7 @@ def mask_query(
     pseudonyms = _pseudonyms(anonymizer, "mask_query")
     if not isinstance(text, str):
         raise TypeError(f"mask_query takes a str, not {type(text).__name__}")
+    check_mapping(mapping)
     for _ in range(_ATTEMPTS):
         found = _with_store_hits(anonymizer, pseudonyms, [text], store) if lookup else None
         before = stored_mapping(store, text) | dict(mapping or {})

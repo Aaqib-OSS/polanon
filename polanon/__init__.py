@@ -6,7 +6,12 @@ and nothing from the hub built on it (enforced by tests/test_layering.py).
 
 Public API (stable):
 
-    from polanon import Anonymizer, default_guards
+    from polanon import mask
+
+    result = mask("Jan Kowalski, PESEL 50810112354", with_ner=False)   # one text, the defaults
+    result.restore("Dzień dobry <OSOBA_1>")                            # "Dzień dobry Jan Kowalski"
+
+    from polanon import Anonymizer, default_guards                     # settings of your own
 
     anonymizer = Anonymizer(default_guards(with_ner=False))
     result = anonymizer.anonymize_sync("Jan Kowalski, PESEL 50810112354")  # or: await .anonymize()
@@ -27,11 +32,13 @@ identifiers.
 
 import difflib
 import importlib.util
+import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from polanon._detection import custom_type_problem
-from polanon.allowlist import WELL_KNOWN_NAMES, Allowlist
+from polanon.allowlist import WELL_KNOWN_NAMES, Allowlist, allowlist_of
 from polanon.guards.base import Guard
 from polanon.guards.company_pl import CompanyGuard
 from polanon.guards.denylist import DenylistGuard
@@ -79,6 +86,9 @@ from polanon.types import (
     merge_spans,
 )
 
+if TYPE_CHECKING:
+    from polanon.docs import TextFormat
+
 __all__ = [
     "CASED_TOKEN_PATTERN",
     "DEFAULT_ENABLED",
@@ -92,6 +102,7 @@ __all__ = [
     "DenylistGuard",
     "Guard",
     "InMemoryMappingStore",
+    "Institutions",
     "InternationalGuard",
     "Judge",
     "JudgeError",
@@ -102,6 +113,7 @@ __all__ = [
     "MaskedTurn",
     "MaskingUnavailableError",
     "MockJudge",
+    "Mode",
     "NerModelUnavailableError",
     "PersonNameGuard",
     "PseudonymCollisionError",
@@ -112,12 +124,15 @@ __all__ = [
     "StoredValue",
     "StreamRestorer",
     "SweepReport",
+    "UnknownBlocks",
     "arbiter_available",
     "default_guards",
     "leaked_tokens",
+    "mask",
     "mask_known_values",
     "merge_spans",
     "ner_available",
+    "restore",
     "stored_mapping",
     "sweep",
     "token_for",
@@ -377,27 +392,29 @@ class Anonymizer:
 
     def __init__(
         self,
-        guards: Iterable[Guard],
+        guards: Iterable[Guard] | None = None,
         judge: Judge | None = None,
         *,
         enabled: Iterable[str] | None = None,
         judge_fallback: JudgeFallback | str = JudgeFallback.SEND_STAGE1,
-        allowlist: Allowlist | None = None,
+        allowlist: Allowlist | Iterable[str] | None = None,
         pseudonyms: Pseudonyms | None = None,
         institutions: Institutions = "readable",
     ) -> None:
         """Configure the guards, the optional judge and the policy this facade applies.
 
         Args:
-            guards: stage-1 detectors, run in order. With none, ``[]``, only the values of the
-                mapping passed with a text are masked in it.
+            guards: stage-1 detectors, run in order; :func:`default_guards` when omitted, which
+                needs spaCy and its model. With none, ``[]``, only the values of the mapping
+                passed with a text are masked in it.
             judge: optional stage-2 reviewer.
             enabled: entity types to mask. When omitted, :data:`DEFAULT_ENABLED` plus the custom
                 types the guards declare in ``Guard.entity_types``.
             judge_fallback: what to do when the judge fails: a :class:`JudgeFallback`, or its
                 value as text ("send_stage1", "block").
-            allowlist: public names left unmasked, such as :data:`WELL_KNOWN_NAMES`. Nothing is
-                exempt when omitted.
+            allowlist: public names left unmasked, such as :data:`WELL_KNOWN_NAMES`: a list of
+                them, or an :class:`Allowlist` made once and shared. Nothing is exempt when
+                omitted.
             pseudonyms: computes every new token from a secret key, so a value has the same
                 token in every document, process and question, as a search index needs. Without
                 it, tokens are numbered per conversation: ``<OSOBA_1>``, ``<OSOBA_2>``.
@@ -418,10 +435,11 @@ class Anonymizer:
                 ``entity_types``, such as a typo, which would otherwise switch masking off
                 without a word; for a declared type that cannot label a token; for an unknown
                 fallback; and for an `institutions` that is none of the three.
+            NerModelUnavailableError: when `guards` is omitted and spaCy or its model is missing.
         """
         check_institutions(institutions)
         # A generator is read once: checked below and then kept, it left no guard to mask with.
-        guards = _guard_list(guards)
+        guards = default_guards() if guards is None else _guard_list(guards)
         for guard in guards:
             for entity_type in sorted(guard.entity_types):
                 problem = custom_type_problem(entity_type)
@@ -443,11 +461,9 @@ class Anonymizer:
             choices = " or ".join(repr(choice.value) for choice in JudgeFallback)
             raise ValueError(f"judge_fallback is {choices}, not {judge_fallback!r}")
         self.judge_fallback = JudgeFallback(judge_fallback)
-        if allowlist is not None and not hasattr(allowlist, "drop_allowed"):
-            raise TypeError("allowlist is an Allowlist: pass Allowlist([...]) with the names")
         if pseudonyms is not None and not hasattr(pseudonyms, "allocate"):
             raise TypeError("pseudonyms is a Pseudonyms: pass Pseudonyms(key), not the key")
-        self.allowlist = allowlist
+        self.allowlist = allowlist_of(allowlist)
         self.pseudonyms = pseudonyms
         self.institutions: Institutions = institutions
 
@@ -528,7 +544,7 @@ class Anonymizer:
 
     @staticmethod
     def stream_restorer(
-        mapping: dict[str, str], *, escape: Callable[[str], str] | None = None
+        mapping: Mapping[str, str], *, escape: Callable[[str], str] | None = None
     ) -> StreamRestorer:
         """Return a restorer for a streamed provider response.
 
@@ -538,7 +554,7 @@ class Anonymizer:
         check_mapping(mapping)
         return StreamRestorer(mapping, escape=escape)
 
-    def sweep(self, restored_text: str, mapping: dict[str, str]) -> SweepReport:
+    def sweep(self, restored_text: str, mapping: Mapping[str, str]) -> SweepReport:
         """Check a restored answer for invented tokens and unexpected personal data."""
         check_text(restored_text)
         check_mapping(mapping)
@@ -552,7 +568,7 @@ class Anonymizer:
         )
 
     def mask_chunks(
-        self, chunks: str | Sequence[str], mapping: dict[str, str] | None = None
+        self, chunks: str | Sequence[str], mapping: Mapping[str, str] | None = None
     ) -> MaskedChunks:
         """Mask the passages of one document with one mapping.
 
@@ -607,7 +623,7 @@ class Anonymizer:
         self,
         text: str,
         store: MappingStore,
-        mapping: dict[str, str] | None = None,
+        mapping: Mapping[str, str] | None = None,
         *,
         lookup: bool = True,
     ) -> AnonymizationResult:
@@ -629,11 +645,52 @@ class Anonymizer:
         """
         return mask_query(self, text, store, mapping, lookup=lookup)
 
+    def mask_file(
+        self, src: str | Path, dst: str | Path, mapping: Mapping[str, str] | None = None
+    ) -> AnonymizationResult:
+        """Write a masked copy of a file, in its own format, and return what masking it found.
+
+        ``anonymizer.mask_file(src, dst)`` is ``polanon.docs.mask_file(src, dst, anonymizer)``; see
+        :func:`polanon.docs.mask_file` for the formats and the errors. PDF, DOCX and XLSX files need
+        ``pip install "polanon[docs]"``.
+
+        Args:
+            src: the file to mask; its suffix tells its format.
+            dst: where to write the masked copy. It is replaced when it exists.
+            mapping: token -> original value from earlier files of the same case.
+        """
+        from polanon.docs import mask_file
+
+        return mask_file(src, dst, self, mapping)
+
+    def mask_files(
+        self,
+        paths: Iterable[str | Path],
+        out_dir: str | Path,
+        mapping: Mapping[str, str] | None = None,
+        *,
+        text_format: "TextFormat" = "txt",
+    ) -> dict[str, str]:
+        """Mask the files of one case into `out_dir`, with one mapping, and return the mapping.
+
+        ``anonymizer.mask_files(paths, out_dir)`` is ``polanon.docs.mask_files(paths, out_dir,
+        anonymizer)``; see :func:`polanon.docs.mask_files`.
+
+        Args:
+            paths: the files of the case.
+            out_dir: the directory for the masked copies, made when it does not exist.
+            mapping: token -> original value from earlier, to go on with.
+            text_format: what a PDF and a picture are written as, "txt" or "docx".
+        """
+        from polanon.docs import mask_files
+
+        return mask_files(paths, out_dir, self, mapping, text_format=text_format)
+
     def turn(
         self,
         *,
         known: Iterable[str] = (),
-        mapping: dict[str, str] | None = None,
+        mapping: Mapping[str, str] | None = None,
         unknown_blocks: UnknownBlocks = "raise",
         plain_input: bool = False,
     ) -> MaskedTurn:
@@ -655,3 +712,52 @@ class Anonymizer:
             unknown_blocks=unknown_blocks,
             plain_input=plain_input,
         )
+
+
+#: The anonymizers :func:`mask` uses, by its `with_ner`: a language model is loaded once.
+_shared: dict[bool, Anonymizer] = {}
+_shared_lock = threading.Lock()
+
+
+def mask(
+    text: str, mapping: Mapping[str, str] | None = None, *, with_ner: bool = True
+) -> AnonymizationResult:
+    """Mask one text with the default settings: ``Anonymizer().anonymize_sync(text, mapping)``.
+
+    The guards are built on the first call and kept for the next ones, so calling it for every text
+    costs no more than an :class:`Anonymizer` of your own. Build one for any other setting: other
+    types, a denylist, an allowlist, stable tokens, a judge, a turn with tools.
+
+    Args:
+        text: the text to mask.
+        mapping: token -> original value from earlier turns of the same conversation, the
+            ``result.mapping`` of the call before. It is read, never modified.
+        with_ner: read the text with the spaCy model too. False masks with the rules alone, which
+            miss most places and the names no rule can see, and needs nothing installed.
+
+    Returns:
+        The masked text, ``result.anonymized``, with ``result.mapping`` and ``result.restore``.
+
+    Raises:
+        NerModelUnavailableError: when `with_ner` is on and spaCy or the model is not installed.
+            Nothing is masked with less than was asked for without a word.
+        TypeError: for a `text` that is not a str, or a whole result in place of its mapping.
+    """
+    with_ner = bool(with_ner)
+    with _shared_lock:
+        anonymizer = _shared.get(with_ner)
+        if anonymizer is None:
+            try:
+                anonymizer = Anonymizer(default_guards(with_ner=with_ner))
+            except NerModelUnavailableError as exc:
+                advice = str(exc).split("; or call default_guards")[0]
+                raise NerModelUnavailableError(
+                    f"{advice}; or pass with_ner=False to mask with the rules alone"
+                ) from None
+            _shared[with_ner] = anonymizer
+    return anonymizer.anonymize_sync(text, mapping)
+
+
+def restore(text: str, mapping: Mapping[str, str]) -> str:
+    """Put the original values back in place of the tokens; see :meth:`Anonymizer.restore`."""
+    return Anonymizer.restore(text, mapping)

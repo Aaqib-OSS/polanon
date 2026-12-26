@@ -11,11 +11,12 @@ surname's token, ``<OSOBA_1:nazwisko:celownik>``, gives the surname alone.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Protocol
 
 from polanon._inflection import CASE_NAMES, case_of, inflected, surname
 from polanon.policy import CASED_TOKEN_PATTERN, LABEL_TO_ENTITY, SURNAME
+from polanon.types import check_mapping
 
 #: A token as an answer may hold it: ``<OSOBA_1>``, or with a case after a colon,
 #: ``<OSOBA_1:wołacz>``, or a surname's, ``<OSOBA_1:nazwisko>`` or ``<OSOBA_1:nazwisko:celownik>``.
@@ -163,7 +164,7 @@ class StreamRestorer:
     """Incrementally replaces tokens with their original values in a stream of text chunks."""
 
     def __init__(
-        self, mapping: dict[str, str], *, escape: Callable[[str], str] | None = None
+        self, mapping: Mapping[str, str], *, escape: Callable[[str], str] | None = None
     ) -> None:
         """Create a restorer for one conversation's token mapping.
 
@@ -172,10 +173,14 @@ class StreamRestorer:
         rest leaves a token cut between the two calls in both of its halves.
 
         Args:
-            mapping: token -> original value.
+            mapping: token -> original value. It is read as it grows, never copied or modified.
             escape: applied to every value put back. For a stream of JSON, such as a tool's
                 arguments, ``lambda value: json.dumps(value)[1:-1]``.
+
+        Raises:
+            TypeError: for a whole result in place of its mapping.
         """
+        check_mapping(mapping)
         self.mapping = mapping
         self.buffer = ""
         self._escape = escape

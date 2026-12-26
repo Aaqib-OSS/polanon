@@ -130,6 +130,30 @@ What the reader gets:
 | A value of your own kind | [Adding a detector](#adding-a-detector) |
 | What it does not protect | [Before you rely on it](#before-you-rely-on-it) |
 
+### One text, one call
+
+For one text with the default settings, `mask` needs no `Anonymizer`, and the result restores the
+answer itself:
+
+```python
+from polanon import mask, restore
+
+result = mask("Jan Kowalski prosi o fakturę.", with_ner=False)
+print(result.anonymized)
+# <OSOBA_1> prosi o fakturę.
+print(result.restore("Faktura dla <OSOBA_1:dopełniacz> jest gotowa."))
+# Faktura dla Jana Kowalskiego jest gotowa.
+print(restore("Dzień dobry <OSOBA_1>", result.mapping))  # the same, from a mapping you kept
+# Dzień dobry Jan Kowalski
+```
+
+`mask(text)` alone reads the text with the spaCy model too, and raises `NerModelUnavailableError`
+where it is not installed, rather than mask less without a word; `with_ner=False` uses the rules
+alone. The guards are built once and kept for the process. Pass `result.mapping` as the second
+argument with the next text of a conversation. For any other setting build an `Anonymizer`:
+without guards, `Anonymizer()` takes `default_guards()`. For type hints, `polanon` exports `Mode`,
+`Institutions` and `UnknownBlocks`, the values `mode`, `institutions` and `unknown_blocks` take.
+
 ## Why another PII library
 
 General-purpose tools are built around English. Polish data needs three things they do not do out
@@ -328,6 +352,10 @@ result.mapping  # {"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": "50810112354", ...}
 # The files of one case, with one mapping: a person keeps one token in all of them.
 mapping = mask_files(["umowa.docx", "aneks.pdf", "klienci.xlsx"], "zamaskowane", anonymizer)
 ```
+
+The anonymizer has both as methods too, with no import from `polanon.docs`:
+`anonymizer.mask_file("umowa.docx", "umowa-zamaskowana.docx")` and
+`anonymizer.mask_files(paths, "zamaskowane")`. Each takes a `mapping` to go on with next.
 
 From the command line, `--file` reads a document as text, and `--out` writes a masked copy of it
 instead; with several `--file`, `--out` is the directory for their copies, masked with one mapping.
@@ -1478,10 +1506,13 @@ A language model flags "Facebook" or "Google Ads" as an organisation, which mask
 question is about. Pass an allowlist and those detections are dropped before tokens are assigned:
 
 ```python
-from polanon import WELL_KNOWN_NAMES, Allowlist, Anonymizer, default_guards
+from polanon import WELL_KNOWN_NAMES, Anonymizer, default_guards
 
-anonymizer = Anonymizer(default_guards(), allowlist=Allowlist(WELL_KNOWN_NAMES))
+anonymizer = Anonymizer(default_guards(), allowlist=WELL_KNOWN_NAMES)
 ```
+
+Any list of names will do: `allowlist=[*WELL_KNOWN_NAMES, "Zorza"]`. An `Allowlist` made of one, as
+earlier versions asked for, works as before, and is built once when many anonymizers share it.
 
 `WELL_KNOWN_NAMES` holds platforms and office tools, public institutions and filing programs
 such as ZUS, Płatnik, NFZ and KSeF, and the models and tools an AI agent names, such as

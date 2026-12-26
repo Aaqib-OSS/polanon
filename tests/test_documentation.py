@@ -154,6 +154,15 @@ def test_the_quick_start_prints_what_it_shows(name, capfd):
     assert offline_example() == blocks(start, "text")[0]
 
 
+@READMES
+def test_the_one_call_example_prints_what_it_shows(name):
+    code = blocks(section(name, "start"), "python")[1]
+    assert "import mask, restore" in code
+    shown = [line[2:] for line in re.findall(r"^print.*\n(# .*)$", code, re.MULTILINE)]
+    assert len(shown) == 3
+    assert run(code).splitlines() == shown
+
+
 def offline_example():
     """What the offline example prints, run on its own as the README says to."""
     command = [sys.executable, str(ROOT / "examples" / "tools_offline.py")]
@@ -265,7 +274,8 @@ def result():
         (lambda: rules(enabled={"PERSONS"}), ValueError, "'PERSON' for 'PERSONS'"),
         (lambda: rules(enabled={"osoba"}), ValueError, "'PERSON' for 'osoba'"),
         (lambda: rules(judge_fallback="stop"), ValueError, "'send_stage1' or 'block'"),
-        (lambda: rules(allowlist=["ZUS"]), TypeError, "Allowlist([...])"),
+        (lambda: rules(allowlist="ZUS"), TypeError, "[name]"),
+        (lambda: rules(allowlist=7), TypeError, "Allowlist([...])"),
         (lambda: rules(pseudonyms=b"k" * 32), TypeError, "Pseudonyms(key)"),
         (lambda: Allowlist("ZUS"), TypeError, "[name]"),
         (lambda: DenylistGuard("Zorza"), TypeError, "[term]"),

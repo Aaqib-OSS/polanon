@@ -26,7 +26,7 @@ from polanon.guards.secrets import credential_kind, key_words, says_about_a_valu
 from polanon.leaks import digits_of, known_numbers
 from polanon.output_sweep import SweepReport, unknown_tokens
 from polanon.stream_restore import StreamRestorer, restored
-from polanon.types import MaskingUnavailableError, failure_of
+from polanon.types import MaskingUnavailableError, check_mapping, failure_of
 
 if TYPE_CHECKING:
     from polanon import Anonymizer
@@ -176,7 +176,8 @@ class MaskedTurn:
                 company. Leave it off when the model's own messages are sent back masked.
 
         Raises:
-            TypeError: when `known` is a single string, which would be read letter by letter.
+            TypeError: when `known` is a single string, which would be read letter by letter, and
+                for a whole result in place of its mapping.
             ValueError: when the anonymizer has a stage-2 judge, which needs an event loop, or
                 for an `unknown_blocks` that is not "raise", "drop" or "keep".
             MaskingUnavailableError: when the known values cannot be made into a guard.
@@ -184,6 +185,7 @@ class MaskedTurn:
         if isinstance(known, str):
             # The value itself stays out of the message: it is what the caller wants kept hidden.
             raise TypeError("known takes a list of values, not a single string")
+        check_mapping(mapping)
         if anonymizer.judge is not None:
             raise ValueError(
                 "a MaskedTurn masks without an event loop, so it cannot run the stage-2 judge "

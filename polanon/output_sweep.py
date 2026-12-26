@@ -8,9 +8,10 @@ blocks the answer; both are logged and shown as a hint.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass, field
 from functools import lru_cache
+from typing import cast
 
 from polanon._canonical import _is_title, base_form, canonical
 from polanon._detection import detect
@@ -18,13 +19,13 @@ from polanon._diminutives import short_forms
 from polanon._inflection import CASE_NAMES, _first_names, inflected, surname_forms
 from polanon._matching import Haystack, fold, held_type, known_value_ranges, type_of
 from polanon._view import as_read, detection_view
-from polanon.allowlist import _ATTACHED_ENDINGS, Allowlist
+from polanon.allowlist import _ATTACHED_ENDINGS, Allowlist, allowlist_of
 from polanon.guards.base import Guard
 from polanon.guards.names_pl import decline_feminine, decline_masculine
 from polanon.institutions import Institutions, without_institutions
 from polanon.leaks import known_numbers
 from polanon.stream_restore import RESTORED_TOKEN_PATTERN, within_room
-from polanon.types import Span, merge_spans
+from polanon.types import Span, check_mapping, check_text, merge_spans
 
 _TOKEN_RE = re.compile(RESTORED_TOKEN_PATTERN)
 
@@ -316,10 +317,10 @@ class SweepReport:
 
 def sweep(
     restored_text: str,
-    mapping: dict[str, str],
+    mapping: Mapping[str, str],
     guards: Iterable[Guard],
-    enabled: set[str],
-    allowlist: Allowlist | None = None,
+    enabled: Set[str],
+    allowlist: Allowlist | Iterable[str] | None = None,
     *,
     institutions: Institutions = "readable",
 ) -> SweepReport:
@@ -359,7 +360,13 @@ def sweep(
     The answer is read the way :func:`~polanon.anonymize` reads a text: a PESEL with a zero-width
     space in it is still a PESEL, and a known name spelled in capitals or with a no-break space is
     still known.
+
+    Raises:
+        TypeError: for a whole result in place of its text or its mapping.
     """
+    check_text(restored_text)
+    check_mapping(mapping)
+    allowlist = allowlist_of(allowlist)
     tokens = list(_TOKEN_RE.finditer(restored_text))
     unknown = unknown_tokens(restored_text, mapping)
     view = detection_view(restored_text)
@@ -376,7 +383,7 @@ def sweep(
     ]
     for start, end in ranges:
         covered[start:end] = b"\x01" * (end - start)
-    detected = detect(restored_text, view, enabled, list(guards))
+    detected = detect(restored_text, view, cast("set[str]", enabled), list(guards))
     if allowlist is not None:
         detected = allowlist.drop_allowed(detected, restored_text)
     detected = without_institutions(detected, restored_text, view, institutions, enabled)

@@ -289,7 +289,7 @@ class PolanonStreamRestorer:
             on_text: called with every piece ready to show, such as ``print`` with ``end=""``.
         """
         self._lookup = _LazyMapping(store)
-        self._restorer = StreamRestorer(self._lookup)  # type: ignore[arg-type]
+        self._restorer = StreamRestorer(self._lookup)
         # Tokens arrive after this is built, so the restorer cannot size what it holds back by them.
         self._restorer._max_partial = _LONGEST_TOKEN
         self.on_text = on_text

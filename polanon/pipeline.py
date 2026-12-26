@@ -340,7 +340,7 @@ def _base(token: str) -> str:
     return token if match is None else base_token(match)
 
 
-def mask_known_values(text: str, mapping: dict[str, str]) -> str:
+def mask_known_values(text: str, mapping: Mapping[str, str]) -> str:
     """Replace every occurrence of a value `mapping` already holds with that value's token.
 
     Meant for text that was masked earlier and is sent again, such as the history of a
@@ -381,7 +381,7 @@ def mask_known_values(text: str, mapping: dict[str, str]) -> str:
     return "".join(parts)
 
 
-def known_values_in(text: str, mapping: dict[str, str]) -> list[tuple[int, int, str]]:
+def known_values_in(text: str, mapping: Mapping[str, str]) -> list[tuple[int, int, str]]:
     """Return where `text` holds a value of `mapping`, as ``(start, end, token)`` in order.
 
     A part of a value and a form of a surname come with the token of the value.
@@ -441,7 +441,7 @@ def _held(mapping: Mapping[str, str]) -> list[tuple[str, str]]:
 
 
 def _values_with_parts(
-    text: str, mapping: dict[str, str]
+    text: str, mapping: Mapping[str, str]
 ) -> tuple[list[tuple[str, str]], dict[str, str], dict[str, str]]:
     """Return what hides the values of a mapping in `text`: them, their parts and the forms.
 
@@ -478,7 +478,7 @@ def _values_with_parts(
     return values, forms, opening
 
 
-def _token_of_a_part(token: str, written: str, mapping: dict[str, str]) -> str:
+def _token_of_a_part(token: str, written: str, mapping: Mapping[str, str]) -> str:
     """Return the token to write for `written`, a value of `token` or a part of that value.
 
     A person's surname alone is ``<OSOBA_1:nazwisko:celownik>``, as :class:`_TokenAllocator` writes

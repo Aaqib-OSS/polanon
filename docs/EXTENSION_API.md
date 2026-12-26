@@ -371,10 +371,27 @@ Jan Kowalski, tel. 600 100 200, prowadzi <KOD_PROJEKTU_1>, klient Zakład Wichur
 | mask more or fewer types | `Anonymizer(guards, enabled=...)`, starting from `DEFAULT_ENABLED` or from `anonymizer.enabled`, which holds your own types too |
 | read the types from a settings field | `polanon.policy.enabled_entities("pesel, OSOBA; GPS")`; it knows the built-in types only and drops any other name |
 | always mask a term | `default_guards(denylist=["Zakład Wichura"])` |
-| leave public names readable | `Anonymizer(guards, allowlist=Allowlist(["Zorza"]))`; [`WELL_KNOWN_NAMES`](../README.md#names-that-should-stay-readable) is a ready list |
+| leave public names readable | `Anonymizer(guards, allowlist=["Zorza"])`, or an `Allowlist` made once and shared; [`WELL_KNOWN_NAMES`](../README.md#names-that-should-stay-readable) is a ready list |
 | choose what courts and offices become | `Anonymizer(guards, institutions="readable_with_town")` |
 | mask every name the language model finds | `default_guards(mode="paranoid")` |
 | refuse when the judge is down | `Anonymizer(guards, judge=..., judge_fallback="block")` |
+
+### Names and types to rely on
+
+- What `polanon.__all__` lists is the public API, with the modules the README imports from:
+  `polanon.docs`, `polanon.judge`, `polanon.keyfile`, `polanon.policy`, `polanon.report`,
+  `polanon.gateway.app` and `polanon.integrations.haystack`. Import from those.
+- An argument that is only read is typed by what is read: a `mapping` is a
+  `collections.abc.Mapping[str, str]` in every call but the Haystack components', and none modifies
+  it. What comes back, `result.mapping`, is a `dict` of your own.
+- For annotations: `Mode`, `Institutions` and `UnknownBlocks` are the values of `mode=`,
+  `institutions=` and `unknown_blocks=`; `TextFormat`, in `polanon.docs`, that of `text_format=`;
+  `MappingStore` is the protocol a store of your own follows, `Guard` and `Judge` the classes to
+  subclass.
+- `Anonymizer()` has the guards of `default_guards()`. A guard of your own needs the list:
+  `Anonymizer([ProjectGuard(), *default_guards()])`.
+- The tests compare the signatures of these modules, but for the Haystack components, with those of
+  0.5.2, so a call written for it is taken still.
 
 ### What a mistake raises
 
@@ -385,6 +402,7 @@ Jan Kowalski, tel. 600 100 200, prowadzi <KOD_PROJEKTU_1>, klient Zakład Wichur
 | a span outside the text | `ValueError` naming the guard, on the text that shows it |
 | `detect` without a `return` | `TypeError` naming the guard |
 | a class or one guard in place of a list of guards | `TypeError` when the `Anonymizer` is built |
+| a whole result in place of `result.mapping` | `TypeError` that says so, from every call that takes a mapping |
 
 `anonymize` and `anonymize_sync` let an error of your guard through as it is. A turn, `mask_file`,
 `mask_chunks` and `index_chunks` raise `MaskingUnavailableError` in its place, which quotes nothing

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from typing import cast
 
 from polanon._view import as_read
 from polanon.guards.names_pl import decline_feminine, decline_masculine, fold
@@ -336,6 +337,22 @@ def _case_forms(word: str) -> set[str]:
         if word.endswith("x"):
             forms.update(_masculine_forms(word[:-1] + "ks"))
     return forms
+
+
+def allowlist_of(names: Allowlist | Iterable[str] | None) -> Allowlist | None:
+    """Return an allowlist as it is, and one made of a list of names.
+
+    Raises:
+        TypeError: for a single string, and for anything that is no list.
+    """
+    if names is None or isinstance(names, Allowlist):
+        return names
+    if hasattr(names, "drop_allowed"):  # an allowlist of the caller's own, matching its own way
+        return cast(Allowlist, names)
+    given: object = names
+    if isinstance(given, bytes) or not isinstance(given, Iterable):
+        raise TypeError("allowlist takes a list of names, or an Allowlist([...]) of them")
+    return Allowlist(names)
 
 
 class Allowlist:
