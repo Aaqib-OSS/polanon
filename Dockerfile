@@ -12,8 +12,10 @@ FROM python:3.12-slim-bookworm AS build
 WORKDIR /src
 COPY pyproject.toml README.md LICENSE MANIFEST.in ./
 COPY polanon ./polanon
-RUN pip install --no-cache-dir build \
-    && python -m build --wheel --outdir /dist
+# The tools, pinned by hash, that build the wheel PyPI gets.
+COPY .github/build-requirements.txt ./
+RUN pip install --no-cache-dir --require-hashes -r build-requirements.txt \
+    && python -m build --wheel --no-isolation --outdir /dist
 
 FROM python:3.12-slim-bookworm
 ENV PYTHONUNBUFFERED=1 \
