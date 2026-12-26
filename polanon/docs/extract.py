@@ -31,6 +31,7 @@ import io
 import itertools
 import json
 import logging
+import threading
 import zipfile
 from collections import Counter, deque
 from collections.abc import Callable, Iterable, Iterator
@@ -367,13 +368,48 @@ def _from_plain(path: Path, max_chars: int | None) -> str:
     return decode(path.read_bytes())
 
 
+class _QuietPypdf:
+    """Keeps pypdf's warnings out of the log while files are read, and only then.
+
+    pypdf warns about damaged files in its own words, and some of those quote the file: given a
+    text file named .pdf it logged the first bytes it found in place of a header. Its errors still
+    show. The level of its logger is the application's to set, so the last of the threads reading a
+    file puts it back, unless somebody has set another one meanwhile.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._reading = 0
+        self._level = logging.NOTSET
+
+    def __enter__(self) -> None:
+        pypdf = logging.getLogger("pypdf")
+        with self._lock:
+            if not self._reading:
+                self._level = pypdf.level
+                if pypdf.getEffectiveLevel() < logging.ERROR:
+                    pypdf.setLevel(logging.ERROR)
+            self._reading += 1
+
+    def __exit__(self, *_: object) -> None:
+        pypdf = logging.getLogger("pypdf")
+        with self._lock:
+            self._reading -= 1
+            if not self._reading and pypdf.level == logging.ERROR:
+                pypdf.setLevel(self._level)
+
+
+_quiet_pypdf = _QuietPypdf()
+
+
 def _from_pdf(path: Path, max_chars: int | None) -> str:
+    with _quiet_pypdf:
+        return _read_pdf(path, max_chars)
+
+
+def _read_pdf(path: Path, max_chars: int | None) -> str:
     from pypdf import PdfReader
 
-    # pypdf warns about damaged files in its own words, and some of those quote the file: given a
-    # text file named .pdf it logged the first bytes it found in place of a header. Its errors
-    # still show.
-    logging.getLogger("pypdf").setLevel(logging.ERROR)
     with path.open("rb") as handle:
         if PDF_MARKER not in handle.read(1024):
             raise UnsupportedFileError(UNREADABLE)
