@@ -74,6 +74,8 @@ RSS ze spaCy bez zmian (411 MB). Rozmowy pilnują dwie nowe pozycje w `progi_wyd
 
 **Po R56** ([56-ulepszenia-wykrywanie.md](56-ulepszenia-wykrywanie.md)): nowe reguły kosztują 1-4% czasu reguł (umowa 239 -> 245 ms, czat 6,7 -> 6,9 ms), pamięć bez zmian, `progi_wydajnosci.py` kod 0.
 
+**Po R71** ([71-naprawy-u.md](71-naprawy-u.md)): czas reguł w granicy szumu (umowa 244 -> 246 ms, czat 6,95 -> 7,01 ms), pamięć bez zmian, `import polanon` 332 -> 311 ms, `progi_wydajnosci.py` kod 0.
+
 ## 1. Najważniejsze
 
 1. **400 znaków zawiesza maskowanie (A119).** Wzorzec współrzędnych po etykiecie „GPS” cofa się wykładniczo: każde
