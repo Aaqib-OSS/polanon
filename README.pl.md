@@ -1191,15 +1191,16 @@ Etykietą jest też nazwa pola. Nazwisko, miejscowość, ulica, data urodzenia, 
 rejestracyjny, dowód osobisty albo numer z błędną cyfrą kontrolną są maskowane pod swoją nazwą w
 JSON-ie (`"lastName": "Lis"`), w kodzie i adresie URL (`krs=0000123456`), w wierszu tabeli i pod
 nagłówkiem kolumny w pliku CSV. Tak samo w XML-u i HTML-u (`<nazwisko>Lis</nazwisko>`,
-`<td>KRS</td><td>0000123456</td>`) oraz pod nazwą kolumny w SQL-u
-(`INSERT INTO k (nazwisko) VALUES ('Lis')`).
+`<td>KRS</td><td>0000123456</td>`), także gdy znacznik się nie zamyka albo tylko jego `id` mówi,
+co w nim jest, oraz pod nazwą kolumny w SQL-u (`INSERT INTO k (nazwisko) VALUES ('Lis')`), a gdy
+`INSERT` nie wymienia kolumn, są one brane z `CREATE TABLE` w tym samym tekście.
 
 Tekst skopiowany z PDF-ów, Worda albo macOS jest czytany tak, jak przeczytałby go człowiek: litery
 zapisane jako litera bazowa plus znak diakrytyczny, spacje niełamiące i półpauzy wewnątrz liczb oraz
 niewidoczne znaki o zerowej szerokości nie ukrywają wartości. Tak samo sekwencje ucieczki zapisane
 dosłownie, jak w JSON-ie i logach wypisywanych przez narzędzia agenta: nazwisko po `\n` albo z `\u015b`
-zamiast „ś” jest czytane jako nazwisko. Mapowanie przechowuje każdą wartość w postaci, w jakiej
-została zapisana za pierwszym razem.
+zamiast „ś” jest czytane jako nazwisko, podobnie jak zapisane w HTML-u z `&#347;` albo
+`&nbsp;`. Mapowanie przechowuje każdą wartość w postaci, w jakiej została zapisana za pierwszym razem.
 
 Na oznaczonych przykładowych dokumentach z repozytorium same reguły maskują w całości 93% wartości,
 a reguły z `pl_core_news_md` 99%, przy czym nic nie zostaje zamaskowane tylko w części. Trzynaście

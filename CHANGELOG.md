@@ -230,6 +230,15 @@ Both old names work as before and raise a `DeprecationWarning`.
   `<pole nazwa="nazwisko">Lis</pole>`, `<td>KRS</td><td>0000123456</td>`, `<b>Nazwisko:</b> Lis`,
   `INSERT INTO k (nazwisko) VALUES ('Lis')` and `nazwisko LIKE 'Lis%'`. So is one under an attribute
   that names it in the `customXml` of a DOCX.
+- **Rarer ways to name a value in markup and SQL are read:** a tag that never closes, `<nazwisko>Lis`; an
+  `id`, `<span id="nazwisko">Lis</span>`; tags inside a string of JSON; an `INSERT` without columns,
+  which takes them from the `CREATE TABLE` in the same text; `SELECT 'Lis' AS nazwisko`; and a surname
+  beside a first name in the cells of HTML or the rows of such an `INSERT`.
+- **An entity of HTML in a value no longer hides it:** `Wi&#347;niewska`, `601&nbsp;234&nbsp;567` and
+  `jan&#64;example.com` are masked. Restoring writes the entities back.
+- **A password of one word without a digit is masked where a sentence gives it:** "Hasło tymczasowe do
+  konta brzmi: ...", "Hasłem do panelu jest ...". In "brzmi następująco: ..." the word before the password
+  was masked with it.
 - **A password a longer sentence gives is masked:** "Hasło tymczasowe do konta brzmi: ...", "Hasło
   (tymczasowe): ...", "Password for the account is: ...".
 - **A tag beside a password is no longer taken for it.** In `<b>Hasło:</b> Zima2026!` the `</b>` was
