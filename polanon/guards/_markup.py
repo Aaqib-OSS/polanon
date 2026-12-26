@@ -52,6 +52,12 @@ NAMING_ATTRIBUTES = (
     "data-label",
     "etykieta",
 )
+#: Elements whose ``id`` may name their one text. On a section or a heading it names a part of the
+#: page: ``<section id="miasto">Aktualności``.
+_NAMED_BY_ID = frozenset({
+    "b", "bdi", "code", "data", "dd", "div", "em", "i", "input", "li", "output", "p", "span",
+    "strong", "td", "textarea", "u",
+})  # fmt: skip
 _HOLDING = ("value", "wartosc", "wartość", "val")
 #: Elements that dress a text and say nothing about it.
 _DRESSING = frozenset({
@@ -100,13 +106,21 @@ class _Element:
 
     name: str
     given: str | None
+    by_id: str | None = None
     values: list[Found] = field(default_factory=list)
+    texts: list[tuple[int, int]] = field(default_factory=list)
     text_at: int = -1
     unclosed: list[Found] = field(default_factory=list)
 
     @property
     def tag(self) -> str:
         return self.name.lower()
+
+    def named(self) -> Iterator[Found]:
+        """What the element names once it is closed: by its ``id`` only the one text it holds."""
+        yield from self.values
+        if self.by_id is not None and len(self.texts) == 1:
+            yield Named(self.by_id, *self.texts[0]), True
 
 
 @dataclass
@@ -233,6 +247,9 @@ class _Reader:
 
     def _name_by_elements(self, start: int, end: int) -> None:
         """Keep a text under the name of the element it is in until that element closes."""
+        for element in self.open:
+            if element.by_id is not None and len(element.texts) < 2:
+                element.texts.append((start, end))
         for element in reversed(self.open):
             if element.given is not None and element.tag not in _CAPTIONS:
                 element.values.append((Named(element.given, start, end), True))
@@ -265,9 +282,10 @@ class _Reader:
             for one in _ATTRIBUTE.finditer(match[_attributes_of(match)])
         }
         given = next((attributes[key] for key in NAMING_ATTRIBUTES if key in attributes), None)
+        by_id = attributes.get("id") if tag in _NAMED_BY_ID else None
         held = self._held_by_an_attribute(match)
         if held is not None and attributes.get("type", "").lower() not in _BUTTONS:
-            for key in (given, name, self.label if self.waits else None):
+            for key in (given, by_id, name, self.label if self.waits else None):
                 if key is not None:
                     yield Named(key, *held), False
         if tag in _CONTROLS:
@@ -276,7 +294,7 @@ class _Reader:
         if tag not in _VOID and not closed:
             before = self.text[max(0, match.start() - 1) : match.start()]
             names = _BEFORE_AN_UNCLOSED.search(before) is not None
-            self.open.append(_Element(name, given, text_at=match.end() if names else -1))
+            self.open.append(_Element(name, given, by_id, text_at=match.end() if names else -1))
             for element in self.open[:-_DEEPEST]:  # a log of tags of which none closes
                 yield from element.unclosed
             del self.open[:-_DEEPEST]
@@ -300,7 +318,7 @@ class _Reader:
         for depth in range(len(self.open) - 1, -1, -1):
             if self.open[depth].tag == tag:
                 for element in self.open[depth:]:
-                    yield from element.values
+                    yield from element.named()
                 del self.open[depth:]
                 return
 

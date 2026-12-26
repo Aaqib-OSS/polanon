@@ -61,3 +61,43 @@ def test_a197a_every_line_of_a_long_log_is_read():
 )
 def test_a197a_a_tag_that_names_no_value_stays(text):
     assert masked(text) == text
+
+
+# --- A197 (b): only the id names the value ---
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ('<span id="nazwisko">Żółw</span>', '<span id="nazwisko"><OSOBA_1></span>'),
+        ('<div id="lblNazwisko"><b>Żółw</b></div>', '<div id="lblNazwisko"><b><OSOBA_1></b></div>'),
+        ('<td id="krs">0000123456</td>', '<td id="krs"><KRS_1></td>'),
+        ('<span id="haslo">Zima2026!</span>', '<span id="haslo"><SEKRET_1></span>'),
+        ('<input id="nazwisko" value="Żółw">', '<input id="nazwisko" value="<OSOBA_1>">'),
+        (
+            '<input name="f1" id="nazwisko" value="Żółw">',
+            '<input name="f1" id="nazwisko" value="<OSOBA_1>">',
+        ),
+    ],
+)
+def test_a197b_an_id_names_the_one_text_of_its_element(text, expected):
+    assert masked(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '<div id="section1">Żółw</div>',
+        '<section id="miasto">Aktualności</section>',
+        '<h2 id="miasto">Aktualności</h2>',
+        '<div id="miasto"><p>Aktualności</p><p>Wydarzenia</p></div>',
+        '<span id="nazwisko-label">Rodowe</span>',
+        '<span id="nazwisko">Nazwisko</span>',
+        '<label id="miasto">Aktualności</label>',
+        '<input type="submit" id="miasto" value="Dalej">',
+        '<span id="haslo">Zapomniałem hasła</span>',
+        '<a id="miasto">Aktualności</a>',
+    ],
+)
+def test_a197b_an_id_of_a_part_of_the_page_names_nothing(text):
+    assert masked(text) == text
