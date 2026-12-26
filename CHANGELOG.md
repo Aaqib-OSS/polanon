@@ -270,6 +270,11 @@ Both old names work as before and raise a `DeprecationWarning`.
 - **An entity of HTML in a value no longer hides it:** `Wi&#347;niewska`, `601&nbsp;234&nbsp;567` and
   `jan&#64;example.com` are masked, and so are those with `&thinsp;`, `&#8239;`, `&shy;`, `&ndash;`,
   `&commat;` or `&period;`. Restoring writes the entities back.
+- **JSON and SQL written with entities are read as JSON and SQL.** `{&quot;nazwisko&quot;:&quot;Żółw&quot;}`,
+  as a page holds its data in an attribute, sent the surname and a password beside it in the clear.
+  Quotes, colons, slashes and brackets written as `&quot;`, `&#39;`, `&#58;`, `&#x2F;` or `&#40;` are
+  read now, and so is JSON in a link, `%7B%22nazwisko%22%3A...`.
+- The rows of a `COPY` in CSV or with a delimiter of its own, and of `\copy`, are read by their columns.
 - **A password with spaces in Polish quotes is masked whole:** of "Hasło: „zimowy sen”" only the first
   word was. In quotes a password of plain words is masked after a longer sentence too.
 - **A password of one word without a digit is masked where a sentence gives it:** "Hasło tymczasowe do

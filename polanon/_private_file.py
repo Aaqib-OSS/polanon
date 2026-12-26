@@ -69,10 +69,11 @@ def write_whole(path: str | os.PathLike[str], data: bytes) -> None:
 
     The bytes go to a new file beside `path` first, created for its owner alone, and that file
     then takes the place of `path`: a crash or a full disk leaves either the old file or the new
-    one, never half of either.
+    one, never half of either. Its name is short, whatever that of `path`: with a few characters
+    added, a name as long as the disk takes is one it refuses.
     """
     path = Path(path)
-    descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    descriptor, temporary = tempfile.mkstemp(prefix=".polanon.", dir=path.parent)
     try:
         with open(descriptor, "wb") as handle:
             handle.write(data)

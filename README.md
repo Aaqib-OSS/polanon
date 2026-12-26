@@ -1172,7 +1172,8 @@ Text copied from PDFs, Word or macOS is read as a person would read it: letters 
 letter plus an accent, no-break spaces and en dashes inside numbers, and invisible zero-width
 characters do not hide a value. Neither do escapes written out, as an agent's tools print JSON
 and logs: a name after `\n`, or with `\u015b` for "ś", is read as the name, and so is one with
-`&#347;` or `&nbsp;` in it, as HTML writes them. The mapping keeps
+`&#347;` or `&nbsp;` in it, as HTML writes them. JSON in an attribute of a page,
+`{&quot;nazwisko&quot;:&quot;Lis&quot;}`, is read as JSON. The mapping keeps
 each value as it was first written.
 
 On the annotated sample documents in the repository, the rules alone fully mask 93% of the

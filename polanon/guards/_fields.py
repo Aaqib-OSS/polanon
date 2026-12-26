@@ -137,9 +137,11 @@ _WHOLE_NAME = re.compile(_FULL_NAME)
 #: What stands in such a field where nobody's name does.
 _NOT_A_SURNAME = frozenset(
     _words("""
-    boolean brak char column dotyczy empty example false field integer missing mr mrs n nie nieznane
-    nieznany nil none null number object optional pan pani podaj pole prosze przyklad required
-    string str tak test text true undefined unknown uzupelnij varchar wpisz wymagane
+    anuluj boolean brak char column dalej dodaj dotyczy dowolna dowolne dowolny edytuj empty example
+    false field integer kontakt missing mr mrs n nie nieznane nieznany nil none null number object
+    optional pan pani podaj pokaz pole prosze przyklad required rozwin string str szukaj tak test
+    text true undefined unknown usun uzupelnij varchar wpisz wroc wstecz wybierz wyczysc wymagane
+    zamknij zapisz zmien
     """)
 )
 

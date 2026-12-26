@@ -47,18 +47,24 @@ _ESCAPED = {"n": "\n", "r": "\r", "t": "\t", '"': '"', "/": "/"}
 #: "&#64;" for "@" to hide an address from robots, "&nbsp;" between the groups of a number. What
 #: else is written so, "&amp;" or "&#38;", is read as it stands: decoded, "&lt;" would open a tag.
 _ENTITY = re.compile(
-    r"&(?:nbsp|ensp|emsp|thinsp|shy|ndash|hyphen|commat|period|plus|lowbar|#\d{2,6}|#[xX][0-9a-fA-F]{2,5}|(?:AE|ae|OE|oe|sz)lig"
+    r"&(?:nbsp|ensp|emsp|emsp1[34]|thinsp|numsp|puncsp|hairsp|NonBreakingSpace|ZeroWidthSpace|NoBreak"
+    r"|zwn?j|shy|ndash|hyphen|dash|commat|period|plus|lowbar|quot|apos|colon|sol|lpar|rpar"
+    r"|#\d{2,6}|#[xX][0-9a-fA-F]{2,5}|(?:AE|ae|OE|oe|sz)lig"
     r"|[A-Za-z](?:acute|breve|caron|cedil|circ|dblac|dot|grave|macr|ogon|ring|slash|strok|tilde|uml))"
     r";"
 )
 #: What such an entity may stand for besides a letter or a digit: signs of an address or a number.
 _SIGNS = frozenset("@.-+_ " + _SPACES + DASHES) | INVISIBLE
+#: An entity may also stand for the signs around a value. JSON in an attribute of a page is written
+#: ``{&quot;nazwisko&quot;:&quot;Żółw&quot;}``, SQL in one ``(&#39;Żółw&#39;)``, and some programs
+#: write every slash as "&#x2F;": no rule read a label, a quote or a date there.
+_SIGNS_OF_AN_ENTITY = _SIGNS | frozenset("\"':/()")
 #: A byte as an address in a link writes it, "jan.kowalski%40firma.example", "Pawe%C5%82", and as
 #: a program prints a string of bytes, "Pawe\\xb3".
 _BYTE = re.compile(r"%([0-9a-fA-F]{2})|(?<!\\)\\+x([0-9a-fA-F]{2})")
-#: What a byte of a link may stand for besides a letter: signs of an address, and what parts the
-#: fields of a link. A letter or a digit of ASCII is never written so.
-_SIGNS_OF_A_LINK = frozenset("@.-+_ :/=&?,;")
+#: What a byte of a link may stand for besides a letter: signs of an address, what parts the fields
+#: of a link, and the marks of JSON sent in one. A letter or a digit of ASCII is never written so.
+_SIGNS_OF_A_LINK = frozenset("@.-+_ :/=&?,;\"'{}[]")
 #: The encodings a lone byte of a Polish text is in: ISO 8859-2 first, then Windows-1250, which
 #: writes "ą", "ś" and "ź" with other bytes.
 _POLISH_LETTERS = frozenset("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ")
@@ -299,7 +305,7 @@ def _read_at(text: str, index: int) -> tuple[str, int]:
         written = unescape(entity[0])
         if written == _ZERO_WIDTH_SPACE and _between_words(text, index, entity.end()):
             return " ", entity.end()
-        if written.isalnum() or written in _SIGNS:
+        if written.isalnum() or written in _SIGNS_OF_AN_ENTITY:
             return read_cluster(written), entity.end()
     end = index + 1
     while end < len(text) and unicodedata.combining(text[end]):

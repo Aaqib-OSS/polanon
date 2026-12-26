@@ -33,7 +33,7 @@ _SPACE = re.compile(r"\s++|&nbsp;|&#160;")
 _SPACE_ENTITIES = ("&nbsp;", "&#160;")  # of one length
 #: What may stand right before a tag that never closes and still names the text after it. Glued to a
 #: word it is code, ``List<Nazwisko>``, and in ``<user>:<password>@host`` a place to fill in.
-_BEFORE_AN_UNCLOSED = re.compile(r"(?:^|[\s>\"';(\[„“])\Z")
+_BEFORE_AN_UNCLOSED = re.compile(r"(?:^|[\s>\"';(\[„“”«»])\Z")
 #: The text such a tag names: right after it and up to the end of its line. After a space it is as
 #: often the sentence around a place to fill in, "Panie <nazwisko> Dziękujemy".
 _AFTER_AN_UNCLOSED = re.compile(r"[^\s@:/.,;|)\]}<>=\"'\\-][^\r\n]*")
@@ -66,9 +66,9 @@ _OF_A_PAGE = frozenset({
 #: Elements whose ``id`` may name their one text. On a section or a heading it names a part of the
 #: page: ``<section id="miasto">Aktualności``.
 _NAMED_BY_ID = frozenset({
-    "address", "b", "bdi", "bdo", "big", "code", "data", "dd", "div", "em", "font", "i", "input",
-    "kbd", "li", "mark", "output", "p", "pre", "samp", "small", "span", "strong", "td", "textarea",
-    "u", "var",
+    "address", "b", "bdi", "bdo", "big", "cite", "code", "data", "dd", "div", "em", "font",
+    "i", "input", "kbd", "li", "mark", "output", "p", "pre", "samp", "small", "span", "strong",
+    "td", "textarea", "u", "var",
 })  # fmt: skip
 _HOLDING = ("value", "wartosc", "wartość", "val")
 #: Elements that dress a text and say nothing about it.
@@ -346,7 +346,7 @@ class _Reader:
         if line is None or element is None:
             return
         first, last = _trimmed(
-            self.text, line.start(), line.start() + len(line[0].rstrip(";, \t)]”“\"'"))
+            self.text, line.start(), line.start() + len(line[0].rstrip(";, \t)]”“»«\"'"))
         )
         if last - first > _LONGEST_VALUE:
             return

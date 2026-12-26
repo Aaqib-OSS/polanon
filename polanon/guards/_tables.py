@@ -57,7 +57,7 @@ _INSERT = re.compile(
 _SELECTED = r"SELECT\s{1,20}(?:(?:DISTINCT|ALL)\s{1,20})?"
 _INSERT_SELECT = re.compile(
     r"(?i)\b(?:INTO|INSERT(?!\s{1,20}INTO\b))\s{1,20}[^();]{1,200}\((?P<columns>[^()]{1,4000})\)"
-    rf"{_GAP}(?={_SELECTED})"
+    rf"{_GAP}(?:\({_GAP})?(?={_SELECTED})"
 )
 _NEXT_SELECT = re.compile(rf"(?i){_GAP}{_SELECTED}")
 _UNION = re.compile(rf"(?i){_GAP}UNION(?:\s{{1,20}}ALL)?(?={_GAP}{_SELECTED})")
@@ -110,9 +110,12 @@ _VALUE_FIRST = re.compile(r"'(?:::\w{1,30})?\s{0,9}(?:<>|!=|=)")
 #: The columns of a table in a dump of PostgreSQL. Its rows follow, one in a line with tabs between
 #: the values, up to a line of ``\.``.
 _COPY = re.compile(
-    r"(?im)^[ \t]{0,9}COPY\s{1,9}[^();\n]{1,200}\((?P<columns>[^()\n]{1,4000})\)"
-    r"\s{1,9}FROM\s{1,9}STDIN\b[^\n]{0,200}\n"
+    r"(?im)^[ \t]{0,9}\\?COPY\s{1,9}[^();\n]{1,200}\((?P<columns>[^()\n]{1,4000})\)"
+    r"\s{1,9}FROM\s{1,9}STDIN\b(?P<options>[^\n]{0,200})\n"
 )
+#: What is between the values of a COPY that names it, and that its rows are CSV, with commas.
+_DELIMITER = re.compile(r"(?i)\bDELIMITERS?\s{1,9}(?:AS\s{1,9})?[eE]?'(?P<sign>[^'\n\\])'")
+_AS_CSV = re.compile(r"(?i)\bCSV\b")
 #: A value a query gives a name of its own: ``SELECT 'Żółw' AS nazwisko``, ``123456 AS krs``. It may
 #: stand in brackets or in a CAST; what another function makes of its argument is not read.
 _ALIASED = re.compile(
@@ -239,21 +242,46 @@ def _any_of(text: str) -> Iterator[Named]:
 
 def _copied(text: str) -> Iterator[Named]:
     """Yield the values of ``COPY k (id, nazwisko) FROM stdin;`` with their columns."""
+    position = 0
     for match in _COPY.finditer(text):
+        if match.start() < position:
+            continue  # a row of the one before: read again from each, the rest took a square
         columns = match["columns"].split(",")
+        names = [column.strip().strip('"') for column in columns]
+        in_quotes = _AS_CSV.search(match["options"]) is not None
+        named = _DELIMITER.search(match["options"])
+        sign = named["sign"] if named is not None else "," if in_quotes else "\t"
         position = match.end()
         while position < len(text):
             end = text.find("\n", position)
             end = len(text) if end < 0 else end
             line = text[position:end].rstrip("\r")
-            cells = line.split("\t")
+            cells = _cells_of_a_copy(line, sign, in_quotes=in_quotes)
             if line == "\\." or len(cells) != len(columns):
                 break
-            for column, cell in zip(columns, cells, strict=True):
-                if cell and cell != "\\N":
-                    yield Named(column.strip(), position, position + len(cell))
-                position += len(cell) + 1
+            if [cell.strip('"') for cell in cells] != names:  # the headings CSV may start with
+                for column, cell in zip(names, cells, strict=True):
+                    quoted = in_quotes and len(cell) > 1 and cell[0] == cell[-1] == '"'
+                    if len(cell) > 2 * quoted and cell != "\\N":
+                        yield Named(column, position + quoted, position + len(cell) - quoted)
+                    position += len(cell) + 1
             position = end + 1
+
+
+def _cells_of_a_copy(line: str, sign: str, *, in_quotes: bool) -> list[str]:
+    """Cut a row at each `sign`; in CSV one inside quotes is a part of the value."""
+    pieces = line.split(sign)
+    if not in_quotes or '"' not in line:
+        return pieces
+    cells: list[str] = []
+    is_open = False
+    for piece in pieces:
+        if is_open:
+            cells[-1] += sign + piece
+        else:
+            cells.append(piece)
+        is_open ^= piece.count('"') % 2 == 1
+    return cells
 
 
 def rows_without_names(text: str) -> Iterator[Table]:
@@ -385,7 +413,7 @@ def tables(text: str) -> Iterator[Table]:
 #: What dresses a cell and is no part of its value: a bullet or a number before the first one of a
 #: row, the marks of bold, italics and code around it, and titles before a name.
 _DRESSED = re.compile(
-    r"(?:(?:[-*+\u2022\u2013]|\d{1,3}[.)])[ \t]+)?(?P<marks>[*_`]{0,3})"
+    r"(?:(?:[-*+\u2022\u2013]|\d{1,3}[.)])[ \t]+)?(?P<marks>[*_`~]{0,3})"
     r"(?:(?i:dr|hab|in\u017c|inz|lek|mgr|prof|pani?)\b\.?[ \t]+){0,4}"
     r"(?P<value>[^\W\d_][^|;\t\n]*?)(?P=marks)"
 )

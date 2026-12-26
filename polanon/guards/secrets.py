@@ -85,7 +85,7 @@ _TAG = r"(?:</[A-Za-z][\w:.-]{{0,60}}[ \t]{{0,9}}>|<br[ \t]{{0,9}}/?>)"
 #: repeat went out in clear.
 _VALUE = (
     r"(?:\"(?P<dq>[^\"\n]{{1,200}})\"|'(?P<sq>[^'\n]{{1,200}})'"
-    r"|[„“«»](?P<pq>[^\"„“”«»\n]{{1,200}})[\"“”«»]"
+    r"|[„“”«»](?P<pq>[^\"„“”«»\n]{{1,200}})[\"“”«»]"
     rf"|[\"']?(?P<bare>(?:(?!{_TAG})[^\s\"'{{stop}}]){{{{{{shortest}},}}}}?)[.,;)\]]?"
     rf"(?:(?={_TAG})|(?![^\s\"'{{stop}}])))"
 )
@@ -184,6 +184,7 @@ _WORDS_SAID = re.compile(
 _OF_AN_ACCOUNT = re.compile(
     r"(?i)(?<!\w)(?:kont(?:o|a|em)|panel[ua]?|poczt[ayę]|skrzynk[iaę]|system[ua]?|serwer[ua]?|sieci|wi-?fi"
     r"|router[a]?|komputera|laptopa|tabletu|telefonu|drukarki|kamery|sejfu|alarmu"
+    r"|skanera|domofonu|modemu|rejestratora|chmury|konsoli"
     r"|aplikacji|portalu|serwisu|platformy|sklepu|bazy|vpn"
     r"|crm|erp|ftp|ssh|bios|intranetu|banku|dysku|pliku|archiwum|logowania|u[żz]ytkowni(?:ka|czki)"
     r"|administratora|admina|klient(?:a|ki)|pracownika|go[śs]cia|dost[ęe]pu"

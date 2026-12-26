@@ -411,7 +411,8 @@ _OF_THE_READER = frozenset(
     _words(
         """
         paczka przesylka faktura umowa polisa karta wizyta rezerwacja sprawa zgoda skarga oferta
-        reklamacja platnosc subskrypcja aplikacja prosba decyzja opinia wiadomosc
+        reklamacja platnosc subskrypcja aplikacja prosba decyzja opinia wiadomosc zamowienie
+        zgloszenie konto haslo
         """
     )
 )
@@ -1842,7 +1843,7 @@ def _around_first_name(
 
 
 #: What stands around a first name that fills a cell. A comma with a space after it is prose.
-_CELL_AFTER = re.compile(r"[\"']?[*_`]{0,3}(?: *[|;\t]|,(?! ))|'\s{0,9}[,)]|\s{0,99}(?:<|&lt;)")
+_CELL_AFTER = re.compile(r"[\"']?[*_`~]{0,3}(?: *[|;\t]|,(?! ))|'\s{0,9}[,)]|\s{0,99}(?:<|&lt;)")
 _CELL_BEFORE = re.compile(r"(?:[|;\t] *|,)[\"']?$|(?:>|&gt;)\s*$")
 
 

@@ -353,7 +353,7 @@ _SHORT_HOUSE = (
 #: osób". "m." and "os." are left out, as "30-001 m. Kraków" and "30-001 os. Kolorowe" are written.
 _NOT_A_RANGE = (
     r"(?![ \t]*(?:(?:sztuk[ai]?|szt|os[óo]b\w*|uczestnik\w*|go[śs]ci|pracownik\w*|z[łl]|z[łl]ot\w+"
-    r"|PLN|EUR|USD|GBP|CHF|euro|tys|mln|km|cm|mm|kg|MB|GB|TB|kB|KB|ms|lat|dni|godzin\w*|minut\w*"
+    r"|PLN|EUR|USD|GBP|CHF|euro|tys|mln|km|cm|mm|nm|kg|ml|MB|GB|TB|kB|KB|ms|[khM]Pa|bar|kW|[kMG]?Hz|mA|lat|dni|godzin\w*|minut\w*"
     r"|stron\w*|s[łl][óo]w|znak[óo]w|wierszy|punkt[óo]w|pkt|razy)(?!\w)|%))"
 )
 
@@ -636,7 +636,7 @@ _BIRTH_DATE_VALUE = (
     rf"{_DATE_VALUE}|\d{{1,2}}\s+(?i:{_MONTHS})\s+\d{{4}}"
     r"|\d{1,2}\.\s?\d{1,2}\.\s?(?:19|20)\d\d"
     rf"|\d{{1,2}}(?:-?go|\.)\s+(?i:{_MONTHS})\s+\d{{4}}"
-    rf"|\d{{1,2}}[. ]\s?{_ROMAN_MONTH}[. ]\s?\d{{4}}"
+    rf"|\d{{1,2}}[. ]\s?{_ROMAN_MONTH}[. ]\s?(?:\d{{4}}|{_SHORT_YEAR})"
     r"|(?:19|20)\d\d[./-]\d{1,2}[./-]\d{1,2}"
     r"|(?:0?[1-9]|[12]\d|3[01])(?P<between>[.\-/])(?:0?[1-9]|1[0-2])(?P=between)\d{2}"
     rf"|\d{{1,2}}\s+(?i:{_MONTHS})\s+{_SHORT_YEAR}"
@@ -826,7 +826,7 @@ _PESEL_LABEL = re.compile(
 #: A KRS number after its label, with its leading zeros or without: "KRS nr 123456".
 LABELLED_KRS = re.compile(
     r"(?i)\bKRS(?:\s*(?:pod\s+)?(?:nr|numer\w*|no|number)\.?|\s+to"
-    r"|(?:\s+[a-ząćęłńóśźż]{3,20}){1,2}(?=\s*:))?[\s:#-]*"
+    r"|(?:\s+[a-ząćęłńóśźż]{3,20}){1,2}(?=\s*:))?[\s:=#-]*"
     r"(?P<value>\d{5,10})\b"
 )
 #: Words that end right before a KRS number: "KRS", "KRS nr", "wpisana do KRS pod numerem".
