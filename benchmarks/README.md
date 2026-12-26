@@ -192,6 +192,20 @@ scoring a few invented numbers in it were changed, because one stood inside anot
 invoices and orders were taken out of the values. Of the 38 it still misses without a model, 31 are names
 of people and towns in sentences.
 
+## Numbers in a sentence and uneven tables
+
+[`samples/labels/`](samples/labels/) holds three: numbers after "ma numer", "(nr ...)" and "kod klienta:",
+several after one label, digits in uneven groups, and tables whose rows are longer or shorter than their
+headings. One of the three holds nothing to mask. The author of the rules wrote them, so they are a
+regression check and no measure of what other texts give.
+
+| Set | Configuration | Before: masked, partial, extra | Now: masked, partial, extra |
+|---|---|---:|---:|
+| `labels`, 2 documents, 52 values | no model | 10, 2, 0 | **52, 0, 0** |
+| | `pl_core_news_md` | 14, 3, 1 | **52, 0, 1** |
+| `labels_plain`, 1 document, nothing to mask | no model | 0, 0, 0 | 0, 0, 0 |
+| | `pl_core_news_md` | 0, 0, 1 | 0, 0, 1 |
+
 ## An AI agent's calls
 
 The documents above are what a person writes. An AI agent sends something else, and

@@ -209,6 +209,12 @@ Both old names work as before and raise a `DeprecationWarning`.
   pharmacist's PWZ as `DOCUMENT_NUMBER`; driving licences and land registers in groups, in the old form
   and in lists; contracts after a date, "umowa z dnia 3 maja 2026 r. nr ...". Under their keys too,
   `nr_szkody`, `nr_legitymacji`, `nr_pwz`, `kennzeichen`.
+- **Numbers of customers and contracts as a sentence says them:** "Moja umowa ma numer ...",
+  "Klient (nr ...)", "kod klienta: ...", "customer code: ...", a contract for telecommunications,
+  energy or building works, every number of "umowy nr ... oraz ...", and digits in uneven groups,
+  "12345 678", which were masked in part. `kod_klienta` and `nr_ubezpieczenia` are read as keys too.
+- **A row of a table longer or shorter than its headings is read,** so a ";" at the end of a line no
+  longer leaves its surname and town in clear. "Żółw, jun." in a field for a surname is masked.
 - **Registration plates of other countries,** and a plate beside a car or in a list. A capital word and
   digits right after "auto" is now read as a plate, "auto TAK 12345" too.
 - A street whose number is a word or that has none, "ul. Lipowa dwanaście", "Dorfstraße, 17291

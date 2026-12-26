@@ -31,6 +31,8 @@ same for papers of identity, addresses abroad and the paperwork of companies. ``
 professions, cards, meters and contracts, and what other countries number people and companies by.
 ``papers``, ``papers_blind``, by another author, and ``papers_plain`` hold claims, plates, licences,
 student cards, land registers and streets without a number, beside versions and invoices.
+``labels`` holds numbers after a label in a sentence and tables with rows longer or shorter than
+their headings, and ``labels_plain`` what only reads like them.
 ``keys`` holds customers and contracts under the names of their fields, and ``keys_plain`` what a
 program numbers.
 They are kept apart so that the numbers published for the first thirteen documents, Presidio's too,
