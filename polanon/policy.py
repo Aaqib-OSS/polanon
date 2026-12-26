@@ -88,6 +88,11 @@ LABEL_TO_ENTITY: dict[str, str] = {label: entity for entity, label in ENTITY_TYP
 
 def token_for(entity_type: str, n: int) -> str:
     """Return the nth token for an entity type, e.g. ``token_for("PERSON", 1) == "<OSOBA_1>"``."""
+    if not isinstance(entity_type, str) or not isinstance(n, int):
+        raise TypeError(
+            "token_for takes an entity type and a number, such as token_for('PERSON', 1), not "
+            f"{type(entity_type).__name__} and {type(n).__name__}"
+        )
     return f"<{ENTITY_TYPES.get(entity_type, entity_type)}_{n}>"
 
 
@@ -99,6 +104,8 @@ def entity_type_for_token(token: str) -> str:
     restoring reads them. A word after the colon that names no case makes the string no token:
     ``<OSOBA_1:Kowalski>`` is text.
     """
+    if not isinstance(token, str):
+        raise TypeError(f"a token is a str, such as '<OSOBA_1>', not {type(token).__name__}")
     match = re.fullmatch(CASED_TOKEN_PATTERN, token)
     if match is None:
         return "UNKNOWN"
@@ -154,8 +161,11 @@ def entity_type_named(name: str) -> str:
     ``"COORDINATES"``, as the command line's ``--skip`` takes them.
 
     Raises:
+        TypeError: for a name that is not a str.
         ValueError: for a name that is neither, with every name that is.
     """
+    if not isinstance(name, str):
+        raise TypeError(f"an entity type is named by a str, not {type(name).__name__}")
     wanted = name.strip().upper()
     entity = wanted if wanted in ENTITY_TYPES else LABEL_TO_ENTITY.get(wanted)
     if entity is None:

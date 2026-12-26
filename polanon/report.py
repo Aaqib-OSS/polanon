@@ -29,12 +29,11 @@ import re
 from collections import Counter
 from collections.abc import Iterator, Mapping
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
 
 from polanon._matching import held_type
 from polanon._private_file import write_private
 from polanon.stream_restore import RESTORED_TOKEN_PATTERN, restoring_key
-from polanon.types import AnonymizationResult
+from polanon.types import AnonymizationResult, as_path, check_flag, check_text
 
 #: A token as restoring reads one in a text, with a case or a surname's word after it.
 _TOKEN_RE = re.compile(RESTORED_TOKEN_PATTERN)
@@ -95,6 +94,7 @@ class ReplacementReport:
         Args:
             originals: False leaves the column of the originals out.
         """
+        check_flag("originals", originals)
         buffer = io.StringIO()
         writer = csv.writer(buffer, lineterminator="\n")
         writer.writerow(_fields(originals))
@@ -112,6 +112,7 @@ class ReplacementReport:
         Args:
             originals: False leaves the key ``original`` out.
         """
+        check_flag("originals", originals)
         return json.dumps(list(self._written(originals)), ensure_ascii=False, indent=2)
 
     def save(self, path: str | os.PathLike[str], *, originals: bool = True) -> None:
@@ -127,7 +128,7 @@ class ReplacementReport:
         Raises:
             OSError: when the file cannot be written.
         """
-        if Path(path).suffix.lower() == ".json":
+        if as_path("path", path).suffix.lower() == ".json":
             write_private(path, self.to_json(originals=originals) + "\n")
         else:
             write_private(path, self.to_csv(originals=originals), encoding="utf-8-sig")
@@ -178,6 +179,8 @@ def replacement_report(
             "replacement_report takes an AnonymizationResult or a mapping, "
             f"not {type(result_or_mapping).__name__}"
         )
+    if masked_text is not None:
+        check_text(masked_text)
     counts = None if masked_text is None else _token_counts(masked_text, mapping)
     rows = []
     for token, original in mapping.items():

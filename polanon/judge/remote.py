@@ -10,7 +10,7 @@ import logging
 
 import httpx
 
-from polanon.judge.base import Judge, JudgeError, JudgeFinding
+from polanon.judge.base import Judge, JudgeError, JudgeFinding, check_settings
 from polanon.judge.parsing import failed, parse_findings, reply_content
 from polanon.judge.prompt import JUDGE_SYSTEM_PROMPT, build_user_prompt
 
@@ -35,6 +35,7 @@ class RemoteJudge(Judge):
         The key is stripped: one read from a file or a Docker secret ends in a newline, which made
         every request fail with an error message that quoted the whole key.
         """
+        check_settings(base_url=base_url, api_key=api_key, model=model)
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key.strip()
         self.model = model

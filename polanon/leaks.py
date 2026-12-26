@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 from collections import deque
-from collections.abc import Iterator, Mapping, Set
+from collections.abc import Callable, Iterator, Mapping, Set
 from typing import Any
 
 from polanon._json import RepeatedKeys, json_container
@@ -18,7 +18,7 @@ from polanon._matching import SHORT_NUMBER, type_of
 from polanon.guards._fields import kind_of
 from polanon.guards.names_pl import reads_as_a_name
 from polanon.pipeline import known_values_in, tokens_of_whole_values_in
-from polanon.types import MaskingUnavailableError, check_mapping
+from polanon.types import MaskingUnavailableError, check_function, check_mapping
 
 #: Fields whose value names something in the API or in code rather than saying anything: an id, a
 #: type, a role, a model, a tool's name, the parameters a tool requires. The masking leaves them
@@ -96,7 +96,9 @@ def digits_of(number: float) -> str | None:
         ) from None
 
 
-def leaked_tokens(payload: Any, mapping: Mapping[str, str]) -> list[str]:
+def leaked_tokens(
+    payload: Any, mapping: Mapping[str, str], *, default: Callable[[Any], Any] | None = None
+) -> list[str]:
     """Return the tokens whose original value would still go out in `payload`.
 
     The last check before a call leaves the machine, independent of how the payload was masked:
@@ -114,12 +116,16 @@ def leaked_tokens(payload: Any, mapping: Mapping[str, str]) -> list[str]:
     reads as a first name or a surname, ``{"name": "Kowalski"}``, is searched all the same.
 
     Bytes are read as text, and sets as lists. An object of a JSON text with a key written twice
-    has both values searched. An object of any other type, such as a date, is not read: convert it
-    first, as it will be sent.
+    has both values searched. An object of any other type, a date, a `Decimal` or a client's own
+    message class, goes through `default` first, as in :meth:`MaskedTurn.mask_data`, and is refused
+    without one: an empty list would say that nothing leaks from what nobody read.
 
     Args:
         payload: what is about to be sent: a text, or a JSON-like value such as a request body.
-        mapping: token -> original value, the whole mapping the payload was masked with.
+        mapping: token -> original value, the whole mapping the payload was masked with. With
+            none in it there is nothing to look for, and the payload is not read.
+        default: turns an object that is not JSON-like into one, such as ``str`` for dates: the
+            function the payload is written as JSON with.
 
     Returns:
         The leaked tokens, sorted; an empty list when nothing leaks. A part of a value left on its
@@ -130,18 +136,22 @@ def leaked_tokens(payload: Any, mapping: Mapping[str, str]) -> list[str]:
     Raises:
         MaskingUnavailableError: for a payload nested too deeply to be read, or with a number too
             long to be, which nothing checked.
-        TypeError: for a `mapping` that is not one of texts, such as a whole result in its place.
+        TypeError: for a `mapping` that is not one of texts, such as a whole result in its place,
+            and for an object that is not JSON-like when no `default` is given.
     """
     check_mapping(mapping, required=True)
+    check_function("default", default, "str")
     try:
-        return _leaked(payload, mapping)
+        return _leaked(payload, mapping, default)
     except RecursionError:
         raise MaskingUnavailableError(
             "the payload is nested too deeply to be checked, so it may not be sent: flatten it"
         ) from None
 
 
-def _leaked(payload: Any, mapping: Mapping[str, str]) -> list[str]:
+def _leaked(
+    payload: Any, mapping: Mapping[str, str], default: Callable[[Any], Any] | None
+) -> list[str]:
     values = {token: value for token, value in mapping.items() if value != token}
     if not values:
         return []
@@ -151,7 +161,7 @@ def _leaked(payload: Any, mapping: Mapping[str, str]) -> list[str]:
     standing = {token: value for token, value in mapping.items() if value == token}
     leaked: set[str] = set()
     numbers = known_numbers(values)
-    for held in _read(payload):
+    for held in _read(payload, None, default):
         if not isinstance(held, str):
             digits = digits_of(held)
             if digits in numbers:
@@ -164,7 +174,7 @@ def _leaked(payload: Any, mapping: Mapping[str, str]) -> list[str]:
     return sorted(leaked)
 
 
-def _read(value: Any, field: Any = None) -> Iterator[str | float]:
+def _read(value: Any, field: Any, default: Callable[[Any], Any] | None) -> Iterator[str | float]:
     """Every text and number of a JSON-like value the last check reads; see `leaked_tokens`.
 
     A text and bytes that hold JSON are read value by value, those under a key written twice too:
@@ -185,18 +195,29 @@ def _read(value: Any, field: Any = None) -> Iterator[str | float]:
             if _SHORT_KRS.fullmatch(value) and _names_a_krs(field):
                 yield f"KRS {value.strip()}"
         else:
-            yield from _read(parsed)
+            yield from _read(parsed, None, default)
     elif isinstance(value, Mapping):
         pairs = value.pairs if isinstance(value, RepeatedKeys) else value.items()
         for key, item in pairs:
             if isinstance(key, str) and not _CODE_NAME.fullmatch(key):
                 yield key
-            yield from _read(item, key)
+            yield from _read(item, key, default)
     elif isinstance(value, list | tuple | deque | Set):
         for item in value:
-            yield from _read(item, field)
+            yield from _read(item, field, default)
     elif isinstance(value, int | float):
         yield value
+    elif value is not None:
+        kind = type(value).__name__
+        if default is None:
+            raise TypeError(
+                f"leaked_tokens cannot read a {kind}, so it cannot tell whether a value leaks in "
+                "it: pass what will be sent, or default=str"
+            )
+        converted = default(value)
+        if converted is value:
+            raise TypeError(f"default returned the {kind} it was given")
+        yield from _read(converted, field, default)
 
 
 #: A KRS number of 5 to 9 digits, without the zeros it starts with.

@@ -6,6 +6,7 @@ cannot label a token before it is ever run.
 
 from __future__ import annotations
 
+import difflib
 import inspect
 import re
 from collections.abc import Iterable
@@ -16,7 +17,7 @@ from polanon._quotes import without_quotes
 from polanon._view import View
 from polanon.guards._first_look import shared_reading
 from polanon.guards.base import Guard
-from polanon.policy import ENTITY_TYPES
+from polanon.policy import ENTITY_TYPES, LABEL_TO_ENTITY
 from polanon.types import Span, raised_in
 
 #: What a custom entity type may be called. It becomes the label inside its tokens, and
@@ -137,3 +138,74 @@ def custom_type_problem(entity_type: str) -> str | None:
             "read as that type. Name it differently, such as 'EMPLOYEE_ID'."
         )
     return None
+
+
+def guard_list(guards: object) -> list[Guard]:
+    """The guards as a list, or a TypeError that names the slip: a function, one guard, a class."""
+    if not isinstance(guards, Iterable):
+        name = getattr(guards, "__name__", None)
+        if name is not None:
+            raise TypeError(f"guards takes a list of guards, not {name}: call it, {name}()")
+        raise TypeError(f"guards takes a list of guards: pass [{type(guards).__name__}(...)]")
+    listed = list(guards)
+    for guard in listed:
+        if isinstance(guard, type):
+            raise TypeError(f"guards takes instances: pass {guard.__name__}(), not the class")
+        if not hasattr(guard, "detect"):
+            raise TypeError(
+                f"guards takes a list of guards, not of {type(guard).__name__}: start from "
+                "default_guards(), and see polanon.Guard for one of your own"
+            )
+    return listed
+
+
+def entity_types(enabled: object, declared: frozenset[str]) -> set[str]:
+    """Return the entity types to look for as a set, once each of them is known to exist.
+
+    Args:
+        enabled: what the caller gave as `enabled`.
+        declared: the custom types the guards declare.
+
+    Raises:
+        TypeError: for anything but a list or a set of names.
+        ValueError: for a single string, and for a type nothing would find.
+    """
+    if isinstance(enabled, str):
+        raise ValueError(
+            "enabled takes a set of entity types, not a single string: pass {'PESEL'}, or read "
+            "a comma-separated list with polanon.policy.enabled_entities"
+        )
+    if not isinstance(enabled, Iterable):
+        raise TypeError(
+            "enabled takes a set of entity types, such as {'PESEL'}, not "
+            f"{type(enabled).__name__}"
+        )
+    listed = list(enabled)
+    for entity_type in listed:
+        if not isinstance(entity_type, str):
+            raise TypeError(
+                "enabled takes the names of entity types, such as 'PESEL', not "
+                f"{type(entity_type).__name__}"
+            )
+    unknown = set(listed) - set(ENTITY_TYPES) - declared
+    if unknown:
+        raise ValueError(_unknown_types(unknown, declared))
+    return set(listed)
+
+
+def _unknown_types(unknown: set[str], declared: frozenset[str]) -> str:
+    """Say which entity types are unknown, and which ones were probably meant."""
+    known = [*ENTITY_TYPES, *sorted(declared)]
+    meant = []
+    for name in sorted(unknown):
+        upper = name.upper()
+        close = difflib.get_close_matches(upper, known, n=1, cutoff=0.75)
+        found = upper if upper in known else LABEL_TO_ENTITY.get(upper, *close[:1])
+        if found is not None:
+            meant.append(f"{found!r} for {name!r}")
+    hint = f" Did you mean {', '.join(meant)}?" if meant else ""
+    return (
+        f"unknown entity types {sorted(unknown)}: nothing would mask them.{hint} The built-in "
+        f"types are {', '.join(ENTITY_TYPES)}; a custom guard lists its own in "
+        "Guard.entity_types."
+    )

@@ -10,7 +10,7 @@ import logging
 
 import httpx
 
-from polanon.judge.base import Judge, JudgeError, JudgeFinding
+from polanon.judge.base import Judge, JudgeError, JudgeFinding, check_settings
 from polanon.judge.parsing import failed, parse_findings, reply_content
 from polanon.judge.prompt import JUDGE_SYSTEM_PROMPT, build_user_prompt
 
@@ -30,6 +30,7 @@ class OllamaJudge(Judge):
         client: httpx.AsyncClient | None = None,
     ) -> None:
         """Configure the endpoint; pass `client` to inject a transport in tests."""
+        check_settings(base_url=base_url, model=model)
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout = timeout

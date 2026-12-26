@@ -3,6 +3,7 @@
 Keep this module stable: every other module depends on it.
 """
 
+import os
 from bisect import bisect_right, insort
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -168,6 +169,41 @@ def check_text(text: object) -> None:
     )
 
 
+def check_flag(name: str, value: object) -> None:
+    """Raise TypeError for a switch given something that is neither on nor off.
+
+    None, from a setting that was never read, counted as False and masked with less than was asked
+    for, and the text "false" counted as True. A number and numpy's own bool are taken as before.
+    """
+    if value is not None and hasattr(type(value), "__bool__"):
+        return
+    problem = f"{name} is True or False, not {'None' if value is None else type(value).__name__}"
+    if value is None:
+        raise TypeError(f"{problem}: was the setting it comes from read?")
+    if isinstance(value, str):
+        raise TypeError(f"{problem}: any text, 'false' too, would count as True")
+    if callable(value) and hasattr(value, "__name__"):
+        raise TypeError(f"{problem}: call it, {value.__name__}()")
+    raise TypeError(problem)
+
+
+def check_function(name: str, value: object, example: str) -> None:
+    """Raise TypeError for anything but a function, or None for none."""
+    if value is not None and not callable(value):
+        raise TypeError(f"{name} is a function, such as {example}, not {type(value).__name__}")
+
+
+def as_path(name: str, path: object) -> Path:
+    """Return the path the caller gave as `name`, or raise TypeError for what is none.
+
+    The path is not quoted: files are named after people.
+    """
+    if isinstance(path, str | os.PathLike):
+        return Path(path)
+    hint = ": decode it with os.fsdecode" if isinstance(path, bytes) else ""
+    raise TypeError(f"{name} is a path, a str or a Path, not {type(path).__name__}{hint}")
+
+
 def check_anonymizer(anonymizer: object, taker: str) -> None:
     """Raise TypeError for a class, a list of guards or a mapping in place of an Anonymizer."""
     if not hasattr(anonymizer, "guards") and not hasattr(anonymizer, "judge"):
@@ -265,7 +301,19 @@ def merge_spans(spans: list[Span], text: str | None = None) -> list[Span]:
 
     Returns:
         Non-overlapping spans sorted by position.
+
+    Raises:
+        TypeError: for anything but a list of spans, and a `text` that is not a str.
     """
+    if text is not None:
+        check_text(text)
+    given: object = spans
+    if not isinstance(given, Iterable):
+        raise TypeError(f"merge_spans takes a list of Span, not {type(given).__name__}")
+    spans = list(spans)
+    for span in spans:
+        if not hasattr(span, "entity_type"):
+            raise TypeError(f"merge_spans takes a list of Span, not of {type(span).__name__}")
     kept: list[Span] = []
     ranked = sorted(
         _join_same_type(_without_parts_of_secrets(spans)),

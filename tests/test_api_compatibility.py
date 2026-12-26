@@ -351,7 +351,8 @@ from pathlib import Path
 
 from polanon import (
     DEFAULT_ENABLED, WELL_KNOWN_NAMES, Allowlist, AnonymizationResult, Anonymizer, Institutions,
-    MappingStore, Mode, StreamRestorer, UnknownBlocks, default_guards, mask, mask_known_values,
+    MappingStore, Mode, StreamRestorer, UnknownBlocks, default_guards, leaked_tokens, mask,
+    mask_known_values,
     restore, sweep,
 )
 from polanon.docs import TextFormat, mask_file, mask_files
@@ -384,6 +385,8 @@ def newer(
     a.turn(mapping=m, unknown_blocks=blocks)
     StreamRestorer(m)
     mask_known_values("x", m)
+    leaked_tokens({"x": 1}, m, default=str)
+    default_guards(spacy_model=p)
     sweep("x", m, default_guards(mode=mode), DEFAULT_ENABLED, ["Zorza"])
     mask_file(p, p, a, m)
     a.mask_file(p, p, m)

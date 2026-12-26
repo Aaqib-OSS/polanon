@@ -3,6 +3,8 @@
 It flags configured phrases and can be told to fail, which exercises the fallback policy.
 """
 
+from collections.abc import Mapping
+
 from polanon.judge.base import Judge, JudgeError, JudgeFinding
 
 
@@ -13,6 +15,12 @@ class MockJudge(Judge):
 
     def __init__(self, phrases: dict[str, str] | None = None, fail: bool = False) -> None:
         """phrases: {"substring to flag": "PERSON|ORG|LOCATION|OTHER"}."""
+        given: object = phrases
+        if given is not None and not isinstance(given, Mapping):
+            raise TypeError(
+                "phrases is a dict of a phrase and its type, such as {'notariusz': 'OTHER'}, not "
+                f"{type(given).__name__}"
+            )
         self.phrases = phrases or {}
         self.fail = fail
 

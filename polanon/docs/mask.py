@@ -40,7 +40,13 @@ from polanon.docs.extract import (
     require_extra,
 )
 from polanon.turn import settled
-from polanon.types import MaskingUnavailableError, check_anonymizer, check_mapping, noted
+from polanon.types import (
+    MaskingUnavailableError,
+    as_path,
+    check_anonymizer,
+    check_mapping,
+    noted,
+)
 
 if TYPE_CHECKING:
     from polanon import Anonymizer
@@ -110,7 +116,7 @@ def mask_file(
         OSError: when `src` cannot be read or `dst` written.
     """
     check_mapping(mapping)
-    source, target = Path(src), Path(dst)
+    source, target = as_path("src", src), as_path("dst", dst)
     with naming(source):
         masker = _plan(source, target, anonymizer)
         with source.open("rb"):  # a missing or locked file is an OSError, not a damaged one
@@ -173,12 +179,14 @@ def _mask_case(
     The command line counts the tokens of every copy in its report, as the copies hold them.
     """
     check_mapping(mapping)
-    if text_format not in ("txt", "docx"):
-        raise ValueError(f"text_format is 'txt' or 'docx', not {text_format!r}")
+    _check_text_format(text_format)
     if isinstance(paths, str | os.PathLike):
         raise TypeError("mask_files takes a list of files, not one: pass [path], or use mask_file")
-    sources = [Path(path) for path in paths]
-    directory = Path(out_dir)
+    given: object = paths
+    if isinstance(given, bytes) or not isinstance(given, Iterable):
+        raise TypeError(f"mask_files takes a list of files, not {type(given).__name__}")
+    sources = [as_path("each of the files", path) for path in paths]
+    directory = as_path("out_dir", out_dir)
     targets = [directory / masked_name(source, text_format) for source in sources]
     # Files are named after people, so these messages count them instead.
     seen: dict[str, int] = {}
@@ -229,8 +237,15 @@ def _counting(index: int, sources: list[Path]) -> Iterator[None]:
         raise
 
 
-def masked_name(path: Path, text_format: TextFormat = "txt") -> str:
+def _check_text_format(text_format: object) -> None:
+    if text_format not in ("txt", "docx"):
+        raise ValueError(f"text_format is 'txt' or 'docx', not {text_format!r}")
+
+
+def masked_name(path: str | Path, text_format: TextFormat = "txt") -> str:
     """The name :func:`mask_files` gives the masked copy of `path`."""
+    path = as_path("path", path)
+    _check_text_format(text_format)
     if path.suffix.lower() in _AS_TEXT:
         return path.with_suffix(f".{text_format}").name
     return path.name

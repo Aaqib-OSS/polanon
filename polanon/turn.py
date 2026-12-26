@@ -29,6 +29,9 @@ from polanon.output_sweep import SweepReport, unknown_tokens
 from polanon.stream_restore import StreamRestorer, restored
 from polanon.types import (
     MaskingUnavailableError,
+    check_anonymizer,
+    check_flag,
+    check_function,
     check_mapping,
     check_text,
     check_texts,
@@ -43,6 +46,8 @@ if TYPE_CHECKING:
 #: a document or a model's signed reasoning: refuse the whole list, leave the block out, or keep it
 #: with its files unmasked, for a caller who accepts that the model sees them.
 UnknownBlocks = Literal["raise", "drop", "keep"]
+#: The gateway's words for the same choice, ``GatewayConfig.unsupported``, and what they are here.
+_GATEWAYS_WORDS = {"refuse": "raise", "pass": "keep"}
 
 _Text = Callable[[str], str]
 #: The numbers a turn already masks: their digits -> the token and the value it stands for.
@@ -126,8 +131,12 @@ def token_instructions(language: str = "pl") -> str:
         language: ``"pl"`` or ``"en"``, the language the model is asked to answer in.
 
     Raises:
+        TypeError: for a `language` that is not a str.
         ValueError: for any other language.
     """
+    given: object = language
+    if not isinstance(given, str):
+        raise TypeError(f"language is 'pl' or 'en', not {type(given).__name__}")
     try:
         return _INSTRUCTIONS[language]
     except KeyError:
@@ -184,22 +193,30 @@ class MaskedTurn:
                 company. Leave it off when the model's own messages are sent back masked.
 
         Raises:
-            TypeError: when `known` is no list of texts, such as None or a single string, which
-                would be read letter by letter, and for a `mapping` that is not one of texts, such
-                as a whole result in its place.
+            TypeError: for a list of guards or a class in place of an `anonymizer`, for a
+                `plain_input` that is not True or False, when `known` is no list of texts, such as
+                None or a single string, which would be read letter by letter, and for a `mapping`
+                that is not one of texts, such as a whole result in its place.
             ValueError: when the anonymizer has a stage-2 judge, which needs an event loop, or
                 for an `unknown_blocks` that is not "raise", "drop" or "keep".
             MaskingUnavailableError: when the known values cannot be made into a guard.
         """
+        check_anonymizer(anonymizer, "a MaskedTurn")
         listed = check_texts("known", known, one="value")
+        check_flag("plain_input", plain_input)
         check_mapping(mapping)
         if anonymizer.judge is not None:
             raise ValueError(
                 "a MaskedTurn masks without an event loop, so it cannot run the stage-2 judge "
                 f"{anonymizer.judge.name!r}: use an Anonymizer without a judge"
             )
-        if unknown_blocks not in ("raise", "drop", "keep"):
-            raise ValueError(f"unknown_blocks is 'raise', 'drop' or 'keep', not {unknown_blocks!r}")
+        given: object = unknown_blocks
+        if given not in ("raise", "drop", "keep"):
+            here = _GATEWAYS_WORDS.get(str(given))
+            raise ValueError(
+                f"unknown_blocks is 'raise', 'drop' or 'keep', not {given!r}"
+                + (f": the gateway's {given!r} is {here!r} here" if here else "")
+            )
         terms = [term for term in listed if term.strip()]
         self._anonymizer = _with_known_values(anonymizer, terms) if terms else anonymizer
         self._mapping: dict[str, str] = dict(mapping or {})
@@ -252,8 +269,9 @@ class MaskedTurn:
                 What it returns goes through it again where it holds such an object itself.
 
         Raises:
-            TypeError: for an object that is not JSON-like when no `default` is given. Converted
-                to text after masking, it would reach the model unmasked.
+            TypeError: for a `default` that is no function, and for an object that is not JSON-like
+                when none is given. Converted to text after masking, it would reach the model
+                unmasked.
             MaskingUnavailableError: when masking fails, and for a number with more digits than
                 Python writes out, 4300 by default.
 
@@ -263,6 +281,7 @@ class MaskedTurn:
         one request answers together, as a list or by :meth:`mask_messages`: masked one by one, a
         surname only the second result tells for a name goes out in the first.
         """
+        check_function("default", default, "str")
         with _not_too_deep():
             return settled(
                 [value],
@@ -299,13 +318,7 @@ class MaskedTurn:
             MaskingUnavailableError: when masking fails, and for a block that cannot be masked
                 while `unknown_blocks` is "raise". Nothing of the list may be sent then.
         """
-        if isinstance(messages, str | Mapping):
-            kind = type(messages).__name__
-            raise TypeError(
-                f"mask_messages takes a list of messages, not a {kind}: pass [message], or a text "
-                "to turn.mask"
-            )
-        originals = list(messages)
+        originals = _listed(messages, "mask_messages")
         return without_emptied(originals, self.mask_each(originals))
 
     def mask_each(self, messages: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -315,7 +328,7 @@ class MaskedTurn:
         ones out afterwards.
         """
         with _not_too_deep():
-            listed = list(enumerate(messages, 1))
+            listed = list(enumerate(_listed(messages, "mask_each"), 1))
 
             def masked(numbered: tuple[int, Mapping[str, Any]]) -> dict[str, Any]:
                 number, message = numbered
@@ -354,6 +367,7 @@ class MaskedTurn:
                 :meth:`restore_data` describes.
         """
         check_text(text)
+        check_flag("as_held", as_held)
         return restored_in(text, lambda part: restored(part, self._mapping, as_held=as_held))
 
     def restore_data(self, value: Any, *, as_held: bool = False) -> Any:
@@ -409,6 +423,7 @@ class MaskedTurn:
         It runs no detector, so it is cheap enough for every answer; :meth:`sweep` also looks for
         personal data the answer added.
         """
+        check_text(text)
         return self._not_its_own(unknown_tokens(text, dict(self._mapping)))
 
     def _not_its_own(self, tokens: list[str]) -> list[str]:
@@ -466,6 +481,9 @@ class MaskedTurn:
                 self._tool_content(content, text) if tool else self._content(content, text)
             )
         if message.get("tool_calls"):
+            if not isinstance(message["tool_calls"], Iterable):
+                kind = type(message["tool_calls"]).__name__
+                raise TypeError(f"the tool_calls of a message are a list, not {kind}")
             calls = (self._tool_call(call, text) for call in message["tool_calls"])
             out["tool_calls"] = [call for call in calls if call is not None]
         if isinstance(message.get("function_call"), Mapping):
@@ -558,6 +576,9 @@ class MaskedTurn:
         file's name. Everything else, a document given as text, the results of a search, what a
         tool answered, is text as in any other block.
         """
+        given: object = block
+        if not isinstance(given, Mapping):
+            raise TypeError(f"a content block is a dictionary, not {type(given).__name__}")
         with _not_too_deep():
             return {key: self._around_files(key, item, block) for key, item in block.items()}
 
@@ -868,6 +889,17 @@ def _with_known_values(anonymizer: Anonymizer, terms: list[str]) -> Anonymizer:
         pseudonyms=anonymizer.pseudonyms,
         institutions=anonymizer.institutions,
     )
+
+
+def _listed(messages: object, taker: str) -> list[Any]:
+    """The messages as a list, or a TypeError for one message, a text or no list at all."""
+    if isinstance(messages, str | Mapping) or not isinstance(messages, Iterable):
+        kind = type(messages).__name__
+        raise TypeError(
+            f"{taker} takes a list of messages, not a {kind}: pass [message], or a text "
+            "to turn.mask"
+        )
+    return list(messages)
 
 
 def _defused(text: str) -> str:

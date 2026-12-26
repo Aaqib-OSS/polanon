@@ -46,9 +46,9 @@ import unicodedata
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
-from pathlib import Path
 
 from polanon._private_file import write_whole
+from polanon.types import as_path
 
 #: The first bytes of every key file.
 MAGIC = b"POLANON-KEY"
@@ -156,6 +156,7 @@ def save_mapping(
         OSError: when the file cannot be written.
     """
     plaintext = _serialised(mapping)
+    path = as_path("path", path)
     secret = _password_bytes(password)
     _require_cryptography()
     weakness = password_weakness(password)
@@ -171,6 +172,8 @@ def password_weakness(password: str | bytes) -> str | None:
     common word or a row of keys with little added, "password1234", "qwertyuiop12". "None" is no
     praise: a list of leaked passwords holds many that pass, and so does a book of quotations.
     """
+    if not isinstance(password, str | bytes):
+        raise TypeError(f"the password is text or bytes, not {type(password).__name__}")
     if len(password) < SHORT_PASSWORD:
         why = f"is shorter than {SHORT_PASSWORD} characters"
     elif len(password) < _SHORT_NUMBER and password.isdigit():
@@ -245,9 +248,10 @@ def load_mapping(path: str | os.PathLike[str], password: str | bytes) -> dict[st
         ValueError: for an empty password. Every error above is a ValueError too.
         OSError: when the file cannot be read.
     """
+    path = as_path("path", path)
     secret = _password_bytes(password)
     _require_cryptography()
-    return _opened(Path(path).read_bytes(), secret, os.fspath(path))
+    return _opened(path.read_bytes(), secret, os.fspath(path))
 
 
 def _require_cryptography() -> None:

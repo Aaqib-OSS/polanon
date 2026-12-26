@@ -11,6 +11,7 @@ import contextlib
 import hashlib
 import importlib.util
 import logging
+import os
 import re
 import threading
 from bisect import bisect_left, bisect_right
@@ -1096,8 +1097,14 @@ def _cut(text: str, start: int, stop: int) -> int:
     return stop
 
 
-def _model_reference(spacy_model: str) -> str | Path:
+def _model_reference(spacy_model: str | Path) -> str | Path:
     """Normalize a package's pip spelling without rewriting a model directory's name."""
+    if not isinstance(spacy_model, str | os.PathLike):
+        raise TypeError(
+            "spacy_model is the name of a model's package or its directory, a str or a Path, not "
+            f"{type(spacy_model).__name__}"
+        )
+    spacy_model = os.fspath(spacy_model)
     package = spacy_model.replace("-", "_")
     path = Path(spacy_model)
     if package.isidentifier() and (
@@ -1138,7 +1145,7 @@ class NerGuard(Guard):
 
     def __init__(
         self,
-        spacy_model: str = "pl_core_news_md",
+        spacy_model: str | Path = "pl_core_news_md",
         cache_texts: int = CACHE_TEXTS,
         mode: Mode = "normal",
         ml_filter: bool = True,

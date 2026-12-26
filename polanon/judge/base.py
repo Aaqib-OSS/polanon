@@ -40,3 +40,15 @@ class Judge(ABC):
     @abstractmethod
     async def review(self, masked_text: str) -> list[JudgeFinding]:
         """Return additional identifying spans. Raise JudgeError on failure."""
+
+
+def check_settings(**settings: object) -> None:
+    """Raise TypeError for a setting of a judge that is not a text, such as a missing variable.
+
+    A model of None made every review fail, and each text went on masked by stage 1 alone. Only the
+    setting is named: one of them is a key.
+    """
+    for name, value in settings.items():
+        if not isinstance(value, str):
+            unread = ": was the setting it comes from read?" if value is None else ""
+            raise TypeError(f"{name} is a str, not {type(value).__name__}{unread}")

@@ -16,7 +16,7 @@ from typing import Protocol
 
 from polanon._inflection import CASE_NAMES, case_of, inflected, surname
 from polanon.policy import CASED_TOKEN_PATTERN, LABEL_TO_ENTITY, SURNAME
-from polanon.types import check_mapping
+from polanon.types import check_function, check_mapping
 
 #: A token as an answer may hold it: ``<OSOBA_1>``, or with a case after a colon,
 #: ``<OSOBA_1:wołacz>``, or a surname's, ``<OSOBA_1:nazwisko>`` or ``<OSOBA_1:nazwisko:celownik>``.
@@ -181,6 +181,7 @@ class StreamRestorer:
             TypeError: for a whole result in place of its mapping.
         """
         check_mapping(mapping, required=True)
+        check_function("escape", escape, "html.escape")
         self.mapping = mapping
         self.buffer = ""
         self._escape = escape

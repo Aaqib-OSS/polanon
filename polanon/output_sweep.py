@@ -11,10 +11,9 @@ import re
 from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import cast
 
 from polanon._canonical import _is_title, base_form, canonical
-from polanon._detection import detect
+from polanon._detection import detect, entity_types, guard_list
 from polanon._diminutives import short_forms
 from polanon._inflection import CASE_NAMES, _first_names, inflected, surname_forms
 from polanon._matching import Haystack, fold, held_type, known_value_ranges, type_of
@@ -22,7 +21,7 @@ from polanon._view import as_read, detection_view
 from polanon.allowlist import _ATTACHED_ENDINGS, Allowlist, allowlist_of
 from polanon.guards.base import Guard
 from polanon.guards.names_pl import decline_feminine, decline_masculine
-from polanon.institutions import Institutions, without_institutions
+from polanon.institutions import Institutions, check_institutions, without_institutions
 from polanon.leaks import known_numbers
 from polanon.stream_restore import RESTORED_TOKEN_PATTERN, within_room
 from polanon.types import Span, check_mapping, check_text, merge_spans
@@ -362,10 +361,22 @@ def sweep(
     still known.
 
     Raises:
-        TypeError: for a whole result in place of its text or its mapping.
+        TypeError: for a whole result in place of its text or its mapping, and for guards that are
+            not a list of guards.
+        ValueError: for an entity type none of the guards finds and an `institutions` that is none
+            of the three: the answer would look clean because nothing was looked for.
     """
     check_text(restored_text)
     check_mapping(mapping, required=True)
+    check_institutions(institutions)
+    guards = guard_list(guards)
+    if guards:  # with none, only the tokens are checked, whatever the types
+        own: frozenset[str] = frozenset()
+        for guard in guards:
+            own |= getattr(guard, "entity_types", frozenset())
+        wanted = entity_types(enabled, own)
+    else:
+        wanted = set()
     allowlist = allowlist_of(allowlist)
     tokens = list(_TOKEN_RE.finditer(restored_text))
     unknown = unknown_tokens(restored_text, mapping)
@@ -383,10 +394,10 @@ def sweep(
     ]
     for start, end in ranges:
         covered[start:end] = b"\x01" * (end - start)
-    detected = detect(restored_text, view, cast("set[str]", enabled), list(guards))
+    detected = detect(restored_text, view, wanted, guards)
     if allowlist is not None:
         detected = allowlist.drop_allowed(detected, restored_text)
-    detected = without_institutions(detected, restored_text, view, institutions, enabled)
+    detected = without_institutions(detected, restored_text, view, institutions, wanted)
     new_spans = [
         span
         for span in merge_spans(detected, restored_text)

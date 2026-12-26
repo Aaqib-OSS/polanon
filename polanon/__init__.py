@@ -30,14 +30,13 @@ model, the remote judges need httpx, and both are imported lazily so neither is 
 identifiers.
 """
 
-import difflib
 import importlib.util
 import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from polanon._detection import custom_type_problem
+from polanon._detection import custom_type_problem, entity_types, guard_list
 from polanon.allowlist import WELL_KNOWN_NAMES, Allowlist, allowlist_of
 from polanon.guards.base import Guard
 from polanon.guards.company_pl import CompanyGuard
@@ -66,7 +65,6 @@ from polanon.pipeline import _anonymize_stage1, anonymize, mask_known_values
 from polanon.policy import (
     CASED_TOKEN_PATTERN,
     ENTITY_TYPES,
-    LABEL_TO_ENTITY,
     TOKEN_PATTERN,
     Mode,
     check_mode,
@@ -81,6 +79,8 @@ from polanon.types import (
     MaskingUnavailableError,
     NerModelUnavailableError,
     Span,
+    as_path,
+    check_flag,
     check_mapping,
     check_text,
     check_texts,
@@ -185,7 +185,7 @@ def default_guards(
     *,
     denylist: Iterable[str] = (),
     with_ner: bool = True,
-    spacy_model: str = "pl_core_news_md",
+    spacy_model: str | Path = "pl_core_news_md",
     mode: Mode = "normal",
     ml_filter: bool = True,
     arbiter: bool = False,
@@ -224,7 +224,8 @@ def default_guards(
 
     Raises:
         TypeError: when `denylist` is no list of texts, such as None, or a single string, which
-            would be read letter by letter.
+            would be read letter by letter, and for a switch, such as `with_ner`, that is None, a
+            text or anything else than True or False.
         ValueError: for a mode that is neither "normal" nor "paranoid", and for the arbiter
             without the spaCy model, in the paranoid mode, without the ML filter or with another
             spaCy model.
@@ -238,6 +239,8 @@ def default_guards(
     # clear.
     denylist = check_texts("denylist", denylist, one="term")
     check_mode(mode)
+    check_flag("with_ner", with_ner)
+    check_flag("arbiter", arbiter)
     guards: list[Guard] = [
         RegexGuard(),
         SecretsGuard(),
@@ -266,7 +269,7 @@ def default_guards(
     return guards
 
 
-def _check_arbiter(*, with_ner: bool, spacy_model: str, mode: Mode, ml_filter: bool) -> None:
+def _check_arbiter(*, with_ner: bool, spacy_model: str | Path, mode: Mode, ml_filter: bool) -> None:
     """Refuse settings the arbiter was not fitted for, rather than mask otherwise than measured."""
     from polanon.guards.ner import _model_reference
 
@@ -291,7 +294,9 @@ def _require_arbiter(fastpdn_dir: str | Path | None) -> None:
     for package in ("onnxruntime", "tokenizers"):
         if importlib.util.find_spec(package) is None:
             raise ModuleNotFoundError(f"the arbiter needs {package}: {_ARBITER_INSTALL}")
-    directory = Path(fastpdn_dir) if fastpdn_dir is not None else DEFAULT_DIRECTORY
+    directory = (
+        as_path("fastpdn_dir", fastpdn_dir) if fastpdn_dir is not None else DEFAULT_DIRECTORY
+    )
     missing = missing_files(directory)
     if missing:
         raise ModuleNotFoundError(
@@ -317,7 +322,7 @@ def arbiter_available(fastpdn_dir: str | Path | None = None) -> bool:
     return True
 
 
-def _require_spacy(spacy_model: str) -> None:
+def _require_spacy(spacy_model: str | Path) -> None:
     """Fail now, with the command that fixes it, instead of on the first text to mask."""
     from polanon.guards.ner import _model_reference
 
@@ -339,57 +344,20 @@ def _require_spacy(spacy_model: str) -> None:
         raise ModuleNotFoundError(f"the spaCy model {model!r} is not installed: {hint}")
 
 
-def ner_available(spacy_model: str = "pl_core_news_md") -> bool:
+def ner_available(spacy_model: str | Path = "pl_core_news_md") -> bool:
     """Return whether ``default_guards(with_ner=True)`` would find spaCy and the model.
 
     It runs the same check as :func:`default_guards` without loading anything, so a settings page
     can show whether the language model can be switched on.
 
     Args:
-        spacy_model: the spaCy model the guard would load.
+        spacy_model: the spaCy model the guard would load, a name or a directory.
     """
     try:
         _require_spacy(spacy_model)
     except ModuleNotFoundError:
         return False
     return True
-
-
-def _guard_list(guards: object) -> list[Guard]:
-    """The guards as a list, or a TypeError that names the slip: a function, one guard, a class."""
-    if not isinstance(guards, Iterable):
-        name = getattr(guards, "__name__", None)
-        if name is not None:
-            raise TypeError(f"guards takes a list of guards, not {name}: call it, {name}()")
-        raise TypeError(f"guards takes a list of guards: pass [{type(guards).__name__}(...)]")
-    listed = list(guards)
-    for guard in listed:
-        if isinstance(guard, type):
-            raise TypeError(f"guards takes instances: pass {guard.__name__}(), not the class")
-        if not hasattr(guard, "detect"):
-            raise TypeError(
-                f"guards takes a list of guards, not of {type(guard).__name__}: start from "
-                "default_guards(), and see polanon.Guard for one of your own"
-            )
-    return listed
-
-
-def _unknown_types(unknown: set[str], declared: frozenset[str]) -> str:
-    """Say which entity types are unknown, and which ones were probably meant."""
-    known = [*ENTITY_TYPES, *sorted(declared)]
-    meant = []
-    for name in sorted(unknown):
-        upper = name.upper()
-        close = difflib.get_close_matches(upper, known, n=1, cutoff=0.75)
-        found = upper if upper in known else LABEL_TO_ENTITY.get(upper, *close[:1])
-        if found is not None:
-            meant.append(f"{found!r} for {name!r}")
-    hint = f" Did you mean {', '.join(meant)}?" if meant else ""
-    return (
-        f"unknown entity types {sorted(unknown)}: nothing would mask them.{hint} The built-in "
-        f"types are {', '.join(ENTITY_TYPES)}; a custom guard lists its own in "
-        "Guard.entity_types."
-    )
 
 
 class Anonymizer:
@@ -454,7 +422,7 @@ class Anonymizer:
         """
         check_institutions(institutions)
         # A generator is read once: checked below and then kept, it left no guard to mask with.
-        guards = default_guards() if guards is None else _guard_list(guards)
+        guards = default_guards() if guards is None else guard_list(guards)
         for guard in guards:
             own_types: object = guard.entity_types
             if isinstance(own_types, str):  # read letter by letter, it declared none
@@ -477,26 +445,15 @@ class Anonymizer:
                 else f"judge takes a Judge, such as OllamaJudge(), not {type(judge).__name__}"
             )
         self.judge = judge
-        if isinstance(enabled, str):
-            raise ValueError(
-                "enabled takes a set of entity types, not a single string: pass {'PESEL'}, or read "
-                "a comma-separated list with polanon.policy.enabled_entities"
-            )
-        self.enabled = set(_masked_by_default(guards)) if enabled is None else set(enabled)
-        for entity_type in self.enabled:
-            if not isinstance(entity_type, str):
-                raise TypeError(
-                    "enabled takes the names of entity types, such as 'PESEL', not "
-                    f"{type(entity_type).__name__}"
-                )
-        unknown = self.enabled - set(ENTITY_TYPES) - declared
-        if unknown:
-            raise ValueError(_unknown_types(unknown, declared))
+        self.enabled = entity_types(
+            _masked_by_default(guards) if enabled is None else enabled, declared
+        )
         if judge_fallback not in list(JudgeFallback):
             choices = " or ".join(repr(choice.value) for choice in JudgeFallback)
             raise ValueError(f"judge_fallback is {choices}, not {judge_fallback!r}")
         self.judge_fallback = JudgeFallback(judge_fallback)
-        if pseudonyms is not None and not hasattr(pseudonyms, "allocate"):
+        given: object = pseudonyms
+        if given is not None and (isinstance(given, type) or not hasattr(given, "allocate")):
             raise TypeError("pseudonyms is a Pseudonyms: pass Pseudonyms(key), not the key")
         self.allowlist = allowlist_of(allowlist)
         self.pseudonyms = pseudonyms
@@ -776,8 +733,10 @@ def mask(
     Raises:
         NerModelUnavailableError: when `with_ner` is on and spaCy or the model is not installed.
             Nothing is masked with less than was asked for without a word.
-        TypeError: for a `text` that is not a str, or a whole result in place of its mapping.
+        TypeError: for a `text` that is not a str, a whole result in place of its mapping, or a
+            `with_ner` that is None or a text rather than True or False.
     """
+    check_flag("with_ner", with_ner)
     with_ner = bool(with_ner)
     with _shared_lock:
         anonymizer = _shared.get(with_ner)

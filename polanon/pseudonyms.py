@@ -31,7 +31,7 @@ from itertools import pairwise
 from typing import NoReturn
 
 from polanon._canonical import canonical
-from polanon.policy import ENTITY_TYPES
+from polanon.policy import ENTITY_TYPES, LABEL_TO_ENTITY
 
 #: The rules a token is computed by. Tokens computed under another scheme do not match these.
 SCHEME = "polanon-pseudonyms/1"
@@ -95,7 +95,8 @@ class Pseudonyms:
                 omitted, which remembers collisions in this process only.
 
         Raises:
-            TypeError: for a key that is not bytes, such as a str.
+            TypeError: for a key that is not bytes, such as a str, and for `collisions` that is no
+                mutable mapping, such as a mapping store in place of its record.
             ValueError: for a key shorter than 32 bytes, or digits outside 6 to 24.
         """
         key = _key_bytes(key)
@@ -119,6 +120,16 @@ class Pseudonyms:
             raise TypeError(f"digits is an int, not {type(digits).__name__}")
         if not _MIN_DIGITS <= digits <= _MAX_DIGITS:
             raise ValueError(f"digits is from {_MIN_DIGITS} to {_MAX_DIGITS}, not {digits}")
+        if collisions is not None and (
+            isinstance(collisions, type)
+            or not (hasattr(collisions, "get") and hasattr(collisions, "setdefault"))
+        ):
+            # Found out at the first token, it failed the masking of a text instead.
+            hint = ": pass store.collisions" if hasattr(collisions, "collisions") else ""
+            raise TypeError(
+                f"collisions is a dict or another mutable mapping, not {type(collisions).__name__}"
+                + hint
+            )
         self._key = key
         self._scope = scope
         self._digits = digits
@@ -160,9 +171,21 @@ class Pseudonyms:
         Use it to find every passage of an index that names someone, for instance to delete them
         when the person asks to be erased.
 
+        Args:
+            value: the value, in any spelling.
+            entity_type: its type, ``"PERSON"``, not the label of its tokens, ``"OSOBA"``: under a
+                label the token was another one, and a search for it found no passage to delete.
+
         Raises:
+            TypeError: for a value or a type that is not a str.
+            ValueError: for the label of a built-in type, or its name in other letters.
             PseudonymCollisionError: when the value collides at every length.
         """
+        if isinstance(entity_type, str) and entity_type not in ENTITY_TYPES:
+            meant = entity_type.strip().upper()
+            meant = LABEL_TO_ENTITY.get(meant, meant)
+            if meant in ENTITY_TYPES:
+                raise ValueError(f"the entity type is {meant!r}, not {entity_type!r}")
         return self.allocate(value, entity_type, lambda token: None)
 
     def fingerprint(self, value: str, entity_type: str) -> str:
@@ -208,6 +231,10 @@ class Pseudonyms:
         return self._collisions.setdefault(token, owner)
 
     def _message(self, value: str, entity_type: str) -> bytes:
+        given: tuple[tuple[str, object], ...] = (("value", value), ("type", entity_type))
+        for what, one in given:
+            if not isinstance(one, str):  # named by its type only: the value is personal data
+                raise TypeError(f"the {what} of a stable token is a str, not {type(one).__name__}")
         label = ENTITY_TYPES.get(entity_type, entity_type)
         parts = (SCHEME, self._scope, label, canonical(value, entity_type))
         # Half a character, a surrogate without its pair, has no bytes in UTF-8; the error that

@@ -48,7 +48,7 @@ from polanon.docs._cells import (
     quiet,
     with_joined_boxes,
 )
-from polanon.types import MaskingUnavailableError
+from polanon.types import MaskingUnavailableError, as_path
 
 logger = logging.getLogger(__name__)
 
@@ -160,8 +160,18 @@ def extract_text(path: str | Path, *, max_chars: int | None = MAX_CHARS) -> str:
             (:data:`OCR_UNAVAILABLE`) or its picture is too large (:data:`IMAGE_TOO_LARGE`).
         ModuleNotFoundError: for a PDF, DOCX or XLSX file without the ``docs`` extra.
         OSError: when the file cannot be opened at all.
+        TypeError: for a `path` that is no path, and a `max_chars` that is no whole number.
+        ValueError: for a `max_chars` below zero, which cut the end of the text off.
     """
-    path = Path(path)
+    path = as_path("path", path)
+    if max_chars is not None:
+        if not isinstance(max_chars, int):
+            raise TypeError(
+                "max_chars is a number of characters, or None for all of them, not "
+                f"{type(max_chars).__name__}"
+            )
+        if max_chars < 0:
+            raise ValueError(f"max_chars is zero or more, or None for no limit, not {max_chars}")
     suffix = path.suffix.lower()
     with naming(path):
         extractor = _EXTRACTORS.get(suffix)

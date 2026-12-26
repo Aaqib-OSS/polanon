@@ -60,6 +60,7 @@ from polanon.types import (
     Span,
     _trim,
     check_mapping,
+    check_text,
     merge_spans,
 )
 
@@ -387,8 +388,9 @@ def mask_known_values(text: str, mapping: Mapping[str, str]) -> str:
         The text with every known value replaced by its token.
 
     Raises:
-        TypeError: for a whole result in place of its mapping.
+        TypeError: for a `text` that is not a str, or a whole result in place of its mapping.
     """
+    check_text(text)
     check_mapping(mapping, required=True)
     parts: list[str] = []
     cursor = 0
@@ -1116,6 +1118,7 @@ async def anonymize(
         TypeError: for an `existing_mapping` that is not a mapping of texts, and a judge whose
             review gives something else than findings.
     """
+    check_text(text)
     check_mapping(existing_mapping, required=True)
     # Stage 1 is synchronous CPU work: regex over the whole document, a language model when the
     # NER guard is on, and a search for every known value. Running it inline would stop the

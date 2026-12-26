@@ -34,7 +34,15 @@ import re
 import secrets
 import time
 from collections import Counter
-from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Iterator, Mapping
+from collections.abc import (
+    AsyncIterable,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Iterable,
+    Iterator,
+    Mapping,
+)
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -61,7 +69,7 @@ from polanon.gateway.payloads import (
 )
 from polanon.gateway.workers import Build, Kind, MaskingPool, masked_request, new_turn
 from polanon.stream_restore import restored, tokens_written
-from polanon.types import check_anonymizer
+from polanon.types import check_anonymizer, check_flag
 
 logger = logging.getLogger("polanon.gateway")
 
@@ -253,21 +261,23 @@ class GatewayConfig:
     def __post_init__(self) -> None:
         """Refuse workers fewer than one, an origin no browser sends, a token no client can send.
 
-        So is a header that may not be passed on. The origins are kept as a browser sends them: in
-        lower case, without a slash at the end; the headers in lower case.
+        So is a setting of a wrong type, such as a limit given as text, an `unsupported` that is
+        none of the three, and a header that may not be passed on. The origins are kept as a
+        browser sends them: in lower case, without a slash at the end; the headers in lower case.
         """
         if isinstance(self.workers, bool) or not isinstance(self.workers, int) or self.workers < 1:
             raise ValueError(f"workers is 1 or more, not {self.workers!r}")
+        self._check_types()
         if self.max_calls < 1 or self.max_body < 1 or self.request_timeout <= 0:
             raise ValueError("max_calls, max_body and request_timeout are more than zero")
         if self.upstream is not None:
             provider_address(self.upstream)
         origins: object = self.cors_origins
-        if isinstance(origins, str):
+        if isinstance(origins, str) or not isinstance(origins, Iterable):
             raise ValueError("cors_origins is a tuple of origins, such as ('app://obsidian.md',)")
         object.__setattr__(self, "cors_origins", tuple(map(cors_origin, self.cors_origins)))
         headers: object = self.pass_headers
-        if isinstance(headers, str):
+        if isinstance(headers, str) or not isinstance(headers, Iterable):
             raise ValueError("pass_headers is a tuple of names, such as ('Helicone-Auth',)")
         object.__setattr__(self, "pass_headers", tuple(map(_passed_header, self.pass_headers)))
         token = self.extension_token
@@ -278,6 +288,31 @@ class GatewayConfig:
                 "- . _ ~ + /, such as the output of "
                 'python -c "import secrets; print(secrets.token_urlsafe(32))"'
             )
+
+    def _check_types(self) -> None:
+        """Refuse a value no field takes; a key or an address is named by its field only."""
+        given: object = self.unsupported
+        if given not in ("refuse", "drop", "pass"):
+            here = _A_TURNS_WORDS.get(str(given))
+            raise ValueError(
+                f"unsupported is 'refuse', 'drop' or 'pass', not {given!r}"
+                + (f": a turn's {given!r} is {here!r} here" if here else "")
+            )
+        check_flag("pii_map", self.pii_map)
+        for name in ("max_body", "max_calls", "timeout", "request_timeout"):
+            value = getattr(self, name)
+            if name == "timeout" and value is None:  # httpx reads it as no limit
+                continue
+            if isinstance(value, bool) or not isinstance(value, int | float):
+                raise TypeError(f"{name} is a number, not {type(value).__name__}")
+        for name in ("upstream", "upstream_key", "gateway_key"):
+            value = getattr(self, name)
+            if value is not None and not isinstance(value, str):
+                raise TypeError(f"{name} is a str or None, not {type(value).__name__}")
+
+
+#: The words of ``MaskedTurn`` for the same choice, ``unknown_blocks``, and what they are here.
+_A_TURNS_WORDS = {"raise": "refuse", "keep": "pass"}
 
 
 def cors_origin(value: str) -> str:

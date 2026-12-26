@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 import threading
 from bisect import bisect_left, bisect_right
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from typing import TYPE_CHECKING, NamedTuple, Protocol
@@ -35,7 +35,9 @@ from polanon.types import (
     AnonymizationResult,
     MaskingUnavailableError,
     Span,
+    check_flag,
     check_mapping,
+    check_text,
     failure_of,
 )
 
@@ -150,6 +152,14 @@ def tokens_in(*texts: str) -> set[str]:
 
     A token a model wrote with a case, ``<OSOBA_1:wołacz>``, counts as the token it declines.
     """
+    given: tuple[object, ...] = texts
+    for text in given:
+        if isinstance(text, list | tuple | set):
+            raise TypeError(
+                f"the texts are given one by one, not as a {type(text).__name__}: write a star "
+                "before it, tokens_in(*passages)"
+            )
+        check_text(text)
     return {token for text in texts for token in tokens_written(text)}
 
 
@@ -203,6 +213,7 @@ def index_chunks(
     lookup: bool = True,
 ) -> MaskedChunks:
     """Mask a document for an index and store its tokens; see :meth:`Anonymizer.index_chunks`."""
+    check_flag("lookup", lookup)
     return _index(anonymizer, _chunks(chunks), store, lookup=lookup)
 
 
@@ -265,6 +276,7 @@ def mask_query(
         raise TypeError(f"mask_query takes a str, not {type(text).__name__}")
     _check_store(store, "get")
     check_mapping(mapping)
+    check_flag("lookup", lookup)
     for _ in range(_ATTEMPTS):
         found = _with_store_hits(anonymizer, pseudonyms, [text], store) if lookup else None
         before = stored_mapping(store, text) | dict(mapping or {})
@@ -319,6 +331,13 @@ def _store_failure(exc: Exception) -> str:
 
 
 def _chunks(chunks: str | Sequence[str]) -> list[str]:
+    given: object = chunks
+    if isinstance(given, bytes | bytearray | Mapping) or not isinstance(given, Iterable):
+        # A dictionary gave its keys, and the passages under them were lost without a word.
+        hint = ": pass list(chunks.values())" if isinstance(given, Mapping) else ""
+        raise TypeError(
+            f"chunks is a list of passages, or one text, not {type(given).__name__}{hint}"
+        )
     texts = [chunks] if isinstance(chunks, str) else list(chunks)
     for text in texts:
         if not isinstance(text, str):
