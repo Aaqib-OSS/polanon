@@ -449,10 +449,44 @@ TOWN_OF_A_SEAT_PATTERN = re.compile(
     rf"|(?i:\bsiedziba){_WHOSE}[ \t]*:[ \t]*(?P<value>{_TOWN})"
     rf"(?![\w-]|[ \t]+(?:{_TOWN_WORD}[ \t]+){{0,3}}\d)"
 )
+#: The date line of a letter, "Kielce, dnia 4 marca 2026 r.", which holds nothing else. Without
+#: "dnia" the town has a comma after it and is one of the list. See :func:`_locate_town`.
+_WRITTEN_DAY = (
+    rf"\d{{1,2}}(?:[ \t]+(?i:{_MONTHS})[ \t]+|\.\d{{2}}\.)(?:19|20)\d\d(?:[ \t]*(?:r\.|roku))?"
+)
+TOWN_OF_A_LETTER_PATTERN = re.compile(
+    rf"(?m)^[ \t]*(?P<value>{_TOWN})(?:[ \t]{{0,3}},[ \t]{{1,3}}(?P<day>(?i:dnia|dn\.)[ \t]+)?"
+    rf"|[ \t]{{1,3}}(?P<bare>(?i:dnia|dn\.)[ \t]+)){_WRITTEN_DAY}[ \t]*\r?$"
+)
+#: The seat and the address in an extract of the court register: "kraj POLSKA, woj. ŚWIĘTOKRZYSKIE,
+#: gmina KARLINO, miejsc. KARLINO", "ul. OGRODOWA, nr 7, lok. 2, miejsc. KARLINO, kod 78-230, poczta
+#: KARLINO". Its other fields on the line are what makes the words labels.
+ADDRESS_OF_AN_EXTRACT_PATTERN = re.compile(
+    rf"(?<![^\W_])(?P<value>(?i:{_STREET})(?:\.\s*|\s+){_NAME_PART}{_MORE_STREET_WORDS}"
+    r"\s?,\s?(?i:nr)\s+\d{1,4}[A-Za-z]?(?:\s?,\s?(?i:lok)\.?\s+\d{1,4}[A-Za-z]?)?)(?=\s?,)"
+)
+TOWN_OF_AN_EXTRACT_PATTERN = re.compile(
+    rf"(?<=,)[ \t]*(?i:miejsc\.|miejscowo[śs][ćc]|gmina|powiat|poczta)[ \t]+"
+    rf"(?P<value>{_TOWN})(?=[ \t]*(?:,|\r?$))",
+    re.MULTILINE,
+)
+_FIELD_OF_AN_EXTRACT = re.compile(r"(?i)\b(?:woj\.|kod[ \t]+\d{2}-\d{3})")
 _SEAT_WORD = re.compile(r"[Ss]iedzib|SIEDZIB|[Zz]awart|ZAWART")
+_ENDS_IN_A_DAY = re.compile(r"(?:19|20)\d\d(?:[ \t]*(?:r\.|roku))?[ \t]*\r?(?:\n|\Z)")
+#: What a text must hold for a rule to find anything in it, for rules most texts have no use for.
+_LOOKED_FOR_FIRST = {
+    TOWN_OF_A_SEAT_PATTERN: _SEAT_WORD,
+    TOWN_OF_AN_EXTRACT_PATTERN: _FIELD_OF_AN_EXTRACT,
+    ADDRESS_OF_AN_EXTRACT_PATTERN: _FIELD_OF_AN_EXTRACT,
+    TOWN_OF_A_LETTER_PATTERN: _ENDS_IN_A_DAY,
+}
 #: The towns of the list beside first names, by their first word and folded.
 _LISTED_TOWNS = frozenset(_words(_beside_names.TOWNS))
 _WITHOUT_POLISH_LETTERS = str.maketrans("ąćęłńóśźż", "acelnoszz")
+#: Words before a date that name no town: "Uwaga, dnia 5 maja 2026".
+_OPENS_A_NOTE = frozenset(
+    _words("uwaga termin data spotkanie zebranie protokół umowa pismo decyzja uchwała witam proszę")
+)
 #: What a person's form has beside the town, and what the letterhead or the contract of a town
 #: council has: "Miasto Radom, reprezentowane przez Prezydenta", "Miasto Radom" over its NIP.
 _FIELD_OF_A_PERSON = re.compile(
@@ -469,7 +503,8 @@ _BESIDE_A_TOWN = 120
 #: Words that start no town: units after a number range, "10-200 PLN", "50-100 MB", and the
 #: pronouns a form capitalises to address its reader, "kod pocztowy 50-223 Twojego miejsca".
 _NEVER_A_TOWN = frozenset(
-    {"pln", "zł", "eur", "usd", "gbp", "chf", "sek", "nok", "dkk", "czk", "huf", "uah"}
+    {"kraj"}  # "Siedziba: kraj POLSKA, woj. ..." in an extract of the court register
+    | {"pln", "zł", "eur", "usd", "gbp", "chf", "sek", "nok", "dkk", "czk", "huf", "uah"}
     | {"kb", "mb", "gb", "tb", "kbps", "mbps", "gbps", "hz", "khz", "mhz", "ghz", "kw", "kwh"}
     | {"km", "kg", "szt", "sztuk", "osób", "lat", "dni", "min", "zl", "ms"}
     | {"ty", "ciebie", "tobie", "tobą", "twój", "twoja", "twoje", "twojego", "twojej", "twojemu"}
@@ -1103,7 +1138,7 @@ PATTERNS: list[Rule] = [
         re.compile(
             r"(?i:\b(?:praw(?:o|a|em)\s+jazdy|driv(?:ing|er'?s|er\u2019s)\s+licen[cs]e"
             r"|kart(?:a|y|ę|ą|cie)\s+kierowcy)"
-            r"(?:\s+kat(?:\.|egorii)\s*[A-Z][A-Z0-9+]*(?:\s*,\s*[A-Z][A-Z0-9+]*)*)?"
+            r"(?:\s+kat(?:\.|egorii)\s*[A-Z][A-Z0-9+]{0,4}(?:\s{0,3},\s{0,3}[A-Z][A-Z0-9+]{0,4}){0,16})?"
             r"(?:\s+(?:nr|numer|no|number))?\.?)"
             r"(?:\s*\([^()\n]{1,30}\))?\s*(?:[:#(\u2013\u2014-]\s*)?"
             r"(?P<value>(?=[A-Za-z0-9/-]*\d)[A-Za-z0-9][A-Za-z0-9/-]{3,18}[A-Za-z0-9])(?![\w/-])"
@@ -1194,6 +1229,9 @@ PATTERNS: list[Rule] = [
     ("LOCATION", TOWN_FIELD_PATTERN, None),
     ("LOCATION", TOWN_WITHOUT_COLON_PATTERN, None),
     ("LOCATION", TOWN_OF_A_SEAT_PATTERN, None),
+    ("LOCATION", TOWN_OF_A_LETTER_PATTERN, None),
+    ("LOCATION", TOWN_OF_AN_EXTRACT_PATTERN, None),
+    ("ADDRESS", ADDRESS_OF_AN_EXTRACT_PATTERN, None),
     ("VIN", re.compile(r"\b[A-HJ-NPR-Z0-9]{17}\b"), is_valid_vin),
     # A lowercase VIN only after its label: seventeen lowercase letters and digits are a request
     # id, a session key or a hash far more often, and a European VIN carries no check digit.
@@ -1641,6 +1679,10 @@ def _locate_town(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     """
     if match.re is TOWN_WITHOUT_COLON_PATTERN and not _town_of_a_form(text, match):
         return []
+    if match.re is TOWN_OF_A_LETTER_PATTERN and not _town_of_a_letter(match):
+        return []
+    if match.re is TOWN_OF_AN_EXTRACT_PATTERN and not _in_an_extract(text, match):
+        return []
     seat = match.re is TOWN_OF_A_SEAT_PATTERN and match["seat"] is not None
     if seat and not _is_a_town_in_the_locative(match["seat"].split()[0].lower()):
         return []  # "z siedzibą w Unii Europejskiej"
@@ -1656,6 +1698,22 @@ def _locate_town(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
             break
         kept.append(word)
     return [(start, start + kept[-1].end())]
+
+
+def _town_of_a_letter(match: re.Match[str]) -> bool:
+    """Whether the words before a letter's date are a town: a listed one, or any before "dnia"."""
+    first = match["value"].split()[0].lower()
+    return first.translate(_WITHOUT_POLISH_LETTERS) in _LISTED_TOWNS or (
+        (match["day"] or match["bare"]) is not None and first not in _OPENS_A_NOTE
+    )
+
+
+def _in_an_extract(text: str, match: re.Match[str]) -> bool:
+    """Whether another field of a register's extract stands on the line of a match."""
+    before = text[max(0, match.start() - 300) : match.start()].rpartition("\n")[2]
+    after = text[match.end() : match.end() + 200].partition("\n")[0]
+    line = before + match[0] + after
+    return _FIELD_OF_AN_EXTRACT.search(line) is not None
 
 
 def _town_of_a_form(text: str, match: re.Match[str]) -> bool:
@@ -1972,7 +2030,8 @@ class RegexGuard(Guard):
         for entity_type, pattern, validator in PATTERNS:
             if entity_type not in enabled:
                 continue
-            if pattern is TOWN_OF_A_SEAT_PATTERN and _SEAT_WORD.search(text) is None:
+            needed = _LOOKED_FOR_FIRST.get(pattern)
+            if needed is not None and needed.search(text) is None:
                 continue
             spans.extend(
                 Span(start, end, entity_type, 1.0, self.name)

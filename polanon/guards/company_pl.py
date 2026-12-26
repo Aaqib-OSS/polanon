@@ -56,6 +56,11 @@ _SUFFIX_FORMS = "|".join(
         r"odpowiedzialno\w+",
         r"[Ss]p[óo][łl](?:k[aiąęe]|ce)[ \t\u00a0]+(?:[Jj]awn|[Kk]omandytow(?:o-[Aa]kcyjn)?"
         r"|[Pp]artnersk|[Cc]ywiln|[Aa]kcyjn)\w*",
+        # As an extract of the court register prints it. Other cases head texts about companies.
+        r"(?:PROSTA[ \t\u00a0]+)?SP[ÓO][ŁL]KA[ \t\u00a0]+"
+        r"(?:Z[ \t\u00a0]+OGRANICZON\w+[ \t\u00a0]+ODPOWIEDZIALNO\w+"
+        r"(?:[ \t\u00a0]+SP[ÓO][ŁL]KA[ \t\u00a0]+KOMANDYTOWA)?|(?:JAWN|KOMANDYTOW"
+        r"(?:O-AKCYJN)?|PARTNERSK|CYWILN|AKCYJN)\w*)",
         r"S\.?[ \t\u00a0]?K\.?[ \t\u00a0]?A\.?",
         r"S\.[ \t\u00a0]?A\.?",
         r"[Ss][Pp]\.[ \t\u00a0]*[JjKkPp]\.?|[Ss][Pp][ \t\u00a0]+[JjKkPp]\.",
@@ -174,6 +179,9 @@ _SA_MID_SENTENCE_RE = re.compile(
     rf"(?<=[a-ząćęłńóśźż0-9,:;][ \t])(?!{_CITING_WORDS}){_START}(?P<value>{_WORD}{_GAP}SA){_END}"
 )
 
+#: What both rules need, and most texts do not hold: they try a name at every capital.
+_SA_WORD = re.compile(rf"{_GAP}SA{_END}")
+
 #: The parties of an invoice or a contract, whose name follows. "Firma" is one of them.
 _PARTY = (
     r"(?:Nabywca|Sprzedawca|Dostawca|Odbiorca|Wystawca|Płatnik|Wykonawca|Zamawiający|Zleceniodawca"
@@ -206,6 +214,19 @@ _NAME_REACH = 300
 #: reads "Zielona Spiżarnia" as a place.
 BESIDE_NIP_SCORE = 0.87
 
+#: A stamp or a letterhead: the firm's name on a line of its own, its owner and its address on the
+#: next ones, a Polish postcode among them, and the NIP that starts a line below. Two words at
+#: least, since one alone is as often a heading.
+_LETTERHEAD_RE = re.compile(
+    rf"(?m)^[ \t]*(?!{_PARTY}\b)(?!{_NO_FIRM})(?P<value>{_FIRST_WORD}(?:{_GAP}"
+    rf"(?:{_CONNECTOR}{_GAP})?{_INNER_WORD}){{1,7}})"
+    r"[ \t]*\r?\n(?=(?:[^\n]{0,80}\n){0,3}[^\n]{0,80}\d{2}-\d{3}[ \t])"
+    r"(?:[^\n]{0,80}\n){1,4}?[ \t]*\Z"
+)
+#: How many lines above its NIP a letterhead has at most, with the start of the NIP's own line.
+_LETTERHEAD_LINES = 5
+_BLANK_LINE = re.compile(r"\n[ \t\r]*\n")
+
 #: Confidence: a legal form is certain, the extent of the name in front of it is a judgement call.
 COMPANY_SCORE = 0.95
 
@@ -219,9 +240,12 @@ class CompanyGuard(Guard):
         """Return one span per company name, covering the name and its legal form."""
         if "ORG" not in enabled:
             return []
+        patterns = [_SUFFIX_RE, _PREFIX_RE]
+        if _SA_WORD.search(text) is not None:
+            patterns += [_SA_AFTER_NAME_RE, _SA_MID_SENTENCE_RE]
         spans = [
             Span(m.start("value"), m.end("value"), "ORG", COMPANY_SCORE, self.name)
-            for pattern in (_SUFFIX_RE, _PREFIX_RE, _SA_AFTER_NAME_RE, _SA_MID_SENTENCE_RE)
+            for pattern in patterns
             for m in pattern.finditer(text)
         ]
         spans = _coalesce(spans)
@@ -242,7 +266,24 @@ def _beside_a_nip(text: str) -> Iterator[Span]:
         for match in _BESIDE_NIP_RE.finditer(text, start, nip.end()):
             found = match.span("party" if match["party"] else "value")
             yield Span(*found, "ORG", BESIDE_NIP_SCORE, CompanyGuard.name)
+        yield from _above_its_address(text, read, nip.start())
         read = nip.end()
+
+
+def _above_its_address(text: str, read: int, nip: int) -> Iterator[Span]:
+    """Yield the name a letterhead or a stamp has above the address and the NIP.
+
+    A blank line ends the letterhead, so only what stands below the last of them is read.
+    """
+    block = _BLANK_LINE.split(text[max(read, nip - _NAME_REACH) : nip])[-1]
+    lines = block.splitlines(keepends=True)[-_LETTERHEAD_LINES:]
+    start = nip - sum(map(len, lines))
+    for line in lines:
+        match = _LETTERHEAD_RE.match(text, start, nip)
+        if match is not None:
+            yield Span(*match.span("value"), "ORG", BESIDE_NIP_SCORE, CompanyGuard.name)
+            return
+        start += len(line)
 
 
 def _overlaps(span: Span, others: list[Span]) -> bool:

@@ -379,7 +379,7 @@ _STREET_DE_SPLIT = (
 _STREET_ROMANCE = (
     r"\b(?:Rue|Avenue|Boulevard|Chemin|Via|Viale|Piazza|Corso|Calle|Avenida|Plaza|Paseo|Rua"
     rf"|Travessa|Largo)[ \t]+{_ROMANCE_ARTICLE}*{_CAP}(?:[ \t]+{_CAP}){{0,3}},?[ \t]+"
-    r"\d{1,4}[a-zA-Z]?\b"
+    r"\d{1,4}[a-zA-Z]?\b(?!\.\d)"  # "Via GitHub 2.0" is a version
 )
 
 _STREET_ROMANCE_NUMBERED = (

@@ -22,8 +22,8 @@ _NR = r"(?:nr|numer(?:u|em|ze|y|ami|ach)?)\b\.?"
 _NO = r"(?:no\b\.?|number|nr\b\.?|num\b\.?|id\b|#)"
 #: The German word for a number, glued to what it counts: "Kundennummer", "Kunden-Nr.".
 _NUMMER = r"(?:nummer|[ -]?nr\b\.?|[ -]?id\b)"
-#: Between a label and its value: "to", and one sign or a bracket.
-_SEP = r"(?:\s+to(?=\s))?\s{0,3}(?:[:#(\u2013\u2014-]\s{0,3})?"
+#: Between a label and its value: "to", "is" or "lautet", and one sign or a bracket.
+_SEP = r"(?:\s+(?:to|is|ist|lautet)(?=\s))?\s{0,3}(?:[:#(\u2013\u2014-]\s{0,3})?"
 #: Whose the number is, before a colon: "Nr sprawy w kancelarii: ".
 _WHOSE = r"(?:(?:\s[^\W\d_]{1,20}){1,3}(?=\s{0,3}:))?"
 
@@ -100,8 +100,63 @@ _SERIES_VALUE = (
 )
 _FOREIGN_ID_VALUE = r"(?P<value>(?=[A-Z0-9]{0,8}\d)[A-Z0-9]{8,10})(?!\w)"
 
+#: Words between the name of a document and its number: "Dowód osobisty wydany przez wójta, nr".
+#: None of them names another document, whose number it would be. The shape of the number has to be
+#: a Polish one, and "nr", "seria", "to" or a colon has to stand right before it.
+_OTHER_PAPER = (
+    r"faktur|zam[óo]wi|paragon|rachun|um[oó]w|polis|wp[łl]at|zakup|dostaw|nadani|rejestr|ksi[ęe]g"
+)
+_WORDS_TO_NUMBER = (
+    rf"(?:(?!{_OTHER_PAPER})[^\n;.]){{0,60}}?"
+    r"(?:(?<!\w)(?:nr|no|numer\w{0,2}|number|seri[aięy]|to)\b\.?:?|:)\s{0,3}"
+)
+_ID_CARD = (
+    rf"(?:m?dow[oó]d(?:u|em|zie)?(?!\s+(?:{_OTHER_PAPER}))|dokument\w{{0,3}}\s+to[żz]samo[śs]ci"
+    r"|(?:identity|id)\s+card)"
+)
+#: A foreign passport or ID card has no shape but its label's: "paszportem zagranicznym nr
+#: GB552018", "Paszport obywatela Niemiec: C4XK71P0R", "The passport of the applicant, no. ...".
+#: A machine, a plant and a vaccination have passports too.
+_FEW_WORDS = (
+    r"(?:\s+(?!techniczn|ro[śs]lin|szczepi|energetyczn|produkt|control|photo"
+    r"|office)[^\W\d_]{2,20}){0,4}"
+)
+_FOREIGN_DOCUMENTS = (
+    rf"(?:paszport(?:u|em)?|dow[oó]d(?:u|em)?\s+(?:osobist\w{{1,3}}|to[żz]samo[śs]ci)|passport"
+    rf"|(?:identity|id)\s+card){_FEW_WORDS},?(?:\s+(?:o\s+)?(?:{_NR}|{_NO}){_SEP}|\s?:\s{{0,3}})",
+    rf"{_NR}\s+(?:dokumentu\s+(?:to[żz]samo[śs]ci|podr[óo][żz]y)|paszportu){_FEW_WORDS}{_SEP}",
+    rf"(?:identity|travel)\s+document(?:\s+{_NO})?{_SEP}",
+    r"(?:passeport|passaporto|pasaporte|carte\s+(?:nationale\s+)?d['\u2019]identit[ée]"
+    r"|carta\s+d['\u2019]identit[àa])(?:\s+(?:n[°ºo.]{1,2}|num[ée]ro|numero|n[úu]mero))?\s{0,3}:?\s{0,3}",
+)
+#: Seven signs at least, of which four are digits, so "nr 12045" is no passport. The two Polish
+#: shapes are left to their own types.
+#: What digits count when they are no number: "Paszport: 1200000 wniosków w 2025 roku".
+_NO_COUNT = (
+    r"(?!\s(?i:wnios|os[óo]b|z[łl]\b|sztuk|szt\b|people|holders|applic|visitors|pages|stron"
+    r"|obywatel|kierowc))"
+)
+_FOREIGN_DOCUMENT_VALUE = (
+    r"(?![A-Z]{3}[ -]?\d{6}(?!\w))(?![A-Z]{2} ?\d{7}(?!\w))"
+    r"(?P<value>(?=[A-Z0-9 -]{7})[A-Z0-9]{1,10}"
+    r"(?:-[A-Z0-9]{1,8}| (?=[A-Z]{0,3}\d\d)[A-Z0-9]{2,8}){0,3})(?![\w/]|[-.,]\d)" + _NO_COUNT
+)
+
+
+def _is_a_document(value: str) -> bool:
+    if re.fullmatch(r"(?:19|20)\d\d-(?:19|20)\d\d", value):
+        return False
+    return len(re.sub("[ -]", "", value)) >= 7 and sum(map(str.isdigit, value)) >= _FEWEST_DIGITS
+
+
 # ---------- cases ----------
 
+#: The file of a company at the court of its register: "KI.X Ns-Rej.KRS 4417/26/118".
+_REGISTER_CASE = (
+    r"(?<![\w.])(?P<value>[A-Z]{2}\.\s?[IVX]{1,5}\.?\s?"
+    r"(?i:ns[ -.]{0,2}rej)\.?\s?KRS[/ ]{1,2}\d{1,7}/\d{1,4}/\d{1,4})"
+    r"(?![\w/])"
+)
 _CASES = (
     rf"{_NR}\s+(?:sprawy|post[ęe]powania|dochodzenia|[śs]ledztwa){_WHOSE}{_SEP}",
     rf"(?:case|docket)\s+(?:no\b\.?|number|nr\b\.?|#){_SEP}",
@@ -127,6 +182,18 @@ _VIN_LABEL = (
 _VIN_WORDS = r"(?:\s+(?:auta|samochodu|pojazdu|nr|no|numer|number)){0,2}\.?"
 _VIN_VALUE = r"(?P<value>[A-HJ-NPR-Z0-9](?:[ -]?[A-HJ-NPR-Z0-9]){16}|[a-hj-npr-z0-9]{17})(?![\w-])"
 _LICENCE_VALUE = r"(?P<value>\d{5}/\d{2}/\d{4})(?![\w/])"
+_DRIVING = r"driv(?:ing|er(?:['\u2019]?s)?)"
+_FOREIGN_LICENCE = (
+    rf"{_DRIVING}\s+licen[cs]e(?:\s+{_NO})?{_SEP}",
+    rf"licen[cs]e\s+{_NO}\s{{0,2}}\({_DRIVING}\){_SEP}",
+    r"permis\s+de\s+conduire(?:\s+n[°ºo.]{1,2})?\s{0,3}:?\s{0,3}",
+)
+#: A British number, five letters of the surname, six digits and five more signs, in groups or not,
+#: and any other in one or more groups: "D4471-90218-33815".
+_FOREIGN_LICENCE_VALUE = (
+    r"(?P<value>[A-Z]{1,5}9{0,4} ?\d{6} ?[A-Z0-9]{2} ?[A-Z0-9]{3}"
+    r"|(?=[A-Z-]{0,8}\d)[A-Z0-9]{1,16}(?:-[A-Z0-9]{2,8}){0,4})(?![\w/]|[-.,]\d)"
+)
 
 
 def _after(labels: tuple[str, ...], value: str) -> str:
@@ -176,7 +243,10 @@ RULES: tuple[_Rule, ...] = (
     _rule(
         "DOCUMENT_NUMBER",
         "pobytu",
-        _after((rf"kart(?:a|y|ę|e|ą|cie)\s+pobytu{_SERIES}{_SEP}",), _SERIES_VALUE),
+        _after(
+            (rf"kart(?:a|y|ę|e|ą|cie)\s+(?:(?:sta[łl]|czasow)ego\s+)?pobytu{_SERIES}{_SEP}",),
+            _SERIES_VALUE,
+        ),
     ),
     _rule(
         "DOCUMENT_NUMBER",
@@ -201,18 +271,46 @@ RULES: tuple[_Rule, ...] = (
     # A Polish passport, two letters and seven digits, is PL_PASSPORT.
     _rule(
         "DOCUMENT_NUMBER",
-        "passport paszport passn pass- ausweis",
+        "passport paszport passn pass- reisepass ausweis",
         _after(
             (
                 rf"passport(?:\s+{_NO})?{_SEP}",
                 rf"paszport(?:u|em)?(?:\s+(?:o\s+)?{_NR})?{_SEP}",
                 rf"(?:reise)?pass{_NUMMER}{_SEP}",
+                rf"reisepass{_SEP}",
                 rf"(?:personal)?ausweis(?:{_NUMMER}|\s+{_NUMMER})?{_SEP}",
             ),
             rf"(?![A-Z]{{2}}\d{{7}}\b){_FOREIGN_ID_VALUE}",
         ),
         lambda value: sum(map(str.isdigit, value)) >= _FEWEST_DIGITS,
     ),
+    _rule(
+        "PL_ID",
+        "dowod dowód dowodu tożsamo tozsamo card",
+        rf"(?<![^\W_])(?i:{_ID_CARD}{_WORDS_TO_NUMBER})"
+        rf"(?P<value>[A-Z]{{3}}[ -]?\d{{3}} ?\d{{3}})(?!\w)",
+    ),
+    # In lowercase with a space it is any short word and a number, so nothing stands between.
+    _rule(
+        "PL_ID",
+        "dowod dowód",
+        rf"(?<![^\W_])(?i:m?dow[oó]d(?:\s+osobisty)?\s+(?:to|{_NR})\s?:?)\s?"
+        r"(?P<value>[a-z]{3} \d{6})(?!\w)" + _NO_COUNT,
+    ),
+    _rule(
+        "PL_PASSPORT",
+        "paszport passport",
+        rf"(?<![^\W_])(?i:(?:paszport(?:u|em)?|passport){_WORDS_TO_NUMBER})"
+        r"(?P<value>[A-Z]{2}[ -]?\d{7})(?!\w)",
+    ),
+    _rule(
+        "DOCUMENT_NUMBER",
+        "paszport passport dowod dowód tożsamo tozsamo podróży podrozy card identity travel"
+        " passeport passaporto pasaporte identit",
+        _after(_FOREIGN_DOCUMENTS, _FOREIGN_DOCUMENT_VALUE),
+        _is_a_document,
+    ),
+    _rule("CASE_NUMBER", "krs", _REGISTER_CASE),
     _rule("CASE_NUMBER", "ds rsd", _PROSECUTOR),
     _rule(
         "CASE_NUMBER",
@@ -236,8 +334,21 @@ RULES: tuple[_Rule, ...] = (
     # r., nr 05518/15/2602".
     _rule(
         "DRIVING_LICENCE",
-        "jazdy",
-        rf"(?i:\bpraw(?:o|a|em)\s+jazdy)[^\n;]{{1,60}}?(?<![\d/]){_LICENCE_VALUE}",
+        "jazdy prawk",
+        rf"(?i:\bpraw(?:(?:o|a|em)\s+jazdy|k(?:o|a|iem)\b))[^\n;]{{1,60}}?(?<![\d/]){_LICENCE_VALUE}",
+    ),
+    # The number of the card itself has a passport's shape, "AB1204417".
+    _rule(
+        "DRIVING_LICENCE",
+        "blankiet druk",
+        rf"(?i:\b(?:blankiet\w{{0,2}}|druk\w{{0,2}})\s+prawa\s+jazdy(?:\s+{_NR})?{_SEP})"
+        r"(?P<value>[A-Z]{2} ?\d{7})(?!\w)",
+    ),
+    _rule(
+        "DRIVING_LICENCE",
+        "driv conduire",
+        _after(_FOREIGN_LICENCE, _FOREIGN_LICENCE_VALUE),
+        lambda value: len(value) >= 6 and sum(map(str.isdigit, value)) >= _FEWEST_DIGITS,
     ),
     _rule(
         "DRIVING_LICENCE",
@@ -300,9 +411,10 @@ RULES: tuple[_Rule, ...] = (
 #: A KRS number as every one of them starts, in the words a contract puts it: "wpisana do rejestru
 #: przedsiębiorców ... pod numerem 0000712345".
 _KRS_VALUE = re.compile(
-    r"(?i:(?P<label>\bkrs(?:\s+[^\W\d_]{3,20}){0,2}|\bpod\s+(?:nr|numerem)\.?(?:\s+krs)?"
-    r"|s[ąa]dow\w{1,3}\s+(?:nr|numer)\.?))\s{0,3}(?:[:-]\s{0,3})?"
-    r"(?P<value>000\d(?: ?\d{3}){2})(?!\d)"
+    r"(?i:(?P<label>\bkrs(?:\s+[^\W\d_]{2,20}){0,3}(?:,?\s+(?:pod\s+)?(?:nr|numer\w{0,2})\.?)?"
+    r"|\b(?:nr|numer(?:em|ze)?|poz(?:ycj[ąa]|\.))\.?(?:\s+(?:wpisu|krs|w|do|krajow\w{1,4}|s[ąa]dow\w{1,3}|rejestr\w{0,2}"
+    r"|przedsi[ęe]biorc\w{0,2}|stowarzysze\w{1,2}|to|sp[óo][łl]ki|fundacji)){0,5}))\s{0,3}(?:[:,-]\s{0,3})?"
+    r"(?P<value>000\d(?:[ -]?\d{3}){2})(?!\d)"
 )
 _REGISTER = re.compile(
     r"(?i)\bkrs\b|krajow\w{1,4}\s+rejestr\w{0,3}\s+s[ąa]dow|rejestr\w{0,3}\s+(?:przedsi[ęe]biorc"
@@ -322,6 +434,44 @@ def _krs_numbers(text: str) -> Iterator[Found]:
             yield "KRS", *match.span("value")
 
 
+#: What one register's number looks like, for the labels that stand together below.
+_OF_A_REGISTER = {
+    "KRS": r"\d{10}",
+    "NIP": r"(?:PL ?)?\d{3}-?\d{2,3}-?\d{2}-?\d{2,3}",
+    "REGON": r"(?:\d{14}|\d{9})",
+}
+_REGISTER_NAMES = "KRS|NIP|REGON"
+#: "NIP/REGON: 0000678914 / 999990056": the names first, then as many numbers in their order.
+_REGISTERS_TOGETHER = re.compile(
+    rf"(?i)(?<![^\W_])(?P<names>(?:{_REGISTER_NAMES})(?:\s?(?:/|,|\||\bi\b|\boraz\b)\s?(?:{_REGISTER_NAMES}))"
+    rf"{{1,2}})\s?:?\s{{0,3}}(?=(?:PL ?)?\d)"
+)
+_BETWEEN_NUMBERS = r"\s?(?:[/,;|]|\bi\b|\boraz\b)\s?"
+#: A name with its letters apart, as a letterhead prints it: "N I P: 000 012 34 58".
+_SPACED_NAME = re.compile(
+    r"(?<![\w ])\s?(?P<name>K R S|N I P|R E G O N)\s?:?\s{0,2}(?P<value>\d"
+    r"(?:[ -]?\d){8,13})(?![ -]?\d)"
+)
+_SPACED_DIGITS = {"KRS": (10,), "NIP": (10,), "REGON": (9, 14)}
+
+
+def _registers_together(text: str) -> Iterator[Found]:
+    """Yield the numbers of registers whose names stand together before them, or spelled out."""
+    lowercase = text.lower()
+    several = sum(name in lowercase for name in ("krs", "nip", "regon")) > 1
+    for match in _REGISTERS_TOGETHER.finditer(text) if several else ():
+        names = [name.upper() for name in re.findall(rf"(?i){_REGISTER_NAMES}", match["names"])]
+        numbers = _BETWEEN_NUMBERS.join(f"({_OF_A_REGISTER[name]})" for name in names)
+        found = re.compile(rf"{numbers}(?!\d)").match(text, match.end())
+        if found is not None:
+            yield from ((name, *found.span(at)) for at, name in enumerate(names, start=1))
+    spaced = any(name in text for name in ("K R S", "N I P", "R E G O N"))
+    for match in _SPACED_NAME.finditer(text) if spaced else ():
+        name = match["name"].replace(" ", "")
+        if sum(map(str.isdigit, match["value"])) in _SPACED_DIGITS[name]:
+            yield name, *match.span("value")
+
+
 def labelled_numbers(text: str, enabled: set[str]) -> Iterator[Found]:
     """Yield every number of an enabled type that the words before it name."""
     lowercase = text.lower()
@@ -334,3 +484,4 @@ def labelled_numbers(text: str, enabled: set[str]) -> Iterator[Found]:
                 yield kind, *match.span(group)
     if "KRS" in enabled and "000" in text:
         yield from _krs_numbers(text)
+    yield from (found for found in _registers_together(text) if found[0] in enabled)

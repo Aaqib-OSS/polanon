@@ -1,4 +1,4 @@
-"""German, British and American addresses, read outwards from their postcode.
+"""Foreign addresses, read outwards from their postcode.
 
 A street without a street's word in it, "Am Alten Markt 5" or "12 The Green", is a capitalised
 phrase and a number, the shape of "Windows 11" and "Chapter 7". A town is one capitalised word. The
@@ -44,7 +44,7 @@ _COUNTED = _words(
     euro eur usd chf gbp pln sek dkk nok mark franken dollar cent stück stk personen menschen
     besucher teilnehmer einwohner mitarbeiter kunden exemplare tonnen liter meter kilometer km kg
     wörter zeichen seiten zeilen punkte stunden tage jahre mal schritte artikel datensätze nutzer
-    users rows words items units people sztuk osób
+    users rows words items units people sztuk osób punktów goli graczy lumen uczestników wyrazów
     """
 )
 
@@ -60,6 +60,85 @@ _GERMAN_STREET = re.compile(
     rf")[ ]{_HOUSE})[ \t]*(?:,[ \t]*|\r?\n[ \t]*)"
     rf"(?P<code>(?:DE?-)?\d{{5}})[ ]+(?P<town>{_TOWN_AFTER})"
 )
+#: A street of any country that its own word tells: glued to the name, "Bahnhofstrasse", after it,
+#: "Karl Johans gate", or before it, "Rue du Rhône", "Via Garibaldi". In capitals too.
+_ARTICLES = (
+    r"(?:(?i:de|du|des|la|le|les|los|las|el|del|della|delle|dei|di|da|dos|das|do)[ ]|(?i:l|d"
+    r"|dell)['\u2019]){0,3}"
+)
+_BEFORE_A_NAME = (
+    r"(?:(?i:rue|avenue|boulevard|chemin|impasse|all[ée]e|quai|route|cours|viale|piazza|corso|vicolo"
+    r"|calle|avenida|paseo|plaza|rua|travessa|place)|Av\.|Bd\.?|Via|VIA|Largo|Avda\.?|C/)[ ]?"
+)
+_HOUSE_ANYWHERE = (
+    r"\d{1,4}(?:[ ]?(?!w[ ](?:\d|\Z))[a-zA-Z](?!\w))?"
+    r"(?:[ ]?[-\u2013/][ ]?\d{1,4}[a-zA-Z]?(?!\w)){0,3}"
+    r"(?:,?[ ](?:\d{1,2}[.ºª°]{1,2}(?:[ ]?(?:[A-Z]|izq|dcha)\b\.?)?|(?i:bte|bus|app|apt"
+    r"|top|t[üu]r)\.?[ ]\d{1,4}))?"
+)
+_KNOWN_STREET = re.compile(
+    rf"(?<![\w'\u2019-])(?:(?:{_CAP}[ ]){{0,2}}(?=[{_UPPER}])(?:[\w.'\u2019-]{{1,40}}"
+    rf"(?i:stra(?:ß|ss)e|gasse|weg|platz"
+    r"|allee|gatan|vägen|gränd|gata|laan|straat|gracht|plein|kade|singel|dijk|steenweg|vej|gade|allé|veien"
+    r"|katu|tie)|[\w'\u2019-]{0,40}(?i:str\.))[ ]?"
+    rf"|(?:{_CAP}[ ]){{1,3}}(?:Stra(?:ß|ss)e|STRASSE|Str\.|Allee|Gasse|Weg|Platz|Ring|RING"
+    rf"|Damm|Ufer|Chaussee|gate|gata|utca|út|tér)[ ]"
+    rf"|{_BEFORE_A_NAME}{_ARTICLES}{_CAP}(?:[ ]{_ARTICLES}{_CAP}){{0,3}},?[ ]){_HOUSE_ANYWHERE}"
+    rf"|(?<![\w.,/-])\d{{1,4}}(?:[ ]?(?:bis|ter))?,?[ ]{_BEFORE_A_NAME}{_ARTICLES}{_CAP}"
+    rf"(?:[ ]{_ARTICLES}{_CAP}){{0,3}}"
+)
+#: Any capitalised words and a number. Only a postcode in a shape of its own makes them a street:
+#: "Dlouhá 14, 110 00 Praha", "Lange Voorhout 8a, 2514 ED Den Haag".
+_ANY_STREET = re.compile(rf"(?<![\w'\u2019-]){_CAP}(?:[ ]{_CAP}){{0,3}}[ ]{_HOUSE_ANYWHERE}")
+_EUROPEAN_CODE = re.compile(
+    rf"(?=[A-Z\d])(?<![\w.,/-])(?P<code>(?:[A-Z]{{1,3}}-)?"
+    rf"(?:(?P<own>\d{{3}}[ ]\d{{2}}|\d{{4}}[ ]?(?!SA"
+    rf"|SD|SS)[A-Z]{{2}}|\d{{4}}-\d{{3}})"
+    rf"|\d{{4,5}}))[ ]{{1,2}}(?P<town>{_TOWN_AFTER})"
+)
+#: Between the street and the postcode, and between a town and the street after it.
+_TO_THE_CODE = re.compile(r"[ ]*(?:,|[ ]-|\u2013|(?<=[ ])(?:w|in|à|en|i))?[ ]*(?:\r?\n[ ]*)?")
+_TO_THE_STREET = re.compile(r",?[ ]+")
+_EUROPEAN_REACH = 90
+
+
+def _european(text: str) -> Iterator[Found]:
+    """Yield the street, postcode and town of an address on the continent, in either order."""
+    for code in _EUROPEAN_CODE.finditer(text):
+        if not _is_a_town(code["town"]) or len(code["town"]) < 3:
+            continue
+        start = max(0, code.start() - _EUROPEAN_REACH)
+        window = text[start : code.start()]
+        streets = [*_KNOWN_STREET.finditer(window)]
+        if code["own"]:
+            streets += _ANY_STREET.finditer(window)
+        for street in streets:
+            if _TO_THE_CODE.fullmatch(window, street.end()) and not _counts(street[0]):
+                yield "ADDRESS", start + street.start(), start + street.end()
+                break
+        else:
+            gap = _TO_THE_STREET.match(text, code.end())
+            after = _KNOWN_STREET.match(text, gap.end()) if gap is not None else None
+            if after is None:
+                continue
+            yield "ADDRESS", *after.span()
+        yield "POSTAL_CODE", *code.span("code")
+        yield "LOCATION", *code.span("town")
+
+
+def _counts(street: str) -> bool:
+    """Whether the words are no street but a number of something: "Hala 14", "Tabela 8"."""
+    return street.split()[0].lower() in _NOT_STREETS or _NOT_A_STREET.match(street) is not None
+
+
+_NOT_STREETS = _words(
+    """
+    hala tabela tab rozdział strona pozycja poz punkt pkt rok lata sala pokój zamówienie faktura
+    wersja windows model typ chapter table figure page section version room level item order
+    kapitel seite tabelle bild etap krok zadanie paragraf nr numer cena razem suma łącznie
+    """
+)
+
 #: "Im Jahr 2025, 10117 Besucher" is a year.
 _NOT_A_STREET = re.compile(
     r"(?:Am|Im|Zum|Zur)[ ](?:Jahre?|Kapitel|Januar|Februar|März|April|Mai|Juni|Juli|August"
@@ -105,15 +184,30 @@ _STATE_CODES = (
 )
 #: A postcode that ends an address. Named "code" where no other rule finds it.
 _ENDS_AN_ADDRESS = re.compile(
-    r"\b(?:[A-Z]{1,2}\d[A-Z\d]?[ ]\d[ABD-HJLNP-UW-Z]{2}"
-    rf"|(?P<state>{_STATE_CODES})[ ]{{1,2}}\d{{5}}(?:-\d{{4}})?"
+    r"(?=[A-Z])\b(?:[A-Z]{1,2}\d[A-Z\d]?[ ]\d[ABD-HJLNP-UW-Z]{2}"
+    rf"|(?P<state>{_STATE_CODES})(?:[ ]{{1,2}}|(?P<comma>,[ ]))\d{{5}}(?:-\d{{4}})?"
+    # An Irish Eircode and a Canadian postcode with its province, which a street or a comma after
+    # the town makes one: "Cork, T12 W8KP", "Toronto, ON M5H 2S6".
+    r"|(?P<eircode>(?:[AC-FHKNPRTV-Y]\d{2}|D6W)[ ][0-9AC-FHKNPRTV-Y]{4})"
+    r"|(?P<province>(?:AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)[ ]{1,2}[A-Z]\d[A-Z][ ]\d[A-Z]\d)"
     rf"|(?P<code>(?:{_STATES})[ ]\d{{5}}(?:-\d{{4}})?))(?![\w-])"
 )
 #: The town that ends the text before a postcode: "Milton Keynes", "Stoke-on-Trent", "Santa Fe".
 _TOWN_BEFORE = re.compile(
     rf"(?<![\w'\u2019&-])"
     rf"(?P<town>{_CAP}(?:[ ](?:(?:upon|on|under|by|in|le|the|of)[ ])?{_CAP}){{0,2}})"
+    rf"(?:[ ]\d{{1,2}}W?(?=,))?"
     r"(?P<gap>[ ]*,?[ ]*(?:\r?\n[ ]*)?)\Z"
+)
+#: A county between the town and the postcode: "Ashford, Kent, TN23 1AB".
+_COUNTIES = _words(
+    """
+    bedfordshire berkshire buckinghamshire cambridgeshire cheshire cornwall cumbria derbyshire
+    devon dorset durham essex gloucestershire hampshire herefordshire hertfordshire kent lancashire
+    leicestershire lincolnshire merseyside norfolk northamptonshire northumberland nottinghamshire
+    oxfordshire rutland shropshire somerset staffordshire suffolk surrey sussex warwickshire
+    wiltshire worcestershire yorkshire
+    """
 )
 _STREET_WORD = re.compile(
     r"(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Drive|Dr|Boulevard|Blvd|Way|Place|Pl|Court|Ct"
@@ -142,13 +236,18 @@ _NOT_TOWNS = _words(
 
 
 def _british_and_american(text: str) -> Iterator[Found]:
-    """Yield the town before a postcode and the street before the town."""
+    """Yield the town before a postcode, Irish or Canadian too, and the street before it."""
     for code in _ENDS_AN_ADDRESS.finditer(text):
         window = text[max(0, code.start() - _REACH) : code.start()]
         offset = code.start() - len(window)
         town = _TOWN_BEFORE.search(window)
         if town is None:
             continue
+        if town["town"].split()[-1].lower() in _COUNTIES:
+            county, town_above = town, _TOWN_BEFORE.search(window[: town.start("town")])
+            if town_above is not None and town_above["gap"].strip(" "):
+                yield "LOCATION", offset + county.start("town"), offset + county.end("town")
+                town = town_above
         start, end = town.span("town")
         # "12 Kingfisher Road Bristol": the town starts after the last word of the street.
         words = list(re.finditer(r"\S+", window[start:end]))
@@ -159,21 +258,26 @@ def _british_and_american(text: str) -> Iterator[Found]:
         if name.split()[0].lower() in _NOT_TOWNS or _STREET_WORD.fullmatch(words[-1][0]):
             continue
         street = _STREET_BEFORE.search(window[:start])
-        if (code["state"] or code["code"]) and street is None and "," not in town["gap"]:
+        needs_a_street = code["state"] or code["code"] or code["eircode"] or code["province"]
+        if needs_a_street and street is None and (code["comma"] or "," not in town["gap"]):
             continue  # "Samochód WA 12345" is a car from Warsaw, not a town in Washington
         yield "LOCATION", offset + start, offset + end
-        if code["code"]:
-            yield "POSTAL_CODE", *code.span("code")
+        if code["code"] or code["eircode"] or code["comma"]:
+            yield "POSTAL_CODE", *code.span()
         if street is not None:
             yield "ADDRESS", offset + street.start("street"), offset + street.end("street")
 
 
 #: What a text must hold for either reader to find an address. Most texts do not.
-_ANY_CODE = re.compile(r"(?<!\d)\d{5}(?!\d)|\b[A-Z]{1,2}\d[A-Z\d]?[ ]\d[A-Z]{2}\b")
+_ANY_CODE = re.compile(
+    r"(?<!\d)\d{5}(?!\d)|\b[A-Z]{1,2}\d[A-Z\d]?[ ]\d[A-Z]{2}\b|\b[A-Z]\d[\dW][ ][A-Z\d]{4}\b"
+    r"|\b[A-Z]\d[A-Z][ ]\d[A-Z]\d\b"
+)
 
 
 def foreign_addresses(text: str) -> Iterator[Found]:
-    """Yield the streets, postcodes and towns of German, British and American addresses."""
+    """Yield the streets, postcodes and towns of European and American addresses."""
+    yield from _european(text)
     if _ANY_CODE.search(text) is None:
         return
     yield from _german(text)
