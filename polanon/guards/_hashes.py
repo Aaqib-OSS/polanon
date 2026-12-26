@@ -17,13 +17,16 @@ _HASH = re.compile(
 )
 _UUID = re.compile(r"(?<![\w-])[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}(?![\w-])")
 
+#: What a text holds that has either.
+_MAY_HOLD_ONE = re.compile(r"[0-9a-fA-F]{16}|-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
 #: What a hash may hold by chance: identifiers of digits alone, and "ada" between two digits.
 _BY_CHANCE = frozenset({"PESEL", "NIP", "REGON", "PHONE", "CREDIT_CARD", "PERSON"})
 
 
 def without_pieces_of_hashes(text: str, spans: list[Span]) -> list[Span]:
     """Drop what was found inside a hash or a UUID, which was never masked whole."""
-    if not any(span.entity_type in _BY_CHANCE for span in spans):
+    if not spans or _MAY_HOLD_ONE.search(text) is None:
         return spans
     hashes = sorted(match.span() for pattern in (_HASH, _UUID) for match in pattern.finditer(text))
     if not hashes:

@@ -117,10 +117,12 @@ _NEEDS_VIEW = re.compile(
     + "|"
     + _BYTE.pattern
     + "|"
-    + rf"(?P<lookalikes>{_LOOKS_LATIN})"
-    + "|"
     + _WORD_AFTER_THE_COLON
 )
+#: The same for a text that holds a letter drawn as a Latin one. Looked for in every text, those
+#: letters made this search take more than twice as long.
+_NEEDS_VIEW_OF_LETTERS = re.compile(rf"(?P<lookalikes>{_LOOKS_LATIN})|{_NEEDS_VIEW.pattern}")
+_ANY_LOOKALIKE = re.compile(_LOOKALIKE)
 
 #: Markdown around a label and around the value after it: "**Hasło:** Zima2026!", "**PIN**: 4321",
 #: "Data urodzenia: `12.03.1985`", "hasło to **Zima2026!**". Every rule that reads a label looks for
@@ -199,7 +201,9 @@ def detection_view(text: str) -> View | None:
     """
     written = text
     text = _without_marks(text)
-    special = _NEEDS_VIEW.search(text)
+    letters = _ANY_LOOKALIKE.search(text) is not None
+    needs_view = _NEEDS_VIEW_OF_LETTERS if letters else _NEEDS_VIEW
+    special = needs_view.search(text)
     if special is None:
         if text == written:
             return None
@@ -219,7 +223,7 @@ def detection_view(text: str) -> View | None:
             starts.append(colon)
             ends.append(colon + 1)
             index = colon + 1
-            special = _NEEDS_VIEW.search(text, index)
+            special = needs_view.search(text, index)
             continue
         # The characters before the next one to read differently are read as written, in one go;
         # the last of them stays out when a combining mark follows it, which it is read with.
@@ -233,14 +237,14 @@ def detection_view(text: str) -> View | None:
             index = stop
         if index >= length:
             break
-        if special is not None and special["lookalikes"] and index == special.start():
+        if letters and special is not None and special["lookalikes"] and index == special.start():
             for char in special["lookalikes"]:
                 chars.append(_LOOKALIKES[char])
                 starts.append(index)
                 index += 1
                 ends.append(index)
             # A combining mark after the last of them belongs to it: a Latin letter takes it.
-            special = _NEEDS_VIEW.search(text, index)
+            special = needs_view.search(text, index)
             continue
         read, end = _read_at(text, index)
         for char in read:
@@ -249,7 +253,7 @@ def detection_view(text: str) -> View | None:
             ends.append(end)
         index = end
         if special is not None and special.end() <= index:
-            special = _NEEDS_VIEW.search(text, index)
+            special = needs_view.search(text, index)
     return View("".join(chars), starts, ends)
 
 

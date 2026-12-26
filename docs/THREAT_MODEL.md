@@ -185,6 +185,11 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   only in such names goes out, and so does one known by fewer words than the name writes
   ("Gorzów" for "Gorzowie Wielkopolskim") or written in a form the rules do not give, such as the
   genitive "Tychów".
+- **A country named often, and what is the same on every machine.** Poland, its neighbours and some
+  twenty other countries go out as written where the language model reads a place or an organisation:
+  "W Niemczech obowiązuje inna stawka" is about a law. So do the masks of a subnet, 127.0.0.1 and
+  0.0.0.0. Next to other facts a country still narrows down who somebody is; put it on the denylist, or
+  use the guard's `mode="paranoid"`, where that matters.
 - **The provider's side.** Masked text and its context are still processed and probably logged by
   the provider, and message sizes and timing are visible to it.
 - **The law.** Masking is pseudonymisation, not anonymisation in the GDPR sense: whoever holds the

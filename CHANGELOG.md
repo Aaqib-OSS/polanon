@@ -193,6 +193,16 @@ Both old names work as before and raise a `DeprecationWarning`.
   spaCy model too. The marks stay in the text and are no part of the masked value.
 - **"Marek Żółw" and "Mikołaj Kozioł" are masked by the rules alone,** with a surname no ending tells.
   The brand, "nowych marek", stays.
+- **A value written with codes or lookalike letters is masked:** `jan.kowalski%40firma.example`,
+  `Pawe\xb3 Wi\xb6niewski` and an account whose "P" is a Cyrillic letter. A password written so comes
+  back exactly as it was, also beside the same one written plainly.
+- **Fewer ordinary words and numbers are masked:** the digits inside a hash or a UUID, "10-200 sztuk",
+  "rozdział 1.2.3.4", the mask of a subnet and 127.0.0.1, "Mac OS X 10", a pair of sizes, a product's
+  code after "SKU" or "EAN", "Pan Młody", "Zakład Pracy", "Umowa Spółki z o.o.", "twierdzenie Bayesa"
+  and, with the spaCy model, the countries a Polish text names most.
+- **More birth dates and towns are masked:** "urodzeni 12 V i 14 V 1985", "urodzeni między 12 a 14 maja
+  1985", "12.03.1985 (ur.)", "On 12 March 1985 Jan Nowak was born", and "Miasto Nowy Sącz" alone on its
+  line.
 - **"Maja Żółw" is masked by the rules alone:** a first name that is also a word, Maja, Róża or Pola,
   counts as a name beside one of 332 surnames no ending tells. "Maja to imię" and "Pola Formularza" stay.
 - **A text with thousands of people is masked in time that grows with it,** not with its square: 2000
