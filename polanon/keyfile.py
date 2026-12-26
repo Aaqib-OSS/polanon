@@ -36,19 +36,19 @@ A later format with other settings will get another version number, and format 1
 
 from __future__ import annotations
 
-import contextlib
 import hmac
 import importlib
 import json
 import os
 import re
 import secrets
-import tempfile
 import unicodedata
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+
+from polanon._private_file import write_whole
 
 #: The first bytes of every key file.
 MAGIC = b"POLANON-KEY"
@@ -161,7 +161,7 @@ def save_mapping(
     weakness = password_weakness(password)
     if weakness is not None:
         warnings.warn(weakness, UserWarning, stacklevel=2)
-    _write_whole(Path(os.path.realpath(path)), _sealed(plaintext, secret))
+    write_whole(os.path.realpath(path), _sealed(plaintext, secret))
 
 
 def password_weakness(password: str | bytes) -> str | None:
@@ -363,23 +363,3 @@ def _mapping_in(plaintext: bytes, name: str) -> dict[str, str]:
     ):
         raise CorruptKeyFileError(f"{name} opens, but holds no mapping")
     return mapping
-
-
-def _write_whole(path: Path, data: bytes) -> None:
-    """Write `data` to `path` in one step, readable by its owner only where the OS allows.
-
-    The bytes go to a new file beside `path` first, created for its owner alone, and that file
-    then takes the place of `path`: a crash or a full disk leaves either the old file or the new
-    one, never half of either.
-    """
-    descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    try:
-        with open(descriptor, "wb") as handle:
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, path)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.unlink(temporary)
-        raise
