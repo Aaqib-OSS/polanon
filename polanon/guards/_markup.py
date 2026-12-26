@@ -307,13 +307,13 @@ class _Reader:
 
     def _name_without_a_close(self, start: int, end: int) -> None:
         """Keep the line right after an open tag, for when that never closes: ``<nazwisko>Żółw``."""
-        if not self.open or self.open[-1].text_at != start or self.open[-1].tag in _CAPTIONS:
+        element = next((one for one in reversed(self.open) if one.tag not in _DRESSING), None)
+        if element is None or element.text_at != start or element.tag in _CAPTIONS:
             return
-        element = self.open[-1]
         line = _AFTER_AN_UNCLOSED.match(self.text, start, min(end, start + _LONGEST_VALUE + 1))
         if line is None:
             return
-        first, last = self._trimmed(*line.span())
+        first, last = self._trimmed(line.start(), line.start() + len(line[0].rstrip(";, \t")))
         if last - first > _LONGEST_VALUE:
             return
         spaced = any(map(str.isspace, self.text[first:last]))
@@ -338,6 +338,10 @@ class _Reader:
             self.waits = False
         closed = match[_attributes_of(match)].endswith("/") or match[0].endswith("/&gt;")
         if tag not in _VOID and not closed:
+            if tag in _DRESSING:
+                for element in self.open:  # "<nazwisko><b>Żółw"
+                    if element.text_at == match.start():
+                        element.text_at = match.end()
             before = self.text[max(0, match.start() - 1) : match.start()]
             names = _BEFORE_AN_UNCLOSED.search(before) is not None
             self.open.append(_Element(name, given, by_id, text_at=match.end() if names else -1))

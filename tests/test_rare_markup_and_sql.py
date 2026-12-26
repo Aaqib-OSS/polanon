@@ -4,6 +4,8 @@ Each case has texts that fail on the code before it, and texts of the same shape
 readable. Invented data only. The numbers are those of ``docs/audyt/ZNALEZISKA.md``.
 """
 
+import time
+
 import pytest
 
 from polanon import Anonymizer, default_guards
@@ -31,6 +33,8 @@ def masked(text):
         ("&lt;nazwisko&gt;Żółw", "&lt;nazwisko&gt;<OSOBA_1>"),
         ('<pole nazwa="nazwisko">Żółw', '<pole nazwa="nazwisko"><OSOBA_1>'),
         ("<haslo>zielonykot", "<haslo><SEKRET_1>"),
+        ("<nazwisko><b>Żółw</b>", "<nazwisko><b><OSOBA_1></b>"),
+        ("<nazwisko>Żółw;", "<nazwisko><OSOBA_1>;"),
     ],
 )
 def test_a197a_an_element_that_never_closes_names_its_line(text, expected):
@@ -348,3 +352,40 @@ def test_a197g_a_surname_in_the_cell_beside_a_first_name_is_masked(text, expecte
 )
 def test_a197g_another_word_beside_a_first_name_stays(text, kept):
     assert kept in masked(text)
+
+
+# --- time ---
+
+
+@pytest.mark.parametrize(
+    "piece",
+    [
+        "<nazwisko>Żółw\n",
+        "<nazwisko>",
+        '<span id="nazwisko">',
+        "&#379;",
+        "&nbsp;",
+        "&#",
+        '{"text":"<b>',
+        '<b>"',
+        "INSERT INTO k VALUES (",
+        "INSERT INTO k VALUES ('Anna', 'Mak'); ",
+        "CREATE TABLE k (",
+        "CREATE TABLE k (nazwisko TEXT, ",
+        "CREATE TABLE k (a '",
+        "k (((",
+        "('Anna', 'Mak'), ",
+        "'a' AS ",
+        "''",
+        "1 2 ",
+        "<td>Anna</td>",
+        "hasło do konta ",
+        "hasło do konta brzmi ",
+        "Twoje hasło ",
+    ],
+)
+def test_rare_markup_and_sql_are_read_in_linear_time(piece):
+    masked("warm up")
+    started = time.perf_counter()
+    masked("SELECT 'Anna' AS nazwisko; INSERT INTO k VALUES " + piece * (20_000 // len(piece)))
+    assert time.perf_counter() - started < 5
