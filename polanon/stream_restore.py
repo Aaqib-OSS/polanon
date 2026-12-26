@@ -190,8 +190,19 @@ class StreamRestorer:
         return restored(text, self.mapping, escape=self._escape)
 
     def feed(self, chunk: str) -> str:
-        """Consume one chunk and return the text that is safe to emit now."""
-        self.buffer += chunk
+        """Consume one chunk and return the text that is safe to emit now.
+
+        Raises:
+            TypeError: for anything but a str. The SDKs give None for a chunk that brings no text,
+                such as one with a tool call.
+        """
+        try:  # a check of the type before every chunk made a stream 2% slower
+            self.buffer += chunk
+        except TypeError:
+            raise TypeError(
+                f"feed takes a str, not {type(chunk).__name__}: skip a chunk that brings no text, "
+                'or feed it as text or ""'
+            ) from None
         partial = _PARTIAL_RE.search(self.buffer)
         if partial is None or self._too_long(partial[0]):
             emitted, self.buffer = self.buffer, ""

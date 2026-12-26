@@ -27,7 +27,14 @@ from polanon.guards.secrets import credential_kind, key_words, says_about_a_valu
 from polanon.leaks import digits_of, known_numbers
 from polanon.output_sweep import SweepReport, unknown_tokens
 from polanon.stream_restore import StreamRestorer, restored
-from polanon.types import MaskingUnavailableError, check_mapping, check_texts, failure_of, noted
+from polanon.types import (
+    MaskingUnavailableError,
+    check_mapping,
+    check_text,
+    check_texts,
+    failure_of,
+    noted,
+)
 
 if TYPE_CHECKING:
     from polanon import Anonymizer
@@ -346,6 +353,7 @@ class MaskedTurn:
             as_held: give every value as it was masked, the case dropped, as
                 :meth:`restore_data` describes.
         """
+        check_text(text)
         return restored_in(text, lambda part: restored(part, self._mapping, as_held=as_held))
 
     def restore_data(self, value: Any, *, as_held: bool = False) -> Any:

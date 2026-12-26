@@ -159,6 +159,7 @@ def stored_mapping(store: MappingStore, *texts: str) -> dict[str, str]:
     Add the mapping of the question on the left, so a value only the question named restores too:
     ``question.mapping | stored_mapping(store, question.anonymized, *passages)``.
     """
+    _check_store(store, "get")
     return {token: entry.value for token, entry in _get(store, tokens_in(*texts)).items()}
 
 
@@ -218,6 +219,7 @@ def _index(
     Those are the fields of a document, not cut from its text; they come after the passages.
     """
     pseudonyms = _pseudonyms(anonymizer, "index_chunks")
+    _check_store(store, "get", "add")
     document = _laid_out(anonymizer, texts, apart)
     texts = [*texts, *apart]
     joined = [document.text]
@@ -261,6 +263,7 @@ def mask_query(
     pseudonyms = _pseudonyms(anonymizer, "mask_query")
     if not isinstance(text, str):
         raise TypeError(f"mask_query takes a str, not {type(text).__name__}")
+    _check_store(store, "get")
     check_mapping(mapping)
     for _ in range(_ATTEMPTS):
         found = _with_store_hits(anonymizer, pseudonyms, [text], store) if lookup else None
@@ -279,6 +282,17 @@ def mask_query(
 
 
 _TOO_MANY = "the store kept reporting collisions; check that every process uses the same key"
+
+
+def _check_store(store: object, *methods: str) -> None:
+    """Raise TypeError for what cannot be a store at all, which read as a store that is down."""
+    if isinstance(store, type):
+        raise TypeError(f"the store is an instance: pass {store.__name__}(), not the class")
+    if type(store) is dict or not all(callable(getattr(store, name, None)) for name in methods):
+        raise TypeError(
+            f"the store is a MappingStore, not {type(store).__name__}: pass InMemoryMappingStore() "
+            "to try it out, or an object of yours with get(tokens) and add(entries)"
+        )
 
 
 def _get(store: MappingStore, tokens: Collection[str]) -> Mapping[str, StoredValue]:

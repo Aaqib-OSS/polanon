@@ -444,7 +444,8 @@ class Anonymizer:
 
         Raises:
             TypeError: for guards that are not a list of guards, such as ``default_guards`` without
-                its parentheses, and an allowlist or pseudonyms of another type.
+                its parentheses, a judge's class in place of a judge, a guard whose
+                ``entity_types`` is a single string, and an allowlist or pseudonyms of another type.
             ValueError: for an entity type that is neither built in nor declared in a guard's
                 ``entity_types``, such as a typo, which would otherwise switch masking off
                 without a word; for a declared type that cannot label a token; for an unknown
@@ -455,12 +456,26 @@ class Anonymizer:
         # A generator is read once: checked below and then kept, it left no guard to mask with.
         guards = default_guards() if guards is None else _guard_list(guards)
         for guard in guards:
+            own_types: object = guard.entity_types
+            if isinstance(own_types, str):  # read letter by letter, it declared none
+                raise TypeError(
+                    f"guard {guard.name!r} has a single string as entity_types: write "
+                    f"frozenset({{{own_types!r}}})"
+                )
             for entity_type in sorted(guard.entity_types):
                 problem = custom_type_problem(entity_type)
                 if problem is not None:
                     raise ValueError(f"guard {guard.name!r} declares the entity type {problem}")
         declared = frozenset().union(*(guard.entity_types for guard in guards))
         self.guards = guards
+        if judge is not None and (isinstance(judge, type) or not hasattr(judge, "review")):
+            # Found out at the review, it was a judge that fails: stage 1 went out alone each time.
+            name = getattr(judge, "__name__", None)
+            raise TypeError(
+                f"judge takes an instance: pass {name}(...), not {name}"
+                if name is not None
+                else f"judge takes a Judge, such as OllamaJudge(), not {type(judge).__name__}"
+            )
         self.judge = judge
         if isinstance(enabled, str):
             raise ValueError(
@@ -468,6 +483,12 @@ class Anonymizer:
                 "a comma-separated list with polanon.policy.enabled_entities"
             )
         self.enabled = set(_masked_by_default(guards)) if enabled is None else set(enabled)
+        for entity_type in self.enabled:
+            if not isinstance(entity_type, str):
+                raise TypeError(
+                    "enabled takes the names of entity types, such as 'PESEL', not "
+                    f"{type(entity_type).__name__}"
+                )
         unknown = self.enabled - set(ENTITY_TYPES) - declared
         if unknown:
             raise ValueError(_unknown_types(unknown, declared))

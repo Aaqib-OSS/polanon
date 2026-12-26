@@ -156,10 +156,25 @@ def check_text(text: object) -> None:
         raise TypeError(f"the text is a str, not {kind}: decode it first, text.decode('utf-8')")
     if isinstance(text, AnonymizationResult):
         raise TypeError(f"the text is a str, not {kind}: pass result.anonymized")
+    if hasattr(text, "__fspath__"):
+        raise TypeError(
+            f"the text is a str, not {kind}: read the file first, with "
+            "polanon.docs.extract_text(path), or write a masked copy with "
+            "anonymizer.mask_file(path, copy)"
+        )
     raise TypeError(
         f"the text is a str, not {kind}: for a record or a list of messages use "
         "anonymizer.turn() with its mask_data, mask_messages and restore_data"
     )
+
+
+def check_anonymizer(anonymizer: object, taker: str) -> None:
+    """Raise TypeError for a class, a list of guards or a mapping in place of an Anonymizer."""
+    if not hasattr(anonymizer, "guards") and not hasattr(anonymizer, "judge"):
+        given = "the class" if isinstance(anonymizer, type) else type(anonymizer).__name__
+        raise TypeError(
+            f"{taker} takes an Anonymizer, not {given}: pass Anonymizer(default_guards())"
+        )
 
 
 def check_mapping(mapping: object, *, required: bool = False) -> None:

@@ -119,9 +119,15 @@ def enabled_entities(policy_csv: str) -> set[str]:
     ``Anonymizer(enabled=...)``.
 
     Raises:
+        TypeError: for anything but a text, such as a list or a setting that is not there.
         ValueError: when the list names something but no entity type: the empty set it would give
             switches masking off without a word. An empty list gives the empty set.
     """
+    if not isinstance(policy_csv, str):
+        raise TypeError(
+            f"enabled_entities reads a text such as 'PESEL, NIP', not {type(policy_csv).__name__}: "
+            "a list of types goes to Anonymizer(enabled=...) as it is"
+        )
     names = [name.strip() for name in re.split("[,;]", policy_csv) if name.strip()]
     found: set[str] = set()
     for name in names:

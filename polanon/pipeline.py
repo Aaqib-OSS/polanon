@@ -17,6 +17,7 @@ import re
 from bisect import bisect_right
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from typing import Any
 
 from polanon._canonical import canonical
 from polanon._detection import detect
@@ -1068,6 +1069,18 @@ def _apply_findings(
     masking.judge_hits += len(replaced)
 
 
+def _checked(findings: object, judge: Judge) -> list[JudgeFinding]:
+    """Return what a review gave, or raise TypeError, naming the judge, for no list of findings."""
+    listed: list[Any] = list(findings) if isinstance(findings, Iterable) else [findings]
+    wrong = [item for item in listed if not hasattr(item, "entity_type")]
+    if wrong:
+        raise TypeError(
+            f"judge {judge.name!r} returned {type(wrong[0]).__name__}: review() returns a list of "
+            "JudgeFinding(text, entity_type, reason), [] for none"
+        )
+    return listed
+
+
 async def anonymize(
     text: str,
     *,
@@ -1100,7 +1113,8 @@ async def anonymize(
 
     Raises:
         JudgeError: when the judge fails and `judge_fallback` is `BLOCK`.
-        TypeError: for an `existing_mapping` that is not a mapping of texts.
+        TypeError: for an `existing_mapping` that is not a mapping of texts, and a judge whose
+            review gives something else than findings.
     """
     check_mapping(existing_mapping, required=True)
     # Stage 1 is synchronous CPU work: regex over the whole document, a language model when the
@@ -1129,7 +1143,7 @@ async def anonymize(
         )
         masking.judge_failed = True
     else:
-        _apply_findings(masking, findings, enabled, allowlist, institutions)
+        _apply_findings(masking, _checked(findings, judge), enabled, allowlist, institutions)
     return masking.result()
 
 

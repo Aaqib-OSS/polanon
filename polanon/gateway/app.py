@@ -61,6 +61,7 @@ from polanon.gateway.payloads import (
 )
 from polanon.gateway.workers import Build, Kind, MaskingPool, masked_request, new_turn
 from polanon.stream_restore import restored, tokens_written
+from polanon.types import check_anonymizer
 
 logger = logging.getLogger("polanon.gateway")
 
@@ -423,8 +424,15 @@ class Gateway:
                 :class:`~polanon.Pseudonyms` cannot be pickled, so the key never travels.
 
         Raises:
+            TypeError: for guards in place of an Anonymizer, or an address in place of a config.
             ValueError: for more than one worker without `build`.
         """
+        check_anonymizer(anonymizer, "Gateway")
+        if not hasattr(config, "upstream"):
+            raise TypeError(
+                f"config is a GatewayConfig, not {type(config).__name__}: pass "
+                "GatewayConfig(upstream=...)"
+            )
         self._anonymizer = anonymizer
         self._reads_names = any(guard.name in _LANGUAGE_MODELS for guard in anonymizer.guards)
         self._config = config

@@ -6,7 +6,10 @@ cannot label a token before it is ever run.
 
 from __future__ import annotations
 
+import inspect
 import re
+from collections.abc import Iterable
+from typing import cast
 
 from polanon._json import encodable
 from polanon._quotes import without_quotes
@@ -66,7 +69,7 @@ def _spans_of(guard: Guard, text: str, enabled: set[str]) -> list[Span]:
     An error of the guard's own goes on as it is, with a note of which guard raised it.
     """
     try:
-        spans: list[Span] | None = guard.detect(text, enabled)
+        spans: object = guard.detect(text, enabled)
     except Exception as exc:
         raised_in(exc, guard)
         raise
@@ -74,7 +77,18 @@ def _spans_of(guard: Guard, text: str, enabled: set[str]) -> list[Span]:
         raise TypeError(
             f"guard {guard.name!r} returned None: detect() returns a list of Span, [] for none"
         )
-    return spans
+    if inspect.iscoroutine(spans):
+        spans.close()  # nothing will await it, which Python would warn about as well
+        raise TypeError(
+            f"guard {guard.name!r} has an async detect(): write it as a plain def, which runs in a "
+            "worker thread when anonymize() is awaited"
+        )
+    if not isinstance(spans, Iterable):
+        raise TypeError(
+            f"guard {guard.name!r} returned {type(spans).__name__}: detect() returns a list of "
+            "Span, [] for none"
+        )
+    return cast("list[Span]", spans)
 
 
 def _usable(span: Span, guard: Guard, length: int) -> bool:
@@ -84,8 +98,14 @@ def _usable(span: Span, guard: Guard, length: int) -> bool:
     a negative start from the end, and the document went out with half of it repeated.
 
     Raises:
+        TypeError: for anything but a Span, such as a tuple.
         ValueError: when the span lies outside the text, or its type cannot be a token label.
     """
+    if not hasattr(span, "entity_type"):
+        raise TypeError(
+            f"guard {guard.name!r} returned a list with {type(span).__name__} in it: detect() "
+            "returns Span(start, end, entity_type, score, source) objects"
+        )
     if not 0 <= span.start <= span.end <= length:
         raise ValueError(
             f"guard {guard.name!r} returned the span {span.start}..{span.end}, "

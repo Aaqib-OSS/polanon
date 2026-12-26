@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import csv
+import errno
 import io
 import os
 import re
@@ -39,7 +40,7 @@ from polanon.docs.extract import (
     require_extra,
 )
 from polanon.turn import settled
-from polanon.types import MaskingUnavailableError, check_mapping, noted
+from polanon.types import MaskingUnavailableError, check_anonymizer, check_mapping, noted
 
 if TYPE_CHECKING:
     from polanon import Anonymizer
@@ -114,6 +115,11 @@ def mask_file(
         masker = _plan(source, target, anonymizer)
         with source.open("rb"):  # a missing or locked file is an OSError, not a damaged one
             pass
+        if not target.parent.is_dir():
+            # The copy is written beside its place first: the error named that file, not this one.
+            raise FileNotFoundError(
+                errno.ENOENT, "the directory for the masked copy does not exist", str(target.parent)
+            )
         return masker(source, target, anonymizer, dict(mapping or {}))
 
 
@@ -169,6 +175,8 @@ def _mask_case(
     check_mapping(mapping)
     if text_format not in ("txt", "docx"):
         raise ValueError(f"text_format is 'txt' or 'docx', not {text_format!r}")
+    if isinstance(paths, str | os.PathLike):
+        raise TypeError("mask_files takes a list of files, not one: pass [path], or use mask_file")
     sources = [Path(path) for path in paths]
     directory = Path(out_dir)
     targets = [directory / masked_name(source, text_format) for source in sources]
@@ -237,6 +245,7 @@ def _plan(source: Path, target: Path, anonymizer: Anonymizer) -> _Masker:
     Raises:
         UnsupportedFileError, ValueError, ModuleNotFoundError: as :func:`mask_file` describes.
     """
+    check_anonymizer(anonymizer, "masking a file")
     kind = source.suffix.lower()
     if kind not in MASKABLE_SUFFIXES:
         raise UnsupportedFileError(UNSUPPORTED)
@@ -246,11 +255,23 @@ def _plan(source: Path, target: Path, anonymizer: Anonymizer) -> _Masker:
             f"{anonymizer.judge.name!r}: use an Anonymizer without a judge"
         )
     written = target.suffix.lower()
+    if target.is_dir():
+        raise ValueError(
+            "the masked copy is a file, and this is a directory: name the file in it, or use "
+            "mask_files, which takes a directory"
+        )
     if kind in _AS_TEXT:
         if written not in (".txt", ".docx"):
             raise ValueError(f"a {kind} file is masked into text: name the copy .txt or .docx")
     elif written != kind and not (kind in TEXT_SUFFIXES and written in TEXT_SUFFIXES):
-        raise ValueError(f"a {kind} file is masked into a {kind} file, not {written or 'none'}")
+        raise ValueError(
+            f"a {kind} file is masked into a {kind} file: "
+            + (
+                f"name the copy {kind}, not {written}"
+                if written
+                else f"end the copy's name in {kind}"
+            )
+        )
     with contextlib.suppress(OSError):
         if target.exists() and target.samefile(source):
             raise ValueError("the masked copy cannot be written over the file it is made from")
