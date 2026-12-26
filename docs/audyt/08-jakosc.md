@@ -13,6 +13,8 @@ Narzędzia tej rundy, bez sieci i na zmyślonych danych:
 `run_agent.py` 26 wycieków; `run_agent.py --ner` bez zmian. Po R36 ([36-ulepszenia-jakosc.md](36-ulepszenia-jakosc.md)) i R37 ([37-ulepszenia-dx.md](37-ulepszenia-dx.md)) te liczby są takie same.
 R40 ([40-weryfikacja6.md](40-weryfikacja6.md)) powtórzyła je i mutanty: w `polanon/docs` przeżywa 24% (tu 31%), w reszcie 14% (tu 13%), ale w plikach prywatności 20 ze 158 (tu 0 z 42, A287). Reszta dokumentu opisuje `v0.5.2`.
 
+**Stan po R43** ([43-naprawy-q.md](43-naprawy-q.md)): A105 ma test; w `polanon/docs` na świeżej próbie (ziarno 43) przeżywa 18% mutantów zamiast 21%, na próbkach, pod które pisano testy, 13%; poza dokumentami 6% zamiast 17% (ziarno 8). Pokrycie 98%, benchmarki bez zmian.
+
 ## 1. Najważniejsze
 
 1. **Pokrycie 98% zawyża obraz: ok. 16% zepsutych warunków nie zauważa żaden test, w `polanon/docs` ok. 31% (A108).**

@@ -665,3 +665,19 @@ Ryzyka i kolejność z części 16 zostają. Dochodzi jedno: **po każdej zmiani
 ### Poprzeczka
 
 Kod `0f0febb`: 6868 testów przeszło, 1 pominięty (`tesseract`), pokrycie 98%, haki, `ruff` i `mypy` czyste. `run.py --ner` bez zmian: 189 ze 190. `main` = `v0.5.2`, wersji nie podniesiono, niczego nie wypchnięto.
+
+## 18. Ósma partia (R43)
+
+Naprawy: [43-naprawy-q.md](43-naprawy-q.md). Niezależnej weryfikacji jeszcze nie było.
+
+| | A | B | C | Razem |
+|---|---|---|---|---|
+| Wszystkie | 28 | 109 | 164 | 301 |
+| Otwarte | **0** | **5** | **56** | 61 |
+
+`[policzone]` z tabeli w części 17: zamknięte A30, A105, A108 i A213, doszło A301 (C).
+
+- **Otwarte B:** A228, A236, A255, A260 i A287. Nie było ich w zakresie R43, więc cel „żadnej otwartej B” nie jest spełniony.
+- A106, A109 i A110 były naprawione wcześniej; R43 potwierdziła to mutacjami i dopisała strażnika `twine check`.
+- **A108 zamyka znalezione luki, nie zjawisko:** na świeżej próbie w `polanon/docs` przeżywa 18% mutantów (było 21%).
+- Kod `f5f72ac`: 6967 testów przeszło, 1 pominięty (`tesseract`), pokrycie 98%. `run.py --ner` bez zmian: 189 ze 190. `main` = `v0.5.2`, niczego nie wypchnięto.

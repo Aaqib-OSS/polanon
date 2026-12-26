@@ -193,6 +193,10 @@ Both old names work as before and raise a `DeprecationWarning`.
   spaCy model too. The marks stay in the text and are no part of the masked value.
 - **"Marek Żółw" and "Mikołaj Kozioł" are masked by the rules alone,** with a surname no ending tells.
   The brand, "nowych marek", stays.
+- **"Maja Żółw" is masked by the rules alone:** a first name that is also a word, Maja, Róża or Pola,
+  counts as a name beside one of 332 surnames no ending tells. "Maja to imię" and "Pola Formularza" stay.
+- **A text with thousands of people is masked in time that grows with it,** not with its square: 2000
+  people and then their surnames, 74 KB, took 7 s and take 1.5 s.
 - **More ways to write several birth dates are masked:** "urodzeni w dniach 12 i 14 maja 1985", "urodzeni:
   Anna – 12.03.1985, Jan – 14.05.1987", "a także", "/", "&", a list with letters, and "12.03.1985 na
   świat przyszła Anna".

@@ -37,6 +37,8 @@ pokrywa koszt A168.
 
 **Po R41** ([41-naprawy-p.md](41-naprawy-p.md)): zwykłe teksty i pamięć bez zmian; tabela HTML +8%, zrzut bazy z `INSERT` bez kolumn +39%, bo jego wartości są teraz czytane.
 
+**Po R43** ([43-naprawy-q.md](43-naprawy-q.md)): A30 naprawione, 2000 osób i ich nazwiska 1,48 s zamiast 6,95 s, wzrost liniowy; zwykłe teksty bez zmian (umowa 346 ms). Pozycje o `logins_of` i `_surname` niżej opisują stan sprzed naprawy.
+
 ## 1. Najważniejsze
 
 1. **400 znaków zawiesza maskowanie (A119).** Wzorzec współrzędnych po etykiecie „GPS” cofa się wykładniczo: każde
