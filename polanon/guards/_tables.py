@@ -83,6 +83,12 @@ _COMPARED = re.compile(
     r"(?:(?:<>|!=|=)\s{0,9}(?:(?i:upper|lower|trim)\s{0,9}\(|(?=N?'))|(?i:(?<=[\s)])(?:NOT\s{1,9})?(?:I?LIKE\s{0,9}|(?P<many>IN\s{0,9}\())))"
     r"(?=\s{0,9}[NE]?')"
 )
+#: A value a query gives a name of its own: ``SELECT 'Żółw' AS nazwisko``, ``123456 AS krs``.
+_ALIASED = re.compile(
+    r"(?:'(?P<sq>(?:[^'\n]|''){1,200}+)'|(?<![\w.'-])(?P<number>\d(?:[ -]?\d){3,33}))"
+    r"(?:::\w{1,30})?\s{1,9}(?i:AS)\s{1,9}[\"`\[]?(?P<key>[^\W\d]\w{1,59})"
+)
+_SELECT = re.compile(r"(?i)\bSELECT\s")
 #: What stands in every such comparison. Looking for the column first reads every word of a text.
 _COMPARES = re.compile(r"(?i)(?:[=>]|like|in\s{0,9}\(|(?:upper|lower|trim)\s{0,9}\()\s{0,9}[ne]?'")
 #: One value of SQL and what ends it. Without quotes only a number is a value; a call is read over.
@@ -130,6 +136,9 @@ def in_sql(text: str) -> Iterator[Named]:
         for values in rows:
             if known is not None and len(known) == len(values):
                 yield from _under(known, values)
+    if _SELECT.search(text) is not None:
+        for match in _ALIASED.finditer(text):
+            yield _named(match, match["key"], ("sq", "number"))
     if "'" not in text or _COMPARES.search(text) is None:
         return
     for match in _COMPARED.finditer(text):

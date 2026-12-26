@@ -262,3 +262,42 @@ def test_a197e_an_insert_that_names_no_person_stays(text):
 
 def test_a197e_a_town_beside_a_first_name_stays():
     assert masked("INSERT INTO k VALUES ('Szczepan', 'Karlino');").endswith("', 'Karlino');")
+
+
+# --- A197 (f): an alias names the value ---
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("SELECT 'Żółw' AS nazwisko", "SELECT '<OSOBA_1>' AS nazwisko"),
+        (
+            "select 1 as id, N'O''Hara' as [nazwisko], 123456 as krs from dual",
+            "select 1 as id, N'<OSOBA_1>' as [nazwisko], <KRS_1> as krs from dual",
+        ),
+        (
+            "SELECT 'zielony kot'::text AS \"haslo\"",
+            "SELECT '<SEKRET_1>'::text AS \"haslo\"",
+        ),
+        (
+            "SELECT 'Kadry' AS dzial,\n       'Karlino' AS miasto",
+            "SELECT 'Kadry' AS dzial,\n       '<MIEJSCE_1>' AS miasto",
+        ),
+    ],
+)
+def test_a197f_an_alias_names_its_value(text, expected):
+    assert masked(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "SELECT 'Nowy' AS status, 'Żółw' AS zwierze",
+        "SELECT CAST('Żółw' AS VARCHAR(20))",
+        "SELECT 'Nazwisko' AS nazwisko, 'brak' AS miasto",
+        "SELECT k.nazwisko AS nazwisko, 12345 AS miasto_id FROM k",
+        "SELECT ':haslo' AS haslo, '' AS nazwisko",
+    ],
+)
+def test_a197f_an_alias_that_names_no_value_stays(text):
+    assert masked(text) == text
