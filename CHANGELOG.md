@@ -77,6 +77,8 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   to it, keep the `dict` you passed. A whole result or a str in its place is a `TypeError` that says
   what to pass, everywhere; some raised `'AnonymizationResult' object is not iterable`, or a
   `ValueError` for a str.
+- **`mask_files` counts the files that clash,** "files 1 and 3 of the list", where its `ValueError`
+  quoted their names: files are named after people.
 
 ### Added
 
@@ -94,10 +96,16 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - **A quick start, every option and every type in both READMEs:** the options of `polanon` and
   `polanon-gateway` with their defaults, the gateway's variables, and the 37 entity types with their
   tokens. The tests compare the tables with the code.
-- `docs/EXTENSION_API.md` tells how to add a detector, an entity type and a policy in Python, with an
-  example the tests run. `llms.txt` lists the types, the limits and the errors.
-- `examples/tools_offline.py`, a turn with a tool that needs no key and no network, and prints what the
-  model received.
+- `docs/EXTENSION_API.md` tells how to add a detector, an entity type, a policy, a judge and a
+  mapping store in Python, with examples the tests run. `llms.txt` lists every public name, the
+  types, the limits and the errors.
+- Examples that need no key and no network: `tools_offline.py`, a turn with a tool,
+  `streaming_offline.py`, `documents_offline.py` and `rag_offline.py`. The READMEs' examples of
+  streaming and of Haystack run as they are copied, and the tests run every example there is.
+- **An error says what it is about.** `MaskingUnavailableError` names the guard that failed, and
+  `filename` the file; a note on the error, which a traceback shows, counts the file or the message
+  among those given. `polanon --file a --file b --out DIR` names the file it could not mask.
+- `dir(polanon)`, and so completion, lists the public names only, not what the package itself imports.
 - `UnsupportedFileError.hint` says what to do about the file, and a traceback shows it as a note. The
   message is the reason's code, as before.
 - **Three new types, on by default**, each read after its label in Polish, English and German:
