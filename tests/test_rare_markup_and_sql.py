@@ -48,6 +48,11 @@ def test_a197a_every_line_of_a_long_log_is_read():
     assert "Bździągwa" not in hidden
 
 
+def test_a197a_a_tag_with_too_many_others_in_it_is_passed_over():
+    text = "<nazwisko>" + "<b>" * 100 + "Kadry"
+    assert masked(text) == text
+
+
 @pytest.mark.parametrize(
     "text",
     [

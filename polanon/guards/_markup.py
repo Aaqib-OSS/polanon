@@ -58,6 +58,11 @@ NAMING_ATTRIBUTES = (
     "data-label",
     "etykieta",
 )
+#: Elements of a page that say nothing about their text by their own name.
+_OF_A_PAGE = frozenset({
+    "article", "body", "dd", "dl", "dt", "footer", "form", "head", "header", "html", "li", "main",
+    "nav", "ol", "section", "table", "tbody", "td", "tfoot", "thead", "tr", "ul",
+})  # fmt: skip
 #: Elements whose ``id`` may name their one text. On a section or a heading it names a part of the
 #: page: ``<section id="miasto">Aktualności``.
 _NAMED_BY_ID = frozenset({
@@ -103,11 +108,25 @@ def _attributes_of(match: re.Match[str]) -> str:
     return "attributes" if match["attributes"] is not None else "escaped_attributes"
 
 
+def _trimmed(text: str, start: int, end: int) -> tuple[int, int]:
+    """Leave out the spaces around a piece of a text, also those written as entities."""
+    while start < end and (space := _SPACE.match(text, start, end)):
+        start = space.end()
+    while start < end:
+        if text[end - 1].isspace():
+            end -= 1
+        elif text.endswith(_SPACE_ENTITIES, start, end):
+            end -= len(_SPACE_ENTITIES[0])
+        else:
+            break
+    return start, end
+
+
 @dataclass
 class _Element:
     """An open element: its name, the name an attribute gives its value, and the values in it.
 
-    What it names if it never closes, and where a text has to start for that, are kept apart.
+    What it names if it never closes is kept apart.
     """
 
     name: str
@@ -115,7 +134,6 @@ class _Element:
     by_id: str | None = None
     values: list[Found] = field(default_factory=list)
     texts: list[tuple[int, int]] = field(default_factory=list)
-    text_at: int = -1
     unclosed: list[Found] = field(default_factory=list)
 
     @property
@@ -148,6 +166,15 @@ class _Rows:
         self.rows[-1].append((position, position))
         self.headings[-1].append(heading)
         self.in_a_cell = True
+
+    def follow(self, tag: str, position: int, *, closes: bool) -> None:
+        """Start or end a row or a cell with its tag."""
+        if tag == "tr" and not closes:
+            self.add_row()
+        elif tag in ("td", "th", "tr"):
+            self.in_a_cell = False
+            if not closes:
+                self.add_cell(position, heading=tag == "th")
 
     def add_text(self, start: int, end: int, *, labelled: bool) -> None:
         if not self.in_a_cell:
@@ -185,13 +212,13 @@ class _Reader:
         self.names_a_field = names_a_field
         self.open: list[_Element] = []
         self.table = _Rows()
-        #: Every table read so far.
-        self.tables: list[_tables.Table] = []
         #: The last text, when short enough for a label, and whether it names the next one: for
         #: certain after a colon, "<b>Hasło:</b>", or by the element it stands in, "<dt>Hasło</dt>".
         self.label = ""
         self.waits = False
         self.certain = False
+        #: Where the text has to start that the last tag names even if its element never closes.
+        self.unclosed_at = -1
         #: The quote that ends the string of JSON or of code these tags are in, if they are in one.
         self.quote = ""
 
@@ -217,6 +244,8 @@ class _Reader:
 
     def _between(self, start: int, end: int) -> Iterator[Found]:
         """Read what stands between two tags, but not the code around a string they are in."""
+        if start == end:
+            return
         if self.quote:
             closing = self._end_of_the_string(start, end)
             if closing is None:
@@ -254,13 +283,13 @@ class _Reader:
     def _piece(self, start: int, end: int) -> Iterator[Found]:
         """Read the text between two tags."""
         self._name_without_a_close(start, end)
-        start, end = self._trimmed(start, end)
+        start, end = _trimmed(self.text, start, end)
         if start == end:
             return
         value = start
         if self.text[start] == ":" and self.label:  # "<b>Nazwisko</b>: Żółw"
             self.waits = self.certain = True
-            value, _ = self._trimmed(start + 1, end)
+            value, _ = _trimmed(self.text, start + 1, end)
             if value == end:
                 return
         tag = next((one.tag for one in reversed(self.open) if one.tag not in _DRESSING), "")
@@ -278,19 +307,6 @@ class _Reader:
         self.certain = self.label.endswith(":")
         self.waits = bool(self.label) and (self.certain or tag in _BEFORE_A_VALUE)
 
-    def _trimmed(self, start: int, end: int) -> tuple[int, int]:
-        """Leave out the spaces around a text, also those written as entities."""
-        while start < end and (space := _SPACE.match(self.text, start, end)):
-            start = space.end()
-        while start < end:
-            if self.text[end - 1].isspace():
-                end -= 1
-            elif self.text.endswith(_SPACE_ENTITIES, start, end):
-                end -= len(_SPACE_ENTITIES[0])
-            else:
-                break
-        return start, end
-
     def _name_by_elements(self, start: int, end: int) -> None:
         """Keep a text under the name of the element it is in until that element closes."""
         for element in self.open:
@@ -307,13 +323,13 @@ class _Reader:
 
     def _name_without_a_close(self, start: int, end: int) -> None:
         """Keep the line right after an open tag, for when that never closes: ``<nazwisko>Żółw``."""
+        if self.unclosed_at != start:
+            return
         element = next((one for one in reversed(self.open) if one.tag not in _DRESSING), None)
-        if element is None or element.text_at != start or element.tag in _CAPTIONS:
-            return
         line = _AFTER_AN_UNCLOSED.match(self.text, start, min(end, start + _LONGEST_VALUE + 1))
-        if line is None:
+        if line is None or element is None:
             return
-        first, last = self._trimmed(line.start(), line.start() + len(line[0].rstrip(";, \t")))
+        first, last = _trimmed(self.text, line.start(), line.start() + len(line[0].rstrip(";, \t")))
         if last - first > _LONGEST_VALUE:
             return
         spaced = any(map(str.isspace, self.text[first:last]))
@@ -338,13 +354,14 @@ class _Reader:
             self.waits = False
         closed = match[_attributes_of(match)].endswith("/") or match[0].endswith("/&gt;")
         if tag not in _VOID and not closed:
+            self.open.append(_Element(name, given, by_id))
             if tag in _DRESSING:
-                for element in self.open:  # "<nazwisko><b>Żółw"
-                    if element.text_at == match.start():
-                        element.text_at = match.end()
-            before = self.text[max(0, match.start() - 1) : match.start()]
-            names = _BEFORE_AN_UNCLOSED.search(before) is not None
-            self.open.append(_Element(name, given, by_id, text_at=match.end() if names else -1))
+                if self.unclosed_at == match.start():  # "<nazwisko><b>Żółw"
+                    self.unclosed_at = match.end()
+            elif (given is not None or tag not in _OF_A_PAGE) and tag not in _CAPTIONS:
+                before = self.text[max(0, match.start() - 1) : match.start()]
+                if _BEFORE_AN_UNCLOSED.search(before) is not None:
+                    self.unclosed_at = match.end()
             for element in self.open[:-_DEEPEST]:  # a log of tags of which none closes
                 yield from element.unclosed
             del self.open[:-_DEEPEST]
@@ -376,16 +393,11 @@ class _Reader:
         """Follow the rows and the cells of a table."""
         if tag == "table":
             yield from self._rows()
-        elif tag == "tr" and not closes:
-            self.table.add_row()
-        elif tag in ("td", "th", "tr"):
-            self.table.in_a_cell = False
-            if not closes:
-                self.table.add_cell(position, heading=tag == "th")
+        else:
+            self.table.follow(tag, position, closes=closes)
 
     def _rows(self) -> Iterator[Found]:
         for table in self.table.take():
-            self.tables.append(table)
             for one in _tables.named_in(self.text, table, self.names_a_field):
                 yield one, True
 
@@ -401,11 +413,23 @@ def named(text: str, names_a_field: Callable[[str], bool]) -> Iterator[Found]:
         yield from _Reader(text, names_a_field).read()
 
 
-def tables(text: str) -> list[_tables.Table]:
-    """Return the tables of a text written in HTML, for what the cells tell about each other."""
+def tables(text: str) -> Iterator[_tables.Table]:
+    """Yield the tables of a text written in HTML, for what the cells tell about each other."""
     if _CELL_TAG.search(text) is None:
-        return []
-    reader = _Reader(text, lambda _: False)
-    for _ in reader.read():
-        pass
-    return reader.tables
+        return
+    table = _Rows()
+    position = 0
+    for match in _TAG.finditer(text):
+        start, end = _trimmed(text, position, match.start())
+        if start < end:
+            table.add_text(start, end, labelled=False)
+        position = match.end()
+        tag = (match["name"] or match["escaped"] or "").rpartition(":")[2].lower()
+        if tag == "table":
+            yield from table.take()
+        else:
+            table.follow(tag, position, closes=bool(match["close"] or match["escaped_close"]))
+    start, end = _trimmed(text, position, len(text))
+    if start < end:
+        table.add_text(start, end, labelled=False)
+    yield from table.take()
