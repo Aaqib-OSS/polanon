@@ -151,6 +151,22 @@ a model and 189 with it, which is the blind result. The rest came from reading w
 set is a regression check now, and no longer blind. What it still misses are mostly names in foreign
 sentences and a number whose label stands in another sentence.
 
+## Customers and contracts under their keys
+
+[`samples/keys/`](samples/keys/) holds two: numbers under `customer_id`, `contract_number`, `id_klienta`
+and the like, in JSON, code, a query and a table, and what a program numbers, `request_id`,
+`client_id` of OAuth, a UUID, the columns of a CREATE. Both were written by the author of the rules,
+before them, so they are a regression check and no measure of what other texts give.
+
+| Set | Before: masked, partial, extra | Now: masked, partial, extra |
+|---|---:|---:|
+| `keys`, 29 values, no model | 1, 0, 3 | **29, 0, 3** |
+| `keys_plain`, nothing to mask, no model | 0, 0, 2 | 0, 0, 2 |
+
+The extra ones are `"order_id": 600700800` and the like, nine digits a Polish phone may have. Had every
+name in "id" counted, `client_id`, `member_id`, `user_id` and `policy_id` among them, `keys_plain`
+would have 8. [`klucze_audytu.py`](klucze_audytu.py) counts the same for the results of an agent's tools.
+
 ## An AI agent's calls
 
 The documents above are what a person writes. An AI agent sends something else, and

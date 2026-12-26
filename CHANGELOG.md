@@ -179,6 +179,14 @@ Both old names work as before and raise a `DeprecationWarning`.
   register number without its slashes.
 - A customer's or a contract's number under its Polish key, `"nr_klienta": "7741-B"`, `nr_umowy`,
   `nr_licznika`, in JSON, in a column and in a turn, as after its label.
+- **The same under its English and German key,** `"customer_id": 88120034`, `customerNumber`,
+  `patient_id`, `employee_id`, `contract_number`, `policy_no`, `kundennummer`, and under
+  `id_klienta` and `id_umowy`; in code, in a query's `WHERE` and in a line like
+  `customer_id: 88120034` too. **An agent's tool gets the number back as a text,** `"88120034"`, as
+  it does one under `pesel`. Fewer than five digits, a UUID, `client_id`, `user_id` and `request_id`
+  stay. To leave them all, take `CUSTOMER_NUMBER` and `CONTRACT_NUMBER` out of `enabled`.
+- A street with its number in words, "One Market Plaza, Suite 300", and a house with a name and no
+  postcode, "Rose Cottage, Mill Lane", or on lines of their own.
 - A postcode under `zip`, `plz` or `kod_pocztowy`, a street under `strasse`, a town under `ort`; the
   town of a British, American or German street with no postcode; a British house with a name and no
   number; "Straße des 17. Juni 435" and a Postfach in groups.
@@ -206,6 +214,13 @@ Both old names work as before and raise a `DeprecationWarning`.
 
 ### Fixed
 
+- An address under an English key, `"address": "Lipowa 5"`, went out in clear in a text that named no
+  other field; so did a British number after "NINO number:".
+- "NINO", the name of that number, is no longer masked as a person before it or after "her" and
+  "podaj". A person called Nino still is.
+- The READMEs say that a number found after its label is masked wherever the text repeats it, also
+  where it means something else: after "umowa nr 12/2024", "raport 12/2024" too. This stays as it
+  was: the number left in clear would tell what the token hides, and `leaked_tokens` reports it.
 - **The READMEs' example of a detector puts your guard first.** After the built-in ones it lost its
   own type once they read a number after "Nr pracownika": `<NR_KLIENTA_1>`, not `<EMPLOYEE_ID_1>`.
 - The READMEs give the lead over Presidio on OpenPII as six points, not five: 3,765 values masked whole

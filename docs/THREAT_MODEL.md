@@ -77,8 +77,11 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   and German labels, and for the personal and company numbers of a dozen more European countries and
   Canada the names those numbers have there, "Codice fiscale", "BSN", "personnummer". A number of fewer than four digits, or of four digits alone, "umowa nr 1204",
   goes out, and so do the numbers of invoices and orders, on purpose. Under a key in JSON or a column
-  of a table it is masked where the key is Polish and says whose it is, `"nr_klienta": "88120034"`,
-  `nr_umowy`, `nr_licznika`; under `"customer_id"`, which a tool often needs as it is, it goes out.
+  of a table it is masked where the key says that it is a customer's or a contract's,
+  `"nr_klienta": "88120034"`, `nr_umowy`, `"customer_id": 88120034`, `contract_number`. Under
+  `client_id`, `member_id`, `user_id`, `account_id` and `policy_id`, which name an application, an
+  account of a chat or a rule of access as often, it goes out, and so does one of fewer than
+  five digits alone, a UUID and a mixed value like `cus_Nffr...`: add those to a denylist or write a guard.
 - **A password that looks like a word, where the sentence does not say so.** "Hasło do konta brzmi:
   zimowysen" is masked, since the sentence names what the password opens and ends with it. The same
   word goes out after "to" or "is" without a colon, in the middle of a sentence, or as several words

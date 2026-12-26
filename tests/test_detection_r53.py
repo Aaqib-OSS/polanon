@@ -202,3 +202,15 @@ def test_a230_the_british_number_is_no_person(text, expected):
 )
 def test_a230_a_person_called_nino_is_still_masked(text, expected):
     assert masked(text) == expected
+
+
+# ---------- A231: a value is masked wherever it stands ----------
+
+
+def test_a231_a_number_left_beside_its_token_would_tell_what_the_token_hides():
+    result = RULES_ONLY.anonymize_sync("Umowa nr 12/2024. Raport 12/2024.")
+    assert result.anonymized == "Umowa nr <NR_UMOWY_1>. Raport <NR_UMOWY_1>."
+    assert leaked_tokens("Umowa nr <NR_UMOWY_1>. Raport 12/2024.", result.mapping) == [
+        "<NR_UMOWY_1>"
+    ]
+    assert masked("Raport 12/2024.") == "Raport 12/2024."

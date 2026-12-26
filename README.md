@@ -1148,7 +1148,10 @@ dates, API keys, tokens and passwords, Polish first names with their surnames, a
 company names anchored on a legal form ("Sp. z o.o.", "S.A.", "Ltd", "GmbH"), on the NIP right
 after them ("Nabywca: Zielona Spiżarnia, NIP ...") or on the address and the NIP below them, as in a
 stamp. The number of an invoice or an order stays
-readable. Once a person or a
+readable, and so does an identifier of a program, `"request_id"`, `"client_id"`; a customer's and a
+contract's are masked, `"customer_id": 88120034`. A value found once is masked wherever the text
+repeats it, also where it means something else: after "umowa nr 12/2024" the "12/2024" of "raport
+12/2024" too. Once a person or a
 profile link is masked, the surname or the handle alone is masked wherever it appears in the same
 text: "Kowalski" after "Jan Kowalski", in another case too, "Lisowi" after "Katarzyna Lis",
 "Dudzie" after "Anna Duda" and "Koziołowi" or "Kozła" after "Adam Kozieł", and "jkowalski" in a
@@ -1234,8 +1237,8 @@ The names `enabled=` and `--skip` take, with the token each becomes. All are mas
 | `COORDINATES` | `<GPS_1>` | GPS coordinates |
 | `KSEF` | `<KSEF_1>` | KSeF invoice number |
 | `CASE_REFERENCE` | `<ZNAK_SPRAWY_1>` | an office's case reference |
-| `CONTRACT_NUMBER` | `<NR_UMOWY_1>` | contract or policy, after its label |
-| `CUSTOMER_NUMBER` | `<NR_KLIENTA_1>` | customer, patient, student, claim, card or meter, after its label |
+| `CONTRACT_NUMBER` | `<NR_UMOWY_1>` | contract or policy, after its label or under its key |
+| `CUSTOMER_NUMBER` | `<NR_KLIENTA_1>` | customer, patient, student, claim, card or meter, after its label or under its key |
 | `DOCUMENT_NUMBER` | `<NR_DOKUMENTU_1>` | residence card, vehicle papers, prescription, diploma, foreign ID and others, after its label |
 | `OTHER` | `<INNE_1>` | context that identifies someone, found by the [judge](#a-second-opinion-the-judge) only |
 

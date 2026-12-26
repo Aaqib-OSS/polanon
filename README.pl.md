@@ -1177,7 +1177,10 @@ daty urodzenia, klucze API, tokeny i hasła, polskie
 imiona razem z nazwiskami oraz nazwy firm rozpoznawane po formie prawnej („Sp. z o.o.”, „S.A.”,
 „Ltd”, „GmbH”) po numerze NIP tuż za nimi („Nabywca: Zielona Spiżarnia, NIP ...”)
 albo po adresie i NIP-ie pod nimi, jak na pieczęci. Numer
-faktury i zamówienia zostaje czytelny. Gdy zamaskowana zostanie osoba albo link do profilu, wszędzie w tym samym tekście
+faktury i zamówienia zostaje czytelny, tak samo identyfikator z programu, `"request_id"`,
+`"client_id"`; numer klienta i umowy jest maskowany, `"customer_id": 88120034`. Wartość raz znaleziona
+jest maskowana wszędzie, gdzie tekst ją powtarza, także gdy znaczy tam co innego: po „umowa nr
+12/2024” również „12/2024” w „raport 12/2024”. Gdy zamaskowana zostanie osoba albo link do profilu, wszędzie w tym samym tekście
 maskowane jest też samo nazwisko albo sama nazwa użytkownika: „Kowalski” po „Jan Kowalski”, także
 w innym przypadku, „Lisowi” po „Katarzyna Lis”, „Dudzie” po „Anna Duda” i „Koziołowi” albo „Kozła”
 po „Adam Kozieł”, oraz „jkowalski” w polu JSON po „github.com/jkowalski”. Przypadek, w którym
@@ -1264,8 +1267,8 @@ maskowane są wszystkie oprócz `DATE`:
 | `COORDINATES` | `<GPS_1>` | współrzędne GPS |
 | `KSEF` | `<KSEF_1>` | numer faktury w KSeF |
 | `CASE_REFERENCE` | `<ZNAK_SPRAWY_1>` | znak sprawy urzędu |
-| `CONTRACT_NUMBER` | `<NR_UMOWY_1>` | umowa albo polisa, po etykiecie |
-| `CUSTOMER_NUMBER` | `<NR_KLIENTA_1>` | klient, pacjent, student, szkoda, karta albo licznik, po etykiecie |
+| `CONTRACT_NUMBER` | `<NR_UMOWY_1>` | umowa albo polisa, po etykiecie albo pod kluczem |
+| `CUSTOMER_NUMBER` | `<NR_KLIENTA_1>` | klient, pacjent, student, szkoda, karta albo licznik, po etykiecie albo pod kluczem |
 | `DOCUMENT_NUMBER` | `<NR_DOKUMENTU_1>` | karta pobytu, dowód rejestracyjny, recepta, dyplom, zagraniczny dowód i inne, po etykiecie |
 | `OTHER` | `<INNE_1>` | kontekst wskazujący osobę, znajduje go tylko [sędzia](#druga-opinia-sędzia) |
 
