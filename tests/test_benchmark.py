@@ -113,7 +113,9 @@ def identifiers():
     return {name: run(guards, documents_of=name) for name in SETS if name != "core"}
 
 
-@pytest.mark.parametrize("folder", ["identifiers", "documents", "numbers", "papers", "keys"])
+@pytest.mark.parametrize(
+    "folder", ["identifiers", "documents", "numbers", "papers", "labels", "keys"]
+)
 def test_the_sets_hold_every_document_of_the_folder_once(folder):
     names = [path.name for path in (SAMPLES / folder).glob("*.txt")]
     assert names
@@ -201,6 +203,13 @@ def test_technical_numbers_and_invoices_are_left_alone(identifiers):
     """Versions, error codes, request ids, standards, invoices, orders and amounts."""
     _, extra, _ = identifiers["papers_plain"]
     assert extra == 0
+
+
+def test_numbers_in_sentences_and_tables_with_uneven_rows_are_masked(identifiers):
+    totals, extra, _ = identifiers["labels"]
+    assert {name: score for name, score in totals.items() if score.masked != score.gold} == {}
+    assert extra == 0
+    assert identifiers["labels_plain"][1] == 0
 
 
 def test_customers_and_contracts_are_masked_under_their_keys_and_other_ids_are_not(identifiers):

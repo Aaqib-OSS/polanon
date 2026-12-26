@@ -96,6 +96,8 @@ SETS: dict[str, tuple[str, Callable[[str], bool]]] = {
     "papers": ("papers", lambda name: not name.startswith("slepy_") and name not in _PLAIN),
     "papers_blind": ("papers", lambda name: name.startswith("slepy_") and name not in _PLAIN),
     "papers_plain": ("papers", lambda name: name in _PLAIN),
+    "labels": ("labels", lambda name: name not in _PLAIN),
+    "labels_plain": ("labels", lambda name: name in _PLAIN),
     "keys": ("keys", lambda name: name not in _PLAIN),
     "keys_plain": ("keys", lambda name: name in _PLAIN),
 }
