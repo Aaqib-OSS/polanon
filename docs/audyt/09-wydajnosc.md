@@ -58,6 +58,8 @@ Import kosztuje na gałęzi 338 ms wobec 230 ms na `main` (A320).
 
 **Po R48** ([48-ulepszenia-wykrywanie.md](48-ulepszenia-wykrywanie.md)): 54 nowe reguły; długie teksty od -6 do +1,5%, czat i e-mail wolniejsze o 0,2-1,2 ms (do 5%), ze spaCy od -0,1 do +2,2%. Szczyt pamięci i import bez zmian.
 
+**Po R53** ([53-naprawy-t.md](53-naprawy-t.md)): **A159 zamknięte.** CSV z 3000 wierszy trwa 470 ms wobec 483 ms na `main` i 909 ms po R18. Umowa ok. +1% (247 -> 249 ms), proza bez danych -16%, szczyt pamięci identyczny. Czytania tabel pilnują dwie nowe pozycje w `progi_wydajnosci.py`.
+
 ## 1. Najważniejsze
 
 1. **400 znaków zawiesza maskowanie (A119).** Wzorzec współrzędnych po etykiecie „GPS” cofa się wykładniczo: każde

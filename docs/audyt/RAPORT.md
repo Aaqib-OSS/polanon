@@ -848,3 +848,11 @@ Zero otwartych A dotyczy opisanych zapisów, nie wszystkich możliwych: R52 znó
 ### Poprzeczka
 
 Kod `fb08077`: kod wyjścia 0, 8071 testów przeszło, 1 pominięty (`tesseract`), pokrycie 99%. Z koła na 3.11 i 3.13 po 7861 zaliczonych. `main` = `v0.5.2`, wersji nie podniesiono, niczego nie wypchnięto.
+
+## Po R53
+
+[R53](53-naprawy-t.md) zamknęła A228 i A353 (`d7f53c6`), A229 (`420316f`), A230 i A352 (`30b8fb2`) oraz A159 (próg w `3572bb0`); A231 świadomie zostaje (`ad31612`).
+
+- **Otwarte B są cztery:** A236, A255, A260 i A287. Otwartych A nie ma.
+- Z list wagi C wyżej wypadają A229, A230 i A231, a dochodzą A354 (progi czasu nie mierzą kodu z `PYTHONPATH`) i A355 (liczby bez cudzysłowów w `IN (...)`).
+- Poprzeczka na `ad31612`: kod 0, 8136 testów, pokrycie 99%.
