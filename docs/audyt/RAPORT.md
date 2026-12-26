@@ -681,3 +681,19 @@ Naprawy: [43-naprawy-q.md](43-naprawy-q.md). Niezależnej weryfikacji jeszcze ni
 - A106, A109 i A110 były naprawione wcześniej; R43 potwierdziła to mutacjami i dopisała strażnika `twine check`.
 - **A108 zamyka znalezione luki, nie zjawisko:** na świeżej próbie w `polanon/docs` przeżywa 18% mutantów (było 21%).
 - Kod `f5f72ac`: 6967 testów przeszło, 1 pominięty (`tesseract`), pokrycie 98%. `run.py --ner` bez zmian: 189 ze 190. `main` = `v0.5.2`, niczego nie wypchnięto.
+
+## 19. Dziewiąta partia (R44)
+
+Naprawy: [44-naprawy-r.md](44-naprawy-r.md). Niezależnej weryfikacji jeszcze nie było.
+
+| | A | B | C | Razem |
+|---|---|---|---|---|
+| Wszystkie | 28 | 110 | 165 | 303 |
+| Otwarte | **0** | **5** | **47** | 52 |
+
+`[policzone]` z tabeli w części 18: zamknięte A03, A19, A20, A24, A25, A26, A27, A200, A202 i A216, doszły A302 (B, naprawione) i A303 (C, otwarte).
+
+- **Nadmiar w `proby` ze spaCy spadł z 21 do 6, jawne z 2 do 0**; `run.py --ner` bez zmian: 189 ze 190.
+- **Granica się przesunęła:** częste kraje, maski podsieci i 127.0.0.1 wychodzą czytelnie, co opisuje `THREAT_MODEL.md`.
+- Lista miast po „Miasto ...” była uzupełniona z pamięci i czeka na porównanie z rejestrem (A303).
+- Poprzeczka na `f9bc786`: kod 0, 7123 testy, pokrycie 98%. `main` = `v0.5.2`, niczego nie wypchnięto.
