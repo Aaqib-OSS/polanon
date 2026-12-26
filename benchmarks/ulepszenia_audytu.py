@@ -47,6 +47,7 @@ from polanon import (  # noqa: E402
 )
 from polanon._matching import forget  # noqa: E402
 from polanon.guards import ner  # noqa: E402
+from polanon.guards._first_look import shared_reading  # noqa: E402
 from polanon.policy import ENTITY_TYPES  # noqa: E402
 
 
@@ -87,7 +88,8 @@ def tabele() -> None:
         razy = []
         for _ in range(7):
             start = time.perf_counter()
-            zakresy = [s for g in straznicy for s in g.detect(tekst, set(ENTITY_TYPES))]
+            with shared_reading(tekst):  # jak w maskowaniu: tabele czytane raz dla wszystkich
+                zakresy = [s for g in straznicy for s in g.detect(tekst, set(ENTITY_TYPES))]
             razy.append(time.perf_counter() - start)
         wynik = sorted((s.start, s.end, s.entity_type, s.source) for s in zakresy)
         print(

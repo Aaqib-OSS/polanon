@@ -6,20 +6,26 @@ Czas każdego korpusu z `wydajnosc_audytu.py` jest dzielony przez czas stałej p
 (wyrażenia regularne i pętla Pythona), mierzonej tuż przed nim i po nim, więc próg mało zależy od
 szybkości maszyny. Nic innego nie powinno wtedy liczyć. Pamięć to szczyt `tracemalloc`, prawie stały
 między przebiegami.
-Próg to wynik z R47 z zapasem: 20% dla czasu, 15% dla pamięci. Bez sieci, dane zmyślone.
+Dwie pozycje bez spaCy pilnują A159: „tabela CSV” to maskowanie 3000 wierszy, a „czytanie tabel”
+samo szukanie nazw kolumn, bo jego podwojenie ginęłoby w zapasie całego maskowania.
+Próg to wynik z R47, a dla tabel z R53, z zapasem: 20% dla czasu, 15% dla pamięci.
+Bez sieci, dane zmyślone.
 """
 
 from __future__ import annotations
 
 import argparse
+import random
 import re
 import sys
 import time
 import tracemalloc
+from collections.abc import Callable
 
 from wydajnosc_audytu import anonimizator, korpusy
 
 from polanon import _matching
+from polanon.guards._fields import fields
 
 #: Wynik z R47: czas w krotnościach pracy wzorcowej i szczyt pamięci w MB.
 WZORZEC: dict[bool, dict[str, tuple[float, float]]] = {
@@ -31,6 +37,8 @@ WZORZEC: dict[bool, dict[str, tuple[float, float]]] = {
         "500 nazwisk": (9.98, 3.4),
         "2000 nazwisk": (42.2, 13.5),
         "proza bez danych": (8.14, 1.4),
+        "tabela CSV": (23.5, 4.1),
+        "czytanie tabel": (1.34, 2.8),
     },
     True: {
         "czat": (1.36, 3.3),
@@ -58,6 +66,18 @@ def praca(tekst: str) -> float:
     return time.perf_counter() - start
 
 
+def tabela() -> str:
+    """CSV z 3000 wierszy, 65 KB, z kolumną miast."""
+    los = random.Random(159)  # noqa: S311
+    miasta = ("Radom", "Gdynia", "Zamość", "Kielce", "Opole", "Łomża", "Przemyśl")
+    dzialy = ("Sprzedaż", "Zakupy", "Księgowość", "Magazyn")
+    wiersze = (
+        f"{i};{los.choice(miasta)};{los.choice(dzialy)};{los.randint(10, 9999)}"
+        for i in range(3000)
+    )
+    return "\n".join(["lp;miasto;dzial;kwota", *wiersze])
+
+
 def main() -> int:
     """Zmierz każdy korpus i zwróć 1, gdy któryś przekracza próg."""
     parser = argparse.ArgumentParser(description="Progi czasu i pamięci.")
@@ -68,21 +88,24 @@ def main() -> int:
     wzorcowy = teksty["umowa"]
     a.anonymize_sync(teksty["czat"])
     zle = 0
+    if not ner:
+        teksty["tabela CSV"] = teksty["czytanie tabel"] = tabela()
     for nazwa, tekst in teksty.items():
         if nazwa == "cv+zalacznik":  # umowa cztery razy; nic nowego nie mówi
             continue
         krotnosci = []
+        zadanie: Callable[[str], object] = fields if nazwa == "czytanie tabel" else a.anonymize_sync
         for _ in range(3 if ner else 9 if len(tekst) < 20_000 else 5):
             przed = praca(wzorcowy)
             _matching.forget()
             start = time.perf_counter()
-            a.anonymize_sync(tekst)
+            zadanie(tekst)
             trwalo = time.perf_counter() - start
             krotnosci.append(trwalo / min(przed, praca(wzorcowy)))
         czas = min(krotnosci)
         _matching.forget()
         tracemalloc.start()
-        a.anonymize_sync(tekst)
+        zadanie(tekst)
         pamiec = tracemalloc.get_traced_memory()[1] / 2**20
         tracemalloc.stop()
         progi = WZORZEC[ner].get(nazwa)
