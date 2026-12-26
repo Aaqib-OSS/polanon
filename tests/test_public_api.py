@@ -321,3 +321,14 @@ def test_guards_given_as_a_generator_mask_as_a_list_does():
     anonymizer = Anonymizer(guard for guard in [RegexGuard()])
     for _ in range(2):
         assert anonymizer.anonymize_sync("PESEL 50810112354").anonymized == "PESEL <PESEL_1>"
+
+
+def test_completion_offers_the_public_names_only():
+    import polanon.docs
+
+    offered = {name for name in dir(polanon) if not name.startswith("_")}
+    assert set(polanon.__all__) <= offered
+    assert offered <= {*polanon.__all__, *polanon._PUBLIC_MODULES}
+    assert "docs" in offered  # imported above
+    assert "__version__" in dir(polanon)
+    assert polanon.mask_chunks  # still there for whoever imports it

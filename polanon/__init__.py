@@ -142,6 +142,16 @@ __all__ = [
 
 __version__ = "0.5.2"
 
+#: The modules to import from besides this one; the names of the others may change.
+_PUBLIC_MODULES = ("docs", "gateway", "integrations", "judge", "keyfile", "policy", "report")
+
+
+def __dir__() -> list[str]:
+    """List the public names, for completion and ``dir()``: not what this file itself imports."""
+    public = {*__all__, *_PUBLIC_MODULES}
+    return sorted(name for name in globals() if name in public or name.startswith("__"))
+
+
 #: The entity types an Anonymizer masks unless told otherwise: every built-in type except DATE.
 #: A date rarely identifies anyone on its own, and masking every deadline and invoice date leaves
 #: the model unable to answer the question the text was sent with. Add it back with
