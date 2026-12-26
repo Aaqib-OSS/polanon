@@ -53,6 +53,16 @@ _INSERT = re.compile(
     r"(?i)\b(?:INTO|INSERT(?!\s{1,20}INTO\b))\s{1,20}[^();]{1,200}\((?P<columns>[^()]{1,4000})\)"
     rf"{_GAP}(?:OVERRIDING\s{{1,9}}\w{{1,9}}\s{{1,9}}VALUE\s{{1,20}})?VALUES?{_GAP}(?=\()"
 )
+#: The columns of an INSERT whose rows a SELECT gives: ``INSERT INTO k (nazwisko) SELECT 'Żółw'``.
+_SELECTED = r"SELECT\s{1,20}(?:(?:DISTINCT|ALL)\s{1,20})?"
+_INSERT_SELECT = re.compile(
+    r"(?i)\b(?:INTO|INSERT(?!\s{1,20}INTO\b))\s{1,20}[^();]{1,200}\((?P<columns>[^()]{1,4000})\)"
+    rf"{_GAP}(?={_SELECTED})"
+)
+_NEXT_SELECT = re.compile(rf"(?i){_GAP}{_SELECTED}")
+_UNION = re.compile(rf"(?i){_GAP}UNION(?:\s{{1,20}}ALL)?(?={_GAP}{_SELECTED})")
+#: A type and a name a SELECT gives a value: ``'Żółw'::text AS nazwisko``.
+_AS = re.compile(r"(?i)(?:::\w{1,30})?(?:\s{1,9}AS\s{1,9}[\"`\[]?\w{1,60}[\"`\]]?)?")
 _TABLE = (
     r"(?P<table>[^\W\d\[`\"][\w.$]{0,120}|(?:[\[`\"][^\[\]`\"\n]{1,60}[\]`\"]\.?|\w{1,60}\.){1,3})"
 )
@@ -84,6 +94,19 @@ _COMPARED = re.compile(
     r"(?:(?:<>|!=|=)\s{0,9}(?:(?i:upper|lower|trim)\s{0,9}\(|(?=N?'))|(?i:(?<=[\s)])(?:NOT\s{1,9})?(?:I?LIKE\s{0,9}|(?P<many>IN\s{0,9}\())))"
     r"(?=\s{0,9}[NE]?')"
 )
+#: A column compared with each value of a list of PostgreSQL: ``= ANY(ARRAY['Żółw', 'Lis'])``, or
+#: ``= ANY('{Żółw,Lis}')``.
+_ANY_OF = re.compile(
+    r"(?<![\w.])(?P<key>[^\W\d][\w.]{1,59})[\"`\]]?\s{0,9}(?:<>|!=|=)\s{0,9}(?i:ANY|SOME|ALL)"
+    r"\s{0,9}\(\s{0,9}(?:(?P<array>(?i:ARRAY)\s{0,9}\[)|'\{(?P<items>[^{}'\n]{1,1000})\}')"
+)
+_ANY_OF_ITEM = re.compile(r"\"(?P<dq>[^\"]+)\"|(?P<bare>[^\s,\"](?:[^,\"]*[^\s,\"])?)")
+#: The value first, and then the column it is compared with: ``WHERE 'Żółw' = k.nazwisko``.
+_COMPARED_BACKWARDS = re.compile(
+    r"'(?P<sq>(?:[^'\n]|''){1,200}+)'(?:::\w{1,30})?\s{0,9}(?:<>|!=|={1,3})\s{0,9}"
+    r"(?:[\"`\[]?\w{1,60}[\"`\]]?\.){0,3}[\"`\[]?(?P<key>[^\W\d]\w{1,59}+)(?!\s{0,9}\()"
+)
+_VALUE_FIRST = re.compile(r"'(?:::\w{1,30})?\s{0,9}(?:<>|!=|=)")
 #: The columns of a table in a dump of PostgreSQL. Its rows follow, one in a line with tabs between
 #: the values, up to a line of ``\.``.
 _COPY = re.compile(
@@ -105,7 +128,8 @@ _COMPARES = re.compile(r"(?i)(?:[=>]|like|in\s{0,9}\(|(?:upper|lower|trim)\s{0,9
 _SQL_VALUE = re.compile(
     rf"{_GAP}"
     r"(?:[NnEe]?'(?P<sq>(?:[^'\\]|''|\\.)*+)'"
-    r"|\"(?P<dq>[^\"\n]*+)\"|(?P<number>\d(?:[ -]?\d){3,33})(?=\s{0,9}[,)])"
+    r"|\"(?P<dq>[^\"\n]*+)\"|(?P<number>\d(?:[ -]?\d){3,33})"
+    r"(?=\s{0,9}(?:[,);]|(?i:FROM|UNION|AS)\b|\Z))"
     r"|(?:[^,()'\"]|\((?:[^()']|'[^']*+')*+\))*+)"
 )
 _NEXT_VALUE = re.compile(rf"{_GAP}" r"(?:::\w{1,30}\s{0,9})?,")
@@ -150,7 +174,14 @@ def in_sql(text: str) -> Iterator[Named]:
     if _SELECT.search(text) is not None:
         for match in _ALIASED.finditer(text):
             yield _named(match, match["key"], ("sq", "number"))
-    if "'" not in text or _COMPARES.search(text) is None:
+    if "'" not in text:
+        return
+    yield from _selected(text)
+    yield from _any_of(text)
+    if _VALUE_FIRST.search(text) is not None:
+        for match in _COMPARED_BACKWARDS.finditer(text):
+            yield _named(match, match["key"], ("sq",))
+    if _COMPARES.search(text) is None:
         return
     for match in _COMPARED.finditer(text):
         if match["many"]:
@@ -164,6 +195,46 @@ def in_sql(text: str) -> Iterator[Named]:
             while start < end and text[end - 1] == "%":
                 end -= 1
             yield Named(match["key"], start, end)
+
+
+def _selected(text: str) -> Iterator[Named]:
+    """Yield the values of ``INSERT INTO k (id, nazwisko) SELECT 7, 'Żółw'`` with their columns."""
+    if _SELECT.search(text) is None:
+        return
+    for match in _INSERT_SELECT.finditer(text):
+        columns = match["columns"].split(",")
+        select = _NEXT_SELECT.match(text, match.end())
+        while select is not None:
+            position, values = _selected_values(text, select.end())
+            yield from _under(columns, values)
+            union = _UNION.match(text, position)
+            select = None if union is None else _NEXT_SELECT.match(text, union.end())
+
+
+def _selected_values(text: str, position: int) -> tuple[int, list[tuple[int, int] | None]]:
+    """Read the values of a SELECT: where they end, and each value."""
+    values: list[tuple[int, int] | None] = []
+    while (match := _SQL_VALUE.match(text, position)) is not None:
+        group = next((name for name in ("sq", "number") if match[name]), None)
+        values.append(None if group is None else match.span(group))
+        named = _AS.match(text, match.end())
+        position = match.end() if named is None else named.end()
+        after = _NEXT_VALUE.match(text, position)
+        if after is None:
+            break
+        position = after.end()
+    return position, values
+
+
+def _any_of(text: str) -> Iterator[Named]:
+    """Yield each value of ``nazwisko = ANY(ARRAY['Żółw'])`` with its column."""
+    for match in _ANY_OF.finditer(text):
+        if match["array"]:
+            for value in filter(None, _sql_values(text, match.end())[1]):
+                yield Named(match["key"], *value)
+            continue
+        for item in _ANY_OF_ITEM.finditer(text, *match.span("items")):
+            yield _named(item, match["key"], ("dq", "bare"))
 
 
 def _copied(text: str) -> Iterator[Named]:
@@ -309,6 +380,23 @@ def tables(text: str) -> Iterator[Table]:
             rows.append(_cells(line, start, separator))
     if rows:
         yield Table(rows, current, ruled)
+
+
+#: What dresses a cell and is no part of its value: a bullet or a number before the first one of a
+#: row, the marks of bold, italics and code around it, and titles before a name.
+_DRESSED = re.compile(
+    r"(?:(?:[-*+\u2022\u2013]|\d{1,3}[.)])[ \t]+)?(?P<marks>[*_`]{0,3})"
+    r"(?:(?i:dr|hab|in\u017c|inz|lek|mgr|prof|pani?)\b\.?[ \t]+){0,4}"
+    r"(?P<value>[^\W\d_][^|;\t\n]*?)(?P=marks)"
+)
+
+
+def undressed(text: str, start: int, end: int) -> tuple[int, int]:
+    """Where the value of a cell stands without its marks: "Żółw" in ``**dr Żółw**``."""
+    if text[start:end].isalpha():  # nearly every cell that may hold a name
+        return start, end
+    match = _DRESSED.fullmatch(text, start, end)
+    return (start, end) if match is None else match.span("value")
 
 
 def _separator(line: str, current: str) -> str:

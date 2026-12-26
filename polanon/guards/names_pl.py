@@ -1332,6 +1332,15 @@ class SurnameReading:
     common: bool = False
 
 
+def reads_as_a_name(word: str) -> bool:
+    """Whether a word is a first name in some case, or a surname by its ending or by the list."""
+    folded = fold(word)
+    if folded in NAME_FORMS or folded in _LISTED_SURNAMES:
+        return True
+    reading = surname_reading(word)
+    return reading is not None and reading.strong
+
+
 def surname_reading(word: str) -> SurnameReading | None:
     """Return the grammatical readings a word has as a Polish surname, or None.
 
@@ -1833,7 +1842,7 @@ def _around_first_name(
 
 
 #: What stands around a first name that fills a cell. A comma with a space after it is prose.
-_CELL_AFTER = re.compile(r"[\"']?(?: *[|;\t]|,(?! ))|'\s{0,9}[,)]|\s{0,99}(?:<|&lt;)")
+_CELL_AFTER = re.compile(r"[\"']?[*_`]{0,3}(?: *[|;\t]|,(?! ))|'\s{0,9}[,)]|\s{0,99}(?:<|&lt;)")
 _CELL_BEFORE = re.compile(r"(?:[|;\t] *|,)[\"']?$|(?:>|&gt;)\s*$")
 
 
@@ -1861,9 +1870,10 @@ def _names_in_cells(text: str) -> Iterator[tuple[int, int]]:
         *_tables.rows_without_names(text),
         *_markup.tables(text),
     ):
-        rows = [[text[start:end] for start, end in row] for row in table.rows]
         if table.separator == "," and not _is_csv(text, table.rows):
             continue
+        places_of = [[_tables.undressed(text, *cell) for cell in row] for row in table.rows]
+        rows = [[text[start:end] for start, end in row] for row in places_of]
         # A first row with a first name in it is a row of values, whatever Markdown makes of it.
         headed = not any(map(_is_a_first_name, rows[0])) and (
             table.ruled or any(map(_fields.names_a_field, rows[0]))
@@ -1894,8 +1904,8 @@ def _names_in_cells(text: str) -> Iterator[tuple[int, int]]:
                     ):
                         continue
                     taken.add(name)
-                    yield table.rows[number][name[1]]
-                    yield table.rows[number][column]
+                    yield places_of[number][name[1]]
+                    yield places_of[number][column]
 
 
 #: Ambiguous first names that, filling a cell on their own with a capital or with a surname after

@@ -823,6 +823,12 @@ _PESEL_LABEL = re.compile(
     r"(?i)(?:pesel\w*|(?:nr|numer\w*)\.?\s+ubezpieczenia(?:\s+społeczn\w*)?)"
     rf"(?:\s+(?:nr|numer))?{_LABEL_END}"
 )
+#: A KRS number after its label, with its leading zeros or without: "KRS nr 123456".
+LABELLED_KRS = re.compile(
+    r"(?i)\bKRS(?:\s*(?:pod\s+)?(?:nr|numer\w*|no|number)\.?|\s+to"
+    r"|(?:\s+[a-ząćęłńóśźż]{3,20}){1,2}(?=\s*:))?[\s:#-]*"
+    r"(?P<value>\d{5,10})\b"
+)
 #: Words that end right before a KRS number: "KRS", "KRS nr", "wpisana do KRS pod numerem".
 _KRS_LABEL = re.compile(r"(?i)\bKRS(?:\s*(?:pod\s+)?(?:nr|numer\w*|no|number)\.?|\s+to)?[\s:#-]*$")
 #: Words that end right before a NIP: "NIP:", "nr NIP", "NIP UE". A label starts a word.
@@ -1156,11 +1162,7 @@ PATTERNS: list[Rule] = [
     # "KRS 0000123456", "KRS nr 123456", "wpisana do KRS pod numerem 0000123456", "KRS No. 123456".
     (
         "KRS",
-        re.compile(
-            r"(?i)\bKRS(?:\s*(?:pod\s+)?(?:nr|numer\w*|no|number)\.?|\s+to"
-            r"|(?:\s+[a-ząćęłńóśźż]{3,20}){1,2}(?=\s*:))?[\s:#-]*"
-            r"(?P<value>\d{5,10})\b"
-        ),
+        LABELLED_KRS,
         None,
     ),
     # A lowercase ID card is only taken written together, "abc412345": with a space, a short

@@ -94,6 +94,8 @@ _CAPTIONS = frozenset({
 _BEFORE_A_VALUE = frozenset({
     "dt", "etykieta", "field", "key", "klucz", "label", "name", "nazwa", "pole",
 })  # fmt: skip
+#: Elements that hold a label and its value one after the other: ``<div>Nazwisko</div><div>Żółw``.
+_SIDE_BY_SIDE = frozenset({"div", "p", "span"})
 #: Fields to fill in: what follows an empty one is not its value.
 _CONTROLS = frozenset({"input", "select", "textarea"})
 _BUTTONS = frozenset({"button", "image", "reset", "submit"})
@@ -133,6 +135,8 @@ class _Element:
     name: str
     given: str | None
     by_id: str | None = None
+    #: How many texts were read before it.
+    before: int = 0
     values: list[Found] = field(default_factory=list)
     texts: list[tuple[int, int]] = field(default_factory=list)
     unclosed: list[Found] = field(default_factory=list)
@@ -208,9 +212,12 @@ class _Rows:
 class _Reader:
     """One pass over the tags of a text."""
 
-    def __init__(self, text: str, names_a_field: Callable[[str], bool]) -> None:
+    def __init__(
+        self, text: str, names_a_field: Callable[[str], bool], *, side_by_side: bool
+    ) -> None:
         self.text = text
         self.names_a_field = names_a_field
+        self.side_by_side = side_by_side
         self.open: list[_Element] = []
         self.table = _Rows()
         #: The last text, when short enough for a label, and whether it names the next one: for
@@ -218,6 +225,9 @@ class _Reader:
         self.label = ""
         self.waits = False
         self.certain = False
+        #: How many texts were read so far, and which element, now closed, held the last one alone.
+        self.read_so_far = 0
+        self.beside = ""
         #: Where the text has to start that the last tag names even if its element never closes.
         self.unclosed_at = -1
         #: Where the last text ends that is named so: a tag glued to it is no code but the next
@@ -290,6 +300,8 @@ class _Reader:
         start, end = _trimmed(self.text, start, end)
         if start == end:
             return
+        self.read_so_far += 1
+        self.beside = ""
         value = start
         if self.text[start] == ":" and self.label:  # "<b>Nazwisko</b>: Żółw"
             self.waits = self.certain = True
@@ -357,11 +369,14 @@ class _Reader:
             for key in (given, by_id, name, self.label if self.waits else None):
                 if key is not None:
                     yield Named(key, *held), False
+        if self.beside and tag == self.beside and self.names_a_field(self.label):
+            self.waits = True  # and not certain: the two may be headings as well
+        self.beside = ""
         if tag in _CONTROLS:
             self.waits = False
         closed = match[_attributes_of(match)].endswith("/") or match[0].endswith("/&gt;")
         if tag not in _VOID and not closed:
-            self.open.append(_Element(name, given, by_id))
+            self.open.append(_Element(name, given, by_id, self.read_so_far))
             if tag in _DRESSING:
                 if self.unclosed_at == match.start():  # "<nazwisko><b>Żółw"
                     self.unclosed_at = match.end()
@@ -391,6 +406,8 @@ class _Reader:
         """
         for depth in range(len(self.open) - 1, -1, -1):
             if self.open[depth].tag == tag:
+                alone = self.read_so_far == self.open[depth].before + 1
+                self.beside = tag if alone and self.side_by_side and tag in _SIDE_BY_SIDE else ""
                 for element in self.open[depth:]:
                     yield from element.named()
                 del self.open[depth:]
@@ -409,15 +426,20 @@ class _Reader:
                 yield one, True
 
 
-def named(text: str, names_a_field: Callable[[str], bool]) -> Iterator[Found]:
+def named(
+    text: str, names_a_field: Callable[[str], bool], *, side_by_side: bool = False
+) -> Iterator[Found]:
     """Yield every value of a text that a tag, an attribute, a label or a heading names.
 
     Args:
         text: the text to read.
         names_a_field: whether a cell of a table is the name of a field, any one it may have.
+        side_by_side: whether a label alone in a ``div``, ``p`` or ``span`` names the text of the
+            next one. For a value with a shape of its own: a page writes code so, too, word by word
+            in its colours, and what stands after "password" there is no password.
     """
     if "<" in text or "&lt;" in text:
-        yield from _Reader(text, names_a_field).read()
+        yield from _Reader(text, names_a_field, side_by_side=side_by_side).read()
 
 
 def tables(text: str) -> Iterator[_tables.Table]:

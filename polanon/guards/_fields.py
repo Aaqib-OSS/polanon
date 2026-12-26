@@ -122,7 +122,7 @@ def fields(text: str) -> Iterator[tuple[str, _tables.Named]]:
         *_tables.keyed(text),
         *_tables.in_sql(text),
         *_tables.in_cells(text, is_a_field),
-        *(one for one, _ in _markup.named(text, is_a_field)),
+        *(one for one, _ in _markup.named(text, is_a_field, side_by_side=True)),
     ):
         kind = held_under(named.name)
         if kind is not None:
