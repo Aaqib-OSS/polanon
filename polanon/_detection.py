@@ -11,6 +11,7 @@ import re
 from polanon._json import encodable
 from polanon._quotes import without_quotes
 from polanon._view import View
+from polanon.guards._first_look import shared_reading
 from polanon.guards.base import Guard
 from polanon.policy import ENTITY_TYPES
 from polanon.types import Span, raised_in
@@ -39,10 +40,11 @@ def detect(text: str, view: View | None, enabled: set[str], guards: list[Guard])
     """
     # Half of an emoji a tool cut is no text spaCy takes: its error refused the whole call.
     seen = encodable(text if view is None else view.text)
-    found = [
-        [span for span in _spans_of(guard, seen, enabled) if _usable(span, guard, len(seen))]
-        for guard in guards
-    ]
+    with shared_reading(seen):
+        found = [
+            [span for span in _spans_of(guard, seen, enabled) if _usable(span, guard, len(seen))]
+            for guard in guards
+        ]
     detected: list[Span] = []
     for index, (guard, spans) in enumerate(zip(guards, found, strict=True)):
         review = getattr(guard, "_review", None)

@@ -197,6 +197,13 @@ Both old names work as before and raise a `DeprecationWarning`.
 - **spaCy no longer keeps the words of the texts it read.** Its vocabulary held every surname, as
   written, until the process ended, and grew with every text. With spaCy 3.8 or later the words are
   freed once a text is read.
+- **Masking takes about a quarter less time with the rules alone,** and a tenth less with spaCy on a
+  long text: a rule runs only on a text that holds what every match of it does, and the tables of a
+  text are read once for all the guards. What is found is the same.
+- **The arbiter's tokenizer no longer keeps the words of the texts it read,** up to 10,000 of them as
+  written until the process ended.
+- **A phone cut in two after its label, "tel. 500 00", is put together** when the passages come out of
+  order; without a label it is not.
 - **A long text takes about 240 MB less memory with the spaCy model.** It is read in pieces of 25,000
   characters instead of 100,000, in the same time; a container limited to 512 MB no longer runs out.
 - **The last check before a call leaves searches the text once when it finds something,** not once

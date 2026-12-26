@@ -13,6 +13,8 @@ from collections.abc import Callable, Iterator
 from itertools import pairwise
 from typing import NamedTuple
 
+from polanon.guards._first_look import read_once
+
 
 class Named(NamedTuple):
     """A value and the name of its field, with where the value stands in the text."""
@@ -163,6 +165,7 @@ def keyed(text: str) -> Iterator[Named]:
             yield _named(match, match["key"], ("dq", "sq", "bare", "cdq", "csq"))
 
 
+@read_once
 def in_sql(text: str) -> Iterator[Named]:
     """Yield every value of a query with its column: ``INSERT INTO k (krs) VALUES (123456)``."""
     for match in _INSERT.finditer(text) if _may_insert(text) else ():
@@ -385,6 +388,7 @@ class Table(NamedTuple):
     ruled: bool
 
 
+@read_once
 def tables(text: str) -> Iterator[Table]:
     """Yield the lines of a text that stand together as rows with one separator between cells."""
     rows: list[list[tuple[int, int]]] = []

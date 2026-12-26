@@ -361,8 +361,13 @@ _BY_A_CUT = 3
 
 #: How many digits the two pieces of a number cut in two have together: a NIP, a KRS or a REGON, a
 #: PESEL, a card or an account. Not nine, as a phone number has: with no check digit, any two
-#: amounts would make one.
+#: amounts would make one. Nine count only where the first piece stands after a phone's label.
 _CUT_NUMBERS = frozenset({10, 11, 14, 16, 26, 28})
+_PHONE_DIGITS = 9
+_ENDS_IN_A_LABELLED_PHONE = re.compile(
+    r"(?<![^\W_])(?i:tel(?:efon(?:u|em)?)?|kom(?:[óo]rk[aęi])?|phone|fax|faks)\b\.?"
+    r"(?:[ \t]++(?i:kom|nr|numer)\.?)?+[ \t]*+(?::[ \t]*+)?+(?:\d[ -]?)+\Z"
+)
 #: How many pairs of passages are read, at most, to put together numbers cut apart, and how many
 #: are looked at for it: a longer document that comes out of order is read in the order given.
 _MOST_PAIRS = 3_000
@@ -429,11 +434,17 @@ def _order_cut_in(anonymizer: Anonymizer, texts: list[str]) -> list[int] | None:
             del ends[in_place[at]], begins[in_place[at] + 1]
     if len(ends) * len(begins) > _MOST_LOOKED_AT:
         return None
+    phones = {
+        index
+        for index in ends
+        if _ENDS_IN_A_LABELLED_PHONE.search(texts[index], max(0, length - _AROUND_A_CUT))
+    }
     pairs = [
         (end, begin)
         for end, before in ends.items()
         for begin, after in begins.items()
-        if end != begin and before + after in _CUT_NUMBERS
+        if end != begin
+        and (before + after in _CUT_NUMBERS or (before + after == _PHONE_DIGITS and end in phones))
     ]
     # Of two passages that both fit, the one whose piece is no whole number by itself, "508101" and
     # not "50810112354", and then the nearer one: a list turned round keeps its neighbours.

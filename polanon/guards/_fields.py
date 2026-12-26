@@ -14,6 +14,7 @@ from collections.abc import Iterator
 from functools import lru_cache
 
 from polanon.guards import _markup, _tables
+from polanon.guards._first_look import read_once
 from polanon.guards.secrets import key_words, says_about_a_value
 
 
@@ -110,6 +111,7 @@ _ANY_NAME = re.compile(
 )
 
 
+@read_once
 def fields(text: str) -> Iterator[tuple[str, _tables.Named]]:
     """Yield the entity type and the place of every value of a text that stands under its name."""
     if _ANY_NAME.search(text) is None:

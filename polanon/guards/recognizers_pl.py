@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterator
 from itertools import takewhile
 
 from polanon.guards import _beside_names, _fields, _hashes, _labelled_numbers
+from polanon.guards._first_look import Needed, lowered, may_hold
 from polanon.guards.base import Guard, not_found_yet
 from polanon.types import Span
 
@@ -484,7 +485,7 @@ _FIELD_OF_AN_EXTRACT = re.compile(r"(?i)\b(?:woj\.|kod[ \t]+\d{2}-\d{3})")
 _SEAT_WORD = re.compile(r"[Ss]iedzib|SIEDZIB|[Zz]awart|ZAWART")
 _ENDS_IN_A_DAY = re.compile(r"(?:19|20)\d\d(?:[ \t]*(?:r\.|roku))?[ \t]*\r?(?:\n|\Z)")
 #: What a text must hold for a rule to find anything in it, for rules most texts have no use for.
-_LOOKED_FOR_FIRST = {
+_LOOKED_FOR_FIRST: dict[re.Pattern[str], Needed] = {
     TOWN_OF_A_SEAT_PATTERN: _SEAT_WORD,
     TOWN_OF_AN_EXTRACT_PATTERN: _FIELD_OF_AN_EXTRACT,
     ADDRESS_OF_AN_EXTRACT_PATTERN: _FIELD_OF_AN_EXTRACT,
@@ -1135,28 +1136,60 @@ Rule = tuple[str, re.Pattern[str], Callable[[str], bool] | None]
 #: returns the extents to mask. For rules whose answer is more than yes or no on the matched text.
 Locator = Callable[[str, re.Match[str]], list[tuple[int, int]]]
 
+
+def _where(needed: Needed | str, pattern: re.Pattern[str]) -> re.Pattern[str]:
+    """Return the pattern of a rule, tried only on texts that hold what every match of it does.
+
+    A shape starts with a digit, a dot or a slash, which :mod:`re` looks for without trying the
+    rest: the rule itself, with its lookbehind or its label first, takes ten times as long.
+    """
+    _LOOKED_FOR_FIRST[pattern] = re.compile(needed) if isinstance(needed, str) else needed
+    return pattern
+
+
+#: Pieces of the words before a birth date, one of which all of :data:`_BIRTH_WORDS` hold. "DOB" is
+#: also how "dobrze" starts, and "data ur:" holds none of the others.
+_ANY_BIRTH: tuple[str | re.Pattern[str], ...] = (
+    *("urodz", "ur.", "birth", "born", "gebur", "gebor", "geb."),
+    re.compile(r"dob(?!\w)"),
+    re.compile(r"data[\s_]+ur"),
+)
 PATTERNS: list[Rule] = [
-    ("PESEL", re.compile(r"(?<!\d)\d{11}(?!\d)"), is_valid_pesel),
+    ("PESEL", _where(r"\d{11}", re.compile(r"(?<!\d)\d{11}(?!\d)")), is_valid_pesel),
     # In groups, as the birth date and the serial number, one digit per box, 3-3-3-2 or split
     # anywhere else by a space or a dash: only after a PESEL label, because a date-prefixed order
     # number ("202410-00106") has that shape and passes the checksum one time in ten. See
     # _LOCATORS. Neither neighbour may be another grouped digit, so a longer number is no PESEL.
-    ("PESEL", re.compile(r"(?<!\d)(?<!\d[ -])(?=\d{1,10}[ -])\d(?:[ -]?\d){10}(?![ -]?\d)"), None),
+    (
+        "PESEL",
+        _where(
+            r"\d(?<!\d\d)(?=\d{0,9}[ -])(?:[ -]?\d){10}(?![ -]?\d)",
+            re.compile(r"(?<!\d)(?<!\d[ -])(?=\d{1,10}[ -])\d(?:[ -]?\d){10}(?![ -]?\d)"),
+        ),
+        None,
+    ),
     # Without the zeros in front, as a spreadsheet or a program that read it as a number leaves it.
-    ("PESEL", re.compile(r"(?<!\d)[1-9]\d{7,9}(?!\d)"), None),
+    ("PESEL", _where(r"\d{8}", re.compile(r"(?<!\d)[1-9]\d{7,9}(?!\d)")), None),
     (
         "NIP",
-        re.compile(
-            r"(?<!\d)(?:PL)?\d{3}[- ]?\d{3}[- ]?\d{2}[- ]?\d{2}(?!\d)"
-            r"|(?<!\d)\d{3}[- ]?\d{2}[- ]?\d{2}[- ]?\d{3}(?!\d)"
+        _where(
+            r"\d(?<!\d\d)\d\d[- ]?(?:\d{3}[- ]?\d\d[- ]?\d\d|\d\d[- ]?\d\d[- ]?\d{3})(?!\d)",
+            re.compile(
+                r"(?<!\d)(?:PL)?\d{3}[- ]?\d{3}[- ]?\d{2}[- ]?\d{2}(?!\d)"
+                r"|(?<!\d)\d{3}[- ]?\d{2}[- ]?\d{2}[- ]?\d{3}(?!\d)"
+            ),
         ),
         is_valid_nip,
     ),
-    ("NIP", re.compile(_boxed(10)), is_valid_nip),
-    ("REGON", re.compile(r"(?<!\d)\d{9}(?:\d{5})?(?!\d)"), is_valid_regon),
+    ("NIP", _where(r"\d(?: \d){9}", re.compile(_boxed(10))), is_valid_nip),
+    ("REGON", _where(r"\d{9}", re.compile(r"(?<!\d)\d{9}(?:\d{5})?(?!\d)")), is_valid_regon),
     # A branch REGON written as the company's nine digits and the five-digit branch code apart.
     # A separate rule, so a nine-digit REGON followed by some other number is still found.
-    ("REGON", re.compile(r"(?<!\d)\d{9}[ -]\d{5}(?!\d)"), is_valid_regon),
+    (
+        "REGON",
+        _where(r"\d{9}[ -]\d{5}", re.compile(r"(?<!\d)\d{9}[ -]\d{5}(?!\d)")),
+        is_valid_regon,
+    ),
     # No public checksum, so the label is what makes the match trustworthy. A KRS number is also
     # written without its leading zeros.
     # "KRS 0000123456", "KRS nr 123456", "wpisana do KRS pod numerem 0000123456", "KRS No. 123456".
@@ -1171,15 +1204,21 @@ PATTERNS: list[Rule] = [
     # letters and the digits counts only after a label: "serii ABC nr 123456", "ABC-123456".
     (
         "PL_ID",
-        re.compile(
-            rf"(?<![^\W_])(?:[A-Z]{{3}}(?: ?|[-/]|{_SERIES_NR})\d{{3}} ?\d{{3}}(?![A-Z\d])"
-            r"|[a-z]{3}\d{6}(?![^\W_]))"
+        _where(
+            r"\d{3} ?\d{3}(?!\d)",
+            re.compile(
+                rf"(?<![^\W_])(?:[A-Z]{{3}}(?: ?|[-/]|{_SERIES_NR})\d{{3}} ?\d{{3}}(?![A-Z\d])"
+                r"|[a-z]{3}\d{6}(?![^\W_]))"
+            ),
         ),
         None,
     ),  # see _LOCATORS
     (
         "PL_PASSPORT",
-        re.compile(rf"\b(?:[A-Z]{{2}}(?: ?|-|{_SERIES_NR})|[a-z]{{2}})\d{{7}}\b"),
+        _where(
+            r"\d{7}\b",
+            re.compile(rf"\b(?:[A-Z]{{2}}(?: ?|-|{_SERIES_NR})|[a-z]{{2}})\d{{7}}\b"),
+        ),
         None,
     ),  # see _LOCATORS
     # A driving licence number has a different shape in every country, "01234/15/1234" in Poland,
@@ -1213,7 +1252,7 @@ PATTERNS: list[Rule] = [
         ),
         None,
     ),  # see _LOCATORS
-    ("IBAN", re.compile(_boxed(26)), None),
+    ("IBAN", _where(r"\d(?: \d){25}", re.compile(_boxed(26))), None),
     # Every run of digit groups; the locator picks out what is shaped like a card inside it.
     ("CREDIT_CARD", re.compile(r"(?<!\d)\d+(?:[ -]\d+)*"), None),
     # The lookbehind starts a match only where a run of address characters starts. Without it a
@@ -1226,20 +1265,28 @@ PATTERNS: list[Rule] = [
     ),
     # An address written to slip past harvesters: "jan.kowalski [at] example.com", "(małpa)",
     # "[dot]". Only the bracketed forms: a bare "at" between two words is ordinary English.
-    ("EMAIL", OBFUSCATED_EMAIL_PATTERN, None),
+    ("EMAIL", _where(r"[\[({]\s*(?i:at|małpa|malpa)\s*[\])}]", OBFUSCATED_EMAIL_PATTERN), None),
     # A link to a person's own page: LinkedIn puts the name in it, and a GitHub login reappears in
     # every repository and in the user's pages. Only the part up to the handle is masked, so
     # "<LINK_1>/weather-app" still tells the model which project it is. See _LOCATORS.
-    ("LINK", PROFILE_LINK_PATTERN, None),
+    (
+        "LINK",
+        _where((".com/", ".org/", ".net/", ".to/", ".co/", ".io"), PROFILE_LINK_PATTERN),
+        None,
+    ),
     (
         "PHONE",
-        re.compile(
-            r"\(\d{2,3}\)[ -]?\d{3}[ -]?\d{2}[ -]?\d{2}(?!\d)"
-            # "0048" is how a Polish number is dialled from abroad; bare "48" is also used in
-            # SMS gateway output and CRM exports (#6). The lookbehind avoids taking a time's ":48".
-            r"|(?<!\d)(?:\+48[ -]?|0048[ -]?|(?<!\d:)48[ -]?(?=[1-9]))?"
-            r"(?:\d{3}[ -]?\d{3}[ -]?\d{3}|\d{2}[ -]?\d{3}[ -]?\d{2}[ -]?\d{2}"
-            r"|\d{2}[ -]?\d{7})(?!\d)"
+        _where(
+            r"\d\d[ -]?\d{2,3}[ -]?\d\d",
+            re.compile(
+                r"\(\d{2,3}\)[ -]?\d{3}[ -]?\d{2}[ -]?\d{2}(?!\d)"
+                # "0048" is how a Polish number is dialled from abroad; bare "48" is also used
+                # in SMS gateway output and CRM exports (#6). The lookbehind avoids taking a
+                # time's ":48".
+                r"|(?<!\d)(?:\+48[ -]?|0048[ -]?|(?<!\d:)48[ -]?(?=[1-9]))?"
+                r"(?:\d{3}[ -]?\d{3}[ -]?\d{3}|\d{2}[ -]?\d{3}[ -]?\d{2}[ -]?\d{2}"
+                r"|\d{2}[ -]?\d{7})(?!\d)"
+            ),
         ),
         None,
     ),
@@ -1247,10 +1294,13 @@ PATTERNS: list[Rule] = [
     # Dots group the thousands of an amount too, so with them the number must start as a mobile's.
     (
         "PHONE",
-        re.compile(
-            rf"(?<![\w.,/-])(?:0?{_AREA_CODE}/ ?|0{_AREA_CODE}[ -])"
-            r"\d{3}[ -]?\d{2}[ -]?\d{2}(?![\d/-])"
-            rf"|(?<![\w.,/-]){_MOBILE_PREFIX}\d\.\d{{3}}\.\d{{3}}(?![\d/-]|[.,]\d)"
+        _where(
+            r"\d(?:(?:/ ?|[ -])\d{3}[ -]?\d\d[ -]?\d\d(?![\d/-])|\.\d{3}\.\d{3})",
+            re.compile(
+                rf"(?<![\w.,/-])(?:0?{_AREA_CODE}/ ?|0{_AREA_CODE}[ -])"
+                r"\d{3}[ -]?\d{2}[ -]?\d{2}(?![\d/-])"
+                rf"|(?<![\w.,/-]){_MOBILE_PREFIX}\d\.\d{{3}}\.\d{{3}}(?![\d/-]|[.,]\d)"
+            ),
         ),
         None,
     ),
@@ -1258,8 +1308,11 @@ PATTERNS: list[Rule] = [
     # Glued to a word with "_" too, "log_10.1.2.3.txt", but not a version, "1.2.3.4rc1".
     (
         "IP_ADDRESS",
-        re.compile(
-            r"(?<![^\W_])(?:\d{1,3}\.){3}\d{1,3}(?!\d|(?i:a|b|c|rc|alpha|beta|dev|post)\d*(?![^\W_]))"
+        _where(
+            r"\d\.\d{1,3}\.\d{1,3}\.\d",
+            re.compile(
+                r"(?<![^\W_])(?:\d{1,3}\.){3}\d{1,3}(?!\d|(?i:a|b|c|rc|alpha|beta|dev|post)\d*(?![^\W_]))"
+            ),
         ),
         None,
     ),  # see _LOCATORS
@@ -1269,19 +1322,37 @@ PATTERNS: list[Rule] = [
     # that shape are a build or version number ("2024.1015.0001") far more often than a MAC.
     (
         "MAC_ADDRESS",
-        re.compile(r"(?<![\w.])[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}(?!\.?\w)"),
+        _where(
+            r"\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}",
+            re.compile(r"(?<![\w.])[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}(?!\.?\w)"),
+        ),
         lambda value: any(c.isalpha() for c in value),
     ),
     ("ADDRESS", ADDRESS_PATTERN, None),
     ("ADDRESS", ADDRESS_IN_LOWERCASE_PATTERN, None),
     ("ADDRESS", ADDRESS_BEFORE_POSTCODE_PATTERN, None),
-    ("ADDRESS", ADDRESS_AFTER_LABEL_PATTERN, None),
+    (
+        "ADDRESS",
+        _where(
+            ("adres", "siedziba", "zam.", "zamieszka", "zameldowan", "mieszka"),
+            ADDRESS_AFTER_LABEL_PATTERN,
+        ),
+        None,
+    ),
     ("ADDRESS", ADDRESS_BEFORE_TOWN_PATTERN, None),
     ("ADDRESS", ADDRESS_STREET_FIELD_PATTERN, None),
     ("ADDRESS", ADDRESS_NUMBER_FIELD_PATTERN, None),
     ("LOCATION", TOWN_AFTER_POSTCODE_PATTERN, None),
-    ("LOCATION", TOWN_FIELD_PATTERN, None),
-    ("LOCATION", TOWN_WITHOUT_COLON_PATTERN, None),
+    (
+        "LOCATION",
+        _where(("miejscowo", "miasto", "miejsce", "city", "town", "place"), TOWN_FIELD_PATTERN),
+        None,
+    ),
+    (
+        "LOCATION",
+        _where(("miejscowo", "miasto", "miejsce", "place"), TOWN_WITHOUT_COLON_PATTERN),
+        None,
+    ),
     ("LOCATION", TOWN_OF_A_SEAT_PATTERN, None),
     ("LOCATION", TOWN_OF_A_LETTER_PATTERN, None),
     ("LOCATION", TOWN_OF_AN_EXTRACT_PATTERN, None),
@@ -1315,7 +1386,10 @@ PATTERNS: list[Rule] = [
     ),
     (
         "LAND_REGISTER",
-        re.compile(rf"{_LAND_REGISTER_LABEL}(?P<value>{_LAND_REGISTER_VALUE})(?![\w/])"),
+        _where(
+            r"/\s?\d{8}\s?/",
+            re.compile(rf"{_LAND_REGISTER_LABEL}(?P<value>{_LAND_REGISTER_VALUE})(?![\w/])"),
+        ),
         None,
     ),
     # A register kept before the electronic one has a plain number. Only the words "księga
@@ -1337,13 +1411,13 @@ PATTERNS: list[Rule] = [
     # A bailiff's register tells its case without "sygn.", which courts and lawyers often leave
     # out: "w sprawie Km 1532/23". In lowercase only after a word that names a case.
     ("CASE_NUMBER", re.compile(_BAILIFF_CASE), None),
-    ("CASE_NUMBER", re.compile(_LABELLED_BAILIFF_CASE), None),
+    ("CASE_NUMBER", _where(r"\d/\d\d", re.compile(_LABELLED_BAILIFF_CASE)), None),
     ("CASE_NUMBER", re.compile(_NOTARIAL_DEED), None),
     # A point to a hundred metres or closer is a house. See _locate_coordinates.
-    ("COORDINATES", COORDINATE_PAIR_PATTERN, None),
-    ("COORDINATES", ARC_COORDINATE_PAIR_PATTERN, None),
+    ("COORDINATES", _where(r"\.\d{3}", COORDINATE_PAIR_PATTERN), None),
+    ("COORDINATES", _where(r"[°º˚]", ARC_COORDINATE_PAIR_PATTERN), None),
     ("COORDINATES", LABELLED_COORDINATES_PATTERN, None),
-    ("COORDINATES", KEYED_COORDINATES_PATTERN, None),
+    ("COORDINATES", _where(r"\d[.,]\d{3}", KEYED_COORDINATES_PATTERN), None),
     ("COORDINATES", MAP_LINK_COORDINATES_PATTERN, None),
     # A KSeF number carries a checksum, so it is found anywhere, a file's name included,
     # "UPO_5260000005-…-F9.xml"; after its name the shape is enough. The seller's NIP it starts
@@ -1351,10 +1425,16 @@ PATTERNS: list[Rule] = [
     ("KSEF", re.compile(rf"(?<!\d){_KSEF_VALUE}(?![^\W_])"), is_valid_ksef),
     ("KSEF", re.compile(rf"{_KSEF_LABEL}(?P<value>{_KSEF_VALUE})(?![^\W_])"), None),
     # A case reference's full shape is found anywhere; after "znak sprawy" a part of it too.
-    ("CASE_REFERENCE", re.compile(_CASE_REFERENCE), None),
     (
         "CASE_REFERENCE",
-        re.compile(rf"{_CASE_REFERENCE_LABEL}(?P<value>{_LABELLED_CASE_REFERENCE})"),
+        _where(r"\.\d{3,4}\.\d{1,6}\.(?:19|20)\d\d", re.compile(_CASE_REFERENCE)),
+        None,
+    ),
+    (
+        "CASE_REFERENCE",
+        _where(
+            ("znak",), re.compile(rf"{_CASE_REFERENCE_LABEL}(?P<value>{_LABELLED_CASE_REFERENCE})")
+        ),
         None,
     ),
     # Before the DATE rule, so a birth date read by both keeps this type. A deadline identifies
@@ -1363,11 +1443,14 @@ PATTERNS: list[Rule] = [
     # word boundary there let a labelled birth date go out whole.
     (
         "BIRTH_DATE",
-        re.compile(
-            rf"{_BIRTH_WORDS}{_BIRTH_WHOSE}[\"']?\s*+(?:[:=-]\s*+)?+[\"']?{_BIRTH_PLACE}(?:odpowiednio\s+)?"
-            r"(?i:(?:w\s+)?dni(?:u|ach)\s+|dnia\s+|dn\.\s*|on\s+|am\s+)?(?i:(?:po)?mi[ęe]dzy\s+|od\s+)?"
-            # and 19850312, as databases keep a date
-            rf"(?P<value>{_LISTED_DAYS}|{_BIRTH_DATE_VALUE}|(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?!\d)"
+        _where(
+            _ANY_BIRTH,
+            re.compile(
+                rf"{_BIRTH_WORDS}{_BIRTH_WHOSE}[\"']?\s*+(?:[:=-]\s*+)?+[\"']?{_BIRTH_PLACE}(?:odpowiednio\s+)?"
+                r"(?i:(?:w\s+)?dni(?:u|ach)\s+|dnia\s+|dn\.\s*|on\s+|am\s+)?(?i:(?:po)?mi[ęe]dzy\s+|od\s+)?"
+                # and 19850312, as databases keep a date
+                rf"(?P<value>{_LISTED_DAYS}|{_BIRTH_DATE_VALUE}|(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?!\d)"
+            ),
         ),
         None,
     ),
@@ -2127,11 +2210,11 @@ class RegexGuard(Guard):
             Span(start, end, entity_type, 1.0, self.name)
             for entity_type, start, end in _labelled_numbers.labelled_numbers(text, enabled)
         ]
+        lowercase = lowered(text)
         for entity_type, pattern, validator in PATTERNS:
             if entity_type not in enabled:
                 continue
-            needed = _LOOKED_FOR_FIRST.get(pattern)
-            if needed is not None and needed.search(text) is None:
+            if not may_hold(_LOOKED_FOR_FIRST.get(pattern), text, lowercase):
                 continue
             spans.extend(
                 Span(start, end, entity_type, 1.0, self.name)
@@ -2250,6 +2333,16 @@ _LOOSELY_GROUPED: tuple[tuple[str, re.Pattern[str], Callable[[str], bool]], ...]
     )
 )
 
+#: A piece of every label of each kind above.
+_LOOSE_LABELS: dict[str, Needed] = {
+    "PESEL": ("pesel",),
+    "NIP": ("nip",),
+    "REGON": ("regon",),
+    "IBAN": ("kont", "rachun", "iban", "account"),
+    "CREDIT_CARD": ("kart", "card"),
+    "PHONE": ("tel", "kom", "fax", "phone"),
+}
+
 
 def _numbers_in_loose_groups(text: str) -> Iterator[tuple[str, int, int]]:
     """Yield a labelled number whose groups stand apart in a way no rule reads them without one.
@@ -2258,7 +2351,10 @@ def _numbers_in_loose_groups(text: str) -> Iterator[tuple[str, int, int]]:
     slashes also make dates, versions and amounts, so the label has to name the number and its
     check digit has to hold; a phone has none, and keeps its groups of three.
     """
+    lowercase = lowered(text)
     for kind, pattern, valid in _LOOSELY_GROUPED:
+        if not may_hold(_LOOSE_LABELS[kind], text, lowercase):
+            continue
         for match in pattern.finditer(text):
             digits = re.sub(r"[\s./-]", "", match["value"])
             if valid(digits):
@@ -2306,7 +2402,7 @@ def _birth_date_columns(text: str) -> Iterator[tuple[int, int]]:
     heading alone heads the only column of its table. A heading merged over several columns,
     "Data urodzenia" over "dziecka" and "matki", heads each of them.
     """
-    if _BIRTH_COLUMN.search(text) is None:
+    if not may_hold((*_ANY_BIRTH, "dob"), text, lowered(text)) or not _BIRTH_COLUMN.search(text):
         return
     # A heading broken in its cell is read on one line, every character in its place.
     lines = _WRAPPED_HEADING.sub(lambda m: re.sub(r"[\r\n]", " ", m[0]), text).split("\n")
@@ -2410,6 +2506,8 @@ def _birth_dates_in_a_list(text: str) -> Iterator[tuple[int, int]]:
     comma alone may open the next clause, "urodzeni 12.03.1985, 14.05.2024 podpisali umowę", so it
     counts only where the list goes on or ends after it.
     """
+    if not may_hold(_ANY_BIRTH, text, lowered(text)):
+        return
     for match in _BIRTH_DATE_AFTER_LABEL.finditer(text):
         several = _BIRTHS.match(text, match.start()) is not None
         end = match.end("value")

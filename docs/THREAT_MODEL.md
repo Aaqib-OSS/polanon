@@ -99,7 +99,8 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   of the process finds the key beside the digests and can test guesses. A call being
   masked is there as written. spaCy forgets the words of a text once it is read, or once every thread
   reading beside it is done; before spaCy 3.8 it keeps every word, as written, until the process
-  ends. Freed memory is not overwritten, so a dump may hold pieces of it for a while.
+  ends. The arbiter's tokenizer keeps none, where the `tokenizers` package lets its cache be turned
+  off. Freed memory is not overwritten, so a dump may hold pieces of it for a while.
 - **How long masking takes.** A text a guard has read before is masked about twice as fast. In a
   service of your own whose users share one `Anonymizer`, the time tells one user whether another
   sent a text they can guess word for word. Pass `cache_texts=0` to `NerGuard` there. The gateway

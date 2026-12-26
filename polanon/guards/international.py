@@ -28,6 +28,7 @@ import re
 from collections.abc import Callable
 
 from polanon.guards import _foreign_addresses
+from polanon.guards._first_look import lowered
 from polanon.guards.base import Guard
 from polanon.types import Span
 
@@ -792,8 +793,10 @@ _NEEDED.update(
     (pattern, re.compile(needed))
     for start, needed in (
         # A state and a ZIP code, with a comma before them or without one.
-        (r"(?:(?<=[^\W\d_],[ ])|", r"[A-Z]{2}[ \t]+\d{5}"),
-        (r"(?<=[^\W\d_][ \t])(?P<value>\b(?:AL|", r"[A-Z]{2}[ \t]+\d{5}"),
+        (r"(?:(?<=[^\W\d_],[ ])|", r"[A-Z]{2}(?<!\w[A-Z]{2})[ \t]+\d{5}"),
+        (r"(?<=[^\W\d_][ \t])(?P<value>\b(?:AL|", r"[A-Z]{2}(?<!\w[A-Z]{2})[ \t]+\d{5}"),
+        # A postcode after the letters of its country.
+        (r"(?<![\w-])(?P<value>(?:CH|AT|", r"[A-Z]-\d{3}"),
         # A postcode after a street and a comma.
         (rf"(?:{'|'.join(_STREETS)}),", r",[ \t]*\d{3}"),
     )
@@ -837,7 +840,7 @@ class InternationalGuard(Guard):
         """Return spans for every enabled rule whose match also passes its check."""
         spans: list[Span] = []
         towns: set[tuple[int, int]] = set()
-        lowercase = text.lower()
+        lowercase = lowered(text)
         for entity_type, pattern, check, score in RULES:
             before_a_town = pattern in _BEFORE_A_TOWN and "LOCATION" in enabled
             if entity_type not in enabled and not before_a_town:

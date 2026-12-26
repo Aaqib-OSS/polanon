@@ -413,6 +413,10 @@ def wszystkie_wzorce() -> dict[str, re.Pattern[str]]:
         if isinstance(wartosc, re.Pattern) and isinstance(wartosc.pattern, str):
             znalezione.setdefault(wartosc.pattern, wartosc)
             nazwy.setdefault(wartosc.pattern, nazwa)
+        elif getattr(wartosc, "cache_info", None) and (
+            wartosc.__annotations__.get("return") == "re.Pattern[str]"
+        ):
+            zbierz(nazwa, wartosc(), poziom)  # kompilowany dopiero przy pierwszym użyciu
         elif poziom < 4 and isinstance(wartosc, dict):
             for klucz, element in wartosc.items():
                 zbierz(f"{nazwa}[{klucz!r}]"[:80], element, poziom + 1)

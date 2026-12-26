@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterator
 from functools import lru_cache
 
 from polanon.guards import _markup, _tables
+from polanon.guards._first_look import Needed, lowered, may_hold
 from polanon.guards.base import Guard, not_found_yet
 from polanon.types import Span
 
@@ -461,6 +462,46 @@ _VALUE_RULES: tuple[tuple[re.Pattern[str], float, Callable[[str], bool] | None],
     (_SAID_AT_LENGTH, 0.88, _looks_like_a_secret_said_at_length),
 )
 
+_PASSWORDS = ("hasł", "hasl", "password", "dostęp", "dostep")
+#: What a text must hold for a rule to find anything in it, in lowercase. Most hold no credential,
+#: and a rule that starts at the edge of a word is tried at every word to learn that.
+_LOOKED_FOR_FIRST: dict[re.Pattern[str], Needed] = {
+    **{
+        pattern: words
+        for start, words in (
+            (r"\bsk-", ("sk-",)),
+            (r"\b[rs]k_", ("k_live_", "k_test_")),
+            (r"\bgh[pousr]_", ("ghp_", "gho_", "ghu_", "ghs_", "ghr_")),
+            (r"\bgithub_pat_", ("github_pat_",)),
+            (r"\bglpat-", ("glpat-",)),
+            (r"\bxox", ("xox",)),
+            (r"\b(?:AKIA|ASIA)", ("akia", "asia")),
+            (r"\bnpm_", ("npm_",)),
+            (r"\bhf_", ("hf_",)),
+            (r"\bAIza", ("aiza",)),
+            (r"(?<![A-Za-z0-9_-])eyJ", ("eyj",)),
+        )
+        for pattern in _WHOLE_MATCH
+        if pattern.pattern.startswith(start)
+    },
+    _URL_CREDENTIALS: ("://",),
+    _BEARER: ("bearer",),
+    _BASIC_AUTH: ("authorization",),
+    _ACCOUNT_KEY: ("accountkey", "sharedaccesskey"),
+    _CURL_USER: ("curl",),
+    _BLIK: ("blik",),
+    _ASSIGNMENT: (
+        *_PASSWORDS,
+        *("pass", "pin", "pwd", "secret", "token", "key", "klucz", "login"),
+        *("użytkownik", "uzytkownik"),
+    ),
+    _NAMED_ASSIGNMENT: (*_PASSWORDS, "passwd", "pin"),
+    _PIN: ("pin",),
+    _LABELLED: (*_PASSWORDS, "pin"),
+    _SAID: (*_PASSWORDS, "pass"),
+    _SAID_AT_LENGTH: _PASSWORDS,
+}
+
 #: The rules above whose value may be a type or a read of the environment instead.
 _MAY_BE_CODE = (_ASSIGNMENT, _NAMED_ASSIGNMENT, _SAID_AT_LENGTH)
 
@@ -554,15 +595,9 @@ def _credentials_in_markup_and_sql(text: str) -> Iterator[tuple[int, int]]:
 #: What a program puts a value in the place of: "{haslo}", "%(haslo)s", ":haslo".
 _PLACEHOLDER = re.compile(r"\{[^{}]*\}|%\(\w+\)s|:[a-z_]+")
 #: A piece of every heading and name :func:`credential_kind` takes for a credential, in lowercase.
-_CREDENTIAL_NAMES = (
+_CREDENTIAL_NAMES: Needed = (
     "hasł", "hasl", "pass", "pwd", "pin", "token", "secret", "key", "klucz", "dostęp", "dostep",
 )  # fmt: skip
-
-
-def _may_name_a_credential(text: str) -> bool:
-    """Whether a text can hold a credential under its name; most hold none and are read no more."""
-    lowered = text.lower()
-    return any(name in lowered for name in _CREDENTIAL_NAMES)
 
 
 def _heads_a_credential_table(cell: str) -> bool:
@@ -581,12 +616,16 @@ class SecretsGuard(Guard):
             return []
         # A key block taken up to its last base64 line ends in a newline; the span stops before
         # it so the token does not swallow the paragraph break.
+        lowercase = lowered(text)
         spans = [
             Span(m.start(), m.start() + len(m.group().rstrip()), "SECRET", 1.0, self.name)
             for pattern in _WHOLE_MATCH
+            if may_hold(_LOOKED_FOR_FIRST.get(pattern), text, lowercase)
             for m in pattern.finditer(text)
         ]
         for pattern, score, plausible in _VALUE_RULES:
+            if not may_hold(_LOOKED_FOR_FIRST.get(pattern), text, lowercase):
+                continue
             for m in pattern.finditer(text):
                 if pattern in _MAY_BE_CODE and _is_a_stand_in(text, m):
                     fallback = _ENVIRONMENT_DEFAULT.match(text, m.start("bare"))
@@ -599,7 +638,7 @@ class SecretsGuard(Guard):
         spans.extend(
             Span(start, end, "SECRET", 0.9, self.name) for start, end in _keyed_credentials(text)
         )
-        if not _may_name_a_credential(text):
+        if not may_hold(_CREDENTIAL_NAMES, text, lowercase):
             return spans
         spans.extend(
             Span(start, end, "SECRET", 0.88, self.name) for start, end in _passwords_of_words(text)

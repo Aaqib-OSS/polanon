@@ -43,6 +43,19 @@ pokrywa koszt A168.
 
 **Po R45** ([45-naprawy-s.md](45-naprawy-s.md)): czas w granicach szumu, szczyt pamięci identyczny; A159 zostaje.
 
+**Po R47** ([47-ulepszenia-wydajnosc.md](47-ulepszenia-wydajnosc.md)): same reguły szybsze o 10-39%, ze spaCy o 5-12%, i szybsze niż `main` (A285 zamknięte):
+
+| Korpus | Reguły, `main` | po R46 | po R47 | Ze spaCy, `main` | po R46 | po R47 |
+|---|---|---|---|---|---|---|
+| czat | 9 ms | 10 ms | 7 ms | 29 ms | 31 ms | 29 ms |
+| e-mail | 33 ms | 38 ms | 28 ms | 98 ms | 109 ms | 98 ms |
+| umowa | 339 ms | 359 ms | 259 ms | 963 ms | 1041 ms | 927 ms |
+| 500 PESEL | 80 ms | 90 ms | 71 ms | - | 312 ms | 295 ms |
+| proza bez danych | 262 ms | 282 ms | 173 ms | - | 867 ms | 760 ms |
+
+Szczyt `tracemalloc` bez zmian (ze spaCy do +0,3 MB), RSS 427 -> 432 MB. A124, A125 i A220 zamknięte. Regresu pilnuje `benchmarks/progi_wydajnosci.py`.
+Import kosztuje na gałęzi 338 ms wobec 230 ms na `main` (A320).
+
 ## 1. Najważniejsze
 
 1. **400 znaków zawiesza maskowanie (A119).** Wzorzec współrzędnych po etykiecie „GPS” cofa się wykładniczo: każde

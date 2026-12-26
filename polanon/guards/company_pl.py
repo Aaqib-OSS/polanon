@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from functools import lru_cache
 
 from polanon.guards.base import Guard
 from polanon.types import Span
@@ -172,6 +173,8 @@ _NAME = rf"(?:(?:{_FIRST_WORD}(?:{_GAP}{_INNER_WORD}){{0,2}}{_GAP})?{_QUOTED}|{_
 _BEFORE_FORM = r"(?:[ \t\u00a0]+|[ \t\u00a0]*\r?\n[ \t\u00a0]*)"
 
 _SUFFIX_RE = re.compile(rf"(?P<value>{_NAME}{_BEFORE_FORM}(?:{_SUFFIX_FORMS})){_END}")
+#: What the rule above needs, and most texts do not hold: it tries a name at every capital.
+_SUFFIX_FORM = re.compile(rf"[ \t\u00a0\n](?:{_SUFFIX_FORMS}){_END}")
 _PREFIX_RE = re.compile(
     rf"{_START}(?P<value>(?:{_PREFIX_FORMS}){_END}{_GAP}"
     rf"(?:{_QUOTED}|{_INNER_WORD}(?:{_GAP}(?:{_CONNECTOR}{_GAP})?{_INNER_WORD}){{0,6}}))"
@@ -212,7 +215,7 @@ _THEN_NIP = r"NIP(?:[ \t]+(?:nr|numer))?[ \t]*(?::[ \t]*)?(?:PL[ ]?)?\d(?:[ -]?\
 #: Spiżarnia, NIP: ...", "od firmy Kwiaty Jaśmin (NIP ...)". Without a party's word before it the
 #: name has to open its line, since in "ul. Lipowa 5, Radom, NIP ..." the town stands there. The
 #: NIP may be on the line below after a party's word alone.
-_BESIDE_NIP_RE = re.compile(
+_BESIDE_NIP = (
     rf"(?:(?<![\w-]){_PARTY}(?:[ \t]*:[ \t]*(?:\r?\n[ \t]*)?|[ \t]+)"
     rf"(?!{_NO_FIRM})(?P<party>{_RUN}|{_QUOTED})"
     rf"[ \t]*[,;(]?[ \t]*(?:\r?\n[ \t]*)?\(?"
@@ -229,12 +232,25 @@ BESIDE_NIP_SCORE = 0.87
 #: A stamp or a letterhead: the firm's name on a line of its own, its owner and its address on the
 #: next ones, a Polish postcode among them, and the NIP that starts a line below. Two words at
 #: least, since one alone is as often a heading.
-_LETTERHEAD_RE = re.compile(
+_LETTERHEAD = (
     rf"(?m)^[ \t]*(?!{_PARTY}\b)(?!{_NO_FIRM})(?P<value>{_FIRST_WORD}(?:{_GAP}"
     rf"(?:{_CONNECTOR}{_GAP})?{_INNER_WORD}){{1,7}})"
     r"[ \t]*\r?\n(?=(?:[^\n]{0,80}\n){0,3}[^\n]{0,80}\d{2}-\d{3}[ \t])"
     r"(?:[^\n]{0,80}\n){1,4}?[ \t]*\Z"
 )
+
+
+# Compiled for the first text with a NIP: the two took 23 ms of every import.
+@lru_cache(maxsize=1)
+def _beside_nip_re() -> re.Pattern[str]:
+    return re.compile(_BESIDE_NIP)
+
+
+@lru_cache(maxsize=1)
+def _letterhead_re() -> re.Pattern[str]:
+    return re.compile(_LETTERHEAD)
+
+
 #: How many lines above its NIP a letterhead has at most, with the start of the NIP's own line.
 _LETTERHEAD_LINES = 5
 _BLANK_LINE = re.compile(r"\n[ \t\r]*\n")
@@ -252,7 +268,9 @@ class CompanyGuard(Guard):
         """Return one span per company name, covering the name and its legal form."""
         if "ORG" not in enabled:
             return []
-        patterns = [_SUFFIX_RE, _PREFIX_RE]
+        patterns = [_PREFIX_RE]
+        if _SUFFIX_FORM.search(text) is not None:
+            patterns.insert(0, _SUFFIX_RE)
         if _SA_WORD.search(text) is not None:
             patterns += [_SA_AFTER_NAME_RE, _SA_MID_SENTENCE_RE]
         spans = [
@@ -281,7 +299,7 @@ def _beside_a_nip(text: str) -> Iterator[Span]:
         for _ in range(3):
             start = max(text.rfind("\n", read, start), read)
         start = max(start, nip.start() - _NAME_REACH)
-        for match in _BESIDE_NIP_RE.finditer(text, start, nip.end()):
+        for match in _beside_nip_re().finditer(text, start, nip.end()):
             found = match.span("party" if match["party"] else "value")
             yield Span(*found, "ORG", BESIDE_NIP_SCORE, CompanyGuard.name)
         yield from _above_its_address(text, read, nip.start())
@@ -297,7 +315,7 @@ def _above_its_address(text: str, read: int, nip: int) -> Iterator[Span]:
     lines = block.splitlines(keepends=True)[-_LETTERHEAD_LINES:]
     start = nip - sum(map(len, lines))
     for line in lines:
-        match = _LETTERHEAD_RE.match(text, start, nip)
+        match = _letterhead_re().match(text, start, nip)
         if match is not None:
             yield Span(*match.span("value"), "ORG", BESIDE_NIP_SCORE, CompanyGuard.name)
             return
