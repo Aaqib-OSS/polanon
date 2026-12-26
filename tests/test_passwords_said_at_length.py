@@ -103,6 +103,7 @@ def test_a198_a_password_of_one_word_is_masked(before, after):
 def test_a198_a_short_word_is_a_password_only_after_the_word_that_quotes_it():
     assert masked("Hasło do konta brzmi: kotek") == "Hasło do konta brzmi: <SEKRET_1>"
     assert masked("Hasło użytkownika systemu: kotek") == "Hasło użytkownika systemu: kotek"
+    assert masked("Hasło użytkownika systemu: kotary") == "Hasło użytkownika systemu: <SEKRET_1>"
 
 
 @pytest.mark.parametrize(

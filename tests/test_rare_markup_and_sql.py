@@ -199,6 +199,11 @@ def test_a197d_a_tag_in_a_string_of_json_names_the_text_up_to_its_end(text, expe
     assert masked(text) == expected
 
 
+def test_a197d_a_quote_inside_a_label_opens_no_string():
+    text = '<b>Nazwisko "rodowe":</b> Żółw'
+    assert masked(text) == '<b>Nazwisko "rodowe":</b> <OSOBA_1>'
+
+
 @pytest.mark.parametrize(
     "text",
     [
