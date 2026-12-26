@@ -2,7 +2,7 @@
 
 This file holds two things: the contract a **browser extension** calls, up to
 [A minimal client](#a-minimal-client), and how to **extend the library in Python** with a detector,
-an entity type and a policy of your own: [Extending polanon in Python](#extending-polanon-in-python).
+an entity type, a policy, a judge and a mapping store of your own: [Extending polanon in Python](#extending-polanon-in-python).
 
 A web chat in the browser, such as ChatGPT, Claude or Gemini, cannot be pointed at a gateway's
 base URL. A browser extension can still keep personal data out of it: it masks what the user
@@ -376,9 +376,121 @@ Jan Kowalski, tel. 600 100 200, prowadzi <KOD_PROJEKTU_1>, klient Zakład Wichur
 | mask every name the language model finds | `default_guards(mode="paranoid")` |
 | refuse when the judge is down | `Anonymizer(guards, judge=..., judge_fallback="block")` |
 
+### A judge
+
+A judge reads the text once the guards have masked it, and names what still tells who it is about.
+Subclass `Judge`, give it a `name` and write `review`:
+
+```python
+import asyncio
+
+from polanon import Anonymizer, Judge, JudgeFinding, default_guards
+
+
+class RoleJudge(Judge):
+    """Flags a role only one person holds. One that asks a model does so in `review` too."""
+
+    name = "role"
+    roles = ("jedyny notariusz w gminie",)
+
+    async def review(self, masked_text: str) -> list[JudgeFinding]:
+        found = [role for role in self.roles if role in masked_text]
+        return [JudgeFinding(role, "OTHER", "one person holds it") for role in found]
+
+
+judged = Anonymizer(default_guards(with_ner=False), judge=RoleJudge(), judge_fallback="block")
+result = asyncio.run(judged.anonymize("Akt sporządził Jan Kowalski, jedyny notariusz w gminie."))
+print(result.anonymized)
+print(result.judge_hits)
+```
+
+It prints:
+
+```text
+Akt sporządził <OSOBA_1>, <INNE_1>.
+1
+```
+
+- `review` gets the masked text, never an original the guards found, and returns a list of
+  `JudgeFinding(text, entity_type, reason)`. A `text` that does not stand in the masked text word
+  for word is dropped. The type is `PERSON`, `ORG`, `LOCATION` or `OTHER`.
+- It is asynchronous, so only `await anonymizer.anonymize(text)` takes a judge: `anonymize_sync`, a
+  turn, files and a search index refuse one.
+- Raise `JudgeError` when it cannot answer. With `judge_fallback="block"` the caller gets the error;
+  with `"send_stage1"`, the default, the text goes on as the guards masked it and
+  `result.judge_failed` is true.
+- `OllamaJudge` and `RemoteJudge`, in `polanon.judge`, are ready ones, and `MockJudge` is for tests.
+
+### A mapping store
+
+`index_chunks`, `mask_query` and `stored_mapping` keep what stable tokens stand for in a
+`MappingStore`: any object with `get` and `add`, no base class needed. This one is a table in SQLite:
+
+```python
+import os
+import sqlite3
+from collections.abc import Collection, Mapping
+
+from polanon import Anonymizer, Pseudonyms, StoredValue, default_guards, stored_mapping
+
+
+class SqliteStore:
+    """What the tokens stand for, in a table. Encrypt `value` before it is written in production."""
+
+    def __init__(self, path: str) -> None:
+        self.db = sqlite3.connect(path)
+        self.db.execute(
+            "CREATE TABLE IF NOT EXISTS tokens (token TEXT PRIMARY KEY, value TEXT, fingerprint TEXT)"
+        )
+
+    def get(self, tokens: Collection[str]) -> dict[str, StoredValue]:
+        held = {}
+        for token in tokens:
+            query = "SELECT value, fingerprint FROM tokens WHERE token = ?"
+            row = self.db.execute(query, (token,)).fetchone()
+            if row is not None:
+                held[token] = StoredValue(value=row[0], fingerprint=row[1])
+        return held
+
+    def add(self, entries: Mapping[str, StoredValue]) -> dict[str, StoredValue]:
+        taken = []
+        with self.db:  # one transaction; the primary key lets a token be claimed once
+            for token, entry in entries.items():
+                row = (token, entry.value, entry.fingerprint)
+                added = self.db.execute("INSERT OR IGNORE INTO tokens VALUES (?, ?, ?)", row)
+                if added.rowcount == 0:
+                    taken.append(token)
+        return self.get(taken)
+
+
+store = SqliteStore(":memory:")
+indexer = Anonymizer(default_guards(with_ner=False), pseudonyms=Pseudonyms(os.urandom(32)))
+(passage,) = indexer.index_chunks(["Umowę podpisał Jan Kowalski."], store).texts
+question = indexer.mask_query("Co podpisał Jan Kowalski?", store)
+print("Kowalski" in passage, "Kowalski" in question.anonymized)
+print(Anonymizer.restore(passage, stored_mapping(store, passage)))
+```
+
+It prints:
+
+```text
+False False
+Umowę podpisał Jan Kowalski.
+```
+
+- `get(tokens)` returns a `StoredValue` for each token it has, and leaves the others out.
+- `add(entries)` stores the tokens it does not have yet and returns what it holds for the others. It
+  has to be atomic for each token, or two processes could claim one token for two values.
+- `StoredValue.value` is the personal data: encrypt it, and keep the store apart from the index.
+  `StoredValue.fingerprint` names nothing without the key.
+- An error of the store comes out as `MaskingUnavailableError`, without the error's own words.
+- Several processes also share the record of collisions: `Pseudonyms(key, collisions=...)` takes any
+  mutable mapping, such as one over a second table.
+
 ### Names and types to rely on
 
-- What `polanon.__all__` lists is the public API, with the modules the README imports from:
+- What `polanon.__all__` lists is the public API; `dir(polanon)` shows the same names, and
+  [llms.txt](../llms.txt) has a line on each. It comes with the modules the README imports from:
   `polanon.docs`, `polanon.judge`, `polanon.keyfile`, `polanon.policy`, `polanon.report`,
   `polanon.gateway.app` and `polanon.integrations.haystack`. Import from those.
 - An argument that is only read is typed by what is read: a `mapping` is a
@@ -387,7 +499,7 @@ Jan Kowalski, tel. 600 100 200, prowadzi <KOD_PROJEKTU_1>, klient Zakład Wichur
 - For annotations: `Mode`, `Institutions` and `UnknownBlocks` are the values of `mode=`,
   `institutions=` and `unknown_blocks=`; `TextFormat`, in `polanon.docs`, that of `text_format=`;
   `MappingStore` is the protocol a store of your own follows, `Guard` and `Judge` the classes to
-  subclass.
+  subclass. The package has a `py.typed`, so mypy and pyright read these types.
 - `Anonymizer()` has the guards of `default_guards()`. A guard of your own needs the list:
   `Anonymizer([ProjectGuard(), *default_guards()])`.
 - The tests compare the signatures of these modules, but for the Haystack components, with those of
@@ -401,9 +513,18 @@ Jan Kowalski, tel. 600 100 200, prowadzi <KOD_PROJEKTU_1>, klient Zakład Wichur
 | a type spelled otherwise, or like a built-in label | `ValueError` naming the guard |
 | a span outside the text | `ValueError` naming the guard, on the text that shows it |
 | `detect` without a `return` | `TypeError` naming the guard |
+| an error inside `detect` | the same error, with a note naming the guard |
 | a class or one guard in place of a list of guards | `TypeError` when the `Anonymizer` is built |
 | a whole result in place of `result.mapping` | `TypeError` that says so, from every call that takes a mapping |
 
 `anonymize` and `anonymize_sync` let an error of your guard through as it is. A turn, `mask_file`,
-`mask_chunks` and `index_chunks` raise `MaskingUnavailableError` in its place, which quotes nothing
-of the text: send nothing then. Test a guard with `anonymize_sync` and invented text.
+`mask_chunks` and `index_chunks` raise `MaskingUnavailableError` in its place: send nothing then. Its
+message names the guard, the type of the error and the line that raised it, and quotes nothing of
+the text: "masking the text failed with KeyError (guards.py:12) in guard 'project', ...".
+
+Where the call was given several things, a note on the error, which a traceback shows under it, says
+which one it was: "in file 2 of the 3 to mask", "in message 4 of the 12 given". Files are named after
+people, so these messages leave a document's name out; `error.filename` has it, on
+`UnsupportedFileError` and on `MaskingUnavailableError`. The `OSError` of a file that cannot be
+opened is Python's own, and names it. Test a guard with `anonymize_sync` and
+invented text.
