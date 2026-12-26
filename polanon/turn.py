@@ -26,7 +26,7 @@ from polanon.guards.secrets import credential_kind, key_words, says_about_a_valu
 from polanon.leaks import digits_of, known_numbers
 from polanon.output_sweep import SweepReport, unknown_tokens
 from polanon.stream_restore import StreamRestorer, restored
-from polanon.types import MaskingUnavailableError, check_mapping, failure_of
+from polanon.types import MaskingUnavailableError, check_mapping, failure_of, noted
 
 if TYPE_CHECKING:
     from polanon import Anonymizer
@@ -307,9 +307,17 @@ class MaskedTurn:
         ones out afterwards.
         """
         with _not_too_deep():
-            return settled(
-                list(messages), lambda message: self._message(message, self.mask), self._size
-            )
+            listed = list(enumerate(messages, 1))
+
+            def masked(numbered: tuple[int, Mapping[str, Any]]) -> dict[str, Any]:
+                number, message = numbered
+                try:
+                    return self._message(message, self.mask)
+                except Exception as exc:
+                    noted(exc, f"in message {number} of the {len(listed)} given")
+                    raise
+
+            return settled(listed, masked, self._size)
 
     def _size(self) -> int:
         return len(self._mapping)

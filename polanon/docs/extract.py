@@ -125,10 +125,10 @@ def _hint(reason: str) -> str:
 
 @contextlib.contextmanager
 def naming(path: Path) -> Iterator[None]:
-    """Name the file in an :class:`UnsupportedFileError` raised while it is read or masked."""
+    """Name the file in the error raised while it is read or masked, in its ``filename``."""
     try:
         yield
-    except UnsupportedFileError as exc:
+    except (UnsupportedFileError, MaskingUnavailableError) as exc:
         if exc.filename is None:
             exc.filename = str(path)
         raise

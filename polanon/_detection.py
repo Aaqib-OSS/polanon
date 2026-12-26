@@ -13,7 +13,7 @@ from polanon._quotes import without_quotes
 from polanon._view import View
 from polanon.guards.base import Guard
 from polanon.policy import ENTITY_TYPES
-from polanon.types import Span
+from polanon.types import Span, raised_in
 
 #: What a custom entity type may be called. It becomes the label inside its tokens, and
 #: TOKEN_PATTERN only recognises uppercase letters and underscores there: a type spelled any other
@@ -48,15 +48,26 @@ def detect(text: str, view: View | None, enabled: set[str], guards: list[Guard])
         review = getattr(guard, "_review", None)
         if review is not None:
             others = [span for at, other in enumerate(found) if at != index for span in other]
-            spans = review(seen, spans, others)
+            try:
+                spans = review(seen, spans, others)
+            except Exception as exc:
+                raised_in(exc, guard)
+                raise
         spans = without_quotes(spans, seen)
         detected.extend(spans if view is None else [view.to_original(span) for span in spans])
     return detected
 
 
 def _spans_of(guard: Guard, text: str, enabled: set[str]) -> list[Span]:
-    """Run one guard. A ``detect`` that ends without a ``return`` gives None: say so by name."""
-    spans: list[Span] | None = guard.detect(text, enabled)
+    """Run one guard. A ``detect`` that ends without a ``return`` gives None: say so by name.
+
+    An error of the guard's own goes on as it is, with a note of which guard raised it.
+    """
+    try:
+        spans: list[Span] | None = guard.detect(text, enabled)
+    except Exception as exc:
+        raised_in(exc, guard)
+        raise
     if spans is None:
         raise TypeError(
             f"guard {guard.name!r} returned None: detect() returns a list of Span, [] for none"

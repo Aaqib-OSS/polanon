@@ -465,7 +465,11 @@ def _mask_files(files: Sequence[str], args: argparse.Namespace) -> int:
         doing = "read" if name in {str(source) for source in sources} else "write"
         print(f"polanon: cannot {doing} {name}: {_reason(exc)}", file=sys.stderr)
         return 2
-    except (ValueError, MaskingUnavailableError) as exc:
+    except MaskingUnavailableError as exc:
+        which = f"cannot mask {exc.filename}: " if exc.filename else ""
+        print(f"polanon: {which}{exc}", file=sys.stderr)
+        return 2
+    except ValueError as exc:
         print(f"polanon: {exc}", file=sys.stderr)
         return 2
     # Every copy's tokens are counted: a token several copies hold, in all of them.

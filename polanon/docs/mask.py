@@ -16,7 +16,7 @@ import os
 import re
 import secrets
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -39,7 +39,7 @@ from polanon.docs.extract import (
     require_extra,
 )
 from polanon.turn import settled
-from polanon.types import MaskingUnavailableError, check_mapping
+from polanon.types import MaskingUnavailableError, check_mapping, noted
 
 if TYPE_CHECKING:
     from polanon import Anonymizer
@@ -172,21 +172,26 @@ def _mask_case(
     sources = [Path(path) for path in paths]
     directory = Path(out_dir)
     targets = [directory / masked_name(source, text_format) for source in sources]
-    seen: dict[str, Path] = {}
-    for source, target in zip(sources, targets, strict=True):
+    # Files are named after people, so these messages count them instead.
+    seen: dict[str, int] = {}
+    for number, target in enumerate(targets, 1):
         key = os.path.normcase(str(target.resolve()))
         if key in seen:
             raise ValueError(
-                f"{seen[key].name} and {source.name} would both be written to {target.name}"
+                f"files {seen[key]} and {number} of the list would both be written under one "
+                "name: rename one, or mask them into two directories"
             )
-        seen[key] = source
+        seen[key] = number
     originals = {os.path.normcase(str(source.resolve())) for source in sources}
-    for target in targets:
+    for number, target in enumerate(targets, 1):
         if os.path.normcase(str(target.resolve())) in originals:
-            raise ValueError(f"{target} is one of the files to mask: choose another directory")
+            raise ValueError(
+                f"the copy of file {number} of the list would be written over one of the files to "
+                "mask: choose another directory"
+            )
     maskers = []
-    for source, target in zip(sources, targets, strict=True):
-        with naming(source):
+    for index, (source, target) in enumerate(zip(sources, targets, strict=True)):
+        with _counting(index, sources):
             maskers.append(_plan(source, target, anonymizer))
             with source.open("rb"):
                 pass
@@ -195,13 +200,25 @@ def _mask_case(
     results: dict[int, AnonymizationResult] = {}
 
     def mask(index: int) -> None:
-        with naming(sources[index]):
+        with _counting(index, sources):
             result = maskers[index](sources[index], targets[index], anonymizer, dict(whole))
         whole.update(result.mapping)
         results[index] = result  # the last masking of a file is the copy written
 
     settled(list(range(len(sources))), mask, lambda: len(whole))
     return whole, [results[index] for index in range(len(sources))]
+
+
+@contextlib.contextmanager
+def _counting(index: int, sources: list[Path]) -> Iterator[None]:
+    """Say which file of the list an error is about: its place in a note, its name in `filename`."""
+    try:
+        with naming(sources[index]):
+            yield
+    except Exception as exc:
+        if len(sources) > 1:
+            noted(exc, f"in file {index + 1} of the {len(sources)} to mask")
+        raise
 
 
 def masked_name(path: Path, text_format: TextFormat = "txt") -> str:

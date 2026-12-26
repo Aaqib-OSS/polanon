@@ -24,21 +24,45 @@ class MaskingUnavailableError(RuntimeError):
     raised it, and never holds the text that was being masked. That error is not the cause of this
     one, so ``logger.exception`` does not print it: a guard or a database driver often quotes the
     value it failed on. ``__context__`` still holds it, for a debugger.
+
+    Attributes:
+        filename: the file that was being masked, named as it was given, where a file was. The
+            message leaves it out, since files are named after people.
     """
+
+    filename: str | None = None
+
+
+#: How a note on an error starts when a guard raised it; the guard's name follows.
+_IN_GUARD = "raised in the polanon guard "
+
+
+def noted(exc: BaseException, note: str) -> None:
+    """Add a note to an error, which a traceback shows under it, unless it has the note already."""
+    if note not in getattr(exc, "__notes__", ()):
+        exc.add_note(note)
+
+
+def raised_in(exc: BaseException, guard: object) -> None:
+    """Note which guard raised an error: its name, never what it was reading."""
+    noted(exc, f"{_IN_GUARD}{getattr(guard, 'name', type(guard).__name__)!r}")
 
 
 def failure_of(exc: BaseException) -> str:
-    """Name an error for a message or a log: its type and where it was raised, never what it says.
+    """Name an error for a message or a log: its type, where it was raised and in which guard.
 
-    An error's own message may quote the text or the value it failed on. The name of the file of
-    code and the line tell as much as a log needs to find the fault.
+    An error's own message may quote the text or the value it failed on, so it is left out. The
+    name of the file of code and the line tell as much as a log needs to find the fault.
     """
+    notes = [note for note in getattr(exc, "__notes__", ()) if note.startswith(_IN_GUARD)]
+    guard = f" in guard {notes[0].removeprefix(_IN_GUARD)}" if notes else ""
     at = exc.__traceback__
     while at is not None and at.tb_next is not None:
         at = at.tb_next
     if at is None:
-        return type(exc).__name__
-    return f"{type(exc).__name__} ({Path(at.tb_frame.f_code.co_filename).name}:{at.tb_lineno})"
+        return type(exc).__name__ + guard
+    where = f"{Path(at.tb_frame.f_code.co_filename).name}:{at.tb_lineno}"
+    return f"{type(exc).__name__} ({where}){guard}"
 
 
 class NerModelUnavailableError(MaskingUnavailableError, ModuleNotFoundError):
