@@ -46,6 +46,7 @@ from polanon._view import View, detection_view
 from polanon.allowlist import Allowlist
 from polanon.guards.base import Guard
 from polanon.guards.names_pl import capital_opens_a_sentence, capital_tells_a_name
+from polanon.guards.recognizers_pl import LABELLED_KRS
 from polanon.institutions import Institutions, towns_of_places, without_institutions
 from polanon.judge.base import Judge, JudgeError, JudgeFinding
 from polanon.judge.parsing import MIN_FINDING_CHARS
@@ -387,7 +388,7 @@ def mask_known_values(text: str, mapping: Mapping[str, str]) -> str:
     Raises:
         TypeError: for a whole result in place of its mapping.
     """
-    check_mapping(mapping)
+    check_mapping(mapping, required=True)
     parts: list[str] = []
     cursor = 0
     for start, end, token in known_values_in(text, mapping):
@@ -419,7 +420,37 @@ def known_values_in(text: str, mapping: Mapping[str, str]) -> list[tuple[int, in
     ):
         taken = occupied + [(start, end) for start, end, _ in matches]
         matches += form_matches(haystack, found, taken, reads_as_a_name)
+    matches += _krs_with_other_zeros(text, mapping, occupied, matches)
     return sorted(matches)
+
+
+def _krs_with_other_zeros(
+    text: str,
+    mapping: Mapping[str, str],
+    occupied: list[tuple[int, int]],
+    matches: list[tuple[int, int, str]],
+) -> list[tuple[int, int, str]]:
+    """Find a known KRS number written with fewer zeros than the mapping has: "KRS 123456".
+
+    Only after its label, where the rules read it too: known everywhere, its six digits would hide
+    every order and every amount that has them.
+    """
+    known = {
+        value.strip().lstrip("0"): token
+        for token, value in mapping.items()
+        if value != token and type_of(token) == "KRS"
+    }
+    if not known or "krs" not in text.lower():
+        return []
+    taken = occupied + [(start, end) for start, end, _ in matches]
+    return [
+        (*match.span("value"), known[digits])
+        for match in LABELLED_KRS.finditer(text)
+        if (digits := match["value"].lstrip("0")) in known
+        and not any(
+            start < match.end("value") and match.start("value") < end for start, end in taken
+        )
+    ]
 
 
 def tokens_of_whole_values_in(text: str, mapping: Mapping[str, str]) -> set[str]:
@@ -1069,7 +1100,9 @@ async def anonymize(
 
     Raises:
         JudgeError: when the judge fails and `judge_fallback` is `BLOCK`.
+        TypeError: for an `existing_mapping` that is not a mapping of texts.
     """
+    check_mapping(existing_mapping, required=True)
     # Stage 1 is synchronous CPU work: regex over the whole document, a language model when the
     # NER guard is on, and a search for every known value. Running it inline would stop the
     # caller's event loop for as long as it takes, which on a shared server means every other

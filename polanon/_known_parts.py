@@ -177,9 +177,10 @@ def _shorter_numbers(value: str, entity_type: str) -> tuple[str, ...]:
     if entity_type == "PHONE":
         code = _WITH_COUNTRY_CODE.match(read)
         digits = re.sub(r"\D", "", read if code is None else read[code.end() :])
-        # With dots as well, which the search does not take out as it does spaces and hyphens.
-        dotted = ".".join((digits[:3], digits[3:6], digits[6:]))
-        return (digits, dotted) if len(digits) == 9 else ()
+        # With dots and slashes too, which the search takes out no more than any other mark, only
+        # spaces and hyphens.
+        groups = (digits[:3], digits[3:6], digits[6:])
+        return (digits, ".".join(groups), "/".join(groups)) if len(digits) == 9 else ()
     elif entity_type in ("IBAN", "NIP"):
         without = _WITH_COUNTRY.match(read)
     elif entity_type == "PESEL":
@@ -245,9 +246,9 @@ _SEPARATORS = (".", "_", "-")
 #: A word written as a login or a handle is: small letters and digits, with dots, "_" or "-".
 _LOGIN = re.compile(r"(?<![\w.-])[a-z0-9ąćęłńóśźż][a-z0-9ąćęłńóśźż._-]*[a-z0-9ąćęłńóśźż](?![\w-])")
 #: What a login adds to a surname: an initial or two before it, then maybe a dot, "_" or "-", or a
-#: whole first name and one of those; after it, maybe one of those and then an initial or two, then
-#: maybe digits. Letters glued straight on are left out: "malinowskie" may be an adjective as much
-#: as a login.
+#: whole first name and one of those; after it, maybe one of those and then an initial or two or a
+#: whole first name, then maybe digits. Letters glued straight on are left out: "malinowskie" may be
+#: an adjective as much as a login.
 _LOGIN_BEFORE = re.compile(r"(?:[a-z]{1,2}[._-]?)?")
 _LOGIN_AFTER = re.compile(r"(?:[._-][a-z]{1,2})?\d*")
 _NO_LETTER = re.compile(r"[^a-z]")
@@ -260,8 +261,9 @@ def logins_of(text: str, values: Iterable[tuple[str, str]]) -> list[str]:
     "/home/tmalinowski": the surname was masked, the login made of it went out. A word in
     lowercase that is a known surname of six letters or more with an initial, a dot, "_", "-" or
     digits around it, "tmalinowski", "t.malinowski", "malinowski85", is the person too, and so is
-    one of five letters with a dot, "_" or "-": "nowak_j". The surname alone in lowercase is left
-    as it is, since Zima, Kot or Wilk are ordinary words.
+    one of five letters with a dot, "_" or "-": "nowak_j". A whole first name may stand on either
+    side of such a mark: "tomasz.malinowski", "malinowski.tomasz". The surname alone in
+    lowercase is left as it is, since Zima, Kot or Wilk are ordinary words.
 
     Args:
         text: the text being masked.
@@ -324,8 +326,10 @@ def _made_of(word: str, surname: str) -> bool:
     if len(surname) < MIN_LOGIN_SURNAME and not separated:
         return False
     named = before[-1:] in _SEPARATORS and before[:-1] in NAME_FORMS  # "jan.wichrowski"
+    # "wichrowski.jan", "wichrowski_jan85"
+    then_named = after[:1] in _SEPARATORS and after[1:].rstrip("0123456789") in NAME_FORMS
     return (
         bool(before or after)
         and (named or _LOGIN_BEFORE.fullmatch(before) is not None)
-        and _LOGIN_AFTER.fullmatch(after) is not None
+        and (then_named or _LOGIN_AFTER.fullmatch(after) is not None)
     )

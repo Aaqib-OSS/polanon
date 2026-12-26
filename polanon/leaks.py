@@ -7,12 +7,16 @@ runs it on every request.
 
 from __future__ import annotations
 
+import json
 import re
-from collections.abc import Iterable, Mapping
+from collections import deque
+from collections.abc import Iterator, Mapping, Set
 from typing import Any
 
-from polanon._json import json_container
+from polanon._json import RepeatedKeys, json_container
 from polanon._matching import SHORT_NUMBER, type_of
+from polanon.guards._fields import kind_of
+from polanon.guards.names_pl import reads_as_a_name
 from polanon.pipeline import known_values_in, tokens_of_whole_values_in
 from polanon.types import MaskingUnavailableError, check_mapping
 
@@ -35,6 +39,11 @@ _NAMING_FIELDS = frozenset(
 )
 #: A name from code: one word of letters, digits and ``_ . : / -``, with no space.
 _CODE_NAME = re.compile(r"[\w.:/-]+")
+
+
+#: A name of a person written as one: "Kowalski", "Nowak-Lis". What a tool is called, "get_weather"
+#: or "Search", is none by its letters or by the lists of names.
+_A_PERSONS_NAME = re.compile(r"[^\W\d_]{2,}(?:-[^\W\d_]+)?")
 
 
 #: A value that is one number and nothing else, in any grouping: "+48 601 234 567", "PL61 1090 ...".
@@ -101,7 +110,12 @@ def leaked_tokens(payload: Any, mapping: Mapping[str, str]) -> list[str]:
     the masking leaves them: a key written as a field name, ``tool_call_id`` or ``attributes``,
     and an id, a type, a role, a model or a tool's name written without spaces, such as
     ``call_00_Ab3`` or ``reasoning.text``. A key with a space in it, ``"Jan Kowalski"``, is a text
-    and is searched. A number is compared whole with the values that are numbers.
+    and is searched. A number is compared whole with the values that are numbers. A `name` that
+    reads as a first name or a surname, ``{"name": "Kowalski"}``, is searched all the same.
+
+    Bytes are read as text, and sets as lists. An object of a JSON text with a key written twice
+    has both values searched. An object of any other type, such as a date, is not read: convert it
+    first, as it will be sent.
 
     Args:
         payload: what is about to be sent: a text, or a JSON-like value such as a request body.
@@ -110,14 +124,15 @@ def leaked_tokens(payload: Any, mapping: Mapping[str, str]) -> list[str]:
     Returns:
         The leaked tokens, sorted; an empty list when nothing leaks. A part of a value left on its
         own, "Kowalski" of "Jan Kowalski", is reported as the token of the value, and so is a number
-        written without its +48, its PL or the zeros in front of a PESEL.
+        written without its +48, its PL or the zeros in front of a PESEL, and, after its label, of
+        a KRS number.
 
     Raises:
         MaskingUnavailableError: for a payload nested too deeply to be read, or with a number too
             long to be, which nothing checked.
-        TypeError: for a whole result in place of its mapping.
+        TypeError: for a `mapping` that is not one of texts, such as a whole result in its place.
     """
-    check_mapping(mapping)
+    check_mapping(mapping, required=True)
     try:
         return _leaked(payload, mapping)
     except RecursionError:
@@ -135,49 +150,66 @@ def _leaked(payload: Any, mapping: Mapping[str, str]) -> list[str]:
     # Left out of the mapping, it read as a token of another conversation and hid the value.
     standing = {token: value for token, value in mapping.items() if value == token}
     leaked: set[str] = set()
-    for text in _texts(payload):
-        found = known_values_in(text, {**standing, **values}) if text else []
+    numbers = known_numbers(values)
+    for held in _read(payload):
+        if not isinstance(held, str):
+            digits = digits_of(held)
+            if digits in numbers:
+                leaked.add(numbers[digits][0])
+            continue
+        found = known_values_in(held, {**standing, **values}) if held else []
         if found:
             leaked.update(token for _, _, token in found)
-            leaked.update(tokens_of_whole_values_in(text, {**standing, **values}))
-    numbers = known_numbers(values)
-    leaked.update(numbers[digits][0] for digits in _numbers(payload) if digits in numbers)
+            leaked.update(tokens_of_whole_values_in(held, {**standing, **values}))
     return sorted(leaked)
 
 
-def _texts(value: Any, field: Any = None) -> Iterable[str]:
-    """Every text of a JSON-like value the last check reads; see :func:`leaked_tokens`."""
+def _read(value: Any, field: Any = None) -> Iterator[str | float]:
+    """Every text and number of a JSON-like value the last check reads; see `leaked_tokens`.
+
+    A text and bytes that hold JSON are read value by value, those under a key written twice too:
+    a parser keeps the last of them, and what is sent has both.
+    """
+    if isinstance(value, bytes | bytearray | memoryview):
+        value = _decoded(bytes(value))
     if isinstance(value, str):
         if field in _NAMING_FIELDS and _CODE_NAME.fullmatch(value):
+            if field != "name" or not value[0].isupper() or not _A_PERSONS_NAME.fullmatch(value):
+                return
+            if reads_as_a_name(value):
+                yield value
             return
-        parsed = json_container(value)
+        parsed = json_container(value, every_pair=True)
         if parsed is None:
             yield value
+            if _SHORT_KRS.fullmatch(value) and _names_a_krs(field):
+                yield f"KRS {value.strip()}"
         else:
-            yield from _texts(parsed)
-    elif isinstance(value, dict):
-        for key, item in value.items():
+            yield from _read(parsed)
+    elif isinstance(value, Mapping):
+        pairs = value.pairs if isinstance(value, RepeatedKeys) else value.items()
+        for key, item in pairs:
             if isinstance(key, str) and not _CODE_NAME.fullmatch(key):
                 yield key
-            yield from _texts(item, key)
-    elif isinstance(value, list | tuple):
+            yield from _read(item, key)
+    elif isinstance(value, list | tuple | deque | Set):
         for item in value:
-            yield from _texts(item, field)
-
-
-def _numbers(value: Any) -> Iterable[str]:
-    """The digits of every whole number of a JSON-like value, in its JSON texts too."""
-    if isinstance(value, str):
-        parsed = json_container(value)
-        if parsed is not None:
-            yield from _numbers(parsed)
-    elif isinstance(value, dict):
-        for item in value.values():
-            yield from _numbers(item)
-    elif isinstance(value, list | tuple):
-        for item in value:
-            yield from _numbers(item)
+            yield from _read(item, field)
     elif isinstance(value, int | float):
-        digits = digits_of(value)
-        if digits is not None:
-            yield digits
+        yield value
+
+
+#: A KRS number of 5 to 9 digits, without the zeros it starts with.
+_SHORT_KRS = re.compile(r"\s*\d{5,9}\s*")
+
+
+def _names_a_krs(field: Any) -> bool:
+    return isinstance(field, str) and kind_of(field) == "KRS"
+
+
+def _decoded(raw: bytes) -> str:
+    """Read bytes as the body of a request is: UTF-8 or UTF-16, or else cp1250."""
+    try:
+        return raw.decode(json.detect_encoding(raw))
+    except UnicodeDecodeError:
+        return raw.decode("cp1250", "replace")

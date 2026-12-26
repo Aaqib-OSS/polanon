@@ -36,10 +36,30 @@ def _number(written: str) -> float:
     return number
 
 
-def json_container(text: str) -> Any:
+class RepeatedKeys(dict[str, Any]):
+    """An object of a JSON text that has a key twice: the last value of each, and all the pairs."""
+
+    pairs: list[tuple[str, Any]]
+
+
+def _with_every_pair(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    held = dict(pairs)
+    if len(held) == len(pairs):
+        return held
+    repeated = RepeatedKeys(held)
+    repeated.pairs = pairs
+    return repeated
+
+
+def json_container(text: str, *, every_pair: bool = False) -> Any:
     """Return the object or array `text` holds as JSON, or None for any other text.
 
     A byte order mark before it is left out, as a tool that read a file saved by Windows keeps it.
+
+    Args:
+        text: the text to read.
+        every_pair: give an object with a key written twice as :class:`RepeatedKeys`, for a reader
+            that must not miss the value only the text still has.
 
     Raises:
         RecursionError: for one nested deeper than the parser goes.
@@ -48,7 +68,9 @@ def json_container(text: str) -> Any:
     if text[:1] not in ("{", "["):
         return None
     try:
-        parsed = json.loads(text, parse_float=_number)
+        parsed = json.loads(
+            text, parse_float=_number, object_pairs_hook=_with_every_pair if every_pair else None
+        )
     except ValueError:
         return None
     return parsed if isinstance(parsed, dict | list) else None
