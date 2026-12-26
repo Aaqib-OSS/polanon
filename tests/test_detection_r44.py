@@ -357,3 +357,19 @@ def test_a20_a_long_run_of_backslashes_is_searched_once():
 
 def test_a20_a_link_never_writes_a_digit_as_a_byte():
     assert as_read("100%30 i 5%41") == "100%30 i 5%41"
+
+
+def test_a20_a_lone_byte_of_another_language_is_its_latin_1_letter():
+    assert as_read("Zo\\xeb, 5\\xa7") == "Zo\u00eb, 5\\xa7"
+
+
+def test_a24_the_first_hash_of_a_text_is_left_whole_too():
+    assert masked("commit abcdef0123456789abcdef") == "commit abcdef0123456789abcdef"
+
+
+@pytest.mark.parametrize(
+    ("text", "coded"),
+    [("Zima%402026", True), ("a\\nb", True), ("&oacute;", True), ("Zima@2026", False)],
+)
+def test_a302_a_value_written_with_codes_is_told_from_a_plain_one(text, coded):
+    assert spells_out(text) is coded
