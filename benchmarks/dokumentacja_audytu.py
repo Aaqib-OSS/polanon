@@ -6,6 +6,7 @@ Runs, offline, with stand-ins for the model, the index and the provider:
     python benchmarks/dokumentacja_audytu.py cli       their command-line examples
     python benchmarks/dokumentacja_audytu.py api       docs/EXTENSION_API.md as run
     python benchmarks/dokumentacja_audytu.py nazwy     options, links and names
+    python benchmarks/dokumentacja_audytu.py bledy     what mistakes are answered with
 
 A line starting with "!!" is a difference. All data is invented; nothing leaves the machine.
 """
@@ -282,5 +283,70 @@ def names() -> None:
         print(f"{name}: opcje niewymienione: {', '.join(absent)}")
 
 
+def mistakes() -> None:
+    """Print the error, the notes and the file name of each mistake, to compare two versions."""
+    from polanon import Anonymizer, Guard
+    from polanon import __main__ as cli
+    from polanon.docs import mask_files
+
+    class Broken(Guard):
+        """Fails with an error that quotes what it was reading."""
+
+        name = "umowy"
+
+        def detect(self, text: str, enabled: set[str]) -> list[object]:  # type: ignore[override]
+            """Fail on the one text that names somebody."""
+            if "Wichrowski" in text:
+                raise KeyError(text)
+            return []
+
+    broken = Anonymizer([Broken()])
+    message = {"role": "user", "content": "Umowę podpisał Wichrowski."}
+    greeting = {"role": "user", "content": "Dzień dobry"}
+    image = {"role": "user", "content": [{"type": "image", "source": {}}]}
+    with tempfile.TemporaryDirectory() as folder:
+        os.chdir(folder)
+        Path("b").mkdir()
+        for name, text in {
+            "Wichrowski-1.txt": "Dzień dobry",
+            "Wichrowski-2.txt": "Umowę podpisał Wichrowski.",
+            "Wichrowski.rtf": "x",
+            "b/Wichrowski-1.txt": "x",
+        }.items():
+            Path(name).write_text(text, encoding="utf-8")
+        one, two = "Wichrowski-1.txt", "Wichrowski-2.txt"
+        cases = {
+            "detektor z błędem, tura": lambda: broken.turn().mask_messages([greeting, message]),
+            "obraz w trzeciej wiadomości": lambda: broken.turn().mask_messages(
+                [greeting, greeting, image]
+            ),
+            "detektor z błędem, pliki": lambda: mask_files([one, two], "out", broken),
+            "nieobsługiwany plik": lambda: mask_files([one, "Wichrowski.rtf"], "out", broken),
+            "dwa pliki o jednej nazwie": lambda: mask_files([one, f"b/{one}"], "out", broken),
+            "kopia na oryginale": lambda: mask_files([one, two], ".", broken),
+        }
+        for title, mistake in cases.items():
+            try:
+                mistake()
+            except Exception as error:
+                print(f"## {title}\n{type(error).__name__}: {error}")
+                for note in getattr(error, "__notes__", ()):
+                    print(f"  notatka: {note[:90]}")
+                print(f"  filename: {getattr(error, 'filename', 'brak atrybutu')}")
+        cli._anonymizer = lambda args: broken
+        print("## polanon --file ... --file ... --out", flush=True)
+        with contextlib.redirect_stderr(sys.stdout):
+            cli.main(["--file", one, "--file", two, "--out", "out"])
+        os.chdir(ROOT)
+
+
+PARTS = {
+    "python": examples,
+    "cli": command_line,
+    "api": contract,
+    "nazwy": names,
+    "bledy": mistakes,
+}
+
 if __name__ == "__main__":
-    {"python": examples, "cli": command_line, "api": contract, "nazwy": names}[sys.argv[1]]()
+    PARTS[sys.argv[1]]()
