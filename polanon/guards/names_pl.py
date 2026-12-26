@@ -11,7 +11,7 @@ kowalskiej"). An initial counts as a first name in a signature: "J. Kowalski".
 Some forms of first names are also ordinary words: "marka" is Marek's genitive and a brand, "mają"
 is Maja's instrumental and "they have", "ani" is Ania's genitive and "nor", "kasko" is how Kaśko
 comes out without Polish letters. Those count as a name only after a form of address, or next to a
-surname with a telling ending or on a short list of common surnames. The declension rules were
+surname with a telling ending or on a list of surnames that have none. The declension rules were
 validated against the hunspell pl_PL word list, and the list of such collisions was drawn from it.
 
 Standard library only, so the guard also runs in the configuration without a language model.
@@ -24,7 +24,14 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 
-from polanon.guards import _beside_names, _fields, _markup, _pesel_names, _tables
+from polanon.guards import (
+    _beside_names,
+    _fields,
+    _markup,
+    _noun_surnames,
+    _pesel_names,
+    _tables,
+)
 from polanon.guards.base import Guard, not_found_yet
 from polanon.types import Span
 
@@ -1753,7 +1760,15 @@ def _around_first_name(
     following = _neighbour(text, words, last, 1)
     if following is not None:
         second = NAME_FORMS.get(words[following].key)
-        if second and second & tags and words[following].key not in AMBIGUOUS_FORMS:
+        if (
+            second
+            and second & tags
+            and (
+                words[following].key not in AMBIGUOUS_FORMS
+                # "Anna Maja Żółw": read as Anna's surname, Maja left the Żółw in the clear.
+                or _before_a_listed_surname(text, words, following, second & tags)
+            )
+        ):
             last, tags = following, second & tags  # "Anna Maria", "Jan Paweł"
 
     strong = False
@@ -1767,6 +1782,8 @@ def _around_first_name(
             strong = surname.strong or (
                 _name_shaped(words[index].text) and _name_shaped(candidate.text)
             )
+        elif ambiguous and _is_a_listed_surname(words[index], candidate, tags):
+            last, strong = following, True  # "Klient: Maja Żółw"
         elif (
             trusted
             and not _is_title(candidate)
@@ -1854,6 +1871,7 @@ def _names_in_cells(text: str) -> Iterator[tuple[int, int]]:
                     name = (number, column - step)
                     if not is_surname or (
                         fold(rows[number][name[1]]) in AMBIGUOUS_FORMS - _LONE_IN_A_CELL
+                        and fold(rows[number][column]) not in _LISTED_SURNAMES
                         and not any(surname_reading(rows[n][column]) for n, _ in places)
                     ):
                         continue
@@ -2081,8 +2099,10 @@ def _surname_before(
             return None
         strong = surname.strong or (_name_shaped(candidate.text) and _name_shaped(name.text))
         return (preceding, strong) if strong or trusted else None
+    # "Klient: Żółw Maja": a surname of the list settles the first name after it too.
+    listed = not trusted and _is_a_listed_surname(name, candidate, tags)
     in_a_field = (
-        trusted
+        (trusted or listed)
         and bool(tags & _NOMINATIVE)
         and _name_shaped(candidate.text)
         and _name_shaped(name.text)
@@ -2090,7 +2110,54 @@ def _surname_before(
         and _labelled(text, words, preceding)
         and _FIELD_END.match(text, name.end) is not None
     )
-    return (preceding, False) if in_a_field else None
+    return (preceding, listed) if in_a_field else None
+
+
+#: Surnames without a telling ending, folded; see :mod:`polanon.guards._noun_surnames`.
+_LISTED_SURNAMES = frozenset(_words(_noun_surnames.SURNAMES))
+_SELDOM_A_NAME = frozenset(_words(_noun_surnames.SELDOM_A_NAME))
+_PLANT_NAMES = frozenset(_words(_noun_surnames.PLANT_NAMES))
+_PLANTS = frozenset(_words(_noun_surnames.PLANTS))
+_ADJECTIVE_NAMES = frozenset(_words(_noun_surnames.ADJECTIVES))
+
+
+def _is_a_listed_surname(name: _Word, candidate: _Word, tags: frozenset[Tag]) -> bool:
+    """Whether a word beside a first name that is also a word is a surname of the list.
+
+    Both must be written as names, and the surname stand in a case the first name has: "Maja
+    Żółw", "Róży Żółw", "Maksowi Żółwiowi". A woman's surname of this kind has one form.
+
+    Args:
+        name: the ambiguous first name.
+        candidate: the word beside it.
+        tags: the readings of the first name: gender and case.
+    """
+    if (
+        name.key in _SELDOM_A_NAME
+        or not _name_shaped(name.text)
+        or not _name_shaped(candidate.text)
+    ):
+        return False
+    if candidate.key in _LISTED_SURNAMES:
+        if name.key in _PLANT_NAMES and candidate.key in _PLANTS:
+            return False
+        if name.key in _ADJECTIVE_NAMES and candidate.key.endswith("a"):
+            return False
+        return any(gender == "f" or case == "nom" for gender, case in tags)
+    cases = frozenset(case for _, case in tags) - {"nom"}
+    key = candidate.text.lower()
+    nominatives = list(_a_nominatives(key, cases))
+    if any(gender == "m" for gender, _ in tags):
+        nominatives += _nominatives(key, cases)
+    return any(fold(nominative) in _LISTED_SURNAMES for nominative in nominatives)
+
+
+def _before_a_listed_surname(
+    text: str, words: list[_Word], index: int, tags: frozenset[Tag]
+) -> bool:
+    """Whether the word after an ambiguous first name is a surname of the list."""
+    following = _neighbour(text, words, index, 1)
+    return following is not None and _is_a_listed_surname(words[index], words[following], tags)
 
 
 def _addressed_surname(
