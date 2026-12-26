@@ -377,9 +377,9 @@ def in_cells(text: str, names_a_field: Callable[[str], bool]) -> Iterator[Named]
     """Yield every cell of a table with the name of its field, from its left or from the top.
 
     Rows are lines with their cells apart by tabs, "|" or ";". A comma stands in every sentence, so
-    lines with commas are a table only under a row of headings, and only while each has as many
-    cells as it. A first row of names alone heads its columns, "imie;nazwisko;kwota"; elsewhere a
-    cell is named by the one before it, "PESEL;50810112354".
+    lines with commas are a table only under a row of headings, and once one has not as many cells
+    as it, only those with no space after a comma. A first row of names alone heads its columns,
+    "imie;nazwisko;kwota"; elsewhere a cell is named by the one before it, "PESEL;50810112354".
 
     Args:
         text: the text to read.
@@ -486,12 +486,19 @@ def named_in(text: str, table: Table, names_a_field: Callable[[str], bool]) -> I
         text, heading, rows[0], rows[1], separator, ruled, names_a_field
     ):
         named = [column for column, name in enumerate(heading) if names_a_field(name)]
+        uneven = False
         for row in rows[1:]:
-            if len(row) != len(heading):
-                if separator == ",":
-                    return
+            fits = _fits(row, heading)
+            uneven = uneven or not fits
+            # Once a line with commas has too many or too few of them, the next may be a sentence.
+            if uneven and separator == "," and _is_spaced(text, row):
+                continue
+            # The cells of HTML may span rows. An uneven row of a file is read from its left.
+            if not fits and (separator == "<" or len(row) < 2):
                 continue
             for column in tuple(named):
+                if column >= len(row):
+                    break
                 start, end = row[column]
                 if names_a_field(text[start:end]):
                     named.remove(column)  # another table under this one, with headings of its own
@@ -523,13 +530,40 @@ def _heads_columns(
         return True
     if any(len(name) > _LONGEST_NAME or any(map(str.isdigit, name)) for name in heading):
         return False
+    width = _width(heading)
     if separator == ",":
-        if len(second) != len(heading) or not all(heading):
+        if width < 2 or not _fits(second, heading) or not all(heading[:width]):
             return False
         # "Podaj miasto, ulicę" is a sentence: a file has no space after its commas, or only names.
-        spaced = any(text[start - 1].isspace() for start, _ in first_row[1:])
-        if spaced and not (len(heading) > 2 and all(map(names_a_field, heading))):
+        if _is_spaced(text, first_row) and not (
+            len(heading) > 2 and all(map(names_a_field, heading))
+        ):
             return False
     first = text[slice(*second[0])]
     # "Nazwisko;Lis" over "Stanowisko;Kierownik" is a list of fields, one in a row.
-    return not (len(heading) == 2 and names_a_field(first))
+    return not (width == 2 and names_a_field(first))
+
+
+def _is_spaced(text: str, row: list[tuple[int, int]]) -> bool:
+    """Whether a space stands before a cell of a row but its first, as after a comma in prose."""
+    return any(text[start - 1].isspace() for start, _ in row[1:])
+
+
+def _width(heading: list[str]) -> int:
+    """How many columns a row of headings has, those without a name at its end left out."""
+    width = len(heading)
+    while width and not heading[width - 1]:
+        width -= 1
+    return width
+
+
+def _fits(row: list[tuple[int, int]], heading: list[str]) -> bool:
+    """Whether the cells of a row stand under the headings, each under its own.
+
+    Some programs end every row with a separator and the headings without one, or the other way
+    round: "imie;nazwisko" over "Szczepan;Żółw;". An empty cell at the end moves no other.
+    """
+    if len(row) == len(heading):
+        return True
+    width = _width(heading)
+    return len(row) >= width and all(start == end for start, end in row[width:])

@@ -3,6 +3,8 @@
 Every rule stands beside the text it must leave alone. All the data is invented.
 """
 
+import json
+import re
 import time
 
 import pytest
@@ -165,3 +167,72 @@ def test_a255_the_rules_are_read_in_linear_time(piece):
         return min(runs)
 
     assert seconds(8_000) < 16 * seconds(1_000) + 0.05
+
+
+# ---------- A260 and A377: rows that are not as long as their headings ----------
+
+HEADINGS = "imie;nazwisko;miasto"
+FILLED = "<OSOBA_1>;<OSOBA_2>;<MIEJSCE_1>"
+
+
+@pytest.mark.parametrize("separator", [";", ",", "|", "\t"])
+@pytest.mark.parametrize(
+    ("heading_end", "row_end"), [("", ";"), ("", ";;;"), (";", ""), (";", ";;")]
+)
+def test_a260_empty_cells_at_the_end_do_not_stop_the_columns(separator, heading_end, row_end):
+    text = f"{HEADINGS}{heading_end}\nZyta;Żółw;Karlino{row_end}\nZyta;Pstrąg;Karlino{row_end}"
+    out = masked(text.replace(";", separator))
+    assert re.search("Zyta|Żółw|Pstrąg|Karlino", out) is None
+    assert out.splitlines()[0] == (HEADINGS + heading_end).replace(";", separator)
+
+
+def test_a260_the_row_of_the_finding_is_masked():
+    text = "imie;nazwisko;pesel;miasto\nSzczepan;Żółw;50810112354;Karlino;"
+    assert masked(text) == (
+        "imie;nazwisko;pesel;miasto\n<OSOBA_1>;<OSOBA_2>;<PESEL_1>;<MIEJSCE_1>;"
+    )
+
+
+@pytest.mark.parametrize("row_end", ["", ";uwaga", ";a;b"])
+def test_a377_a_short_or_a_long_row_is_read_from_its_left(row_end):
+    headings = HEADINGS if row_end else f"{HEADINGS};uwagi"
+    assert masked(f"{headings}\nZyta;Żółw;Karlino{row_end}") == f"{headings}\n{FILLED}{row_end}"
+
+
+def test_a377_one_uneven_row_with_commas_does_not_leave_the_rest_unread():
+    text = "imie,nazwisko,miasto\nZyta,Lis,Radom\nEwald,Żółw,Karlino,x\nJan,Pstrąg,Lipiany"
+    assert re.search("Żółw|Karlino|Pstrąg|Lipiany", masked(text)) is None
+
+
+def test_a377_a_sentence_under_a_table_with_commas_is_no_row_of_it():
+    end = "Dalej, Razem, Osobno, Potem\nDalej, Razem, Osobno"
+    out = masked(f"imie,nazwisko,miasto\nZyta,Lis,Radom\n{end}")
+    assert out.endswith(end)
+
+
+def test_a377_a_row_of_html_under_a_cell_spanning_rows_is_not_read_from_its_left():
+    head = "<tr><th>dzial</th><th>nazwisko</th><th>stanowisko</th></tr>"
+    first = "<tr><td rowspan=2>Kadry</td><td>Lis</td><td>Kierownik</td></tr>"
+    out = masked(f"<table>{head}{first}<tr><td>Pstrąg</td><td>Kierownik</td></tr></table>")
+    assert out.count("Kierownik") == 2
+
+
+def test_a260_a_list_of_fields_with_a_separator_at_the_end_is_no_table_of_columns():
+    assert masked("Nazwisko;Żółw;\nMiasto;Karlino;") == ("Nazwisko;<OSOBA_1>;\nMiasto;<MIEJSCE_1>;")
+
+
+@pytest.mark.parametrize(
+    "after", [", jun.", " sen.", " (jun.)", ", dr", ", dr hab.", ", lek. med.", " mł.", ","]
+)
+def test_a260_what_follows_a_surname_in_its_cell_does_not_hide_it(after):
+    assert masked(f"nazwisko;miasto\nŻółw{after};Ryn") == (
+        f"nazwisko;miasto\n<OSOBA_1>{after};<MIEJSCE_1>"
+    )
+    assert json.loads(masked(json.dumps({"nazwisko": f"Żółw{after}"}, ensure_ascii=False))) == {
+        "nazwisko": f"<OSOBA_1>{after}"
+    }
+
+
+@pytest.mark.parametrize("value", ["Pole, max 50 znaków", "wymagane, jun.", "Podaj, dr"])
+def test_a260_a_remark_in_a_field_for_a_surname_stays(value):
+    assert masked(f"nazwisko;uwagi\n{value};brak") == f"nazwisko;uwagi\n{value};brak"

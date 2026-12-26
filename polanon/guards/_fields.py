@@ -240,6 +240,11 @@ _SURNAME_FIELD = re.compile(
     r"(?:[ \t]+(?:i[ \t]+imi(?:ę|e|ona)|[^\W\d_A-Z]{3,20})){0,2}"
     rf"(?:[ \t]*:|[ \t]+to(?=[ \t]))[ \t]*(?P<under>\r?\n[ \t]*)?(?P<value>{_FULL_NAME})"
 )
+#: What may stand after a surname in its field and is no part of it: "Żółw, jun.", "Żółw, dr".
+_AFTER_A_SURNAME = re.compile(
+    r"(?i)(?:\s?,\s?|\s+|\s?\()(?:(?:jun|jr|junior|sen|sr|senior|m[łl]|st|dr|hab|prof|mgr|in[żz]|lek"
+    r"|med|phd|md|mba|esq|ii|iii|iv)\b\.?[ ]?){1,4}\)?$|\s?,$"
+)
 _WORD = re.compile(r"\S+")
 _REST_OF_LINE = re.compile(r"[ \t]*(?=[\r\n]|\Z)")
 
@@ -247,10 +252,15 @@ _REST_OF_LINE = re.compile(r"[ \t]*(?=[\r\n]|\Z)")
 def surnames(text: str) -> Iterator[tuple[int, int]]:
     """Yield every surname that stands in a field for one, in data or in a form."""
     for kind, named in fields(text):
-        if kind == "PERSON" and is_a_surname(
-            text[named.start : named.end].replace("''", "'")  # an apostrophe in SQL
-        ):
+        if kind != "PERSON":
+            continue
+        value = text[named.start : named.end]
+        if is_a_surname(value.replace("''", "'")):  # an apostrophe in SQL
             yield named.start, named.end
+            continue
+        after = _AFTER_A_SURNAME.search(value)
+        if after is not None and is_a_surname(value[: after.start()].replace("''", "'")):
+            yield named.start, named.start + after.start()
     for match in _SURNAME_FIELD.finditer(text):
         start, end = match.span("value")
         kept = end
