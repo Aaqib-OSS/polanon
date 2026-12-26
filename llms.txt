@@ -40,17 +40,44 @@ Key facts:
 - A judge is passed as `Anonymizer(guards, judge=OllamaJudge())` (`from polanon.judge import OllamaJudge`). With a judge only `await anonymizer.anonymize(text)` works; `anonymize_sync` raises `RuntimeError`.
 - Command line: `polanon --file umowa.txt --mapping mapping.json > masked.txt`; add `--ner` to use the spaCy model, without it the command uses the rules alone. `--institutions readable|readable_with_town|masked` sets what the names of courts and offices become, and `--skip TYPE`, repeatable, leaves a type unmasked, named as a type or as its tokens' label (`--skip GPS`). On Windows, read the input with `--file` and write the mapping with `--mapping` rather than piping text in or using `2>`. The masked text always goes to stdout, and Windows PowerShell 5.1's `>` saves it as UTF-16, which `polanon --file` reads back.
 
+- A detector of your own is a `Guard` subclass with `name`, `entity_types` and `detect(text, enabled)`, which returns `Span(start, end, entity_type, score, source)` objects: `Anonymizer([MyGuard(), *default_guards(with_ner=False)])`. A custom type is in capital letters and underscores, is its tokens' label and is on by default; on a tie of scores the earlier guard wins. docs/EXTENSION_API.md, "Extending polanon in Python", has a whole example.
+
+## Entity types
+
+Names for `enabled=` and `--skip`, with the token's label where it differs; all but `DATE` are on by default (`DEFAULT_ENABLED`): `PERSON` (OSOBA), `ORG` (FIRMA), `LOCATION` (MIEJSCE), `PESEL`, `NIP`, `REGON`, `KRS`, `PL_ID` (DOWOD), `PL_PASSPORT` (PASZPORT), `DRIVING_LICENCE` (PRAWO_JAZDY), `IBAN`, `CREDIT_CARD` (KARTA), `EMAIL`, `LINK`, `PHONE` (TELEFON), `POSTAL_CODE` (KOD_POCZTOWY), `SECRET` (SEKRET), `IP_ADDRESS` (IP), `MAC_ADDRESS` (MAC), `ADDRESS` (ADRES), `PLATE` (REJESTRACJA), `VIN`, `DATE` (DATA), `BIRTH_DATE` (DATA_URODZENIA), `TAX_ID` (NR_PODATKOWY), `COMPANY_ID` (NR_REJESTROWY), `BANK_ACCOUNT` (KONTO), `LAND_REGISTER` (KW), `PARCEL` (DZIALKA), `CASE_NUMBER` (SYGNATURA), `COORDINATES` (GPS), `KSEF`, `CASE_REFERENCE` (ZNAK_SPRAWY), `CONTRACT_NUMBER` (NR_UMOWY), `CUSTOMER_NUMBER` (NR_KLIENTA), `DOCUMENT_NUMBER` (NR_DOKUMENTU), `OTHER` (INNE). `OTHER` comes from the judge only.
+
+## Limits
+
+- No detector catches everything. The rules alone miss most places outside an address and names without a listed first name; use the `ner` extra for those, and do not promise anonymity.
+- Polish comes first. Identifiers and addresses of other countries are read; names in other languages mostly need the spaCy model, which is Polish.
+- Images, audio and scanned pages are not masked, only text; OCR turns a scan into text first.
+- The numbers of invoices and orders, dates and amounts stay readable by default.
+- The mapping undoes the masking: never log it, send it to the model or keep it in a search index.
+- Calls of one conversation go one after another, each with the mapping of the last.
+- Nothing is hosted, and the library calls no server except a judge you configure and the gateway's upstream.
+
+## Errors
+
+- `MaskingUnavailableError` (a `RuntimeError`): masking could not run; send nothing. `NerModelUnavailableError` is one, and its message holds the install command.
+- `JudgeError`: the judge failed; raised only with `judge_fallback="block"`, otherwise `result.judge_failed` is true.
+- `UnsupportedFileError` from `polanon.docs` (a `ValueError`): `reason` is a code such as `"unreadable"`, `hint` says what to do.
+- `KeyFileError` from `polanon.keyfile` (a `ValueError`), with `WrongPasswordError`, `CorruptKeyFileError` and `UnsupportedKeyFileError`.
+- `PseudonymCollisionError`: two values keep getting one stable token; check the key and the store.
+- `ValueError` and `TypeError` for a wrong argument say what to pass instead. Messages never quote the text being masked.
+
 ## Docs
 
 - [README](https://raw.githubusercontent.com/boromat/polanon/main/README.md): installation, the main API, what is detected, streaming, the judge, adding a detector, and a comparison with Presidio and other libraries
 - [Threat model](https://raw.githubusercontent.com/boromat/polanon/main/docs/THREAT_MODEL.md): what the masking covers, what it does not, and what stays the application's job
-- [Extension API](https://raw.githubusercontent.com/boromat/polanon/main/docs/EXTENSION_API.md): the contract of `/polanon/mask` and `/polanon/restore`, which a browser extension calls and a self-hosted server may serve
+- [Extension API](https://raw.githubusercontent.com/boromat/polanon/main/docs/EXTENSION_API.md): the contract of `/polanon/mask` and `/polanon/restore`, which a browser extension calls and a self-hosted server may serve, and how to add a detector, a type and a policy in Python
 - [Changelog](https://raw.githubusercontent.com/boromat/polanon/main/CHANGELOG.md): what changed in each release
 
 ## Examples
 
+- [A turn with a tool, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/tools_offline.py): runs with nothing but polanon, and prints what the model received and what the reader gets
 - [Anthropic SDK](https://raw.githubusercontent.com/boromat/polanon/main/examples/anthropic_chat.py): a conversation whose history keeps masked text only, restored as it streams
 - [OpenAI-compatible API](https://raw.githubusercontent.com/boromat/polanon/main/examples/openai_chat.py): the same for OpenAI, OpenRouter, Azure, vLLM or a local Ollama
+- [Haystack, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/haystack_rag.py): a masked index and masked questions; `haystack_openai.py` is the same with OpenAI
 
 ## Optional
 

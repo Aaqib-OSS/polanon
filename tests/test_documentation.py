@@ -1,0 +1,351 @@
+"""What the documentation promises is what the code does: options, types, examples and errors.
+
+Each reference table is compared with the parser or the taxonomy it describes, and each example is
+run as written, so a new option or type without a line in both READMEs fails here.
+"""
+
+import argparse
+import asyncio
+import builtins
+import contextlib
+import io
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import polanon
+from polanon import (
+    DEFAULT_ENABLED,
+    ENTITY_TYPES,
+    Allowlist,
+    Anonymizer,
+    DenylistGuard,
+    Guard,
+    MaskingUnavailableError,
+    Pseudonyms,
+    RegexGuard,
+    Span,
+    default_guards,
+    leaked_tokens,
+    mask_known_values,
+)
+from polanon import __main__ as cli
+from polanon.docs import UnsupportedFileError, extract_text, mask_file
+from polanon.gateway import __main__ as gateway
+
+ROOT = Path(__file__).resolve().parent.parent
+TEXT = "Jan Kowalski, PESEL 50810112354"
+SECTIONS = {
+    "README.md": {
+        "start": "## Quick start",
+        "cli": "### Every option",
+        "gateway": "### Every option of the gateway",
+        "types": "### Every type",
+    },
+    "README.pl.md": {
+        "start": "## Szybki start",
+        "cli": "### Wszystkie opcje",
+        "gateway": "### Wszystkie opcje bramki",
+        "types": "### Wszystkie typy",
+    },
+}
+READMES = pytest.mark.parametrize("name", sorted(SECTIONS))
+
+
+def read(name):
+    return (ROOT / name).read_text(encoding="utf-8")
+
+
+def section(name, key):
+    """One section, up to the next heading of its level or above."""
+    heading = SECTIONS[name][key]
+    text = read(name).split(f"\n{heading}\n", 1)[1]
+    level = heading.split(" ")[0]
+    return re.split(rf"^#{{2,{len(level)}}} ", text, maxsplit=1, flags=re.MULTILINE)[0]
+
+
+def rows(text):
+    """The cells of every row of the tables, without the backticks around a whole cell."""
+    lines = [line for line in text.splitlines() if line.startswith("| ")]
+    return [[cell.strip().strip("`") for cell in line.strip("| ").split(" | ")] for line in lines]
+
+
+def blocks(text, language):
+    return re.findall(rf"^```{language}\n(.*?)^```", text, re.MULTILINE | re.DOTALL)
+
+
+def run(code):
+    """What a block of Python prints."""
+    shown = io.StringIO()
+    with contextlib.redirect_stdout(shown):
+        exec(compile(code, "documentation", "exec"), {"__name__": "__main__"})  # noqa: S102
+    return shown.getvalue()
+
+
+def options_of(main, monkeypatch):
+    """Every long option of a command with its default, as its parser declares them."""
+    found = {}
+    original = argparse._ActionsContainer.add_argument
+
+    def spy(self, *flags, **rest):
+        action = original(self, *flags, **rest)
+        found.update({f: action.default for f in flags if f.startswith("--")})
+        return action
+
+    monkeypatch.setattr(argparse._ActionsContainer, "add_argument", spy)
+    with pytest.raises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
+        main(["--help"])
+    return found
+
+
+@READMES
+def test_the_readme_lists_every_option_of_the_command(name, monkeypatch):
+    listed = {row[0].split(" ")[0] for row in rows(section(name, "cli"))[1:]} - {"TEXT"}
+    assert listed == set(options_of(cli.main, monkeypatch)) | {"--help"}
+
+
+@READMES
+def test_the_readme_lists_every_option_of_the_gateway_with_its_default(name, monkeypatch):
+    tables = rows(section(name, "gateway"))
+    listed = {row[0].split(" ")[0]: row[1] for row in tables if row[0].startswith("--")}
+    options = options_of(gateway.main, monkeypatch)
+    options.pop("--help", None)
+    assert set(listed) == set(options)
+    for option, default in options.items():
+        if default is None or default == []:
+            # argparse knows no default here; the gateway looks FastPDN up in the cache itself.
+            wanted = {"none", "brak", "~/.cache/polanon/fastpdn"}
+        elif default is False:
+            wanted = {"off", "wyłączone"}
+        else:
+            wanted = {str(default), f"{default:g}" if isinstance(default, float) else ""}
+        assert listed[option] in wanted, option
+
+
+@READMES
+def test_the_readme_lists_every_variable_the_gateway_reads(name):
+    listed = {row[0] for row in rows(section(name, "gateway")) if row[0].startswith("POLANON_")}
+    assert listed == set(re.findall(r"POLANON_\w+(?=  )", gateway.__doc__))
+
+
+@READMES
+def test_the_readme_lists_every_type_with_its_token(name):
+    listed = [(row[0], row[1]) for row in rows(section(name, "types"))[1:]]
+    assert listed == [(entity, f"<{label}_1>") for entity, label in ENTITY_TYPES.items()]
+    assert set(ENTITY_TYPES) - DEFAULT_ENABLED == {"DATE"}
+
+
+@READMES
+def test_the_quick_start_prints_what_it_shows(name, capfd):
+    start = section(name, "start")
+    code = blocks(start, "python")[0]
+    shown = [line[2:] for line in re.findall(r"^print.*\n(# .*)$", code, re.MULTILINE)]
+    assert len(shown) == 3
+    assert run(code).splitlines() == shown
+    command, expected = blocks(start, "console")[0].split("\n", 1)
+    assert command == f'$ polanon "{TEXT}"'
+    assert cli.main([TEXT]) == 0
+    captured = capfd.readouterr()
+    assert captured.out + captured.err == expected
+    assert offline_example() == blocks(start, "text")[0]
+
+
+def offline_example():
+    """What the offline example prints, run on its own as the README says to."""
+    command = [sys.executable, str(ROOT / "examples" / "tools_offline.py")]
+    done = subprocess.run(  # noqa: S603 - the repository's own example
+        command,
+        capture_output=True,
+        check=True,
+        cwd=ROOT,
+        env=os.environ | {"PYTHONIOENCODING": "utf-8", "PYTHONPATH": os.pathsep.join(sys.path)},
+    )
+    return done.stdout.decode("utf-8").replace("\r\n", "\n")
+
+
+def test_the_model_of_the_offline_example_sees_tokens_only():
+    received, reader = offline_example().split("What the reader gets:")
+    for value in ("Kowalsk", "50810112354", "Nowak", "example.com"):
+        assert value not in received
+    assert "Janie Kowalski" in reader
+    assert "<" not in reader
+
+
+def test_the_example_of_a_guard_prints_what_the_document_shows():
+    text = read("docs/EXTENSION_API.md").split("## Extending polanon in Python", 1)[1]
+    assert run(blocks(text, "python")[0]) == blocks(text, "text")[0]
+
+
+def test_the_gateway_masks_with_an_anonymizer_of_your_own():
+    """What the document says of ``Gateway(anonymizer, GatewayConfig(...))``."""
+    httpx = pytest.importorskip("httpx")
+    from polanon.gateway.app import Gateway, GatewayConfig
+
+    class Badge(Guard):
+        name = "badge"
+        entity_types = frozenset({"IDENTYFIKATOR"})
+
+        def detect(self, text, enabled):
+            return [Span(m.start(), m.end(), "IDENTYFIKATOR") for m in re.finditer("B-77", text)]
+
+    app = Gateway(Anonymizer([Badge()]), GatewayConfig())
+
+    async def mask():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
+            return await client.post("/polanon/mask", json={"text": "Wejście B-77"})
+
+    assert asyncio.run(mask()).json()["text"] == "Wejście <IDENTYFIKATOR_1>"
+
+
+def test_a_guards_own_error_comes_through_and_a_document_refuses(tmp_path):
+    class Broken(Returns):
+        def detect(self, text, enabled):
+            raise KeyError("own")
+
+    broken = Anonymizer([Broken(None)])
+    with pytest.raises(KeyError):
+        broken.anonymize_sync(TEXT)
+    with pytest.raises(KeyError):
+        asyncio.run(broken.anonymize(TEXT))
+    with pytest.raises(MaskingUnavailableError):
+        broken.mask_chunks([TEXT])
+    source = tmp_path / "notatka.txt"
+    source.write_text(TEXT, encoding="utf-8")
+    with pytest.raises(MaskingUnavailableError):
+        mask_file(source, tmp_path / "kopia.txt", broken)
+    assert not (tmp_path / "kopia.txt").exists()
+
+
+def test_llms_txt_names_every_type_and_only_what_exists():
+    text = read("llms.txt")
+    types = text.split("## Entity types", 1)[1].split("\n## ", 1)[0]
+    for entity, label in ENTITY_TYPES.items():
+        assert (f"`{entity}`" if entity == label else f"`{entity}` ({label})") in types
+    for error in re.findall(r"`(\w+Error)`", text):
+        modules = (polanon, sys.modules["polanon.docs"], sys.modules["polanon.keyfile"])
+        builtin = error in vars(builtins)
+        assert builtin or any(hasattr(module, error) for module in modules), error
+    for path in re.findall(r"boromat/polanon/main/([\w./-]+)", text):
+        assert (ROOT / path).is_file(), path
+
+
+class Returns(Guard):
+    """A guard that returns what it is given."""
+
+    name = "mine"
+
+    def __init__(self, value):
+        self.value = value
+
+    def detect(self, text, enabled):
+        return self.value
+
+
+def rules(**settings):
+    return Anonymizer(default_guards(with_ner=False), **settings)
+
+
+def result():
+    return rules().anonymize_sync(TEXT)
+
+
+@pytest.mark.parametrize(
+    ("slip", "error", "advice"),
+    [
+        (lambda: Anonymizer(default_guards), TypeError, "default_guards()"),
+        (lambda: Anonymizer(RegexGuard()), TypeError, "[RegexGuard(...)]"),
+        (lambda: Anonymizer([RegexGuard]), TypeError, "RegexGuard()"),
+        (lambda: Anonymizer(["PESEL"]), TypeError, "default_guards()"),
+        (lambda: rules(enabled="PESEL"), ValueError, "{'PESEL'}"),
+        (lambda: rules(enabled={"PERSONS"}), ValueError, "'PERSON' for 'PERSONS'"),
+        (lambda: rules(enabled={"osoba"}), ValueError, "'PERSON' for 'osoba'"),
+        (lambda: rules(judge_fallback="stop"), ValueError, "'send_stage1' or 'block'"),
+        (lambda: rules(allowlist=["ZUS"]), TypeError, "Allowlist([...])"),
+        (lambda: rules(pseudonyms=b"k" * 32), TypeError, "Pseudonyms(key)"),
+        (lambda: Allowlist("ZUS"), TypeError, "[name]"),
+        (lambda: DenylistGuard("Zorza"), TypeError, "[term]"),
+        (lambda: Pseudonyms("ab" * 32), TypeError, "bytes.fromhex"),
+        (lambda: rules().anonymize_sync(TEXT.encode()), TypeError, "decode"),
+        (lambda: rules().anonymize_sync({"a": TEXT}), TypeError, "mask_data"),
+        (lambda: asyncio.run(rules().anonymize(None)), TypeError, "NoneType"),
+        (lambda: rules().anonymize_sync(TEXT, result()), TypeError, "result.mapping"),
+        (lambda: rules().anonymize_sync(TEXT, "{}"), TypeError, "json.loads"),
+        (lambda: Anonymizer.restore("<OSOBA_1>", result()), TypeError, "result.mapping"),
+        (lambda: Anonymizer.restore(result(), {}), TypeError, "result.anonymized"),
+        (lambda: Anonymizer.stream_restorer(result()), TypeError, "result.mapping"),
+        (lambda: rules().sweep(TEXT, result()), TypeError, "result.mapping"),
+        (lambda: leaked_tokens(TEXT, result()), TypeError, "result.mapping"),
+        (lambda: mask_known_values(TEXT, result()), TypeError, "result.mapping"),
+        (lambda: rules().turn().mask_messages({"role": "user"}), TypeError, "[message]"),
+        (lambda: Anonymizer([Returns(None)]).anonymize_sync(TEXT), TypeError, "'mine'"),
+        (
+            lambda: Anonymizer([Returns(None)]).turn().mask(TEXT),
+            MaskingUnavailableError,
+            "anonymize_sync",
+        ),
+    ],
+)
+def test_an_error_says_what_to_do_and_quotes_no_value(slip, error, advice):
+    with pytest.raises(error) as caught:
+        slip()
+    message = str(caught.value)
+    assert advice in message
+    assert "Kowalski" not in message
+    assert "50810112354" not in message
+    assert "Zorza" not in message
+
+
+def test_a_command_without_its_model_names_an_option_not_a_call(capsys, tmp_path):
+    assert cli.main(["--ner", "--spacy-model", "pl_brak", TEXT]) == cli.MISSING_MODEL
+    told = capsys.readouterr().err
+    assert "spacy download pl_brak; or leave out --ner" in told
+    assert "default_guards" not in told
+    options = ["--arbiter", "--fastpdn-dir", str(tmp_path / "brak")]
+    if polanon.ner_available():
+        assert gateway.main(options, environ={}) == gateway.BAD_SETTING
+        told = capsys.readouterr().err
+        assert "or leave out --arbiter" in told
+        assert "default_guards" not in told
+
+
+def test_a_file_error_keeps_its_code_and_says_what_to_do(tmp_path):
+    path = tmp_path / "umowa.docx"
+    path.write_text("to nie jest DOCX", encoding="utf-8")
+    pytest.importorskip("docx")
+    with pytest.raises(UnsupportedFileError) as caught:
+        extract_text(path)
+    error = caught.value
+    assert str(error) == error.reason == "unreadable"
+    assert "save it again" in error.hint
+    assert error.__notes__ == [error.hint]
+
+
+@pytest.mark.parametrize(
+    ("failure", "advice"),
+    [(401, "api_key"), (404, "base_url"), (500, "log"), ("connect", "base_url")],
+)
+def test_a_judge_that_fails_says_what_to_check_and_not_its_address(failure, advice):
+    httpx = pytest.importorskip("httpx")
+    from polanon import JudgeError
+    from polanon.judge import RemoteJudge
+
+    def answer(request):
+        if failure == "connect":
+            raise httpx.ConnectError("no route to host.test with klucz-testowy")
+        return httpx.Response(failure)
+
+    async def review():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+            judge = RemoteJudge("http://host.test/v1", "klucz-testowy", "m", client=client)
+            await judge.review("<OSOBA_1>")
+
+    with pytest.raises(JudgeError) as caught:
+        asyncio.run(review())
+    assert advice in str(caught.value)
+    assert "klucz-testowy" not in str(caught.value)
+    assert "host.test" not in str(caught.value)

@@ -62,6 +62,74 @@ The model only ever sees `<OSOBA_1>`. The mapping that turns it back into a name
 process. `anonymize_sync` works in scripts, Django and Flask views, Celery tasks and notebooks; in
 async code, `await anonymizer.anonymize(...)` does the same work in a worker thread.
 
+## Quick start
+
+Three steps, with nothing to install but `polanon`, no key and no network. All the data is invented.
+
+**1. See it work.** `pip install polanon`, then in a terminal. The masked text goes to stdout, the
+mapping, which undoes the masking, to stderr:
+
+```console
+$ polanon "Jan Kowalski, PESEL 50810112354"
+<OSOBA_1>, PESEL <PESEL_1>
+{
+  "<OSOBA_1>": "Jan Kowalski",
+  "<PESEL_1>": "50810112354"
+}
+```
+
+**2. Mask a conversation.** Pass the mapping of each result to the next call, so a person keeps one
+token. The model sees tokens only, and the answer comes back with the names, in the case it asks for:
+
+```python
+from polanon import Anonymizer, default_guards
+
+anonymizer = Anonymizer(default_guards(with_ner=False))
+
+first = anonymizer.anonymize_sync("Jan Kowalski, PESEL 50810112354, prosi o fakturę.")
+print(first.anonymized)
+# <OSOBA_1>, PESEL <PESEL_1>, prosi o fakturę.
+
+# The next message of the same conversation, with the mapping of the last one.
+second = anonymizer.anonymize_sync(
+    "Odpisz Janowi Kowalskiemu, że Anna Nowak ją wysłała.", first.mapping
+)
+print(second.anonymized)
+# Odpisz <OSOBA_1:celownik>, że <OSOBA_2> ją wysłała.
+
+answer = "Szanowny Panie <OSOBA_1:wołacz>, fakturę wysłała <OSOBA_2>."  # what the model replied
+print(Anonymizer.restore(answer, second.mapping))
+# Szanowny Panie Janie Kowalski, fakturę wysłała Anna Nowak.
+```
+
+**3. See a whole turn with a tool.** From a clone of this repository, with a stand-in for the model:
+[`examples/tools_offline.py`](https://github.com/boromat/polanon/blob/main/examples/tools_offline.py)
+prints what the model received and what the reader gets.
+
+```bash
+python examples/tools_offline.py
+```
+
+```text
+What the model received:
+  user: Czy <OSOBA_1>, PESEL <PESEL_1>, zapłacił fakturę? Odpisz mu krótko.
+  assistant: {'name': 'find_invoice', 'arguments': '{"pesel": "<PESEL_1>"}'}
+  tool: {"klient": "<OSOBA_1>", "email": "<EMAIL_1>", "opiekun": "<OSOBA_2>", "kwota": 1230.5, "zaplacona": true}
+What the reader gets:
+  Szanowny Panie Janie Kowalski, faktura na 1230.5 zł jest zapłacona. W razie pytań proszę pisać do Anny Nowak.
+```
+
+| What next | Where |
+|---|---|
+| Places, and names no rule can see | the `ner` extra, in [Install](#install) |
+| Claude, GPT or a local model, streamed | [With Claude, GPT or a local model](#with-claude-gpt-or-a-local-model) |
+| Chats with tools | [A chat turn with tools](#a-chat-turn-with-tools) |
+| A tool you do not write yourself | [the gateway](#a-gateway-for-any-openai-compatible-tool) |
+| PDF, Word and Excel files | [Documents](#documents-pdf-docx-xlsx-and-scans) |
+| What is masked, and how to change it | [Every type](#every-type), [Choosing what to mask](#choosing-what-to-mask) |
+| A value of your own kind | [Adding a detector](#adding-a-detector) |
+| What it does not protect | [Before you rely on it](#before-you-rely-on-it) |
+
 ## Why another PII library
 
 General-purpose tools are built around English. Polish data needs three things they do not do out
@@ -214,6 +282,32 @@ re-encodes text piped into a program as ASCII, so Polish letters arrive as `?` a
 is not recognised, and its `2>` wraps stderr in error records. If you do pipe, run
 `$OutputEncoding = [System.Text.UTF8Encoding]::new($false)` first; in `cmd.exe`, run `chcp 65001`.
 
+### Every option
+
+| Option | What it does |
+|---|---|
+| `TEXT` | text to mask; without it and without `--file`, standard input |
+| `--file PATH` | read the text from a file; many times with `--out` |
+| `--out PATH` | write a masked copy of the file in its own format; with several `--file`, the directory for the copies |
+| `--mapping PATH` | write the mapping to this file, not to stderr; with `--restore`, read it from there |
+| `--restore` | put the originals back into masked text, with `--mapping` or `--key` |
+| `--save-key PATH` | write the mapping to a key file encrypted under a password |
+| `--key PATH` | read the mapping from a key file, to restore or to mask the next document of a case |
+| `--report PATH` | write what was replaced, as CSV, or JSON for a name ending in `.json` |
+| `--report-without-originals` | leave the originals out of the report |
+| `--json` | write one JSON object to stdout: the text and the mapping |
+| `--ner` | also load the spaCy model, for places and more names |
+| `--spacy-model NAME` | the model `--ner` loads; `pl_core_news_md` by default |
+| `--paranoid` | with `--ner`, mask every name the model finds |
+| `--institutions MODE` | names of courts and offices: `readable` (the default), `readable_with_town` or `masked` |
+| `--skip TYPE` | leave a type unmasked, by its name or its token's label; many times |
+| `--version` | print the version |
+| `--help` | print the options |
+
+The exit status is 0 when all went well, 2 for a wrong option or a file that cannot be read, and 3
+when something asked for is not installed; stderr says which and what to do. `--save-key` and
+`--key` take the password from `POLANON_KEY_PASSWORD` or ask for it.
+
 ## Documents: PDF, DOCX, XLSX and scans
 
 With the `docs` extra, `polanon.docs` reads documents as text for a model, and writes masked copies
@@ -326,7 +420,8 @@ Telling the model what the tokens are keeps it from rewriting them. The
 `openai_chat.py` does the same for any OpenAI-compatible endpoint (OpenAI, OpenRouter, Azure, vLLM,
 a local Ollama), and `anthropic_chat.py` holds a conversation whose history keeps masked text only,
 so an answer restored for the reader is never sent back in the clear. Both are tested in CI against
-the real SDKs, offline.
+the real SDKs, offline. `tools_offline.py` runs a turn with a tool without a key or a network, as the
+[quick start](#quick-start) shows.
 
 ## A chat turn with tools
 
@@ -810,6 +905,46 @@ for that machine, its keys and the provider the calls go to. The
 [threat model](https://github.com/boromat/polanon/blob/main/docs/THREAT_MODEL.md#the-gateway) says
 what the gateway protects and what it does not.
 
+### Every option of the gateway
+
+| Option | Default | What it does |
+|---|---|---|
+| `--upstream URL` | none | the provider's API root; without it, only the extension API is served |
+| `--host HOST` | `127.0.0.1` | address to listen on; any other needs a key |
+| `--port PORT` | `8787` | port to listen on |
+| `--rules-only` | off | mask with the rules alone, without the spaCy model; places and many names stay in clear |
+| `--spacy-model NAME` | `pl_core_news_md` | the spaCy model to load |
+| `--paranoid` | off | mask every name the spaCy model finds |
+| `--arbiter` | off | read Polish lines with FastPDN too |
+| `--fastpdn-dir DIR` | `~/.cache/polanon/fastpdn` | where FastPDN was exported |
+| `--forget-texts` | off | read every text anew, for clients who share a key and an address |
+| `--no-well-known-names` | off | also mask the names of `WELL_KNOWN_NAMES`, such as Facebook, Excel or ZUS |
+| `--allow NAME` | none | leave a name readable; many times |
+| `--allow-file PATH` | none | the same from a file, one name per line |
+| `--institutions MODE` | `readable` | names of courts and offices: `readable`, `readable_with_town` or `masked` |
+| `--skip TYPE` | none | leave a [type](#every-type) unmasked; many times |
+| `--instructions LANG` | `pl` | language of the note on tokens for the model: `pl`, `en` or `none` |
+| `--cors-origin ORIGIN` | none | an origin a browser may call from; many times |
+| `--pass-header NAME` | none | pass one more header on, unmasked; many times |
+| `--token` | off | refuse to start without `POLANON_EXTENSION_TOKEN` |
+| `--pii-map` | off | let a client ask for its call's mapping |
+| `--drop-unsupported` | off | leave out images and files; not with `--pass-unsupported` |
+| `--pass-unsupported` | off | send images and files on **unmasked** |
+| `--max-body-mb MB` | `10` | the largest request |
+| `--max-calls N` | `100` | calls served at once |
+| `--request-timeout SECONDS` | `60` | time a client has to send its request |
+| `--timeout SECONDS` | `600` | time to wait for the provider |
+| `--workers N` | `1` | calls masked at once, each in its own process |
+
+Keys come from the environment only, never from the command line:
+
+| Variable | What it holds |
+|---|---|
+| `POLANON_UPSTREAM_KEY` | the provider's key, sent in place of the client's |
+| `POLANON_GATEWAY_KEY` | the key every client must send; required beyond this machine |
+| `POLANON_EXTENSION_TOKEN` | the token of the extension API |
+| `POLANON_KEY` | 64 hexadecimal characters: stable tokens, the same in every call |
+
 ### Obsidian
 
 Obsidian's AI plugins send the open note to the model with the question: through the gateway it
@@ -973,6 +1108,51 @@ measure what an agent's traffic costs: with `pl_core_news_md`, 2 of the 284 mark
 reach the model, and 6 of 361 uses of a token hide nothing, a word the model could not read. The
 model's answers to them come back with every token restored, as text, as a response and as a
 stream, and 46 of their 47 lines read exactly as a person would write them.
+
+### Every type
+
+The names `enabled=` and `--skip` take, with the token each becomes. All are masked by default but
+`DATE`:
+
+| Type | Token | What it is |
+|---|---|---|
+| `PERSON` | `<OSOBA_1>` | people: first names with their surnames; more with the spaCy model |
+| `ORG` | `<FIRMA_1>` | companies by legal form or beside a NIP, the denylist; more with the spaCy model |
+| `LOCATION` | `<MIEJSCE_1>` | towns in an address, a form field or a company's seat; other places with the spaCy model |
+| `PESEL` | `<PESEL_1>` | Polish personal number |
+| `NIP` | `<NIP_1>` | Polish tax number |
+| `REGON` | `<REGON_1>` | Polish business register number |
+| `KRS` | `<KRS_1>` | Polish court register number, after its label |
+| `PL_ID` | `<DOWOD_1>` | Polish ID card |
+| `PL_PASSPORT` | `<PASZPORT_1>` | Polish passport |
+| `DRIVING_LICENCE` | `<PRAWO_JAZDY_1>` | driving licence, after its label |
+| `IBAN` | `<IBAN_1>` | IBAN account number |
+| `CREDIT_CARD` | `<KARTA_1>` | payment card |
+| `EMAIL` | `<EMAIL_1>` | e-mail address |
+| `LINK` | `<LINK_1>` | link to a person's profile, or its handle |
+| `PHONE` | `<TELEFON_1>` | phone number |
+| `POSTAL_CODE` | `<KOD_POCZTOWY_1>` | postcode |
+| `SECRET` | `<SEKRET_1>` | password, API key or token |
+| `IP_ADDRESS` | `<IP_1>` | IPv4 or IPv6 address |
+| `MAC_ADDRESS` | `<MAC_1>` | MAC address |
+| `ADDRESS` | `<ADRES_1>` | street and number |
+| `PLATE` | `<REJESTRACJA_1>` | vehicle registration, after its label |
+| `VIN` | `<VIN_1>` | vehicle identification number |
+| `DATE` | `<DATA_1>` | any other date; **off by default** |
+| `BIRTH_DATE` | `<DATA_URODZENIA_1>` | birth date, beside its label |
+| `TAX_ID` | `<NR_PODATKOWY_1>` | foreign VAT, tax or social security number |
+| `COMPANY_ID` | `<NR_REJESTROWY_1>` | foreign company register number, Polish BDO |
+| `BANK_ACCOUNT` | `<KONTO_1>` | account that is no IBAN: Bankgiro, Plusgiro, sort code |
+| `LAND_REGISTER` | `<KW_1>` | land register number |
+| `PARCEL` | `<DZIALKA_1>` | land parcel |
+| `CASE_NUMBER` | `<SYGNATURA_1>` | court, bailiff, prosecutor or notarial case number |
+| `COORDINATES` | `<GPS_1>` | GPS coordinates |
+| `KSEF` | `<KSEF_1>` | KSeF invoice number |
+| `CASE_REFERENCE` | `<ZNAK_SPRAWY_1>` | an office's case reference |
+| `CONTRACT_NUMBER` | `<NR_UMOWY_1>` | contract or policy, after its label |
+| `CUSTOMER_NUMBER` | `<NR_KLIENTA_1>` | customer, patient, student or claim, after its label |
+| `DOCUMENT_NUMBER` | `<NR_DOKUMENTU_1>` | residence card, vehicle papers, foreign ID and others, after its label |
+| `OTHER` | `<INNE_1>` | context that identifies someone, found by the [judge](#a-second-opinion-the-judge) only |
 
 ## Worth knowing
 
@@ -1405,7 +1585,11 @@ name, a span of the type `PERSON`, `ORG`, `LOCATION` or `OTHER`, stays in the te
 token, "„<FIRMA_1>”", unless the mark it pairs with is inside the name, as in "Spółdzielnia
 „Zorza”"; a span of any other type is masked as your guard returned it. A span outside the text,
 a type spelled any other way, or one spelled like a built-in token label (`OSOBA`, `DATA`) raises
-`ValueError` naming your guard.
+`ValueError` naming your guard. Where two guards tie, the one earlier in the list wins, so put
+yours first to have its type kept.
+
+[Extending polanon in Python](https://github.com/boromat/polanon/blob/main/docs/EXTENSION_API.md#extending-polanon-in-python)
+goes further: a type of your own, a policy, and what each mistake raises.
 
 ## Before you rely on it
 

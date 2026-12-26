@@ -1,5 +1,9 @@
 # The extension API
 
+This file holds two things: the contract a **browser extension** calls, up to
+[A minimal client](#a-minimal-client), and how to **extend the library in Python** with a detector,
+an entity type and a policy of your own: [Extending polanon in Python](#extending-polanon-in-python).
+
 A web chat in the browser, such as ChatGPT, Claude or Gemini, cannot be pointed at a gateway's
 base URL. A browser extension can still keep personal data out of it: it masks what the user
 types before the chat sends it, and restores the chat's answer on the user's screen. The two
@@ -9,7 +13,7 @@ JavaScript.
 
 `polanon-gateway` serves them on the user's own machine. A self-hosted server, with its own users,
 vault and audit, can serve the same two endpoints; an extension written against this contract then
-only changes its base URL. This file is the contract: version 1.
+only changes its base URL. The sections up to *A minimal client* are the contract: version 1.
 
 ## How an extension uses it
 
@@ -279,3 +283,109 @@ const shown = await polanon("restore", { text: answerText, mapping: masked.mappi
 
 What the server protects and what stays the extension's part is in the
 [threat model](THREAT_MODEL.md#the-extension-api).
+
+## Extending polanon in Python
+
+A detector is a *guard*: a class that finds values in a text. An entity type names what it finds and
+labels the tokens. The policy is what an `Anonymizer` does with it all: which types are masked, and
+which names stay readable. This script has all three; the tests run it as written here:
+
+```python
+import re
+
+from polanon import Anonymizer, Guard, Span, default_guards
+
+
+class ProjectGuard(Guard):
+    """The company's project codes: "PRJ-0417", in any letter case."""
+
+    name = "project"
+    entity_types = frozenset({"KOD_PROJEKTU"})  # the type, and the label of its tokens
+
+    def detect(self, text: str, enabled: set[str]) -> list[Span]:
+        if "KOD_PROJEKTU" not in enabled:
+            return []
+        return [
+            Span(match.start(), match.end(), "KOD_PROJEKTU", 1.0, self.name)
+            for match in re.finditer(r"\bPRJ-\d{4}\b", text, re.IGNORECASE)
+        ]
+
+
+guards = [ProjectGuard(), *default_guards(denylist=["Zakład Wichura"], with_ner=False)]
+text = "Jan Kowalski, tel. 600 100 200, prowadzi PRJ-0417, klient Zakład Wichura, od 12.03.2024."
+
+defaults = Anonymizer(guards)  # every built-in type but DATE, and the guard's own
+result = defaults.anonymize_sync(text)
+print(result.anonymized)
+print(Anonymizer.restore("Zamykam <KOD_PROJEKTU_1>.", result.mapping))
+
+looser = Anonymizer(guards, enabled=defaults.enabled - {"PHONE"})  # phone numbers stay
+print(looser.anonymize_sync(text).anonymized)
+
+stricter = Anonymizer(guards, enabled=defaults.enabled | {"DATE"})  # every date goes
+print(stricter.anonymize_sync(text).anonymized)
+
+narrow = Anonymizer(guards, enabled={"KOD_PROJEKTU"})  # project codes and nothing else
+print(narrow.anonymize_sync(text).anonymized)
+```
+
+It prints:
+
+```text
+<OSOBA_1>, tel. <TELEFON_1>, prowadzi <KOD_PROJEKTU_1>, klient <FIRMA_1>, od 12.03.2024.
+Zamykam PRJ-0417.
+<OSOBA_1>, tel. 600 100 200, prowadzi <KOD_PROJEKTU_1>, klient <FIRMA_1>, od 12.03.2024.
+<OSOBA_1>, tel. <TELEFON_1>, prowadzi <KOD_PROJEKTU_1>, klient <FIRMA_1>, od <DATA_1>.
+Jan Kowalski, tel. 600 100 200, prowadzi <KOD_PROJEKTU_1>, klient Zakład Wichura, od 12.03.2024.
+```
+
+### A guard
+
+- Subclass `Guard`, give it a `name`, which error messages quote, and write `detect(text, enabled)`.
+  It returns a list of `Span(start, end, entity_type, score, source)`, `[]` for none.
+- Count `start` and `end` in the text `detect` is given, `end` exclusive. It may differ from what the
+  caller wrote: an invisible character or an escape is read as a person would read it, and the spans
+  are carried back to the original.
+- Return only types in `enabled`. Keep no state between calls, since threads share a guard, call no
+  network and log no text.
+- `score` decides between overlapping spans of two types: 1.0 for a checksum, a label or an official
+  format, 0.85 for a statistical guess. **On a tie the guard earlier in the list wins,** so put yours
+  first: a built-in rule that reads the same characters otherwise keeps its own type.
+- A value found once is masked wherever the text repeats it, so `detect` need not find every place.
+
+### An entity type
+
+- Declare it in the guard's `entity_types`. It is then on by default, and `enabled=` takes it.
+- Its name is the label of its tokens, `<KOD_PROJEKTU_1>`: capital letters `A` to `Z` and
+  underscores. A label a built-in type has, such as `OSOBA`, is refused.
+- To find more values of a built-in type, return that type and declare nothing.
+- Restoring, streams, turns, reports, `leaked_tokens` and stable tokens take it as they take the
+  built-in ones. `polanon` and `polanon-gateway` on the command line load the built-in guards only;
+  in Python, `polanon.gateway.app.Gateway(anonymizer, GatewayConfig(upstream=...))` is an ASGI
+  application that masks with the anonymizer you give it.
+
+### A policy
+
+| To | Pass |
+|---|---|
+| mask more or fewer types | `Anonymizer(guards, enabled=...)`, starting from `DEFAULT_ENABLED` or from `anonymizer.enabled`, which holds your own types too |
+| read the types from a settings field | `polanon.policy.enabled_entities("pesel, OSOBA; GPS")`; it knows the built-in types only and drops any other name |
+| always mask a term | `default_guards(denylist=["Zakład Wichura"])` |
+| leave public names readable | `Anonymizer(guards, allowlist=Allowlist(["Zorza"]))`; [`WELL_KNOWN_NAMES`](../README.md#names-that-should-stay-readable) is a ready list |
+| choose what courts and offices become | `Anonymizer(guards, institutions="readable_with_town")` |
+| mask every name the language model finds | `default_guards(mode="paranoid")` |
+| refuse when the judge is down | `Anonymizer(guards, judge=..., judge_fallback="block")` |
+
+### What a mistake raises
+
+| Mistake | Error |
+|---|---|
+| a type in `enabled` that no guard has | `ValueError` when the `Anonymizer` is built, with the type probably meant |
+| a type spelled otherwise, or like a built-in label | `ValueError` naming the guard |
+| a span outside the text | `ValueError` naming the guard, on the text that shows it |
+| `detect` without a `return` | `TypeError` naming the guard |
+| a class or one guard in place of a list of guards | `TypeError` when the `Anonymizer` is built |
+
+`anonymize` and `anonymize_sync` let an error of your guard through as it is. A turn, `mask_file`,
+`mask_chunks` and `index_chunks` raise `MaskingUnavailableError` in its place, which quotes nothing
+of the text: send nothing then. Test a guard with `anonymize_sync` and invented text.

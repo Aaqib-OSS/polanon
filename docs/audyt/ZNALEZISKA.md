@@ -29,7 +29,7 @@ A04 | `forget()` nie czyści bufora `_forms` w `output_sweep`, więc nazwiska z 
 A05 | Czytanie PDF na stałe ustawia globalny logger `pypdf` na ERROR, także dla reszty aplikacji, która używa pypdf | C | polanon/docs/extract.py:294 | [odtworzone] | `logging.getLogger("pypdf").level` przed `extract_text("a.pdf")`: 0, po: 40
 A06 | `--mapping` i `--report` zapisują plik w miejscu (`O_TRUNC`), więc nieudany zapis niszczy poprzednie mapowanie; plik klucza zapisuje się atomowo | C | polanon/__main__.py:737 | [odtworzone] | istniejący `m.json`, potem `ulimit -f 0; polanon --mapping m.json "..."`: plik ma 0 bajtów
 A07 | Extra `docs` nie deklaruje `lxml`, które `_docx.py` importuje wprost; działa tylko dlatego, że wymaga go python-docx | C | polanon/docs/_docx.py:87, pyproject.toml | [policzone] | `importlib.metadata.requires("polanon")` i `requires("python-docx")`
-A08 | README (obie wersje) nie wymienia części opcji bramki: `--rules-only`, `--max-body-mb`, `--timeout`, `--port`, `--spacy-model`, `--no-well-known-names`, ani 19 z 34 nazw typów przyjmowanych przez `--skip` i `enabled`; pełną listę typów podaje dopiero komunikat błędu `--skip` | C | README.md:572, README.md:816 | [policzone] | porównać flagi z `python -m polanon.gateway -h` i klucze `ENTITY_TYPES` z treścią README
+A08 | README (obie wersje) nie wymienia części opcji bramki: `--rules-only`, `--max-body-mb`, `--timeout`, `--port`, `--spacy-model`, `--no-well-known-names`, ani 19 z 34 nazw typów przyjmowanych przez `--skip` i `enabled`; pełną listę typów podaje dopiero komunikat błędu `--skip` | C | README.md:572, README.md:816 | [policzone] | porównać flagi z `python -m polanon.gateway -h` i klucze `ENTITY_TYPES` z treścią README | **naprawione** (R31): tabele wszystkich opcji, zmiennych i 37 typów w obu README, porównywane z kodem w `tests/test_documentation.py`
 
 ## R02 - wykrywanie
 
@@ -408,3 +408,15 @@ A228 | Numer klienta lub umowy pod kluczem w JSON-ie, w kodzie i w kolumnie tabe
 A229 | Adres bez numeru domu lub z numerem słownie zostaje jawny: „Rose Cottage, Mill Lane, Ashford, TN23 1AB”, „One Market Plaza, Suite 300” | C | polanon/guards/_foreign_addresses.py | [odtworzone] | `anonymize_sync` tych tekstów, same reguły | otwarte
 A230 | „NINO” jako nazwa brytyjskiego numeru jest maskowane jako imię | C | polanon/guards/names_pl.py | [odtworzone] | `run.py --set blind`: 1 nadmiarowy | otwarte; było też przed R30
 A231 | Numer zapamiętany po etykiecie jest maskowany wszędzie, także gdy znaczy co innego: po „umowa nr 12/2024” też „raport 12/2024” | C | polanon/_matching.py | [odtworzone] | `anonymize_sync("Umowa nr 12/2024. Raport 12/2024.")` | otwarte; to cecha biblioteki, wspólna dla wszystkich wartości
+
+## R31 - ulepszenia: dokumentacja i DX
+
+Szczegóły: [31-ulepszenia-dokumentacja.md](31-ulepszenia-dokumentacja.md). Testy: `tests/test_documentation.py`. A232-A237 występują też na `main`.
+
+A232 | Typowe pomyłki w API dawały błąd Pythona bez wskazówki: `Anonymizer(default_guards)`, wynik zamiast `result.mapping`, bajty zamiast tekstu, strażnik zwracający `None` | C | polanon/__init__.py, polanon/types.py | [odtworzone] | 27 pomyłek w `test_an_error_says_what_to_do_and_quotes_no_value` | **naprawione w 3f49e1b** (R31)
+A233 | `Allowlist("ZUS")` nie zwalniał niczego, a `DenylistGuard("ab")` maskował pojedyncze litery: napis czytano litera po literze, bez błędu | C | polanon/allowlist.py, polanon/guards/denylist.py | [odtworzone] | jak wyżej | **naprawione w 3f49e1b** (R31): `TypeError`
+A234 | `polanon --ner` bez modelu i `polanon-gateway --arbiter` bez FastPDN radziły wywołać `default_guards(...)` zamiast podać opcję | C | polanon/__main__.py, polanon/gateway/_build.py | [odtworzone] | `test_a_command_without_its_model_names_an_option_not_a_call` | **naprawione w 3f49e1b** (R31)
+A235 | Paczka źródłowa (sdist) nie zawierała `README.pl.md`, który czytają jej testy | C | MANIFEST.in | [odtworzone] | `build_sdist` i `tar tzf`: przed 0, po jest | **naprawione w 3f49e1b** (R31)
+A236 | `enabled_entities("pesel, emial, IBAN")` pomija literówkę bez słowa, więc e-maile wychodzą jawnie; tak mówi docstring, ale z pola ustawień nikt tego nie zobaczy | B | polanon/policy.py | [odtworzone] | wynik: `{'PESEL', 'IBAN'}` | otwarte; wyjątek zmieniłby udokumentowane zachowanie, ostrzeżenie nie: decyzja właściciela
+A237 | Wiersz poleceń i bramka nie wczytują własnych strażników; trzeba napisać program z `Gateway(anonymizer, config)` | C | polanon/gateway/_build.py | [z kodu] | brak opcji w `--help` | otwarte; pomysł: opcja z modułem strażnika
+A238 | Przy remisie wyników wygrywa strażnik wcześniejszy na liście, więc własny typ dopisany na końcu przegrywa z regułą wbudowaną: „nr pracownika 48213” dawało `<NR_KLIENTA_1>` | C | polanon/types.py (`merge_spans`) | [odtworzone] | własny strażnik po `default_guards()` | **opisane** (R31) w obu README i `docs/EXTENSION_API.md`; zachowanie bez zmian

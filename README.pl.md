@@ -63,6 +63,75 @@ i nazwisko, nigdy nie opuszcza twojego procesu. `anonymize_sync` działa w skryp
 i Flaska, zadaniach Celery i notatnikach; w kodzie asynchronicznym `await anonymizer.anonymize(...)`
 wykonuje tę samą pracę w wątku roboczym.
 
+## Szybki start
+
+Trzy kroki. Wystarczy zainstalować `polanon`, bez klucza i bez sieci. Wszystkie dane są zmyślone.
+
+**1. Zobacz, jak działa.** `pip install polanon`, a potem w terminalu. Zamaskowany tekst trafia na
+stdout, a mapowanie, które cofa maskowanie, na stderr:
+
+```console
+$ polanon "Jan Kowalski, PESEL 50810112354"
+<OSOBA_1>, PESEL <PESEL_1>
+{
+  "<OSOBA_1>": "Jan Kowalski",
+  "<PESEL_1>": "50810112354"
+}
+```
+
+**2. Zamaskuj rozmowę.** Przekazuj mapowanie każdego wyniku do następnego wywołania, żeby osoba
+zachowała jeden token. Model widzi same tokeny, a odpowiedź wraca z nazwiskami, w przypadku, o który
+poprosił:
+
+```python
+from polanon import Anonymizer, default_guards
+
+anonymizer = Anonymizer(default_guards(with_ner=False))
+
+first = anonymizer.anonymize_sync("Jan Kowalski, PESEL 50810112354, prosi o fakturę.")
+print(first.anonymized)
+# <OSOBA_1>, PESEL <PESEL_1>, prosi o fakturę.
+
+# Następna wiadomość tej samej rozmowy, z mapowaniem poprzedniej.
+second = anonymizer.anonymize_sync(
+    "Odpisz Janowi Kowalskiemu, że Anna Nowak ją wysłała.", first.mapping
+)
+print(second.anonymized)
+# Odpisz <OSOBA_1:celownik>, że <OSOBA_2> ją wysłała.
+
+answer = "Szanowny Panie <OSOBA_1:wołacz>, fakturę wysłała <OSOBA_2>."  # tak odpowiedział model
+print(Anonymizer.restore(answer, second.mapping))
+# Szanowny Panie Janie Kowalski, fakturę wysłała Anna Nowak.
+```
+
+**3. Zobacz całą turę z narzędziem.** Z klonu tego repozytorium, z atrapą w miejscu modelu:
+[`examples/tools_offline.py`](https://github.com/boromat/polanon/blob/main/examples/tools_offline.py)
+wypisuje, co dostał model, a co widzi czytelnik.
+
+```bash
+python examples/tools_offline.py
+```
+
+```text
+What the model received:
+  user: Czy <OSOBA_1>, PESEL <PESEL_1>, zapłacił fakturę? Odpisz mu krótko.
+  assistant: {'name': 'find_invoice', 'arguments': '{"pesel": "<PESEL_1>"}'}
+  tool: {"klient": "<OSOBA_1>", "email": "<EMAIL_1>", "opiekun": "<OSOBA_2>", "kwota": 1230.5, "zaplacona": true}
+What the reader gets:
+  Szanowny Panie Janie Kowalski, faktura na 1230.5 zł jest zapłacona. W razie pytań proszę pisać do Anny Nowak.
+```
+
+| Co dalej | Gdzie |
+|---|---|
+| Miejsca oraz nazwy, których nie wychwyci żadna reguła | dodatek `ner`, w rozdziale [Instalacja](#instalacja) |
+| Claude, GPT albo model lokalny, strumieniowo | [Z Claude'em, GPT albo modelem lokalnym](#z-claudeem-gpt-albo-modelem-lokalnym) |
+| Rozmowy z narzędziami | [Tura rozmowy z narzędziami](#tura-rozmowy-z-narzędziami) |
+| Narzędzie, którego nie piszesz samodzielnie | [bramka](#bramka-dla-każdego-narzędzia-zgodnego-z-api-openai) |
+| Pliki PDF, Word i Excel | [Dokumenty](#dokumenty-pdf-docx-xlsx-i-skany) |
+| Co jest maskowane i jak to zmienić | [Wszystkie typy](#wszystkie-typy), [Co maskować](#co-maskować) |
+| Wartość własnego rodzaju | [Dodawanie detektora](#dodawanie-detektora) |
+| Przed czym nie chroni | [Zanim zaczniesz na tym polegać](#zanim-zaczniesz-na-tym-polegać) |
+
 ## Po co kolejna biblioteka do danych osobowych
 
 Narzędzia ogólnego przeznaczenia powstają z myślą o języku angielskim. Polskie dane wymagają trzech
@@ -224,6 +293,32 @@ docierają jako `?`, a zniekształcone imię i nazwisko nie zostaje rozpoznane; 
 opakowuje stderr w rekordy błędów. Jeśli mimo to używasz potoku, najpierw wykonaj
 `$OutputEncoding = [System.Text.UTF8Encoding]::new($false)`; w `cmd.exe` wykonaj `chcp 65001`.
 
+### Wszystkie opcje
+
+| Opcja | Co robi |
+|---|---|
+| `TEXT` | tekst do zamaskowania; bez niego i bez `--file` standardowe wejście |
+| `--file PATH` | czyta tekst z pliku; wiele razy z `--out` |
+| `--out PATH` | zapisuje zamaskowaną kopię pliku w jego formacie; przy kilku `--file` to katalog na kopie |
+| `--mapping PATH` | zapisuje mapowanie do tego pliku zamiast na stderr; z `--restore` czyta je stamtąd |
+| `--restore` | wstawia oryginały do zamaskowanego tekstu, z `--mapping` albo `--key` |
+| `--save-key PATH` | zapisuje mapowanie w pliku klucza zaszyfrowanym hasłem |
+| `--key PATH` | czyta mapowanie z pliku klucza, żeby przywracać albo maskować kolejny dokument sprawy |
+| `--report PATH` | zapisuje, co zostało zastąpione, jako CSV albo JSON dla nazwy z końcówką `.json` |
+| `--report-without-originals` | pomija oryginały w raporcie |
+| `--json` | wypisuje na stdout jeden obiekt JSON: tekst i mapowanie |
+| `--ner` | wczytuje też model spaCy, dla miejsc i większej liczby nazw |
+| `--spacy-model NAME` | model wczytywany przez `--ner`; domyślnie `pl_core_news_md` |
+| `--paranoid` | z `--ner` maskuje każdą nazwę, którą znajdzie model |
+| `--institutions MODE` | nazwy sądów i urzędów: `readable` (domyślnie), `readable_with_town` albo `masked` |
+| `--skip TYPE` | zostawia typ niezamaskowany, po nazwie albo etykiecie tokenu; wiele razy |
+| `--version` | wypisuje wersję |
+| `--help` | wypisuje opcje |
+
+Kod wyjścia to 0, gdy wszystko się udało, 2 przy złej opcji albo pliku, którego nie da się odczytać,
+i 3, gdy brakuje czegoś, o co poproszono; stderr mówi czego i co zrobić. `--save-key` i `--key` biorą
+hasło z `POLANON_KEY_PASSWORD` albo o nie pytają.
+
 ## Dokumenty: PDF, DOCX, XLSX i skany
 
 Z dodatkiem `docs` moduł `polanon.docs` czyta dokumenty jako tekst dla modelu i zapisuje ich
@@ -338,7 +433,8 @@ Gdy powiesz modelowi, czym są tokeny, nie będzie ich przerabiał.
 robi to samo dla dowolnego endpointu zgodnego z OpenAI (OpenAI, OpenRouter, Azure, vLLM, lokalna
 Ollama), a `anthropic_chat.py` prowadzi rozmowę, której historia zawiera wyłącznie zamaskowany
 tekst, więc odpowiedź przywrócona dla czytelnika nigdy nie jest odsyłana jawnym tekstem. Oba
-przykłady są testowane w CI z prawdziwymi SDK, offline.
+przykłady są testowane w CI z prawdziwymi SDK, offline. `tools_offline.py` wykonuje turę
+z narzędziem bez klucza i bez sieci, jak pokazuje [szybki start](#szybki-start).
 
 ## Tura rozmowy z narzędziami
 
@@ -834,6 +930,46 @@ odpowiada za ten komputer, swoje klucze i dostawcę, do którego idą wywołania
 [Model zagrożeń](https://github.com/boromat/polanon/blob/main/docs/THREAT_MODEL.md#the-gateway)
 opisuje, przed czym bramka chroni, a przed czym nie.
 
+### Wszystkie opcje bramki
+
+| Opcja | Domyślnie | Co robi |
+|---|---|---|
+| `--upstream URL` | brak | adres API dostawcy; bez niego działa tylko API rozszerzenia |
+| `--host HOST` | `127.0.0.1` | adres, na którym słucha; każdy inny wymaga klucza |
+| `--port PORT` | `8787` | port, na którym słucha |
+| `--rules-only` | wyłączone | maskuje samymi regułami, bez modelu spaCy; miejsca i wiele nazw zostaje jawnych |
+| `--spacy-model NAME` | `pl_core_news_md` | wczytywany model spaCy |
+| `--paranoid` | wyłączone | maskuje każdą nazwę, którą znajdzie model spaCy |
+| `--arbiter` | wyłączone | czyta polskie wiersze także przez FastPDN |
+| `--fastpdn-dir DIR` | `~/.cache/polanon/fastpdn` | gdzie wyeksportowano FastPDN |
+| `--forget-texts` | wyłączone | czyta każdy tekst od nowa, dla klientów ze wspólnym kluczem i adresem |
+| `--no-well-known-names` | wyłączone | maskuje też nazwy z `WELL_KNOWN_NAMES`, na przykład Facebook, Excel czy ZUS |
+| `--allow NAME` | brak | zostawia nazwę czytelną; wiele razy |
+| `--allow-file PATH` | brak | to samo z pliku, jedna nazwa w wierszu |
+| `--institutions MODE` | `readable` | nazwy sądów i urzędów: `readable`, `readable_with_town` albo `masked` |
+| `--skip TYPE` | brak | zostawia [typ](#wszystkie-typy) niezamaskowany; wiele razy |
+| `--instructions LANG` | `pl` | język notatki o tokenach dla modelu: `pl`, `en` albo `none` |
+| `--cors-origin ORIGIN` | brak | adres, spod którego może wołać przeglądarka; wiele razy |
+| `--pass-header NAME` | brak | przekazuje dalej jeszcze jeden nagłówek, bez maskowania; wiele razy |
+| `--token` | wyłączone | odmawia startu bez `POLANON_EXTENSION_TOKEN` |
+| `--pii-map` | wyłączone | pozwala klientowi poprosić o mapowanie jego wywołania |
+| `--drop-unsupported` | wyłączone | pomija obrazy i pliki; nie razem z `--pass-unsupported` |
+| `--pass-unsupported` | wyłączone | wysyła obrazy i pliki dalej **bez maskowania** |
+| `--max-body-mb MB` | `10` | największe żądanie |
+| `--max-calls N` | `100` | wywołania obsługiwane naraz |
+| `--request-timeout SECONDS` | `60` | czas klienta na wysłanie żądania |
+| `--timeout SECONDS` | `600` | czas oczekiwania na dostawcę |
+| `--workers N` | `1` | wywołania maskowane naraz, każde w osobnym procesie |
+
+Klucze są brane tylko ze zmiennych środowiskowych, nigdy z wiersza poleceń:
+
+| Zmienna | Co zawiera |
+|---|---|
+| `POLANON_UPSTREAM_KEY` | klucz dostawcy, wysyłany zamiast klucza klienta |
+| `POLANON_GATEWAY_KEY` | klucz, który musi wysłać każdy klient; wymagany poza tym komputerem |
+| `POLANON_EXTENSION_TOKEN` | token API rozszerzenia |
+| `POLANON_KEY` | 64 znaki szesnastkowe: stabilne tokeny, te same w każdym wywołaniu |
+
 ### Obsidian
 
 Wtyczki AI Obsidiana wysyłają modelowi otwartą notatkę razem z pytaniem: przez bramkę wychodzi ona
@@ -1001,6 +1137,51 @@ agenta: z `pl_core_news_md` do modelu trafiają 2 z 284 oznaczonych wystąpień,
 tokenów nic nie ukrywa, tylko zasłania słowo, którego model nie może przeczytać. Odpowiedzi modelu
 wracają ze wszystkimi tokenami przywróconymi, jako tekst, jako odpowiedź i jako strumień, a 46 z
 ich 47 linii brzmi dokładnie tak, jak napisałby je człowiek.
+
+### Wszystkie typy
+
+Nazwy, które przyjmują `enabled=` i `--skip`, z tokenem, którym staje się każda wartość. Domyślnie
+maskowane są wszystkie oprócz `DATE`:
+
+| Typ | Token | Co to jest |
+|---|---|---|
+| `PERSON` | `<OSOBA_1>` | osoby: imiona z nazwiskami; więcej z modelem spaCy |
+| `ORG` | `<FIRMA_1>` | firmy po formie prawnej albo obok NIP-u, denylista; więcej z modelem spaCy |
+| `LOCATION` | `<MIEJSCE_1>` | miejscowości w adresie, polu formularza i siedzibie firmy; inne miejsca z modelem spaCy |
+| `PESEL` | `<PESEL_1>` | numer PESEL |
+| `NIP` | `<NIP_1>` | numer NIP |
+| `REGON` | `<REGON_1>` | numer REGON |
+| `KRS` | `<KRS_1>` | numer KRS, po etykiecie |
+| `PL_ID` | `<DOWOD_1>` | dowód osobisty |
+| `PL_PASSPORT` | `<PASZPORT_1>` | paszport |
+| `DRIVING_LICENCE` | `<PRAWO_JAZDY_1>` | prawo jazdy, po etykiecie |
+| `IBAN` | `<IBAN_1>` | numer konta IBAN |
+| `CREDIT_CARD` | `<KARTA_1>` | karta płatnicza |
+| `EMAIL` | `<EMAIL_1>` | adres e-mail |
+| `LINK` | `<LINK_1>` | link do profilu osoby albo sama nazwa użytkownika |
+| `PHONE` | `<TELEFON_1>` | numer telefonu |
+| `POSTAL_CODE` | `<KOD_POCZTOWY_1>` | kod pocztowy |
+| `SECRET` | `<SEKRET_1>` | hasło, klucz API albo token |
+| `IP_ADDRESS` | `<IP_1>` | adres IPv4 albo IPv6 |
+| `MAC_ADDRESS` | `<MAC_1>` | adres MAC |
+| `ADDRESS` | `<ADRES_1>` | ulica z numerem |
+| `PLATE` | `<REJESTRACJA_1>` | numer rejestracyjny pojazdu, po etykiecie |
+| `VIN` | `<VIN_1>` | numer VIN |
+| `DATE` | `<DATA_1>` | każda inna data; **domyślnie wyłączona** |
+| `BIRTH_DATE` | `<DATA_URODZENIA_1>` | data urodzenia, obok etykiety |
+| `TAX_ID` | `<NR_PODATKOWY_1>` | zagraniczny numer VAT, podatkowy albo ubezpieczenia |
+| `COMPANY_ID` | `<NR_REJESTROWY_1>` | zagraniczny numer rejestrowy firmy, polski BDO |
+| `BANK_ACCOUNT` | `<KONTO_1>` | konto inne niż IBAN: Bankgiro, Plusgiro, sort code |
+| `LAND_REGISTER` | `<KW_1>` | numer księgi wieczystej |
+| `PARCEL` | `<DZIALKA_1>` | działka ewidencyjna |
+| `CASE_NUMBER` | `<SYGNATURA_1>` | sygnatura sądowa, komornicza, prokuratorska albo notarialna |
+| `COORDINATES` | `<GPS_1>` | współrzędne GPS |
+| `KSEF` | `<KSEF_1>` | numer faktury w KSeF |
+| `CASE_REFERENCE` | `<ZNAK_SPRAWY_1>` | znak sprawy urzędu |
+| `CONTRACT_NUMBER` | `<NR_UMOWY_1>` | umowa albo polisa, po etykiecie |
+| `CUSTOMER_NUMBER` | `<NR_KLIENTA_1>` | klient, pacjent, student albo szkoda, po etykiecie |
+| `DOCUMENT_NUMBER` | `<NR_DOKUMENTU_1>` | karta pobytu, dowód rejestracyjny, zagraniczny dowód i inne, po etykiecie |
+| `OTHER` | `<INNE_1>` | kontekst wskazujący osobę, znajduje go tylko [sędzia](#druga-opinia-sędzia) |
 
 ## Warto wiedzieć
 
@@ -1448,7 +1629,12 @@ stoi wewnątrz nazwy, jak w nazwie Spółdzielnia „Zorza”; fragment każdego
 maskowany tak, jak zwrócił go twój detektor. Fragment wychodzący poza tekst, typ zapisany
 w jakikolwiek inny sposób
 albo zapisany tak jak etykieta wbudowanego tokenu (`OSOBA`, `DATA`) powoduje wyjątek `ValueError` z
-nazwą twojego detektora.
+nazwą twojego detektora. Przy remisie wygrywa detektor stojący wcześniej na liście, więc postaw swój
+na początku, żeby zachować jego typ.
+
+Więcej opisuje
+[Extending polanon in Python](https://github.com/boromat/polanon/blob/main/docs/EXTENSION_API.md#extending-polanon-in-python):
+własny typ, politykę i to, jaki wyjątek daje każda pomyłka.
 
 ## Zanim zaczniesz na tym polegać
 

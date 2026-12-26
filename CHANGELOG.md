@@ -62,8 +62,29 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   `#` in it as they are stopped it with an error that quoted a part of the password.
 - **uvicorn's access log is off:** it held every call's parameters. The gateway logs each call itself.
 
+- **An error says what to do, not only what failed.** `Anonymizer(default_guards)` without its
+  parentheses, a single guard, a guard's class, a whole result in place of `result.mapping`, bytes or a
+  record in place of a text, and a guard that returns None are told by name; `enabled={"PERSONS"}` and
+  `{"OSOBA"}` get the type that was meant. A judge that fails says what to check, and `polanon --ner`
+  without the model names an option, not a call of the library. **Some of these raised another error:**
+  a result passed to `restore`, `leaked_tokens` or `mask_known_values` raised `AttributeError` and now
+  `TypeError`, and a str passed as a mapping `ValueError` and now `TypeError`.
+- **`Allowlist("ZUS")` and `DenylistGuard("Zorza")` raise `TypeError`,** as `default_guards(denylist=...)`
+  did. Read letter by letter, the first allowed nothing and the second masked single letters.
+- `anonymize`, `anonymize_sync` and `Anonymizer.restore` are typed to take any `Mapping`, not only a
+  `dict`.
+
 ### Added
 
+- **A quick start, every option and every type in both READMEs:** the options of `polanon` and
+  `polanon-gateway` with their defaults, the gateway's variables, and the 37 entity types with their
+  tokens. The tests compare the tables with the code.
+- `docs/EXTENSION_API.md` tells how to add a detector, an entity type and a policy in Python, with an
+  example the tests run. `llms.txt` lists the types, the limits and the errors.
+- `examples/tools_offline.py`, a turn with a tool that needs no key and no network, and prints what the
+  model received.
+- `UnsupportedFileError.hint` says what to do about the file, and a traceback shows it as a note. The
+  message is the reason's code, as before.
 - **Three new types, on by default**, each read after its label in Polish, English and German:
   `CONTRACT_NUMBER` `<NR_UMOWY_1>` (contracts, annexes, insurance policies), `CUSTOMER_NUMBER`
   `<NR_KLIENTA_1>` (customers, patients, members, students, claims, the PPE of a power meter) and
@@ -91,6 +112,7 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 
 ### Fixed
 
+- The source distribution holds `README.pl.md` and `llms.txt`, which its tests read.
 - **spaCy no longer keeps the words of the texts it read.** Its vocabulary held every surname, as
   written, until the process ended, and grew with every text. With spaCy 3.8 or later the words are
   freed once a text is read.
