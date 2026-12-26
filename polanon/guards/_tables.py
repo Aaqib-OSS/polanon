@@ -68,7 +68,8 @@ _CREATE = re.compile(
 #: One column of a CREATE with its type and all else said about it, or a rule about the table.
 _COLUMN = re.compile(
     rf"{_GAP}(?P<name>\"[^\"\n]{{1,60}}\"|`[^`\n]{{1,60}}`|\[[^\]\n]{{1,60}}\]|\w{{1,60}})"
-    r"(?P<rest>(?:[^,()'\"`-]|-(?!-)|--[^\n]*+|'(?:[^']|'')*+'|\"[^\"\n]*+\"|`[^`\n]*+`"
+    r"(?P<rest>(?:[^,()'\"`/-]|/(?!\*)|/\*(?:[^*]|\*(?!/))*+\*/|-(?!-)|--[^\n]*+"
+    r"|'(?:[^']|'')*+'|\"[^\"\n]*+\"|`[^`\n]*+`"
     r"|\((?:[^()']|'[^']*+'|\([^()]*+\))*+\))*+)(?P<end>[,)])"
 )
 _NO_COLUMN = re.compile(
@@ -83,10 +84,19 @@ _COMPARED = re.compile(
     r"(?:(?:<>|!=|=)\s{0,9}(?:(?i:upper|lower|trim)\s{0,9}\(|(?=N?'))|(?i:(?<=[\s)])(?:NOT\s{1,9})?(?:I?LIKE\s{0,9}|(?P<many>IN\s{0,9}\())))"
     r"(?=\s{0,9}[NE]?')"
 )
-#: A value a query gives a name of its own: ``SELECT 'Żółw' AS nazwisko``, ``123456 AS krs``.
+#: The columns of a table in a dump of PostgreSQL. Its rows follow, one in a line with tabs between
+#: the values, up to a line of ``\.``.
+_COPY = re.compile(
+    r"(?im)^[ \t]{0,9}COPY\s{1,9}[^();\n]{1,200}\((?P<columns>[^()\n]{1,4000})\)"
+    r"\s{1,9}FROM\s{1,9}STDIN\b[^\n]{0,200}\n"
+)
+#: A value a query gives a name of its own: ``SELECT 'Żółw' AS nazwisko``, ``123456 AS krs``. It may
+#: stand in brackets or in a CAST; what another function makes of its argument is not read.
 _ALIASED = re.compile(
+    r"(?P<opened>(?<!\w)(?:(?i:CAST)\s{0,9})?\(\s{0,9}[NnEe]?)?"
     r"(?:'(?P<sq>(?:[^'\n]|''){1,200}+)'|(?<![\w.'-])(?P<number>\d(?:[ -]?\d){3,33}))"
-    r"(?:::\w{1,30})?\s{1,9}(?i:AS)\s{1,9}[\"`\[]?(?P<key>[^\W\d]\w{1,59})"
+    r"(?(opened)(?:\s{1,9}(?i:AS)\s{1,9}\w{1,30}(?:\([\d, ]{1,9}\))?)?\s{0,9}\))"
+    r"(?:::\w{1,30})?\s{1,9}(?i:AS)\s{1,9}[\"'`\[]?(?P<key>[^\W\d]\w{1,59})"
 )
 _SELECT = re.compile(r"(?i)\bSELECT\s")
 #: What stands in every such comparison. Looking for the column first reads every word of a text.
@@ -136,6 +146,7 @@ def in_sql(text: str) -> Iterator[Named]:
         for values in rows:
             if known is not None and len(known) == len(values):
                 yield from _under(known, values)
+    yield from _copied(text)
     if _SELECT.search(text) is not None:
         for match in _ALIASED.finditer(text):
             yield _named(match, match["key"], ("sq", "number"))
@@ -153,6 +164,25 @@ def in_sql(text: str) -> Iterator[Named]:
             while start < end and text[end - 1] == "%":
                 end -= 1
             yield Named(match["key"], start, end)
+
+
+def _copied(text: str) -> Iterator[Named]:
+    """Yield the values of ``COPY k (id, nazwisko) FROM stdin;`` with their columns."""
+    for match in _COPY.finditer(text):
+        columns = match["columns"].split(",")
+        position = match.end()
+        while position < len(text):
+            end = text.find("\n", position)
+            end = len(text) if end < 0 else end
+            line = text[position:end].rstrip("\r")
+            cells = line.split("\t")
+            if line == "\\." or len(cells) != len(columns):
+                break
+            for column, cell in zip(columns, cells, strict=True):
+                if cell and cell != "\\N":
+                    yield Named(column.strip(), position, position + len(cell))
+                position += len(cell) + 1
+            position = end + 1
 
 
 def rows_without_names(text: str) -> Iterator[Table]:
