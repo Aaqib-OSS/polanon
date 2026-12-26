@@ -123,6 +123,7 @@ What the reader gets:
 |---|---|
 | Places, and names no rule can see | the `ner` extra, in [Install](#install) |
 | Claude, GPT or a local model, streamed | [With Claude, GPT or a local model](#with-claude-gpt-or-a-local-model) |
+| A script for your case | [Examples to run](#examples-to-run) |
 | Chats with tools | [A chat turn with tools](#a-chat-turn-with-tools) |
 | A tool you do not write yourself | [the gateway](#a-gateway-for-any-openai-compatible-tool) |
 | PDF, Word and Excel files | [Documents](#documents-pdf-docx-xlsx-and-scans) |
@@ -413,12 +414,22 @@ A provider streams arbitrary fragments, so `<OSOBA_1>` can arrive as `<OSO` and 
 restorer holds back anything that could still grow into a token:
 
 ```python
+from polanon import Anonymizer, default_guards
+
+anonymizer = Anonymizer(default_guards(with_ner=False))
+result = anonymizer.anonymize_sync("Umowę podpisał Jan Kowalski, PESEL 50810112354.")
+
+# The model's answer, in the pieces it came in.
+stream = ["Dzień dobry <OSO", "BA_1:wołacz>, PESEL <PESEL", "_1> zweryfikowany."]
 restorer = Anonymizer.stream_restorer(result.mapping)
-for chunk in stream:  # "Dzień dobry <OSO", "BA_1>, PESEL <PESEL", "_1> zweryfikowany."
+for chunk in stream:
     print(restorer.feed(chunk), end="")
 print(restorer.flush())
-# Dzień dobry Jana Kowalskiego, PESEL 50810112354 zweryfikowany.
+# Dzień dobry Janie Kowalski, PESEL 50810112354 zweryfikowany.
 ```
+
+[`examples/streaming_offline.py`](https://github.com/boromat/polanon/blob/main/examples/streaming_offline.py)
+prints what the reader is shown for each fragment.
 
 ## With Claude, GPT or a local model
 
@@ -429,6 +440,7 @@ import anthropic
 from polanon import Anonymizer, default_guards
 
 anonymizer = Anonymizer(default_guards(with_ner=False))
+question = "Napisz krótką odpowiedź do Jana Kowalskiego, że korekta faktury jest gotowa."
 masked = anonymizer.anonymize_sync(question)
 restorer = Anonymizer.stream_restorer(masked.mapping)
 
@@ -443,13 +455,24 @@ with anthropic.Anthropic().messages.stream(
 print(restorer.flush())
 ```
 
-Telling the model what the tokens are keeps it from rewriting them. The
-[examples](https://github.com/boromat/polanon/tree/main/examples) go further:
-`openai_chat.py` does the same for any OpenAI-compatible endpoint (OpenAI, OpenRouter, Azure, vLLM,
-a local Ollama), and `anthropic_chat.py` holds a conversation whose history keeps masked text only,
-so an answer restored for the reader is never sent back in the clear. Both are tested in CI against
-the real SDKs, offline. `tools_offline.py` runs a turn with a tool without a key or a network, as the
-[quick start](#quick-start) shows.
+Telling the model what the tokens are keeps it from rewriting them.
+
+### Examples to run
+
+One script for each common case, in
+[`examples/`](https://github.com/boromat/polanon/tree/main/examples). The tests run every one of
+them, with stand-ins for the paid services:
+
+| Case | Script | Needs beyond `polanon` |
+|---|---|---|
+| A chat turn with a tool | [`tools_offline.py`](https://github.com/boromat/polanon/blob/main/examples/tools_offline.py) | nothing |
+| An answer restored while it streams | [`streaming_offline.py`](https://github.com/boromat/polanon/blob/main/examples/streaming_offline.py) | nothing |
+| The files of one case, with one mapping | [`documents_offline.py`](https://github.com/boromat/polanon/blob/main/examples/documents_offline.py) | nothing |
+| A search index that holds tokens only | [`rag_offline.py`](https://github.com/boromat/polanon/blob/main/examples/rag_offline.py) | nothing |
+| The same index in a Haystack 3 pipeline | [`haystack_rag.py`](https://github.com/boromat/polanon/blob/main/examples/haystack_rag.py) | `polanon[haystack]` |
+| A conversation with Claude whose history holds masked text only | [`anthropic_chat.py`](https://github.com/boromat/polanon/blob/main/examples/anthropic_chat.py) | `anthropic` and a key |
+| Any OpenAI-compatible endpoint: OpenAI, OpenRouter, Azure, vLLM, a local Ollama | [`openai_chat.py`](https://github.com/boromat/polanon/blob/main/examples/openai_chat.py) | `openai`, a key for a paid endpoint |
+| The Haystack pipeline with OpenAI's models | [`haystack_openai.py`](https://github.com/boromat/polanon/blob/main/examples/haystack_openai.py) | `polanon[haystack]` and a key; every run is paid |
 
 ## A chat turn with tools
 
@@ -660,13 +683,20 @@ says what that means.
 
 `pip install "polanon[haystack]"` adds components that put the masking into a
 [Haystack 3](https://haystack.deepset.ai/) pipeline. The key is read from `POLANON_KEY`, 32
-random bytes in hexadecimal:
+random bytes in hexadecimal. With Haystack's stand-ins for the embedder and the model, this runs
+without a network:
 
 ```python
-from haystack import Pipeline
+from haystack import Document, Pipeline
+from haystack.components.builders import ChatPromptBuilder
+from haystack.components.embedders import MockDocumentEmbedder, MockTextEmbedder
+from haystack.components.generators.chat import MockChatGenerator
 from haystack.components.preprocessors import DocumentSplitter
+from haystack.components.retrievers.in_memory import InMemoryEmbeddingRetriever
 from haystack.components.writers import DocumentWriter
-from polanon import InMemoryMappingStore
+from haystack.dataclasses import ChatMessage
+from haystack.document_stores.in_memory import InMemoryDocumentStore
+from polanon import InMemoryMappingStore, token_instructions
 from polanon.integrations.haystack import (
     PolanonDocumentMasker,
     PolanonQueryMasker,
@@ -674,34 +704,50 @@ from polanon.integrations.haystack import (
     PolanonStreamRestorer,
 )
 
+document_store = InMemoryDocumentStore()
 mappings = InMemoryMappingStore()  # in production, an encrypted table of yours
 
 indexing = Pipeline()
 indexing.add_component("mask", PolanonDocumentMasker(store=mappings))
 indexing.add_component("split", DocumentSplitter(split_by="period"))
-indexing.add_component("embed", document_embedder)  # any embedder: it gets masked text
+indexing.add_component("embed", MockDocumentEmbedder())  # any embedder: it sees tokens only
 indexing.add_component("write", DocumentWriter(document_store))
 indexing.connect("mask", "split")
 indexing.connect("split", "embed")
 indexing.connect("embed", "write")
+indexing.run({"mask": {"documents": [Document(content="Pełnomocnikiem firmy jest Anna Nowak.")]}})
 
-asking = Pipeline()  # with an embedder, a retriever, a prompt builder and a generator of yours
+template = [
+    ChatMessage.from_system(token_instructions("en")),
+    ChatMessage.from_user(
+        "{% for document in documents %}{{ document.content }}\n{% endfor %}Question: {{ query }}"
+    ),
+]
+asking = Pipeline()
 asking.add_component("mask", PolanonQueryMasker(store=mappings))  # first
+asking.add_component("embed", MockTextEmbedder())
+asking.add_component("retrieve", InMemoryEmbeddingRetriever(document_store))
+asking.add_component("prompt", ChatPromptBuilder(template=template, required_variables="*"))
+asking.add_component("llm", MockChatGenerator())  # any generator: this one repeats the prompt
 asking.add_component("restore", PolanonRestorer(store=mappings))  # after the generator
 asking.connect("mask.query", "embed.text")
 asking.connect("mask.query", "prompt.query")
+asking.connect("embed.embedding", "retrieve.query_embedding")
+asking.connect("retrieve.documents", "prompt.documents")
 asking.connect("retrieve.documents", "restore.documents")
+asking.connect("prompt.prompt", "llm.messages")
 asking.connect("llm.replies", "restore.replies")
 asking.connect("mask.mapping", "restore.mapping")
 
+question = "Kim jest Anna Nowak?"
 stream = PolanonStreamRestorer(mappings, on_text=lambda text: print(text, end=""))
 asking.run({"mask": {"query": question, "stream": stream}, "llm": {"streaming_callback": stream}})
 ```
 
 [`examples/haystack_rag.py`](https://github.com/boromat/polanon/blob/main/examples/haystack_rag.py)
-is the whole of it, offline, with Haystack's stand-in embedder and generator, and the tests run it.
+goes further, with a model that answers from the passages it is given, and prints what each side sees.
 [`examples/haystack_openai.py`](https://github.com/boromat/polanon/blob/main/examples/haystack_openai.py)
-is the same with OpenAI's embedder and model: it is paid, so the tests only build it.
+is the same with OpenAI's embedder and model: it is paid, so the tests run it against a stand-in.
 
 **Mask first.** The document masker comes before the splitter, so a whole document is read and a
 company or an address is masked where it stands: cut at full stops first, "Firmą Kot Sp. z o.o."
