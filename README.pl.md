@@ -1159,23 +1159,24 @@ const shown = await polanon("restore", { text: answer, mapping: thread.mapping }
 Polskie identyfikatory walidowane sumą kontrolną (PESEL, NIP, REGON, dowód osobisty, IBAN, karty
 płatnicze), numery KRS obok swojej etykiety, adresy e-mail i numery telefonów, adresy, kody
 pocztowe i miejscowość po kodzie, linki do profilu osoby (LinkedIn, GitHub, GitHub Pages, GitLab,
-media społecznościowe) aż po nazwę użytkownika, IPv4 i IPv6, adresy MAC, numery rejestracyjne pojazdów po etykiecie
-(„nr rej.”), numery VIN, numery paszportów, numery praw jazdy po etykiecie, numery ksiąg
+media społecznościowe) aż po nazwę użytkownika, IPv4 i IPv6, adresy MAC, polskie i zagraniczne numery rejestracyjne pojazdów
+po etykiecie („nr rej.”) albo obok samochodu, numery VIN, numery paszportów, numery praw jazdy po etykiecie, numery ksiąg
 wieczystych sprawdzane cyfrą kontrolną, numery działek ewidencyjnych po etykiecie i pełne
 identyfikatory działek, sygnatury akt sądowych, komorniczych i prokuratorskich oraz numery
 repertorium A, znaki spraw urzędów („GK.6730.123.2024.AB”), po polskiej, angielskiej lub niemieckiej etykiecie
 numery umów i polis `<NR_UMOWY_1>`, klientów, pacjentów, studentów i szkód `<NR_KLIENTA_1>` oraz
-dokumentów: kart pobytu, dowodów rejestracyjnych, legitymacji, prawa wykonywania zawodu, recept,
+dokumentów: kart pobytu, dowodów rejestracyjnych, legitymacji, prawa wykonywania zawodu (PWZ), recept,
 orzeczeń o niepełnosprawności, dyplomów, uprawnień zawodowych, IMEI telefonu,
 zagranicznych paszportów i dowodów `<NR_DOKUMENTU_1>`, numery kart bibliotecznych i lojalnościowych,
 pracowników i liczników `<NR_KLIENTA_1>`, osobiste numery podatkowe i ubezpieczenia z USA, Kanady,
 Wielkiej Brytanii, Irlandii, Niemiec, Francji, Hiszpanii, Włoch, Holandii, Belgii, Szwajcarii,
 Szwecji, Danii i Czech, adresy w dużej części Europy, Stanach Zjednoczonych i Kanadzie
-razem z miastem, czytane od kodu pocztowego, siedzibę firmy („z siedzibą w ...”), numery faktur w KSeF sprawdzane sumą
+razem z miastem, czytane od kodu pocztowego, ulicę z numerem zapisanym słownie albo bez numeru („ul. Lipowa dwanaście”,
+„Dorfstraße, 17291 Prenzlau”), siedzibę firmy („z siedzibą w ...”), numery faktur w KSeF sprawdzane sumą
 kontrolną, współrzędne GPS punktu z dokładnością do stu metrów lub lepszą, także w linku do mapy,
 daty urodzenia, klucze API, tokeny i hasła, polskie
 imiona razem z nazwiskami oraz nazwy firm rozpoznawane po formie prawnej („Sp. z o.o.”, „S.A.”,
-„Ltd”, „GmbH”) po numerze NIP tuż za nimi („Nabywca: Zielona Spiżarnia, NIP ...”)
+„Ltd”, „GmbH”), po numerze NIP, REGON albo KRS tuż za nimi („Nabywca: Zielona Spiżarnia, NIP ...”)
 albo po adresie i NIP-ie pod nimi, jak na pieczęci. Numer
 faktury i zamówienia zostaje czytelny, tak samo identyfikator z programu, `"request_id"`,
 `"client_id"`; numer klienta i umowy jest maskowany, `"customer_id": 88120034`. Wartość raz znaleziona
@@ -1254,7 +1255,7 @@ maskowane są wszystkie oprócz `DATE`:
 | `IP_ADDRESS` | `<IP_1>` | adres IPv4 albo IPv6 |
 | `MAC_ADDRESS` | `<MAC_1>` | adres MAC |
 | `ADDRESS` | `<ADRES_1>` | ulica z numerem |
-| `PLATE` | `<REJESTRACJA_1>` | numer rejestracyjny pojazdu, po etykiecie |
+| `PLATE` | `<REJESTRACJA_1>` | numer rejestracyjny pojazdu, polski albo zagraniczny, po etykiecie albo obok samochodu |
 | `VIN` | `<VIN_1>` | numer VIN |
 | `DATE` | `<DATA_1>` | każda inna data; **domyślnie wyłączona** |
 | `BIRTH_DATE` | `<DATA_URODZENIA_1>` | data urodzenia, obok etykiety |
@@ -1269,7 +1270,7 @@ maskowane są wszystkie oprócz `DATE`:
 | `CASE_REFERENCE` | `<ZNAK_SPRAWY_1>` | znak sprawy urzędu |
 | `CONTRACT_NUMBER` | `<NR_UMOWY_1>` | umowa albo polisa, po etykiecie albo pod kluczem |
 | `CUSTOMER_NUMBER` | `<NR_KLIENTA_1>` | klient, pacjent, student, szkoda, karta albo licznik, po etykiecie albo pod kluczem |
-| `DOCUMENT_NUMBER` | `<NR_DOKUMENTU_1>` | karta pobytu, dowód rejestracyjny, recepta, dyplom, zagraniczny dowód i inne, po etykiecie |
+| `DOCUMENT_NUMBER` | `<NR_DOKUMENTU_1>` | karta pobytu, legitymacja, PWZ, dowód rejestracyjny, recepta, dyplom, zagraniczny dowód i inne, po etykiecie |
 | `OTHER` | `<INNE_1>` | kontekst wskazujący osobę, znajduje go tylko [sędzia](#druga-opinia-sędzia) |
 
 ## Warto wiedzieć

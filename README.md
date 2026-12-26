@@ -1130,7 +1130,8 @@ const shown = await polanon("restore", { text: answer, mapping: thread.mapping }
 Checksum-validated Polish identifiers (PESEL, NIP, REGON, ID card, IBAN, payment cards), KRS numbers
 next to their label, e-mail addresses and phone numbers, street addresses, postcodes and the town
 after one, links to a person's profile (LinkedIn, GitHub, GitHub Pages, GitLab, social media) up to the handle, IPv4
-and IPv6, MAC addresses, vehicle registrations after their label ("nr rej."), VINs, passport
+and IPv6, MAC addresses, vehicle registrations of Poland and other countries after their label ("nr rej.") or
+beside a car, VINs, passport
 numbers, driving licence numbers after their label, land register (księga wieczysta) numbers
 checked by their check digit, land parcel numbers after their label and parcels' full
 identifiers, court, bailiff and prosecutor case numbers and notarial deed numbers, offices' case
@@ -1138,14 +1139,15 @@ references (znak sprawy, "GK.6730.123.2024.AB"), after their labels in Polish, E
 the numbers of contracts and insurance policies `<NR_UMOWY_1>`, of customers, patients, students and
 claims `<NR_KLIENTA_1>`, and of documents: residence cards, vehicle registration certificates,
 student and professional cards, prescriptions, disability certificates, diplomas, professional
-licences, a telephone's IMEI, foreign passports and IDs `<NR_DOKUMENTU_1>`, the numbers of library and
+licences, a doctor's PWZ, a telephone's IMEI, foreign passports and IDs `<NR_DOKUMENTU_1>`, the numbers of library and
 loyalty cards, employees and meters `<NR_KLIENTA_1>`, the personal tax and insurance numbers of the
 US, Canada, the UK, Ireland, Germany, France, Spain, Italy, the Netherlands, Belgium, Switzerland,
 Sweden, Denmark and Czechia, addresses in much of Europe, the United States and Canada
-with their towns, read from the postcode, the seat of a company ("z siedzibą w ..."), KSeF invoice numbers checked by their
+with their towns, read from the postcode, a street whose number is a word or that has none ("ul. Lipowa dwanaście",
+"Dorfstraße, 17291 Prenzlau"), the seat of a company ("z siedzibą w ..."), KSeF invoice numbers checked by their
 checksum, GPS coordinates of a point to a hundred metres or closer, in a map's link too, birth
 dates, API keys, tokens and passwords, Polish first names with their surnames, and
-company names anchored on a legal form ("Sp. z o.o.", "S.A.", "Ltd", "GmbH"), on the NIP right
+company names anchored on a legal form ("Sp. z o.o.", "S.A.", "Ltd", "GmbH"), on the NIP, REGON or KRS right
 after them ("Nabywca: Zielona Spiżarnia, NIP ...") or on the address and the NIP below them, as in a
 stamp. The number of an invoice or an order stays
 readable, and so does an identifier of a program, `"request_id"`, `"client_id"`; a customer's and a
@@ -1224,7 +1226,7 @@ The names `enabled=` and `--skip` take, with the token each becomes. All are mas
 | `IP_ADDRESS` | `<IP_1>` | IPv4 or IPv6 address |
 | `MAC_ADDRESS` | `<MAC_1>` | MAC address |
 | `ADDRESS` | `<ADRES_1>` | street and number |
-| `PLATE` | `<REJESTRACJA_1>` | vehicle registration, after its label |
+| `PLATE` | `<REJESTRACJA_1>` | vehicle registration, Polish or foreign, after its label or beside a car |
 | `VIN` | `<VIN_1>` | vehicle identification number |
 | `DATE` | `<DATA_1>` | any other date; **off by default** |
 | `BIRTH_DATE` | `<DATA_URODZENIA_1>` | birth date, beside its label |
@@ -1239,7 +1241,7 @@ The names `enabled=` and `--skip` take, with the token each becomes. All are mas
 | `CASE_REFERENCE` | `<ZNAK_SPRAWY_1>` | an office's case reference |
 | `CONTRACT_NUMBER` | `<NR_UMOWY_1>` | contract or policy, after its label or under its key |
 | `CUSTOMER_NUMBER` | `<NR_KLIENTA_1>` | customer, patient, student, claim, card or meter, after its label or under its key |
-| `DOCUMENT_NUMBER` | `<NR_DOKUMENTU_1>` | residence card, vehicle papers, prescription, diploma, foreign ID and others, after its label |
+| `DOCUMENT_NUMBER` | `<NR_DOKUMENTU_1>` | residence card, student or service card, doctor's PWZ, vehicle papers, prescription, diploma, foreign ID and others, after its label |
 | `OTHER` | `<INNE_1>` | context that identifies someone, found by the [judge](#a-second-opinion-the-judge) only |
 
 ## Worth knowing

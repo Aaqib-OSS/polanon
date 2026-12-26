@@ -204,6 +204,17 @@ Both old names work as before and raise a `DeprecationWarning`.
   "N I P", the file of a company at the register's court, "SPÓŁKA AKCYJNA" and the other legal forms
   in capitals, the seat and the address of a register's extract, the town in the date line of a letter
   and the firm at the top of a stamp.
+- **More ways to write the papers there were types for:** claims ("szkoda", "roszczenie", "claim ref.",
+  "Schadensnummer") as `CUSTOMER_NUMBER`; student, service and press cards and a doctor's, nurse's or
+  pharmacist's PWZ as `DOCUMENT_NUMBER`; driving licences and land registers in groups, in the old form
+  and in lists; contracts after a date, "umowa z dnia 3 maja 2026 r. nr ...". Under their keys too,
+  `nr_szkody`, `nr_legitymacji`, `nr_pwz`, `kennzeichen`.
+- **Registration plates of other countries,** and a plate beside a car or in a list. A capital word and
+  digits right after "auto" is now read as a plate, "auto TAK 12345" too.
+- A street whose number is a word or that has none, "ul. Lipowa dwanaście", "Dorfstraße, 17291
+  Prenzlau", "Via dei Tigli s.n.c.", and a house known by its name, "Leśniczówka Dębina, 14-200 Iława".
+- A company without a legal form beside its REGON or KRS, not its NIP alone. The numbers of invoices
+  and orders stay readable, as before.
 - `ReplacementReport.save(path)` writes the report readable by its owner only. The README's example
   left it readable by everyone. `originals=False` in `save`, `to_csv` and `to_json`, and
   `--report-without-originals`, leave the originals out.

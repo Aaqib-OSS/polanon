@@ -19,6 +19,8 @@ R40 ([40-weryfikacja6.md](40-weryfikacja6.md)) powtórzyła je i mutanty: w `pol
 
 **Stan po R53** ([53-naprawy-t.md](53-naprawy-t.md)): `run.py` i `run_agent.py` bez zmian, z modelem i bez; `--set blind`: nadmiar 1 → 0, ze spaCy 3 → 2; nowy zbiór `keys` 29 z 29; 8136 testów, pokrycie 99%.
 
+**Stan po R56** ([56-ulepszenia-wykrywanie.md](56-ulepszenia-wykrywanie.md)): stare zbiory bez spadku, `documents_blind` 215 → 216, `numbers_other` 213 → 214; nowy zbiór `papers_blind`: ślepo 92 → 117 ze 172; 8339 testów, pokrycie 99%. Mutantów nie powtarzano.
+
 ## 1. Najważniejsze
 
 1. **Pokrycie 98% zawyża obraz: ok. 16% zepsutych warunków nie zauważa żaden test, w `polanon/docs` ok. 31% (A108).**

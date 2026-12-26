@@ -72,6 +72,8 @@ Import kosztuje na gałęzi 338 ms wobec 230 ms na `main` (A320).
 
 RSS ze spaCy bez zmian (411 MB). Rozmowy pilnują dwie nowe pozycje w `progi_wydajnosci.py`.
 
+**Po R56** ([56-ulepszenia-wykrywanie.md](56-ulepszenia-wykrywanie.md)): nowe reguły kosztują 1-4% czasu reguł (umowa 239 -> 245 ms, czat 6,7 -> 6,9 ms), pamięć bez zmian, `progi_wydajnosci.py` kod 0.
+
 ## 1. Najważniejsze
 
 1. **400 znaków zawiesza maskowanie (A119).** Wzorzec współrzędnych po etykiecie „GPS” cofa się wykładniczo: każde
