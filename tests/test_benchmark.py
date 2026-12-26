@@ -129,12 +129,11 @@ def test_every_labelled_number_and_foreign_address_is_masked_without_a_model(ide
 
 
 def test_the_documents_written_before_the_rules_are_masked_too(identifiers):
-    """All but one: "w oddziale w Olsztynie" is a place in prose, which only the model finds. The
-    one extra span is "NINO", the British number's name, which is also a first name."""
+    """All but one: "w oddziale w Olsztynie" is a place in prose, which only the model finds."""
     totals, extra, _ = identifiers["blind"]
     missed = {name: score.gold - score.masked for name, score in totals.items()}
     assert {name: count for name, count in missed.items() if count} == {"LOCATION": 1}
-    assert extra <= 1
+    assert extra == 0
 
 
 def test_text_that_only_reads_like_identifiers_is_left_alone(identifiers):

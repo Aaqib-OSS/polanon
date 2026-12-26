@@ -33,6 +33,7 @@ from polanon.guards import (
     _pesel_names,
     _tables,
 )
+from polanon.guards._first_look import distinct_words
 from polanon.guards.base import Guard, not_found_yet
 from polanon.types import Span
 
@@ -1427,6 +1428,9 @@ class PersonNameGuard(Guard):
             for match in _WORD.finditer(text)
             if not any(start <= match.start() < end for start, end in logins)
         ]
+        if "nino" in distinct_words(text):
+            british = {match.start() for match in _BRITISH_NUMBER.finditer(text)}
+            words = [word for word in words if word.start not in british]
         spans: list[Span] = [
             Span(start, end, "PERSON", NAME_SCORE, self.name) for start, end in logins
         ]
@@ -1460,6 +1464,19 @@ class PersonNameGuard(Guard):
             spans += not_found_yet(in_cells, spans)
         spans = _hashes.without_pieces_of_hashes(text, spans)
         return sorted(spans, key=lambda span: span.start)
+
+
+#: "NINO", the National Insurance number of Britain, which reads as "Nina" when she is called. It
+#: is the number's name before a value of its shape and, in capitals, before "number" and after a
+#: word like "her" or "numer". "Imię: NINO", "NINO KOWALSKA" and "NINO: 601 234 567" stay a name.
+_BRITISH_NUMBER = re.compile(
+    r"(?<![\w-])(?:(?i:nino(?:[ ]{1,2}(?:number|no|nr|numer)\b\.?)?(?:[ ]{1,2}(?:is|to))?)"
+    r"[ ]{0,2}[:#(-]?\s{0,3}(?i:[a-z]{2}(?:[ -]?\d{2}){3}[ -]?[a-d]?(?!\w))"
+    r"|NINO(?=[ ]{1,2}(?i:number|no|nr|numer)\b)"
+    r"|(?:(?<=\b[Hh]er )|(?<=\b[Hh]is )|(?<=\b[Yy]our )|(?<=\b[Tt]heir )|(?<=\b[Tt]he )"
+    r"|(?<=\b[Mm]y )|(?<=\b[Nn]r )|(?<=\b[Nn]umer )|(?<=\b[Pp]odaj )|(?<=\b[Bb]rak ))"
+    r"NINO(?!\w|[ ]{1,2}[^\W\da-z_]))"
+)
 
 
 def _capitalised(word: str) -> bool:

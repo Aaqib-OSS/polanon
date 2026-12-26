@@ -407,7 +407,7 @@ RULES: tuple[_Rule, ...] = (
         "TAX_ID",
         "nino national",
         _after(
-            (rf"(?:nino|national\s+insurance(?:\s+{_NO})?){_SEP}",),
+            (rf"(?:nino|national\s+insurance)(?:\s+{_NO})?{_SEP}",),
             r"(?P<value>(?i:[A-Z]{2} ?\d{2} ?\d{2} ?\d{2} ?[A-D]))(?!\w)",
         ),
     ),

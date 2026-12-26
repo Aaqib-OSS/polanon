@@ -171,3 +171,34 @@ def test_a229_a_long_run_of_such_words_takes_no_longer_than_its_length():
         start = time.process_time()
         list(foreign_addresses(text))
         assert time.process_time() - start < 5, piece
+
+
+# ---------- A230: the British number and the name "Nino" ----------
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("NINO QQ 65 43 21 B.", "NINO <NR_PODATKOWY_1>."),
+        ("nino: QQ654321B", "nino: <NR_PODATKOWY_1>"),
+        ("Her NINO is QQ654321B", "Her NINO is <NR_PODATKOWY_1>"),
+        ("Podaj NINO pracownika.", "Podaj NINO pracownika."),
+        ("NINO number: QQ 65 43 21 B", "NINO number: <NR_PODATKOWY_1>"),  # A352: went out in clear
+    ],
+)
+def test_a230_the_british_number_is_no_person(text, expected):
+    assert masked(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Imię: NINO", "Imię: <OSOBA_1>"),
+        ("NINO, zadzwoń do mnie", "<OSOBA_1>, zadzwoń do mnie"),
+        ("NINO: 601 234 567", "<OSOBA_1>: <TELEFON_1>"),
+        ("Podaj NINO KOWALSKIEJ kawę", "Podaj <OSOBA_1> kawę"),
+        ("Pan Nino Kowalski", "Pan <OSOBA_1>"),
+    ],
+)
+def test_a230_a_person_called_nino_is_still_masked(text, expected):
+    assert masked(text) == expected
