@@ -160,6 +160,46 @@ _MADE_UP = re.compile(r"\d|[!#$%^&*+=?_](?=.)")
 _NOT_SAID = re.compile(
     r"\d{1,4}-[^\W\d_]+|(?i:https?://|www\.)\S*|[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}"
 )
+#: A password that is one word without a digit or a symbol, "Hasło tymczasowe do konta brzmi:
+#: zimowysen". It looks like any word, so the sentence has to give it as the last thing it says and
+#: name what the password opens or what kind it is: "Hasło kampanii brzmi: Odwagi!" is a slogan.
+_ONE_WORD_SAID = re.compile(
+    r"(?i)(?<![A-Za-z0-9])(?P<label>has[łl](?:o|em)|password|passphrase)"
+    rf"(?P<between>(?:{_IN_BRACKETS})?{_WORD_BETWEEN}{{0,6}}?(?:{_IN_BRACKETS})?)"
+    r"(?:(?P<said>[ \t]+brzmi(?:[ \t]+nast[ęe]puj[ąa]co)?[ \t]*:?)"
+    r"|(?P<colon>(?:[ \t]+(?:to|jest|is))?[ \t]*:)|(?P<is>[ \t]+jest))"
+    r"(?:(?<=:)[ \t]*\r?\n)?[ \t]*[\"'„“”]?(?P<value>[^\W\d_]{6,40})[\"'“”]?"
+    r"(?=[.,;!)]{0,2}[ \t]*(?:[\r\n<\"}]|\Z)|[.,;][ \t])"
+)
+#: What a password opens and what kind it is, in the words between it and its value.
+_OF_AN_ACCOUNT = re.compile(
+    r"(?i)(?<!\w)(?:kont(?:o|a|em)|panel[ua]?|poczt[ayę]|skrzynk[iaę]|system[ua]?|serwer[ua]?|sieci|wi-?fi"
+    r"|router[a]?|komputera|laptopa|telefonu|aplikacji|portalu|serwisu|platformy|sklepu|bazy|vpn"
+    r"|crm|erp|ftp|ssh|bios|intranetu|banku|dysku|pliku|archiwum|logowania|u[żz]ytkowni(?:ka|czki)"
+    r"|administratora|admina|klient(?:a|ki)|pracownika|go[śs]cia|dost[ęe]pu"
+    r"|(?:tymczasow|jednorazow|startow|domy[śs]ln|pocz[ąa]tkow)(?:e|ym)"
+    r"|accounts?|e?-?mail|mailbox|server|network|admin|user|login|database|laptop|portal"
+    r"|temporary)(?!\w)"
+)
+#: The same in front of the password: "Twoje hasło brzmi: ...", "Your temporary password is: ...".
+_OF_SOMEONE = re.compile(
+    r"(?i)(?<!\w)(?:twoj[ea]|pa[ńn]stwa|your|tymczasowe|temporary|jednorazowe|one-time|startowe"
+    r"|domy[śs]lne|default|pocz[ąa]tkowe|initial)[ \t]+(?:(?:nowe|new)[ \t]+)?\Z"
+)
+#: Where a label before a mere colon has to start: "Zmień hasło do konta: instrukcja" is a heading.
+_LABEL_STARTS = re.compile(r"(?i)(?:\A|[\n.!?;:,>(\"'„-])[ \t]*(?:(?:nowe|new|the)[ \t]+)?\Z")
+#: Words that say something of a password in the place of one: its state, "wygasłe", "wymagane",
+#: "invalid"; what to do, "podaj", "zmienić"; or whose value it is, "nazwisko".
+_SAYS_OF_A_PASSWORD = re.compile(
+    r"(?i)[^\W\d_]*(?:[nłtw]e|[sżcg]ze|[bmpr]e|[kg]ie|[ąe]ce|[aeiyąę]ć|jcie)"
+    r"|(?:un|in)[a-z]*(?:ed|id|ct)|[a-z]+(?:ed|ing)"
+    r"|has[łl][aoe]m?|passwords?|nazwisk[oa]|numer|pesel|telefon|e?mail|adres|login|username|imi[ęe]"
+    r"|zmie[ńn]|wpisz|podaj|ustaw|patrz|zobacz|sprawd[źz]|zapytaj|wy[śs]lij|zapomnia[łl][ea]m"
+    r"|instrukcja|poradnik|pomoc|minimum|maksimum|maximum|ci[ąa]g|warto[śs][ćc]|unknown|hidden"
+    r"|secret|string|number|random|optional|default|missing|empty|expires?|strong|please|contact"
+    r"|identycznie|podobnie|inaczej|dobrze|dziwnie|znajomo"
+    r"|nast[ęe]puj[ąa]co|sekret|tajemnic[aą]"
+)
 #: The six digits of a BLIK payment, "kod BLIK: 123456". "BLIK 123456 zł" is an amount.
 _BLIK = re.compile(
     r"(?i)(?<!\w)(?:kod(?:u|em)?[ \t]{1,9}(?:p[łl]atno[śs]ci[ \t]{1,9})?BLIK(?:-?(?:a|u|iem))?"
@@ -436,6 +476,26 @@ def _keyed_credentials(text: str) -> Iterator[tuple[int, int]]:
                 yield start, end
 
 
+def _one_word_passwords(text: str) -> Iterator[tuple[int, int]]:
+    """The extent of every password a sentence gives as one word: "Hasło do konta brzmi: kotek"."""
+    for match in _ONE_WORD_SAID.finditer(text):
+        before = text[max(0, match.start() - 40) : match.start()]
+        between = match["between"]
+        someones = _OF_SOMEONE.search(before) is not None
+        if _OF_AN_ACCOUNT.search(between) is None and (between.strip() or not someones):
+            continue
+        if match["is"] and not match["label"].lower().endswith("em"):
+            continue  # "hasłem do konta jest kotek" gives one, "hasło do konta jest tajne" does not
+        if match["colon"] and not someones and _LABEL_STARTS.search(before) is None:
+            continue
+        value = match["value"]
+        if _SAYS_OF_A_PASSWORD.fullmatch(value) or _NO_CREDENTIAL.fullmatch(value):
+            continue
+        if "\n" in text[match.end("between") : match.start("value")] and not value.islower():
+            continue  # a heading on the next line
+        yield match.span("value")
+
+
 def _credentials_in_cells(text: str) -> Iterator[tuple[int, int]]:
     """The extent of every password in a table: "Hasło;Zima2026!", "| Hasło | Zima2026! |"."""
     heads = lru_cache(maxsize=None)(_heads_a_credential_table)  # for this text alone
@@ -513,6 +573,9 @@ class SecretsGuard(Guard):
         )
         if not _may_name_a_credential(text):
             return spans
+        spans.extend(
+            Span(start, end, "SECRET", 0.88, self.name) for start, end in _one_word_passwords(text)
+        )
         in_cells = [
             Span(start, end, "SECRET", 0.9, self.name)
             for found_in in (_credentials_in_cells, _credentials_in_markup_and_sql)

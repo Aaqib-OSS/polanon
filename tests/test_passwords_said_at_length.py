@@ -72,3 +72,60 @@ def test_a185_whom_to_ask_about_a_password_is_an_address():
 )
 def test_a289_the_word_before_the_password_is_not_it(before):
     assert masked(f"{before}Zima2026!") == f"{before}<SEKRET_1>"
+
+
+# --- A198: a password of one word, without a digit or a symbol ---
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        "Hasło tymczasowe do konta brzmi: ",
+        "Hasło do panelu brzmi ",
+        "Hasło do konta klienta brzmi następująco: ",
+        "Twoje nowe hasło do poczty brzmi: ",
+        "Twoje hasło brzmi: ",
+        "Hasłem tymczasowym jest ",
+        "Hasłem do konta jest: ",
+        "Hasło administratora: ",
+        "Nowe hasło do sieci Wi-Fi: ",
+        "Hasło (tymczasowe) do systemu to: ",
+        "Dzień dobry, hasło do konta:\n",
+        "Temporary password for your account: ",
+        "Your temporary password for the portal is: ",
+    ],
+)
+@pytest.mark.parametrize("after", ["", ".", ", zmień je.", "\nPozdrawiam"])
+def test_a198_a_password_of_one_word_is_masked(before, after):
+    assert masked(f"{before}zimowysen{after}") == f"{before}<SEKRET_1>{after}"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "hasło do herbaty brzmi: zielona herbata",
+        "Hasło do herbaty brzmi: zielona",
+        "To nasze hasło przewodnie",
+        "To nasze hasło przewodnie: solidarność",
+        "Hasło naszej kampanii brzmi: Odwaga",
+        "Nasze hasło brzmi: wolność",
+        "Hasło do konta jest wymagane.",
+        "Hasło do konta jest zimowe",
+        "Hasło do konta: wymagane",
+        "Hasło użytkownika: nieprawidłowe.",
+        "Hasło do systemu firmy: zmienić",
+        "Hasło do poczty to podstawa",
+        "Hasło do konta brzmi znajomo",
+        "Hasło do konta brzmi: podaj je dopiero po zalogowaniu",
+        "Zmień hasło do konta klienta: instrukcja",
+        "Jak odzyskać hasło do poczty służbowej: poradnik",
+        "Hasło do panelu klienta:\nUstawienia",
+        "Hasło do systemu firmy: nazwisko",
+        "Password for the account: required",
+        "Password for the account is required",
+        "Password for your account: unchanged",
+        "Hasło i login do konta: administrator",
+    ],
+)
+def test_a198_a_word_about_a_password_stays(text):
+    assert masked(text) == text
