@@ -30,23 +30,29 @@ _LONGEST_ROW = 5_000
 _QUOTES = "\"'"
 
 #: A key in quotes and its value, as JSON, a Python dictionary or a PHP array writes them. Without
-#: quotes a value is a number, so ``null`` and a variable's name are none.
+#: quotes a value is a number, so ``null`` and a variable's name are none. A bracket alone is no
+#: value: in a JSON text that another holds, ``"body": "{"krs": 123456}"``, the next key opens after
+#: it.
 _QUOTED_KEY = re.compile(
     r"[\"'`](?P<key>[@$#]?[^\W\d][\w .:/-]{0,59})[\"'`]\s{0,20}(?::|=>?)\s{0,20}"
-    r"(?:\"(?P<dq>[^\"\n]{1,200})\"|'(?P<sq>[^'\n]{1,200})'"
+    r"(?:\"(?![\[{ ]{1,9}\")(?P<dq>[^\"\n]{1,200})\"|'(?P<sq>[^'\n]{1,200})'"
     r"|\[(?P<items>[^\[\]{}]{1,1000})\]|(?P<bare>\d(?:[ -]?\d){3,33})(?![\w.]))"
 )
-_ITEM = re.compile(r"\"(?P<dq>[^\"\n]{1,200})\"|'(?P<sq>[^'\n]{1,200})'")
+_ITEM = re.compile(
+    r"\"(?P<dq>[^\"\n]{1,200})\"|'(?P<sq>[^'\n]{1,200})'|(?<![\w.-])(?P<number>\d{4,34})(?![\w.-])"
+)
 #: A name before "=", as code, a query string, a log or an XML attribute writes it, ``city=Radom``,
 #: or before a colon when the value is in quotes, ``city: "Radom"``. A value without quotes runs to
 #: the next separator or the next name; one that a bracket follows is a call, ``Column(String)``. A
-#: number ends before the next condition of a query, ``WHERE krs = 123456 AND id = 7``.
+#: number ends before the next condition of a query, ``WHERE krs = 123456 AND id = 7``, and may be
+#: compared in other ways, ``if customer_id == 88120034:``, ``customer_id <> 88120034``.
 _ASSIGNED = re.compile(
     r"(?<![\w\"'`.-])(?P<key>[^\W\d][\w.-]{1,59})[ \t]{0,20}"
     r"(?:=[ \t]{0,20}(?:\"(?P<dq>[^\"\n]{1,200})\"|'(?P<sq>[^'\n]{1,200})'"
-    r"|(?P<number>\d{4,34})(?=[ \t]{1,9}(?:AND|OR|ORDER|GROUP|LIMIT)\b)"
+    r"|(?P<number>\d{4,34})(?=[ \t]{1,9}(?i:AND|OR|ORDER|GROUP|LIMIT)\b)"
     r"|(?P<bare>[^\s\"'=,;&|<>(){}\[\]][^\"'=,;&|<>(){}\[\]\n\t]{0,80}?)"
     r"(?=[ \t]*(?:[,;&|<>)}\]\n\t\r]|$)|[ \t]+[^\W\d][\w.-]*=))"
+    r"|(?:={2,3}|!==?|<>)[ \t]{0,20}(?P<compared>\d{4,34})(?![\w-]|[.,/]\d)"
     r"|:[ \t]{0,20}(?:\"(?P<cdq>[^\"\n]{1,200})\"|'(?P<csq>[^'\n]{1,200})'))"
 )
 #: Spaces between the parts of a query, with the comments among them.
@@ -161,10 +167,11 @@ def keyed(text: str) -> Iterator[Named]:
             yield _named(match, match["key"], ("dq", "sq", "bare"))
             continue
         for item in _ITEM.finditer(text, *match.span("items")):
-            yield _named(item, match["key"], ("dq", "sq"))
-    if "=" in text or ":" in text:
+            yield _named(item, match["key"], ("dq", "sq", "number"))
+    if "=" in text or ":" in text or "<>" in text:
         for match in _ASSIGNED.finditer(text):
-            yield _named(match, match["key"], ("dq", "sq", "number", "bare", "cdq", "csq"))
+            groups = ("dq", "sq", "number", "bare", "compared", "cdq", "csq")
+            yield _named(match, match["key"], groups)
 
 
 @read_once

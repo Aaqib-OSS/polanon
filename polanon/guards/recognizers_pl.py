@@ -2257,7 +2257,10 @@ _FIELD_VALUES: dict[str, re.Pattern[str]] = {
     "PL_PASSPORT": re.compile(rf"([A-Z]{{2}}(?:[ -]?|{_SERIES_NR})\d{{7}})(?!\w)", re.IGNORECASE),
     "PLATE": re.compile(r"([A-Za-z]{2,3} ?[A-Za-z0-9]{4,5})(?!\w)"),
     "LOCATION": re.compile(rf"({_TOWN})[ \t]*(?=$|[,(/])"),
-    "TAX_ID": re.compile(r"((?:[A-Z]{2} ?)?\d(?:[ ./-]?\d){7,13}[A-Z]{0,2})(?![\w/-])"),
+    "TAX_ID": re.compile(
+        r"((?:[A-Z]{2} ?)?\d(?:[ ./-]?\d){7,13}[A-Z]{0,2}"
+        r"|(?i:[A-Z]{2}(?:[ -]?\d{2}){3}[ -]?[A-D]))(?![\w/-])"  # the British "QQ 12 34 56 C"
+    ),
     "CUSTOMER_NUMBER": re.compile(
         r"((?:[A-Z]{1,5}[ /-]?)?\d{4,18}"
         rf"|{_FOUR_DIGITS}[A-Z0-9]{{1,16}}(?:[/.-][A-Z0-9]{{1,16}}){{1,5}})(?![\w/.-])"

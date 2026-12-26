@@ -1470,8 +1470,9 @@ class PersonNameGuard(Guard):
 #: is the number's name before a value of its shape and, in capitals, before "number" and after a
 #: word like "her" or "numer". "Imię: NINO", "NINO KOWALSKA" and "NINO: 601 234 567" stay a name.
 _BRITISH_NUMBER = re.compile(
-    r"(?<![\w-])(?:(?i:nino(?:[ ]{1,2}(?:number|no|nr|numer)\b\.?)?(?:[ ]{1,2}(?:is|to))?)"
-    r"[ ]{0,2}[:#(-]?\s{0,3}(?i:[a-z]{2}(?:[ -]?\d{2}){3}[ -]?[a-d]?(?!\w))"
+    r"(?<![\w-])(?:(?i:nino(?:[ _]{1,2}(?:number|no|nr|numer)\b\.?)?(?:[ ]{1,2}(?:is|to))?)"
+    r"[\"']?[ ]{0,2}[:#=,(\u2013\u2014-]?\s{0,3}[\"'(]?"
+    r"(?i:[a-z]{2}(?:[ -]?\d{2}){3}[ -]?[a-d]?(?!\w))"
     r"|NINO(?=[ ]{1,2}(?i:number|no|nr|numer)\b)"
     r"|(?:(?<=\b[Hh]er )|(?<=\b[Hh]is )|(?<=\b[Yy]our )|(?<=\b[Tt]heir )|(?<=\b[Tt]he )"
     r"|(?<=\b[Mm]y )|(?<=\b[Nn]r )|(?<=\b[Nn]umer )|(?<=\b[Pp]odaj )|(?<=\b[Bb]rak ))"

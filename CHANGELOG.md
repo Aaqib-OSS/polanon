@@ -214,6 +214,15 @@ Both old names work as before and raise a `DeprecationWarning`.
 
 ### Fixed
 
+- **A table in a DOCX is read by its headings.** The cells of a row went to the guards one under
+  another, so a masked copy kept a surname, a street, a town, a KRS or a customer's number in clear
+  under its heading, also with the language model on, while the same table in XLSX and CSV was masked.
+  Mask such files again.
+- A British number under `nino`, `nino_number` or `national_insurance_number` in JSON, in a column, in
+  code and in a turn, after "NI number:", and with hyphens.
+- A customer's or a contract's number in `where customer_id = 88120034 and ...` in lowercase, after
+  `==`, `!=` and `<>`, in the list of `customer_ids`, and in a header, `X-Customer-Id: 88120034`.
+- A field of a JSON text that another JSON holds, `"body": "{\"nazwisko\": \"Lis\"}"`, in a plain text.
 - An address under an English key, `"address": "Lipowa 5"`, went out in clear in a text that named no
   other field; so did a British number after "NINO number:".
 - "NINO", the name of that number, is no longer masked as a person before it or after "her" and

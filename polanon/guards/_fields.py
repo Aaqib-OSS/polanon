@@ -28,9 +28,9 @@ def _words(block: str) -> list[str]:
 #: OAuth, "member_id" and "user_id", an account of a chat, and "policy_id", a rule of access.
 _OF_A_CUSTOMER = (
     r"(?:customer|patient|subscriber|student|employee|klient|klienta|pacjenta?|abonenta?"
-    r"|pracownika?)id$|^id(?:customer|klienta?|pacjenta?|abonenta?|pracownika?)$"
+    r"|pracownika?)ids?$|^id(?:customer|klienta?|pacjenta?|abonenta?|pracownika?)$"
 )
-_OF_A_CONTRACT = r"(?:contract|umowy|umowa)id$|^id(?:contract|umowy)$"
+_OF_A_CONTRACT = r"(?:contract|umowy|umowa)ids?$|^id(?:contract|umowy)$"
 _IN_AN_ID = re.compile(f"{_OF_A_CUSTOMER}|{_OF_A_CONTRACT}")
 #: Polish names of such a number, after which one of four digits counts as well.
 _SAYS_NUMBER_IN_POLISH = re.compile(r"(?:nr|numer)[a-z]")
@@ -58,7 +58,13 @@ _KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "POSTAL_CODE",
         re.compile(r"kodpoczt|postalcode|postcode|postleitzahl|^(?:state)?zip(?:code)?$|^plz$"),
     ),
-    ("TAX_ID", re.compile(r"^ssn$|^taxn(?:o|r|umber)$|steuernummer|steuerid|^ustid|^nhsn")),
+    (
+        "TAX_ID",
+        re.compile(
+            r"^ssn$|^taxn(?:o|r|umber)$|steuernummer|steuerid|^ustid|^nhsn"
+            r"|^nino(?:no|nr|number)?$|nationalinsurance(?:no|nr|number)?$|^ninumber$"
+        ),
+    ),
     (
         "CUSTOMER_NUMBER",
         re.compile(r"(?:nr|numer)(?:ewidencyjn|klient|pracownik|pacjent|abonent|licznik)"),
@@ -160,7 +166,8 @@ _ANY_NAME = re.compile(
     r"|street|adres|address|birth|urodz|data|dob|geburt|born|pocz|post|zip|plz|\bort\b|wohnort"
     r"|stra(?:ß|ss)e|ssn|tax|steuer|ustid|nhs|umow|polis|ewidenc|klient|pracowni|pacjent|abonent"
     r"|liczni|customer|client|member|patient|subscriber|student|employee|insured|claim|contract"
-    r"|policy|agreement|lease|loan|kunden|mitglied|versicherten|personal|vertrag|policen"
+    r"|policy|agreement|lease|loan|kunden|mitglied|versicherten|personal|vertrag|policen|nino"
+    r"|insurance|\bni[ _]?number"
 )
 
 

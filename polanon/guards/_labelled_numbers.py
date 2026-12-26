@@ -102,14 +102,14 @@ _CUSTOMERS = (
     rf"(?:kunden|mitglieds|patienten|versicherten|versicherungs|personal|schaden|matrikel){_NUMMER}{_SEP}",
 )
 #: The same as a program names them, where no quotes and no "=" tell a field:
-#: "customer_id: 88120034".
+#: "customer_id: 88120034", "X-Customer-Id: 88120034".
 _KEY_OF_A_CUSTOMER = (
-    r"(?:customer_?(?:id|no|nr|number)|(?:client|member|insured|claim)_(?:no|nr|number)"
-    r"|(?:patient|subscriber|student|employee)_(?:id|no|nr|number)"
+    r"(?:customer[_-]?(?:id|no|nr|number)|(?:client|member|insured|claim)[_-](?:no|nr|number)"
+    r"|(?:patient|subscriber|student|employee)[_-](?:id|no|nr|number)"
     r"|(?:nr|numer|id)_(?:klienta|pacjenta|abonenta|pracownika))\b" + _SEP
 )
 _KEY_OF_A_CONTRACT = (
-    r"(?:contract_?(?:id|no|nr|number)|(?:policy|agreement|lease|loan)_(?:no|nr|number)"
+    r"(?:contract[_-]?(?:id|no|nr|number)|(?:policy|agreement|lease|loan)[_-](?:no|nr|number)"
     r"|(?:nr|numer|id)_umowy|(?:nr|numer)_polisy)\b" + _SEP
 )
 #: The German pension insurance number, which holds a birth date: "65 170839 J 003".
@@ -240,14 +240,16 @@ def _rule(
 RULES: tuple[_Rule, ...] = (
     _rule(
         "CONTRACT_NUMBER",
-        "contract_ contractid contractn policy_ agreement_ lease_ loan_ _umowy _polisy",
+        "contract_ contract- contractid contractn policy_ policy- agreement_ agreement- lease_"
+        " lease- loan_ loan- _umowy _polisy",
         _after((_KEY_OF_A_CONTRACT,), _VALUE),
         is_a_number_given,
     ),
     _rule(
         "CUSTOMER_NUMBER",
-        "customer_ customerid customern client_ member_ insured_ claim_ patient_"
-        " subscriber_ student_ employee_ _klienta _pacjenta _abonenta _pracownika",
+        "customer_ customer- customerid customern client_ client- member_ member- insured_ insured-"
+        " claim_ claim- patient_ patient- subscriber_ subscriber- student_ student- employee_"
+        " employee- _klienta _pacjenta _abonenta _pracownika",
         _after((_KEY_OF_A_CUSTOMER,), _VALUE),
         is_a_number_given,
     ),
@@ -405,10 +407,14 @@ RULES: tuple[_Rule, ...] = (
     ),
     _rule(
         "TAX_ID",
-        "nino national",
+        "nino national number",
         _after(
-            (rf"(?:nino|national\s+insurance)(?:\s+{_NO})?{_SEP}",),
-            r"(?P<value>(?i:[A-Z]{2} ?\d{2} ?\d{2} ?\d{2} ?[A-D]))(?!\w)",
+            # No other number has this shape, so a quote, "=" or a comma may part it from its name.
+            (
+                rf"(?:nino|national\s+insurance|ni(?=\s+number))(?:[\s_]+{_NO})?"
+                rf"(?:{_SEP}|[\"']?\s{{0,3}}[:=,]\s{{0,3}}[\"'(]?)",
+            ),
+            r"(?P<value>(?i:[A-Z]{2}(?:[ -]?\d{2}){3}[ -]?[A-D]))(?!\w)",
         ),
     ),
     _rule(
