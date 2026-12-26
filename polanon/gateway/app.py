@@ -453,7 +453,8 @@ class Gateway:
         # With one worker, one call is masked at a time: a second thread would gain nothing, as
         # Python runs one of a process at a time. Masking runs in a thread so the event loop keeps
         # serving streams meanwhile. With more, each process masks one call at a time. A request is
-        # read into values only here too, so the values of one call for each worker are in memory at once.
+        # read into values only here too, so the values of one call for each worker are in memory
+        # at once.
         self._masking = asyncio.Semaphore(config.workers)
         self._clients_key = secrets.token_bytes(32)
         self._calls = 0

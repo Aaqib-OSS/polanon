@@ -39,6 +39,7 @@ def masked(text):
         "maska 255.255.255.0, localhost 127.0.0.1",
         "maska 255.255.240.0, nasłuch 0.0.0.0:80",
         "Aleja Gwiazd 5 gwiazdek",
+        "Aleja Gwiazd 15 gwiazdek",
         "Mac Os X 10 działa.",
         "wymiary 12.345, 23.456",
         "Rozmiar (mm): 12.345, 23.456",
@@ -186,6 +187,7 @@ def test_a202_each_date_is_masked_where_it_is_said_again():
     "text",
     [
         *("urodziny 12 maja 18:00", "urodziny 12 maja 40 osób", "urodziny od 12 do 14 osób"),
+        *("urodziny 12 maja 50% taniej", "urodziny 12 maja 35,50 zł"),
         *("umowa między 12 a 14 maja 1985", "Sala 12 i 14 maja 85", "rozdział 12 V i 14 V 1985"),
     ],
 )
@@ -343,3 +345,7 @@ def test_a20_long_runs_of_codes_are_read_in_linear_time():
         as_read(piece * 40_000)
         masked(piece * 2_000)
     assert time.perf_counter() - started < 20
+
+
+def test_a20_a_link_never_writes_a_digit_as_a_byte():
+    assert as_read("100%30 i 5%41") == "100%30 i 5%41"
