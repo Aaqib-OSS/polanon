@@ -273,3 +273,11 @@ def test_the_only_row_of_a_table_is_read_across_as_a_label_and_its_value(tmp_pat
     docx_of(tmp_path / "a.docx", f"<w:tbl><w:tr>{cells}</w:tr></w:tbl>")
     result = mask_file(tmp_path / "a.docx", tmp_path / "b.docx", ANONYMIZER)
     assert result.anonymized.lstrip().startswith("Nazwisko\t<OSOBA_1>\n")
+
+
+def test_only_where_a_font_is_named_do_twenty_digits_say_nothing():
+    """A font's PANOSE number is markup; the same digits in another place may be somebody's."""
+    from polanon.docs._ooxml import _says_nothing
+
+    assert _says_nothing("names", "020B0604020202020204")
+    assert not _says_nothing("known", "02100604020202020204")
