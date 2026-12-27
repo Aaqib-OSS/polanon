@@ -4,7 +4,13 @@ import pytest
 
 from polanon import Anonymizer, RegexGuard, default_guards, merge_spans
 from polanon._detection import detect
-from polanon.guards.ner import LABEL_MAP, NerGuard, _is_only_labels, _without_labels_of_values
+from polanon.guards.ner import (
+    LABEL_MAP,
+    NerGuard,
+    _code_identifier,
+    _is_only_labels,
+    _without_labels_of_values,
+)
 from polanon.types import Span
 
 pytestmark = pytest.mark.slow
@@ -1216,3 +1222,49 @@ def test_a03_eight_threads_share_one_anonymizer(guard):
         together = list(pool.map(shared.anonymize_sync, texts * 3))
     expected = [(result.anonymized, result.mapping) for result in alone] * 3
     assert [(result.anonymized, result.mapping) for result in together] == expected
+
+
+# --- R69: what coverage showed no test held ---
+
+
+def test_the_comma_after_a_name_an_english_word_cut_off_is_no_part_of_it():
+    text = "Napisali do nas Maria Lindqvist, and Jan Kot; w sprawie umowy."
+    entities = [_Entity(text, "Maria Lindqvist, and Jan Kot;", "persName")]
+    assert _found(NerGuard(), text, entities) == ["Maria Lindqvist", "Jan Kot"]
+
+
+def test_a_line_of_a_traceback_names_nobody():
+    text = 'Wczoraj dostałam taki błąd:\n  File "/srv/Kowalski/app.py", line 3\nJan Kowalski'
+    first = _Entity(text, "Kowalski", "persName")
+    last = _Entity(text, "Jan Kowalski", "persName")
+    assert _found(NerGuard(), text, [first, last]) == ["Jan Kowalski"]
+
+
+@pytest.mark.parametrize(
+    ("word", "is_code"),
+    [
+        ("MediaPlayerEntity", True),
+        ("HTTPServer", True),
+        ("McDonaldFamilyOffice", False),
+        ("DeVitoFamilyOffice", False),
+        ("OlaNowakDesign", False),
+        ("ZielonyDom", False),
+    ],
+)
+def test_a_name_run_together_is_code_unless_it_holds_or_starts_as_a_person_s(word, is_code):
+    assert _code_identifier(word) is is_code
+
+
+def test_the_words_and_the_decisions_kept_for_the_filter_are_as_many_as_the_texts(monkeypatch):
+    """Without the bound a gateway's memory grew with every text it ever read."""
+    monkeypatch.setattr("polanon.guards.ner._WORDS_KEPT", 1)
+    guard = NerGuard(cache_texts=2)
+    monkeypatch.setattr(guard, "_filters_by_ml", lambda: True)
+    monkeypatch.setattr(guard, "_kept_by_ml", lambda text, spans, others, words: (0,))
+    monkeypatch.setattr("polanon.guards.ner._words_of", lambda document, offset, ranges: [])
+    for day in ("wczoraj", "dzisiaj", "rano"):
+        text = f"Był tu {day} Jan Kowalski."
+        guard._nlp = lambda piece: _Document([_Entity(piece, "Jan Kowalski", "persName")])
+        spans = guard.detect(text, {"PERSON"})
+        assert guard._review(text, spans, []) == spans != []
+    assert (len(guard._words), len(guard._reviewed)) == (2, 2)

@@ -6,6 +6,8 @@ is needed. That the guard masks what the experiment it was fitted in masked was 
 of the benchmarks' texts, with the real FastPDN, with no difference.
 """
 
+from types import SimpleNamespace
+
 import pytest
 
 import polanon
@@ -21,7 +23,14 @@ from polanon._detection import detect
 from polanon._view import detection_view
 from polanon.guards import _arbiter_weights as fitted
 from polanon.guards._fastpdn import Entity
-from polanon.guards.arbiter import ArbiterGuard, _Index, fastpdn_type, polish_runs
+from polanon.guards.arbiter import (
+    ArbiterGuard,
+    _Index,
+    _Reading,
+    describe,
+    fastpdn_type,
+    polish_runs,
+)
 from polanon.guards.ner import NerGuard
 from polanon.policy import ENTITY_TYPES
 from polanon.types import ADDED_SOURCE, Span
@@ -214,11 +223,15 @@ def test_a_person_only_fastpdn_finds_on_a_polish_line_is_the_arbiter_s_to_add(mo
 
 
 @pytest.mark.slow
-def test_an_organisation_only_fastpdn_finds_is_never_a_candidate(monkeypatch):
-    monkeypatch.setitem(fitted.THRESHOLDS, "ORG", 0.0)
-    text = "Codziennie rano słucham muzyki w kwadraciku, a potem idę do pracy."
-    guard = ArbiterGuard(fastpdn=FastPDN(("kwadraciku", "nam_org_company", 0.99)))
-    assert all(kind != "ORG" for _, kind in masked(guard, text))
+def test_an_organisation_only_fastpdn_finds_is_never_a_candidate():
+    """FastPDN's reading holds it, so nothing but the rule keeps it from the arbiter. The text
+    here named it in small letters once, and a filter before the rule had dropped it."""
+    text = "Codziennie rano słucham muzyki, a Kwadracik gra do południa."
+    guard = ArbiterGuard(fastpdn=FastPDN(("Kwadracik", "nam_org_company", 0.99)))
+    assert guard.detect(text, ALL) == []
+    (reading,) = guard._read.values()
+    assert [text[s.start : s.end] for s in reading.fp_kept] == ["Kwadracik"]
+    assert reading.md_kept == []
 
 
 @pytest.mark.slow
@@ -356,3 +369,50 @@ def test_no_more_decisions_are_remembered_than_texts():
         text = f"Pisała do mnie {day} Renata Kubiak w sprawie umowy."
         assert ("Renata Kubiak", "PERSON") in masked(guard, text)
     assert len(guard._decided) == 2
+
+
+# --- R69: what coverage showed no test held ---
+
+
+@pytest.mark.slow
+def test_no_more_readings_are_kept_than_texts_to_review(monkeypatch):
+    monkeypatch.setattr("polanon.guards.ner._WORDS_KEPT", 2)
+    guard = ArbiterGuard(fastpdn=FastPDN(), cache_texts=0)
+    for day in ("wczoraj", "dzisiaj", "rano"):
+        guard.detect(f"Pisała do mnie {day} w sprawie umowy.", ALL)
+    assert len(guard._read) == 2
+
+
+@pytest.mark.slow
+def test_a_part_of_a_long_text_that_is_blank_is_not_read(monkeypatch):
+    monkeypatch.setattr(
+        "polanon.guards.ner._chunks", lambda text, size: [(0, "  \n"), (3, text[3:])]
+    )
+    found = FastPDN()
+    text = "  \nPisała do mnie wczoraj, że przyjedzie jutro rano."
+    ArbiterGuard(fastpdn=found).detect(text, ALL)
+    assert found.read == [text[3:]]
+
+
+def _signs(md, fp, scores):
+    """The signs of a person at 0-12 that both models found, with these bounds and scores."""
+    reading = _Reading()
+    reading.md_kept = [Span(*bounds, "PERSON", 0.8, "md") for bounds in md]
+    reading.fp_kept = [Span(*bounds, "PERSON", 0.8, "fp") for bounds in fp]
+    reading.details = [(0, 12, "nam_liv_person", score) for score in scores]
+    reading.index()
+    text = SimpleNamespace(reading=reading, features=lambda span: {})
+    both = {"type": "PERSON", "md": "PERSON", "fp": "PERSON"}
+    return set(describe(Span(0, 12, "PERSON", 0.8, "arbiter"), both, text)[0]) - {"src_both"}
+
+
+def test_the_arbiter_is_told_how_sure_fastpdn_was_and_where_a_model_read_other_bounds():
+    """The regression weighs these signs, so a wrong one changes what is masked."""
+    same, longer = [(0, 12)], [(0, 20)]
+    assert _signs(same, same, []) == {"fp_silent"}
+    assert _signs(same, same, [0.5]) == {"fp_score_low"}
+    assert _signs(same, same, [0.5, 0.7]) == {"fp_score_70"}
+    assert _signs(same, same, [0.9]) == {"fp_score_90"}
+    assert _signs(same, same, [0.99]) == {"fp_score_99"}
+    assert _signs(longer, same, [0.99]) == {"fp_score_99", "md_other_bounds"}
+    assert _signs(same, longer, [0.99]) == {"fp_score_99", "fp_other_bounds"}

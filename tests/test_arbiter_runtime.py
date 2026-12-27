@@ -168,12 +168,13 @@ def tools(monkeypatch, exported):
     torch.nn = types.SimpleNamespace(Module=type("Module", (), {}))
     torch.onnx = types.SimpleNamespace(export=write_onnx)
     transformers = types.ModuleType("transformers")
-    transformers.AutoTokenizer = loaded(_TheTokenizer(backend))
+    tokenizer = _TheTokenizer(backend)
+    transformers.AutoTokenizer = loaded(tokenizer)
     transformers.AutoModelForTokenClassification = loaded(Model())
     transformers.pipeline = lambda *_, **__: lambda sentence: made.read(sentence)
     monkeypatch.setitem(sys.modules, "torch", torch)
     monkeypatch.setitem(sys.modules, "transformers", transformers)
-    made = types.SimpleNamespace(read=read, asked=asked)
+    made = types.SimpleNamespace(read=read, asked=asked, tokenizer=tokenizer)
     return made
 
 
@@ -197,6 +198,20 @@ def test_the_export_writes_what_the_arbiter_reads_with_the_licence_beside_it(
     notice = (where / "NOTICE.txt").read_text(encoding="utf-8")
     assert "CC-BY-4.0" in notice
     assert "abc123" in notice
+
+
+def test_the_export_keeps_the_mark_of_a_word_s_later_pieces(tools, tmp_path):
+    """Without it the pieces "Kowal" and "##ski" would be read as two words."""
+    pieces = tokenizers.models.WordPiece(
+        {word: i for i, word in enumerate(WORDS)}, unk_token="[UNK]"
+    )
+    pieces.continuing_subword_prefix = "##"
+    tools.tokenizer.backend_tokenizer.model = pieces
+    assert export_command.main(["--dir", str(tmp_path)]) == 0
+    assert (
+        json.loads((tmp_path / fp.CONFIG_FILE).read_text(encoding="utf-8"))["subword_prefix"]
+        == "##"
+    )
 
 
 def test_an_export_that_reads_otherwise_than_the_original_is_refused(tools, tmp_path, capsys):
