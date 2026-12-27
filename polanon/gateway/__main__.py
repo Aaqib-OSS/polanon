@@ -138,6 +138,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--upstream",
         default=None,
+        metavar="URL",
         help="the provider's API root, such as https://api.openai.com/v1; without it the gateway "
         "serves only the extension API, /polanon/mask and /polanon/restore, and sends nothing "
         "anywhere",
@@ -153,7 +154,12 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="mask with the rules alone, without the spaCy model, even when it is installed",
     )
-    parser.add_argument("--spacy-model", default="pl_core_news_md", help="the spaCy model to load")
+    parser.add_argument(
+        "--spacy-model",
+        default="pl_core_news_md",
+        metavar="NAME",
+        help="the spaCy model to load (default: %(default)s)",
+    )
     parser.add_argument(
         "--paranoid",
         action="store_true",
@@ -170,6 +176,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--fastpdn-dir",
         default=None,
+        metavar="DIR",
         help="where FastPDN was exported, for --arbiter (default: ~/.cache/polanon/fastpdn)",
     )
     parser.add_argument(
@@ -220,7 +227,7 @@ def _parser() -> argparse.ArgumentParser:
         "--instructions",
         choices=("pl", "en", "none"),
         default="pl",
-        help="language of the note telling the model what the tokens are, or none",
+        help="language of the note telling the model what the tokens are, or none (default: pl)",
     )
     parser.add_argument(
         "--cors-origin",
@@ -269,14 +276,15 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--max-body-mb",
-        type=int,
+        type=_count,
         default=10,
+        metavar="MB",
         help="largest request, in MB (default: 10); all the requests at once may take ten times "
         "as much",
     )
     parser.add_argument(
         "--max-calls",
-        type=int,
+        type=_count,
         default=100,
         metavar="N",
         help="how many calls are served at once, those waiting to be masked and those streaming "
@@ -284,13 +292,17 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--request-timeout",
-        type=float,
+        type=_seconds,
         default=60.0,
         metavar="SECONDS",
         help="seconds a client has to send its request (default: 60)",
     )
     parser.add_argument(
-        "--timeout", type=float, default=600.0, help="seconds to wait for the provider"
+        "--timeout",
+        type=_seconds,
+        default=600.0,
+        metavar="SECONDS",
+        help="seconds to wait for the provider (default: 600)",
     )
     parser.add_argument(
         "--workers",
@@ -327,6 +339,24 @@ def _port(value: str) -> int:
     if value.isdecimal() and int(value) <= 65535:
         return int(value)
     raise argparse.ArgumentTypeError(f"{value!r} is no port: give a number from 1 to 65535")
+
+
+def _count(value: str) -> int:
+    """The whole number a limit is given as, or what one is, as argparse reports it."""
+    if value.isdecimal() and int(value) >= 1:
+        return int(value)
+    raise argparse.ArgumentTypeError(f"{value!r} is no limit: give a whole number, 1 or more")
+
+
+def _seconds(value: str) -> float:
+    """The seconds a time limit is given as, or what one is, as argparse reports it."""
+    try:
+        seconds = float(value)
+    except ValueError:
+        seconds = 0.0
+    if seconds > 0:  # false for NaN too
+        return seconds
+    raise argparse.ArgumentTypeError(f"{value!r} is no time: give seconds, more than zero")
 
 
 def _entity_type(name: str) -> str:

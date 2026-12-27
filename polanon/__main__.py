@@ -84,6 +84,9 @@ DESCRIPTION = (
 #: cryptography package for --save-key, the docs extra for a PDF, DOCX or XLSX file, OCR for a scan.
 MISSING_MODEL = 3
 
+#: The spaCy model --ner loads unless --spacy-model names another.
+_SPACY_MODEL = "pl_core_news_md"
+
 #: The environment variable --save-key takes the password from; without it, the password is asked
 #: for at the terminal. Never an argument: other users of the machine can read those.
 PASSWORD_VARIABLE = "POLANON_KEY_PASSWORD"  # noqa: S105 - a variable's name, not a password
@@ -202,8 +205,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--spacy-model",
-        default="pl_core_news_md",
-        help="spaCy model to load with --ner (default: %(default)s)",
+        default=None,
+        metavar="NAME",
+        help=f"spaCy model to load with --ner (default: {_SPACY_MODEL})",
     )
     parser.add_argument(
         "--paranoid",
@@ -240,6 +244,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if args.paranoid and not args.ner:
         parser.error("--paranoid needs --ner: it sets what the spaCy model may leave out")
+    if args.spacy_model is not None and not args.ner:
+        # Whoever names a model expects it to be read with, and the rules alone mask less.
+        parser.error("--spacy-model needs --ner, which loads the model: add --ner")
     if args.restore and args.mapping is None and args.key is None:
         parser.error(
             "--restore needs --mapping or --key: the file the masking wrote the mapping to"
@@ -384,7 +391,7 @@ def _anonymizer(args: argparse.Namespace) -> Anonymizer | None:
     try:
         guards = default_guards(
             with_ner=args.ner,
-            spacy_model=args.spacy_model,
+            spacy_model=_SPACY_MODEL if args.spacy_model is None else args.spacy_model,
             mode="paranoid" if args.paranoid else "normal",
         )
     except ModuleNotFoundError as exc:

@@ -35,7 +35,7 @@ def anonymizer(args: argparse.Namespace, env: Mapping[str, str]) -> tuple[Anonym
         ValueError: for a POLANON_KEY that is not 64 hexadecimal characters; the key itself is never
             part of the message. Also when spaCy or its model is not installed and --rules-only
             does not say to do without: a gateway that masks fewer names and no places is not left
-            to one line of its banner.
+            to one line of its banner. And for --fastpdn-dir without --arbiter, which reads it.
     """
     with_ner = not args.rules_only
     if with_ner and not ner_available(args.spacy_model):
@@ -72,6 +72,8 @@ def anonymizer(args: argparse.Namespace, env: Mapping[str, str]) -> tuple[Anonym
             f"rules, {args.spacy_model} and FastPDN, the arbiter deciding",
         )
     else:
+        if args.fastpdn_dir is not None:
+            raise ValueError("--fastpdn-dir says where --arbiter reads FastPDN: add --arbiter")
         guards = default_guards(with_ner=with_ner, spacy_model=args.spacy_model, mode=mode)
     if args.forget_texts:
         for guard in guards:

@@ -269,8 +269,13 @@ class GatewayConfig:
             raise ValueError(f"workers is 1 or more, not {self.workers!r}")
         self._check_types()
         # Asked so, NaN is refused as well: nothing is larger than it, so it was no limit at all.
-        if not (self.max_calls >= 1 and self.max_body >= 1 and self.request_timeout > 0):
-            raise ValueError("max_calls, max_body and request_timeout are more than zero")
+        for name in ("max_calls", "max_body"):
+            if not getattr(self, name) >= 1:
+                raise ValueError(f"{name} is more than zero, not {getattr(self, name)!r}")
+        if not self.request_timeout > 0:
+            raise ValueError(
+                f"request_timeout is more than zero seconds, not {self.request_timeout!r}"
+            )
         if self.timeout is not None and not self.timeout > 0:
             raise ValueError("timeout is more than zero seconds, or None for no limit")
         if self.instructions:
