@@ -346,7 +346,9 @@ def test_a_connection_in_use_is_kept_and_closed_once_nothing_more_comes(limited)
         answer = client.getresponse()
         assert (answer.status, answer.read()[:1]) == (200, b"{")
         time.sleep(0.3)
+    since = time.perf_counter()
     assert closed(client.sock)
+    assert time.perf_counter() - since < 2  # uvicorn alone would close it, after five seconds
     client.close()
 
 

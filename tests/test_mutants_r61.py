@@ -130,6 +130,8 @@ def test_a_fenced_reply_is_read_after_more_braces_than_are_tried():
 
 def test_a_name_the_mapping_holds_in_another_case_has_its_short_forms_too():
     assert {"stas", "stasiek"} <= _words_of("Stanisławie")
+    assert {"stanislaw", "stanislawa", "stanislawem"} <= _words_of("Stanisławie")
+    assert {"andrzej", "andrzeja"} <= _words_of("Andrzejowi W.")
 
 
 # --- documents ---
