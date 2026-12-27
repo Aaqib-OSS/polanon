@@ -1,9 +1,143 @@
-# Raport końcowy audytu polanon 0.5.2
+# Raport audytu polanon 0.5.2
 
-Stan na 27 grudnia 2026: `main` = `v0.5.2` (`014bdbc`), gałąź `audyt/0.5.2`. Wszystkie dane w próbach są zmyślone.
+Stan po R62, 27 grudnia 2026. Gałąź `audyt/0.5.2`; `main` = `v0.5.2` (`014bdbc`), nietknięty. Wszystkie dane w próbach są zmyślone.
 
-**Części 1-11 opisują stan po R13.** Rundy R14-R17 dopisuje [część 12](#12-druga-partia-r14-r16), R18-R23
-[część 13](#13-trzecia-partia-r18-r23), R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35), R29-R34 [część 15](#15-piąta-partia-r29-r34), R36-R40 [część 16](#16-szósta-partia-r36-r40), R41 i R42 [część 17](#17-siódma-partia-r41-i-r42), R43 [część 18](#18-ósma-partia-r43), R44 [część 19](#19-dziewiąta-partia-r44), R45 i R46 [część 20](#20-dziesiąta-partia-r45-i-r46), R47-R52 [część 21](#21-jedenasta-partia-r47-r52), R53 i R54 [część 22](#22-dwunasta-partia-r53-i-r54), R55, R56 i R71-R73 [część 23](#23-trzynasta-partia-r55-r56-i-r71-r73), a R57-R60 [część 24](#24-czternasta-partia-r57-r60): **to w niej jest hierarchia A/B/C na dziś**. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
+**[Podsumowanie dla właściciela](#podsumowanie-dla-właściciela) wystarczy, żeby podjąć decyzje.** Części 1-24 to archiwum: każda opisuje stan po swojej partii, a jej listy otwartych pozycji są nieaktualne.
+
+## Podsumowanie dla właściciela
+
+- **Gałąź nadaje się na pull request, ale jeszcze nie na wydanie.** Najpierw potrzebne są zielone CI na GitHubie, gdzie gałąź nie była ani razu, oraz naprawa A417 i części A418.
+- **Znanych otwartych błędów wagi A nie ma.** Naprawiono 29. To nie znaczy, że żadnego nie ma: ostatni, A356, wyszedł dopiero w R54.
+- **Maskowanie jest wyraźnie lepsze niż w 0.5.2, ale nie szczelne.** W ślepej próbie na trudnych tekstach w całości ukryte jest 160 z 207 danych ze spaCy (0.5.2: 72) i 138 na samych regułach (0.5.2: 44). Prawie co czwarta wychodzi jawnie albo w części.
+- **Wydanie powinno mieć numer 0.6.0,** bo część wywołań i plików, które 0.5.2 przyjmowała, jest teraz odrzucana.
+
+### Hierarchia na dziś `[policzone]`
+
+Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md). Naprawione w części, tolerowane i odrzucone liczą się jako zamknięte.
+
+| | A | B | C | Razem |
+|---|---|---|---|---|
+| Wszystkie | 29 | 141 | 255 | 425 |
+| Zamknięte | 29 | 138 | 187 | 354 |
+| **Otwarte** | **0** | **3** | **68** | **71** |
+
+### Otwarte, waga B
+
+| ID | Co wychodzi źle | Co zrobić |
+|---|---|---|
+| **A417** | jawne numery klienta, polisy i umowy w zwykłych zapisach: „klient 88140-227”, „numer klienta: 7 041 883 26”, „umowę najmu (NAJ/2022/0319)” | reguły i pomiar nadmiaru, **przed wydaniem** |
+| **A418** | imię i nazwisko spoza list jawne pod `osoba`, `Pracownik`, `klient`, `name`; pod `nazwisko` maskowane | `osoba` i `pracownik` **przed wydaniem**, `klient` i `name` po pomiarze, bo nazywają też firmy i pliki |
+| A287 | testy nie pilnują części warunków w `leaks.py`, `turn.py` i `keyfile.py`; kod działa dobrze | testy; R61 dodała część |
+
+A417 i A418 są też w wydanej 0.5.2; R62 odtworzyła obie na dzisiejszym kodzie.
+
+### Co domknięto, partia po partii
+
+Sha każdej pozycji jest w [ZNALEZISKA.md](ZNALEZISKA.md). Pozycja domykana w dwóch partiach liczy się w obu, stąd suma 357, a nie 354.
+
+| Partia | Rundy | Commity | Zamknięte (A/B/C) | Najważniejszy skutek |
+|---|---|---|---|---|
+| Rozpoznanie | R01-R09 | `a60f4ad`..`9399350` | - | 125 znalezisk |
+| Naprawy A, B | [R10](10-naprawy-a.md), [R11](11-naprawy-b.md); weryfikacja [R12](12-weryfikacja.md), raport R13 | `4d17335`..`c65907f` | 23 (10/13/0) | nieznane pola bramki, hasła w JSON-ie i DOCX Strict nie wychodzą jawnie; 352 znaki nie zatrzymują procesu |
+| Naprawy C-E | [R14](14-naprawy-c.md), [R15](15-naprawy-d.md), [R16](16-naprawy-e.md); [R17](17-weryfikacja.md) | `6af77b1`..`fafc967` | 25 (4/13/8) | nagłówki i logi bramki; w plikach Office przechodzi tylko to, co na liście dozwolonych |
+| Naprawy F-J | [R18](18-naprawy-f.md)-[R22](22-naprawy-j.md); [R23](23-weryfikacja3.md) | `036f89e`..`eb83aa5` | 90 (12/39/39) | dane nazwane tylko polem albo kolumną, odmiana nazwisk, tura, PDF, plik klucza |
+| Naprawy K-O | [R24](24-naprawy-k.md)-[R27](27-naprawy-n.md), [R35](35-naprawy-o.md); [R28](28-weryfikacja4.md) | `44bcdb2`..`e4f334f` | 34 (1/15/18) | daty urodzenia, HTML i SQL, PESEL bez zera |
+| Ulepszenia I | [R29](29-ulepszenia-wydajnosc.md)-[R33](33-ulepszenia-api.md); [R34](34-weryfikacja5.md) | `1c05903`..`571a63f` | 30 (0/10/20) | pamięć 653 -> 411 MB, `mask` i `restore`, wydanie czeka na testy |
+| Ulepszenia II | [R36](36-ulepszenia-jakosc.md)-[R39](39-ulepszenia-api.md); [R40](40-weryfikacja6.md) | `edffdb0`..`a844193` | 19 (0/4/15) | dokumenty i adresy z Europy, przykłady do uruchomienia |
+| Naprawy P-S | [R41](41-naprawy-p.md), [R43](43-naprawy-q.md)-[R45](45-naprawy-s.md); [R42](42-weryfikacja7.md), [R46](46-weryfikacja8.md) | `24163a8`..`7500dc5` | 50 (1/16/33) | rzadkie znaczniki, imiona będące słowami, czas kwadratowy |
+| Ulepszenia III | [R47](47-ulepszenia-wydajnosc.md)-[R51](51-ulepszenia-api.md); [R52](52-weryfikacja9.md) | `0455be2`..`01fb2e4` | 35 (0/12/23) | reguły szybsze niż w 0.5.2, kontrola nie mówi „czysto”, gdy nie mogła sprawdzić |
+| Naprawy T | [R53](53-naprawy-t.md); [R54](54-weryfikacja10.md) | `d7f53c6`..`267a803` | 11 (1/6/4) | tabele DOCX czytane pod nagłówkami (A356) |
+| Ulepszenia IV i naprawy U, V | [R55](55-ulepszenia-wydajnosc.md), [R56](56-ulepszenia-wykrywanie.md), [R71](71-naprawy-u.md), [R72](72-naprawy-v.md); [R73](73-weryfikacja14.md) | `40e6a60`..`03332c1` | 12 (0/7/5) | długie rozmowy 2-3 razy szybsze, szkody, tablice, numer klienta pod `id` |
+| Ulepszenia IV, cd. | [R57](57-ulepszenia-dokumentacja.md)-[R59](59-ulepszenia-api.md); [R60](60-weryfikacja11.md) | `eef260a`..`5cf003c` | 27 (0/5/22) | zawartość paczek i najstarsze wersje w CI, złe ustawienia odrzucane od razu |
+| Higiena | [R61](61-ulepszenia-higiena.md); [R62](62-weryfikacja12.md) | `a11a2cb`..`60352dc` | 1 (0/0/1) | testy na warunki, których nic nie pilnowało |
+
+Runda R63 tylko dokończyła przerwaną R40. Numerów R64-R70 nie ma.
+
+### Jakość i wydajność, 0.5.2 i dziś
+
+| Pomiar | 0.5.2 | Dziś | Źródło |
+|---|---|---|---|
+| Ślepa próba, 207 danych ukrytych w całości: reguły / ze spaCy | 44 / 72 | **138 / 160** | [R60](60-weryfikacja11.md) |
+| `run.py`, 190 danych: reguły / ze spaCy | 177 / 188 | **182 / 189** | R62 reguły, R60 spaCy |
+| w tym zbędne maski | 0 / 6 | 0 / 6 | jw. |
+| Umowa 50 KB, same reguły | 322 ms | **246 ms** | R60 |
+| Umowa 50 KB, ze spaCy | 1001 ms | **934 ms** | [R52](52-weryfikacja9.md); R60 bez zmian |
+| 40 zdań przy 400 osobach w rozmowie | 951 ms | **143 ms** | R60 |
+| 2000 nazwisk | 968 ms | **742 ms** | R60 |
+| Tabela CSV, 500 wierszy | **76 ms** | 92 ms | R60; koszt czytania kolumn |
+| `import polanon` | **176-230 ms** | 311-338 ms | [09](09-wydajnosc.md), A320 |
+| Szczyt pamięci, 200 KB ze spaCy | 636 MB | **411 MB** | [09](09-wydajnosc.md) |
+| Testy | 3903 | **8775** | R62 |
+| Zepsute warunki, których testy nie widzą | 16% (R08) | 6 z 55 (11%) | R62, inne próby |
+
+Zbiory w repozytorium pisali autorzy reguł, więc 189 ze 190 mówi mniej niż ślepa próba.
+
+### Świadome zerwania zgodności
+
+Pełna lista jest w `CHANGELOG.md`, `[Unreleased]`. Publiczne nazwy i sygnatury z 0.5.2 zostają; pilnuje tego migawka w testach.
+
+| Obszar | Co przestaje działać tak samo |
+|---|---|
+| Bramka | bez modelu spaCy nie wstaje, chyba że z `--rules-only`; obce nagłówki tylko przez `--pass-header`; bez klucza odmawia pod publiczną nazwą; limity czasu, rozmiaru i liczby wywołań |
+| Pliki | odmowa dla DOCX Strict, DTD i zbyt wielkich arkuszy; kopia bez makr, osadzonych plików i podpisów; `extract_text` z DOCX oddaje więcej tekstu, w innej kolejności |
+| Kontrole | `leaked_tokens` i `sweep` zgłaszają błąd tam, gdzie mówiły „czysto”, choć nie mogły sprawdzić (A339, A340); daty wymagają `default=str` |
+| Ustawienia | `None` albo tekst zamiast przełącznika, pusty model lub klucz sędziego, `nan` w limitach, pusty `out_dir` to błąd od razu (A338, A343-A345, A405-A410) |
+| Typy błędów | zły argument to `TypeError`, dawniej czasem `AttributeError` albo `ValueError` |
+| Wiersz poleceń | `polanon umowa.txt` bez `--file` kończy się kodem 2 |
+| Wynik | więcej typów danych jest maskowanych; liczba-identyfikator w danych narzędzia staje się tekstem |
+
+**Propozycja: `0.6.0`.** `CONTRIBUTING.md` każe podnieść drugi numer, gdy coś działającego przestaje działać tak samo. Numeru nie podniesiono.
+
+### Decyzje właściciela
+
+1. **Zakres 0.6.0:** czy czekać na A417 i A418. Zalecam tak.
+2. **A413:** czy Haystack ma domyślnie używać spaCy. Dziś nie, więc maskuje słabiej niż reszta biblioteki; zmiana łamie instalacje bez modelu.
+3. **A404:** `tokenizers>=0.21`. Zalecam tak: starsze wersje trzymają słowa z tekstów w pamięci.
+4. **A401:** dopisać Pythona 3.14 do CI. **A369:** osobny typ na faktury i zamówienia, domyślnie wyłączony.
+5. **A421:** 400 zamiast 503 dla zbyt zagnieżdżonego żądania. **A423:** wycofać nieużywane `ocr_pdf`. **A412:** ostrzeżenie przy pustej liście typów.
+
+### Kolejność
+
+1. Pull request i zielone CI. Pierwszy raz ruszą Windows, ARM, obraz Dockera i najstarsze pakiety.
+2. A417, `osoba` i `pracownik` z A418, testy do A287.
+3. Ręczne otwarcie w Wordzie i Excelu kilku zamaskowanych plików z tabelami.
+4. Nowa ślepa próba. Obecna po naprawie A417 i A418 będzie już tylko testem regresji.
+5. Wydanie 0.6.0 z ostrzeżeniem: **kopie DOCX z tabelami zrobione wersją 0.5.2 lub starszą trzeba zamaskować ponownie** (A356).
+
+### Co zostaje, waga C (68)
+
+| Grupa | Pozycje | Dlaczego zostaje |
+|---|---|---|
+| Jawne, rzadkie zapisy (28) | A257, A262-A265, A299, A301, A306, A307, A317, A318, A326, A328, A350, A355, A362, A370-A372, A374, A378, A379, A381-A383, A385, A416, A419 | każda reguła może dodać zbędne maski, więc wymaga osobnego pomiaru |
+| Zbędne maski i zły typ (13) | A253, A254, A266, A292, A300, A303, A304, A319, A327, A373, A375, A380, A386 | nic nie wycieka; A253, A254 i A373 to regresy tej gałęzi |
+| Indeks, model, czas (8) | A37, A258, A259, A320, A321, A367, A422, A424 | A422 zmieniłoby tokeny istniejących indeksów; reszta to koszt albo brak testu |
+| API, CI, narzędzia (18) | A237, A251, A274, A284, A336, A346, A347, A354, A368, A390, A401, A402, A404, A412-A414, A421, A423 | część czeka na decyzje wyżej |
+| Z zasady jawne (1) | A369 | model pytany o fakturę potrzebuje jej numeru |
+
+**Odrzucone:** połowa A88 (`guards=[]` ma znaczenie), A166 (trzy kolumny w PDF wyglądają jak tabela), A167 (czcionki noszą nazwiska), A219 (zysk mniejszy niż koszt).
+**Zostawione świadomie:** A134 i A231, opisane w dokumentacji, A252 z powodu typów Haystacka, A290 i A291 nie do odróżnienia od zwykłego tekstu.
+
+### Czego nie sprawdzono
+
+**Nie da się w tym środowisku:**
+
+- CI na GitHubie, bo wymaga `push`; Windows, macOS i ARM; obraz Dockera, bo nie ma do niego dostępu.
+- Word i Excel: czy zamaskowane pliki otwierają się bez naprawy.
+- Prawdziwi dostawcy modeli i sędziowie, bo próby są bez sieci. Zbiory zewnętrzne też wymagają pobrania.
+- `tesseract` (jeden test pominięty) i wyeksportowany model FastPDN.
+
+**Dało się, ale tego nie zrobiono:**
+
+- Pełny zestaw na Pythonie 3.11 i 3.13 od R58; po niej kod się zmieniał.
+- Czas ze spaCy po R60 i ślepa próba po R60. R61 i R62 nie zmieniły reguł, a `run.py` i `run_agent.py` dają ten sam wynik.
+
+### Poprzeczka
+
+Kod `60352dc`: kod wyjścia 0, 8775 testów przeszło, 1 pominięty (`tesseract`), pokrycie 99%, haki, `ruff` i `mypy` czyste. Szczegóły: [62-weryfikacja12.md](62-weryfikacja12.md). Wersji nie podniesiono, niczego nie wypchnięto.
+
+## Archiwum: kolejne partie
+
+Części 1-11 opisują stan po R13. Dalej: R14-R17 [część 12](#12-druga-partia-r14-r16), R18-R23 [część 13](#13-trzecia-partia-r18-r23), R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35), R29-R34 [część 15](#15-piąta-partia-r29-r34), R36-R40 [część 16](#16-szósta-partia-r36-r40), R41 i R42 [część 17](#17-siódma-partia-r41-i-r42), R43 [część 18](#18-ósma-partia-r43), R44 [część 19](#19-dziewiąta-partia-r44), R45 i R46 [część 20](#20-dziesiąta-partia-r45-i-r46), R47-R52 [część 21](#21-jedenasta-partia-r47-r52), R53 i R54 [część 22](#22-dwunasta-partia-r53-i-r54), R55, R56 i R71-R73 [część 23](#23-trzynasta-partia-r55-r56-i-r71-r73), R57-R60 [część 24](#24-czternasta-partia-r57-r60). „Dziś” znaczy w nich „w dniu tej partii”.
 
 ## 1. Streszczenie
 

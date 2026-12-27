@@ -29,6 +29,8 @@ R40 ([40-weryfikacja6.md](40-weryfikacja6.md)) powtórzyła je i mutanty: w `pol
 
 **Stan po R61** ([61-ulepszenia-higiena.md](61-ulepszenia-higiena.md)): 8766 testów (było 8653), bez testu 142 instrukcje z 15 516 zamiast 214, w głównym zakresie 68 zamiast 119 (99%). Mutanty przed → po: ziarno 61 23 → 9 ze 140, ziarno 62 19 → 10 ze 125, `--only docs` (61) 10 → 6 z 75; testy pisano pod te próby, świeżej nie zmierzono. `run.py` i `run_agent.py` bez zmian.
 
+**Stan po R62** ([62-weryfikacja12.md](62-weryfikacja12.md)): 8775 testów, bez testu 139 instrukcji z 15 521 (99%). Mutanty: ziarno 61 od nowa 9 ze 140, świeża próba (ziarno 63) 6 z 55. `run.py` i `run_agent.py` na regułach bez zmian.
+
 ## 1. Najważniejsze
 
 1. **Pokrycie 98% zawyża obraz: ok. 16% zepsutych warunków nie zauważa żaden test, w `polanon/docs` ok. 31% (A108).**

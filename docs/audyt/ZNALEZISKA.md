@@ -24,6 +24,7 @@ Weryfikacja napraw R41-R45: [46-weryfikacja8.md](46-weryfikacja8.md).
 Weryfikacja ulepszeń R47-R51: [52-weryfikacja9.md](52-weryfikacja9.md).
 Weryfikacja napraw R53: [54-weryfikacja10.md](54-weryfikacja10.md).
 Weryfikacja ulepszeń R55-R59: [60-weryfikacja11.md](60-weryfikacja11.md).
+Higiena testów: [61-ulepszenia-higiena.md](61-ulepszenia-higiena.md). Weryfikacja R61 i podsumowanie: [62-weryfikacja12.md](62-weryfikacja12.md).
 
 Waga: **A** - wyciek danych, błędne odtworzenie albo awaria w zwykłym użyciu; **B** - realny problem
 w określonych warunkach; **C** - drobne ryzyko, niespójność dokumentacji, dług.
@@ -643,7 +644,7 @@ Szczegóły: [52-weryfikacja9.md](52-weryfikacja9.md). Testy: `tests/test_audit_
 A348 | Numer z literą albo z cyframi po dwie pod własnym kluczem jawny: `"nr_klienta": "7741-B"`, `"nr_umowy": "KR/77/26"`, w tekście, w kolumnie i w turze, choć „Nr klienta: 7741-B” jest maskowane; R48 podawała te klucze jako domknięte | B | polanon/guards/recognizers_pl.py (`_FIELD_VALUES`) | [odtworzone] | `test_a348_a_number_with_letters_is_masked_under_its_key_as_after_its_label` | **naprawione w R52**: pod kluczem wystarczą cztery cyfry, razem lub osobno, jak po etykiecie
 A349 | Zbędna maska: „Weg 3, Kapitel”, „Str. 5, Absatz”, „Straße 4, Hinweis” dają `<MIEJSCE_1>` | C | polanon/guards/_foreign_addresses.py | [odtworzone] | `test_a349_a_part_of_a_book_is_no_town` | **naprawione w R52** dla słów z książek i pism; regres z 60bac71 (R48); inne rzeczowniki po „Straße 4,” nadal mogą uchodzić za miasto
 A350 | Reszta po A323 i A324: jawne „Numer uprawnień budowlanych: 214/99/WŁ” (polska litera w numerze), „licencja zawodowa pośrednika nr ...”, „punkt poboru energii: ...”, „personal number ...” | C | polanon/guards/_personal_numbers.py, _labelled_numbers.py | [odtworzone] | `weryfikacja8 A323 A324` | otwarte
-A351 | Reszta po A339, A343 i A344: `OllamaJudge(model="")` i `GatewayConfig(request_timeout=nan)` są przyjmowane, a `leaked_tokens` pomija klucz słownika, który nie jest tekstem ani liczbą | C | polanon/judge/base.py, gateway/app.py, leaks.py | [odtworzone], skutku pustej nazwy i `nan` nie zbadano | `weryfikacja8 A339 A343 A344` | otwarte; pusta nazwa modelu bywa poprawna na serwerze z jednym modelem, a takiego klucza `json.dumps` i tak nie zapisze
+A351 | Reszta po A339, A343 i A344: `OllamaJudge(model="")` i `GatewayConfig(request_timeout=nan)` są przyjmowane, a `leaked_tokens` pomija klucz słownika, który nie jest tekstem ani liczbą | C | polanon/judge/base.py, gateway/app.py, leaks.py | [odtworzone], skutku pustej nazwy i `nan` nie zbadano | `weryfikacja8 A339 A343 A344` | **naprawione w 2ae6e04** (R59) dla pustego modelu i `nan`, potwierdzone w R62; status był nieaktualny. Klucz słownika, który nie jest tekstem, zostaje pomijany świadomie: `json.dumps` i tak go nie zapisze
 
 ## R53 - naprawy partii T
 
@@ -774,6 +775,12 @@ A420 | CHANGELOG podawał przyspieszenia z R55 wobec poprzedniej rundy, a nie wo
 Szczegóły: [61-ulepszenia-higiena.md](61-ulepszenia-higiena.md). A108 i A287 zostają otwarte w tym, co tam opisano.
 
 A421 | Żądanie zagnieżdżone na ok. 2000 poziomów dostaje 503 `masking_failed`, choć zmienić je musi klient: 503 każe ponawiać. Przy 100 000 poziomów jest 400 `invalid_json`. Nic nie wychodzi. Przyczyna: `turn.py` zamienia `RecursionError` na `MaskingUnavailableError`, więc gałąź `except RecursionError` w bramce jest tam nieosiągalna | C | polanon/gateway/app.py:1080-1088, polanon/turn.py:663 | [odtworzone] | 2000 razy `{"a":` w polu `metadata` | otwarte, decyzja właściciela: zmienia kod odpowiedzi API; propozycja: osobny podtyp wyjątku i 400
-A422 | W indeksie „Pan Kozioł pisze. Przekaż Koziołowi umowę.” daje „Koziołowi” token zapisanego w magazynie Kozieła, choć tekst nazywa Kozioła; z „Jan Kozioł” token jest osobny. Tekst odtwarza się dobrze, ale wyszukiwanie łączy dwie osoby. Osobę liczy się od dwóch słów (`_named`) | C | polanon/index.py:932 | [odtworzone] | `mask_query` po `index_chunks(["Umowę podpisał Adam Kozieł."])` | otwarte: zmiana przestawia tokeny istniejących indeksów
+A422 | W indeksie „Pan Kozioł pisze. Przekaż Koziołowi umowę.” daje „Koziołowi” token nazwiska zapisanego w magazynie Kozieła (R62: „Kozieł”, nie „Adam Kozieł”), choć tekst nazywa Kozioła; z „Jan Kozioł” token jest osobny. Tekst odtwarza się dobrze, ale wyszukiwanie łączy dwie osoby. Osobę liczy się od dwóch słów (`_named`) | C | polanon/index.py:932 | [odtworzone] | `mask_query` po `index_chunks(["Umowę podpisał Adam Kozieł."])` | otwarte: zmiana przestawia tokeny istniejących indeksów
 A423 | `polanon.docs.ocr.ocr_pdf` nie woła nic w bibliotece: `extract_text` czyta strony przez `ocr_page`. Moduł nie ma podkreślenia w nazwie, więc ktoś mógł ją zaimportować | C | polanon/docs/ocr.py:106 | [policzone] | przegląd AST nazw bez użycia | otwarte, decyzja właściciela: `DeprecationWarning` w 0.6, potem usunąć
 A424 | Kolejność par rozciętych numerów w indeksie (`ends[...] in _CUT_NUMBERS`) nie ma testu: odwrócony warunek przechodzi wszystkie 3 testy, które go wykonują | C | polanon/index.py:500 | [odtworzone] | mutant z ziarna 62 | otwarte: potrzebny przykład, w którym dwie pary pasują naraz
+
+## R62 - weryfikacja R61 i podsumowanie
+
+Szczegóły: [62-weryfikacja12.md](62-weryfikacja12.md). Testy: `tests/test_docs_tables_r62.py`. A351 zamknięte (naprawiła je R59).
+
+A425 | Tytuł arkusza albo nagłówek tabeli, który przez token przekroczył limit Excela (31 i 255 znaków), stawał się w kopii słowem „Arkusz”: reszta tytułu ginęła bez śladu i `restore` jej nie odda. Regres tej gałęzi (R16): w 0.5.2 taki tytuł wychodził jawnie | C | polanon/docs/_xlsx.py (`_unlike`) | [odtworzone] | arkusz „Wiz. ur. 14.05.1985 i 3.02.1991” i `mask_file` | **naprawione w 60352dc** (R62): skrócenie między tokenami
