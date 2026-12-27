@@ -156,6 +156,21 @@ without guards, `Anonymizer()` takes `default_guards()`. For type hints, `polano
 `Institutions`, `UnknownBlocks` and `JudgeFallback`, the values `mode`, `institutions`,
 `unknown_blocks` and `judge_fallback` take.
 
+### When it does not do what you expect
+
+| What you see | Why, and what to do |
+|---|---|
+| A name or a town stays readable | The rules know listed first names, and values beside a label. Add the model with `default_guards()` or `--ner`, or name the term: `default_guards(denylist=["Zorza"])` |
+| `NerModelUnavailableError` | The spaCy model is missing. Run the two commands the message gives, or take `with_ner=False` |
+| "Facebook" or another public name becomes a token | `Anonymizer(guards, allowlist=WELL_KNOWN_NAMES)`, or a list of your own |
+| Dates stay readable | They do by default, birth dates apart: `enabled=DEFAULT_ENABLED \| {"DATE"}` |
+| The restored answer still holds `<OSOBA_2>` | The mapping is of an earlier call, or the model made the token up: restore with the last `result.mapping`, and see `anonymizer.sweep` |
+| Two people get the same `<OSOBA_1>` | Each call started anew: pass `result.mapping` to the next one |
+| `anonymize_sync` refuses an anonymizer with a judge | A judge is asynchronous: `await anonymizer.anonymize(text)` |
+| `MaskingUnavailableError` | Masking failed, so send nothing. The message names the guard that failed and its line |
+| The gateway refuses a call with an image | It cannot mask one: `--drop-unsupported` leaves images out |
+| The gateway starts, and every call ends in a 404 from the provider | Most providers want `/v1` at the end of `--upstream` |
+
 ## Why another PII library
 
 General-purpose tools are built around English. Polish data needs three things they do not do out
@@ -326,7 +341,7 @@ is not recognised, and its `2>` wraps stderr in error records. If you do pipe, r
 | `--report-without-originals` | leave the originals out of the report |
 | `--json` | write one JSON object to stdout: the text and the mapping |
 | `--ner` | also load the spaCy model, for places and more names |
-| `--spacy-model NAME` | the model `--ner` loads; `pl_core_news_md` by default |
+| `--spacy-model NAME` | the model `--ner` loads; `pl_core_news_md` by default; refused without `--ner` |
 | `--paranoid` | with `--ner`, mask every name the model finds |
 | `--institutions MODE` | names of courts and offices: `readable` (the default), `readable_with_town` or `masked` |
 | `--skip TYPE` | leave a type unmasked, by its name or its token's label; many times |
@@ -472,6 +487,7 @@ them, with stand-ins for the paid services:
 | A chat turn with a tool | [`tools_offline.py`](https://github.com/boromat/polanon/blob/main/examples/tools_offline.py) | nothing |
 | An answer restored while it streams | [`streaming_offline.py`](https://github.com/boromat/polanon/blob/main/examples/streaming_offline.py) | nothing |
 | A call refused when the masking fails, an answer checked before it is shown | [`refusal_offline.py`](https://github.com/boromat/polanon/blob/main/examples/refusal_offline.py) | nothing |
+| A file of your own, with the network shut and the copy checked | [`mask_file_offline.py`](https://github.com/boromat/polanon/blob/main/examples/mask_file_offline.py) | nothing |
 | The files of one case, with one mapping | [`documents_offline.py`](https://github.com/boromat/polanon/blob/main/examples/documents_offline.py) | nothing |
 | A Word contract and an Excel schedule, with one mapping | [`office_offline.py`](https://github.com/boromat/polanon/blob/main/examples/office_offline.py) | `polanon[docs]` |
 | A search index that holds tokens only | [`rag_offline.py`](https://github.com/boromat/polanon/blob/main/examples/rag_offline.py) | nothing |
@@ -998,7 +1014,7 @@ what the gateway protects and what it does not.
 | `--spacy-model NAME` | `pl_core_news_md` | the spaCy model to load |
 | `--paranoid` | off | mask every name the spaCy model finds |
 | `--arbiter` | off | read Polish lines with FastPDN too |
-| `--fastpdn-dir DIR` | `~/.cache/polanon/fastpdn` | where FastPDN was exported |
+| `--fastpdn-dir DIR` | `~/.cache/polanon/fastpdn` | where FastPDN was exported; refused without `--arbiter` |
 | `--forget-texts` | off | read every text anew, for clients who share a key and an address |
 | `--no-well-known-names` | off | also mask the names of `WELL_KNOWN_NAMES`, such as Facebook, Excel or ZUS |
 | `--allow NAME` | none | leave a name readable; many times |

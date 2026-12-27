@@ -138,6 +138,18 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - The guards called on their own, spans of wrong types, `InMemoryMappingStore`, `Allowlist` and the
   Haystack components name a wrong argument, where an `AttributeError` came from inside.
 
+- **`polanon --spacy-model NAME` without `--ner` is refused with status 2.** It masked with the rules
+  alone and ended with 0, though the model was named. `polanon-gateway --fastpdn-dir` without
+  `--arbiter` is refused too: FastPDN was not read.
+- A limit of the gateway that is none, `--max-body-mb 0`, is told by its option. The error named three
+  fields of `GatewayConfig`, whichever was wrong; there too it now names the one. `--help` gives the
+  defaults of `--timeout`, `--spacy-model` and `--instructions`.
+- **Nine digits right after "klient" or "pacjent" are a customer's number,** `<NR_KLIENTA_1>`, also
+  where they are a phone's: "Klient 600100200" was `<TELEFON_1>`, and "tel. 600 100 200" in the same
+  text takes the customer's token too. The value is masked as before and restores as before.
+- **Some words that name nobody are masked with the new rules:** "Nombre: Producto Nuevo" as a person,
+  and "umowa (RODO/2016/679)" as a contract.
+
 ### Left as it was, on purpose
 
 - The numbers of invoices and orders go out readable: they number a company's papers, and a model
@@ -184,6 +196,10 @@ Both old names work as before and raise a `DeprecationWarning`.
   the model invents a person or an address.
 - `examples/office_offline.py`: a Word contract and an Excel schedule masked with one mapping, and
   searched for leaked values before a model would read them. It needs `polanon[docs]`.
+- `examples/mask_file_offline.py`: a file of your own masked with the network shut, the copy searched
+  for leaked values, and the mapping kept for its owner only.
+- Both READMEs have a table of what a new user meets first, a name left readable, a missing model, a
+  token left in the answer, with what to do.
 - `JudgeFallback` is named with the other type hints in the READMEs and `docs/EXTENSION_API.md`.
 - A `UserWarning`, on the line that passed it, for a mapping that restores nothing: the wrong way
   round, or with tokens without their brackets. A judge with a plain `def review` is told to write

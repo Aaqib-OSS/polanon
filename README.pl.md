@@ -158,6 +158,21 @@ detektorów `Anonymizer()` bierze `default_guards()`. Do adnotacji typów `polan
 `Institutions`, `UnknownBlocks` i `JudgeFallback`, czyli wartości, które przyjmują `mode`,
 `institutions`, `unknown_blocks` i `judge_fallback`.
 
+### Gdy działa inaczej, niż oczekujesz
+
+| Co widzisz | Dlaczego i co zrobić |
+|---|---|
+| Nazwisko albo miejscowość zostaje czytelna | Reguły znają imiona z listy i wartości stojące przy etykiecie. Dodaj model przez `default_guards()` albo `--ner`, albo podaj słowo wprost: `default_guards(denylist=["Zorza"])` |
+| `NerModelUnavailableError` | Brakuje modelu spaCy. Wykonaj dwa polecenia z komunikatu albo użyj `with_ner=False` |
+| „Facebook” albo inna publiczna nazwa zmienia się w token | `Anonymizer(guards, allowlist=WELL_KNOWN_NAMES)` albo własna lista |
+| Daty zostają czytelne | Tak jest domyślnie, poza datami urodzenia: `enabled=DEFAULT_ENABLED \| {"DATE"}` |
+| W przywróconej odpowiedzi został `<OSOBA_2>` | Mapowanie pochodzi z wcześniejszego wywołania albo model zmyślił token: przywracaj ostatnim `result.mapping` i zobacz `anonymizer.sweep` |
+| Dwie osoby dostają ten sam `<OSOBA_1>` | Każde wywołanie zaczęło od nowa: przekaż `result.mapping` do następnego |
+| `anonymize_sync` odrzuca anonimizator z sędzią | Sędzia jest asynchroniczny: `await anonymizer.anonymize(text)` |
+| `MaskingUnavailableError` | Maskowanie zawiodło, więc nic nie wysyłaj. Komunikat podaje strażnika, który zawiódł, i wiersz kodu |
+| Bramka odrzuca wywołanie z obrazem | Nie umie go zamaskować: `--drop-unsupported` pomija obrazy |
+| Bramka startuje, a każde wywołanie kończy się błędem 404 od dostawcy | Większość dostawców wymaga `/v1` na końcu `--upstream` |
+
 ## Po co kolejna biblioteka do danych osobowych
 
 Narzędzia ogólnego przeznaczenia powstają z myślą o języku angielskim. Polskie dane wymagają trzech
@@ -337,7 +352,7 @@ opakowuje stderr w rekordy błędów. Jeśli mimo to używasz potoku, najpierw w
 | `--report-without-originals` | pomija oryginały w raporcie |
 | `--json` | wypisuje na stdout jeden obiekt JSON: tekst i mapowanie |
 | `--ner` | wczytuje też model spaCy, dla miejsc i większej liczby nazw |
-| `--spacy-model NAME` | model wczytywany przez `--ner`; domyślnie `pl_core_news_md` |
+| `--spacy-model NAME` | model wczytywany przez `--ner`; domyślnie `pl_core_news_md`; bez `--ner` odrzucana |
 | `--paranoid` | z `--ner` maskuje każdą nazwę, którą znajdzie model |
 | `--institutions MODE` | nazwy sądów i urzędów: `readable` (domyślnie), `readable_with_town` albo `masked` |
 | `--skip TYPE` | zostawia typ niezamaskowany, po nazwie albo etykiecie tokenu; wiele razy |
@@ -485,6 +500,7 @@ z atrapami płatnych usług:
 | Tura rozmowy z narzędziem | [`tools_offline.py`](https://github.com/boromat/polanon/blob/main/examples/tools_offline.py) | nic |
 | Odpowiedź przywracana w trakcie strumieniowania | [`streaming_offline.py`](https://github.com/boromat/polanon/blob/main/examples/streaming_offline.py) | nic |
 | Odmowa wysłania, gdy maskowanie zawiedzie, i sprawdzenie odpowiedzi przed pokazaniem | [`refusal_offline.py`](https://github.com/boromat/polanon/blob/main/examples/refusal_offline.py) | nic |
+| Własny plik, przy odciętej sieci i ze sprawdzeniem kopii | [`mask_file_offline.py`](https://github.com/boromat/polanon/blob/main/examples/mask_file_offline.py) | nic |
 | Pliki jednej sprawy z jednym mapowaniem | [`documents_offline.py`](https://github.com/boromat/polanon/blob/main/examples/documents_offline.py) | nic |
 | Umowa w Wordzie i harmonogram w Excelu z jednym mapowaniem | [`office_offline.py`](https://github.com/boromat/polanon/blob/main/examples/office_offline.py) | `polanon[docs]` |
 | Indeks wyszukiwania, w którym są same tokeny | [`rag_offline.py`](https://github.com/boromat/polanon/blob/main/examples/rag_offline.py) | nic |
@@ -1024,7 +1040,7 @@ opisuje, przed czym bramka chroni, a przed czym nie.
 | `--spacy-model NAME` | `pl_core_news_md` | wczytywany model spaCy |
 | `--paranoid` | wyłączone | maskuje każdą nazwę, którą znajdzie model spaCy |
 | `--arbiter` | wyłączone | czyta polskie wiersze także przez FastPDN |
-| `--fastpdn-dir DIR` | `~/.cache/polanon/fastpdn` | gdzie wyeksportowano FastPDN |
+| `--fastpdn-dir DIR` | `~/.cache/polanon/fastpdn` | gdzie wyeksportowano FastPDN; bez `--arbiter` odrzucana |
 | `--forget-texts` | wyłączone | czyta każdy tekst od nowa, dla klientów ze wspólnym kluczem i adresem |
 | `--no-well-known-names` | wyłączone | maskuje też nazwy z `WELL_KNOWN_NAMES`, na przykład Facebook, Excel czy ZUS |
 | `--allow NAME` | brak | zostawia nazwę czytelną; wiele razy |

@@ -553,6 +553,7 @@ OUTCOMES = {
     "documents_offline.py": (None, "to 1230,50 zł. Odpowiedź proszę wysłać na jan.kowalski@"),
     "haystack_openai.py": ("haystack", "Gotowe: "),
     "haystack_rag.py": ("haystack", "Pełnomocnikiem jest Anna Nowak."),
+    "mask_file_offline.py": (None, "Szanowny Panie Janie Kowalski, zgadzamy się na raty."),
     "office_offline.py": ("docx", "Jan Kowalski (PESEL 50810112354) ma do zapłaty 2 raty"),
     "openai_chat.py": ("openai", "Gotowe: jan.kowalski@example.com, Jana Kowalskiego, "),
     "refusal_offline.py": (None, "refused: masking the text failed with ConnectionError"),

@@ -822,3 +822,14 @@ A439 | Domena firmy jawna, „www.drewmax.pl”, choć nazwa obok jest maskowana
 A440 | „licencja detektywa 0001234” i „nr ewidencyjny 88120” jawne | C | polanon/guards/_claims_and_papers.py | [odtworzone] | te teksty | otwarte: ewidencyjny bywa też numerem środka trwałego
 A441 | „Zatwierdził: Wrzoszczyk Z.”, nazwisko spoza list z samym inicjałem na końcu, jawne przy samych regułach | C | polanon/guards/names_pl.py | [odtworzone] | ten tekst | otwarte
 A442 | Reguły wolniejsze niż po R64: czat +7,5%, e-mail +6%, umowa +4% | C | polanon/guards/ | [odtworzone] | tabela w raporcie | przyjęte: progi czasu przechodzą, w zamian mniej danych wychodzi do modelu
+
+## R66 - ulepszenia V: dokumentacja i DX
+
+Szczegóły: [66-ulepszenia-dokumentacja.md](66-ulepszenia-dokumentacja.md). Testy: `tests/test_documentation_r66.py`. A390 zostaje otwarte w kodzie; tabela w obu README mówi teraz, skąd bierze się 404.
+
+A443 | `polanon --spacy-model X` bez `--ner` maskował samymi regułami i kończył się kodem 0, choć użytkownik wskazał model; tak samo `polanon-gateway --fastpdn-dir X` bez `--arbiter` nie czytał FastPDN i nic o tym nie mówił | B | polanon/__main__.py, polanon/gateway/_build.py | [odtworzone] | `polanon --spacy-model pl_core_news_lg x` | **naprawione w R66**: kod 2 z nazwą brakującej opcji
+A444 | Zły limit bramki dawał „max_calls, max_body and request_timeout are more than zero”: trzy pola klasy, bez opcji i bez wskazania, która jest zła | C | polanon/gateway/app.py, __main__.py | [odtworzone] | `polanon-gateway --rules-only --max-body-mb 0` | **naprawione w R66**
+A445 | `--help` bramki nie podawał domyślnych `--timeout`, `--spacy-model` i `--instructions`, a wartości nazywał inaczej niż README (`--timeout TIMEOUT`) | C | polanon/gateway/__main__.py | [odtworzone] | `polanon-gateway -h` | **naprawione w R66**, test porównuje `--help` z tabelami
+A446 | CHANGELOG nie mówił o dwóch skutkach nowych reguł: numer telefonu tuż po „klient” zmienia typ na `NR_KLIENTA` (A428), a „Nombre: Producto Nuevo” i „umowa (RODO/2016/679)” są maskowane (A437, A429) | C | CHANGELOG.md | [odtworzone] | te teksty na `main` i na gałęzi | **naprawione w R66** (opis); same reguły zostają otwarte
+A447 | Przykład tury z README ma u użytkownika 3 błędy `mypy --strict`: goły `list[dict]`, `exchange` bez typu i wynik `mask_messages`, który nie pasuje do typów wiadomości z SDK Anthropic. Działa poprawnie | C | README.md, polanon/turn.py (`mask_messages`) | [odtworzone] | `mypy --strict` na blokach README | otwarte: węższy typ wyniku wiązałby bibliotekę z SDK
+A448 | Od R65 `pre-commit run --all-files` kończy się kodem 1: hak `trailing-whitespace` zmienia próbkę `slepy_firmowe.txt`, w której separator podpisu e-mail „-- ” ma na końcu spację. R65 haków nie uruchomiła | C | .pre-commit-config.yaml | [odtworzone] | `pre-commit run --all-files` na `91c1c36` | **naprawione w R66**: hak pomija `benchmarks/samples/`, próbka bez zmian
