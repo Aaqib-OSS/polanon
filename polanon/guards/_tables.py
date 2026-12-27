@@ -64,10 +64,13 @@ _OPENED = re.compile(
 #: undone, so any other quote is a part of it, ``"monitor 15" LCD"``; a guard called by itself
 #: gets them as they are, ``\"id\"``.
 _NO_END = r"(?!\s{0,20}(?:[,:=}\]\n]|\Z))"
-#: What an object is made of: such a key, its own ``"id"`` with a value, a text, whose brackets are
-#: none, and a bracket. A text without an end goes on to the end of its line.
+#: What an object is made of: such a key, its own ``"id"`` or ``"name"`` with a value, a text,
+#: whose brackets are none, and a bracket. A text without an end goes on to the end of its line.
 _OF_AN_OBJECT = re.compile(
-    _OPENED.pattern + r"|(?<![\w.-])(?P<mark>\\?[\"'`]|)(?i:_?id)(?P=mark)" + _IS + r"(?:\\?\""
+    _OPENED.pattern
+    + r"|(?<![\w.-])(?P<mark>\\?[\"'`]|)(?P<own>(?i:_?id|name))(?P=mark)"
+    + _IS
+    + r"(?:\\?\""
     r"(?P<dq>[^\"\\\n]{1,200})\\?\"|'(?P<sq>[^'\n]{1,200})'|(?P<number>\d{4,34})(?![\w.-]))"
     rf"|\"(?:[^\"\n]|\"{_NO_END})*+\"?|(?<!\w)'(?:[^'\n]|'{_NO_END})*+'?"
     r"|(?P<bracket>[\[\]{}])"
@@ -191,15 +194,15 @@ def keyed(text: str) -> Iterator[Named]:
             yield _named(match, match["key"], groups)
 
 
-def ids_in_objects(text: str, is_an_owner: Callable[[str], bool]) -> Iterator[tuple[int, int]]:
-    """Yield the value of the ``id`` of each object, or list of objects, under the key of an owner.
+def in_objects(text: str, is_an_owner: Callable[[str], bool]) -> Iterator[Named]:
+    """Yield the ``id`` and the ``name`` of each object, or list of them, under the key of an owner.
 
     ``{"customer": {"id": 88120034}}`` numbers the customer. The ``id`` of an object inside that
-    one, of its address or its orders, numbers something else.
+    one, of its address or its orders, numbers something else, and so its ``name`` names.
 
     Args:
         text: the text to read.
-        is_an_owner: whether a key names somebody whose number an ``id`` is.
+        is_an_owner: whether a key names somebody whose an ``id`` and a ``name`` are.
     """
     read_to = 0
     for opened in _OPENED.finditer(text):
@@ -215,7 +218,7 @@ def ids_in_objects(text: str, is_an_owner: Callable[[str], bool]) -> Iterator[tu
             elif part["bracket"] is None:
                 group = next((name for name in ("dq", "sq", "number") if part[name]), None)
                 if group is not None and brackets[-1][1]:
-                    yield part.span(group)
+                    yield Named(part["own"], *part.span(group))
             elif part["bracket"] in "[{":
                 brackets.append((part["bracket"], owned))
                 owned = part["bracket"] == "[" and owned

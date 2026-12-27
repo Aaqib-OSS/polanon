@@ -39,16 +39,32 @@ _CUSTOMERS = frozenset(
     _words("""
     customer customers patient patients subscriber subscribers student students employee employees
     klient klientka klienci pacjent pacjentka pacjenci abonent abonentka abonenci pracownik
-    pracownica pracownicy
+    pracownica pracownicy kunde kundin kunden patientin patienten mitarbeiter mitarbeiterin
     """)
 )
 #: A piece of each of them, and the bracket an object opens with.
 _A_CUSTOMER = re.compile(
-    "customer|patient|subscriber|student|employee|klien|pacjen|abonen|pracowni"
+    "customer|patient|subscriber|student|employee|klien|pacjen|abonen|pracowni|kund|mitarbeit"
 )
 _OBJECT = re.compile(r"[\[{]")
 #: The name of the field such an "id" is read as.
 _ID_OF_A_CUSTOMER = "customer_id"
+#: The field a ``"name"`` inside such an object is read as, and the names of fields that say their
+#: value is somebody. "klient" holds a firm, a program and a number as often, and "name" by itself
+#: anything at all, so what stands there has to look like a first name with a surname.
+_NAME_OF_A_CUSTOMER = "customer"
+_SOMEBODY = re.compile(
+    r"^(?:osoba(?:kontaktowa|odpowiedzialna|upowazniona|zglaszajaca)?|person|uczen|uczennica"
+    r"|klient(?:ka)?|pacjent(?:ka)?|abonent(?:ka)?|pracowni(?:k|ca)|student(?:ka)?"
+    r"|customer|patient|subscriber|employee|kunde|kundin|patientin|mitarbeiter(?:in)?)$"
+)
+#: The same names of a contract, whose value is its number when the shape of it says so.
+_A_CONTRACT = re.compile(r"^(?:umowa|polisa)$")
+#: A card with fewer digits than one of a bank is a patient's, a member's or a reader's.
+_A_CARD = re.compile(
+    r"^(?:nr|numer)karty(?:pacjent(?:a|ki)|klient(?:a|ki)|czlonka|uczestnika|stalegoklienta"
+    r"|bibliotecznej|lojalnosciowej)?$"
+)
 #: Polish names of such a number, after which one of four digits counts as well.
 _SAYS_NUMBER_IN_POLISH = re.compile(r"(?:nr|numer)[a-z]")
 
@@ -115,6 +131,8 @@ _KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
         ),
     ),
     ("LOCATION", re.compile(r"miejsceurodzenia|placeofbirth|birthplace")),
+    ("PERSON", _SOMEBODY),
+    ("CONTRACT_NUMBER", _A_CONTRACT),
 )
 #: All of them at once: a cell of a table is a value far more often than the name of a field.
 _ANY_KIND = re.compile("|".join(pattern.pattern for _, pattern in _KINDS))
@@ -166,6 +184,21 @@ def kind_of(name: str) -> str | None:
     return None
 
 
+def names_somebody(name: str) -> bool:
+    """Whether a field is somebody, "osoba" or "klient", rather than their surname."""
+    return _SOMEBODY.search("".join(key_words(name))) is not None
+
+
+def needs_a_telling_number(name: str) -> bool:
+    """Whether a field says whose or what its value is, "klient" or "umowa", but not a number."""
+    return names_somebody(name) or _A_CONTRACT.search("".join(key_words(name))) is not None
+
+
+def names_a_card(name: str) -> bool:
+    """Whether a field holds the number of a card that may be no bank's: "Nr karty"."""
+    return _A_CARD.search("".join(key_words(name))) is not None
+
+
 def names_a_customer(key: str) -> bool:
     """Whether an object under this key is a customer, a patient, an employee, or a list of them."""
     words = key_words(key) if len(key) <= _LONGEST_NAME else []
@@ -174,7 +207,10 @@ def names_a_customer(key: str) -> bool:
 
 def field_in(key: str, *, of_a_customer: bool) -> str:
     """The name to read a field of an object by: the "id" of a customer is a "customer_id"."""
-    return _ID_OF_A_CUSTOMER if of_a_customer and key_words(key) == ["id"] else key
+    words = key_words(key) if of_a_customer else []
+    if words == ["id"]:
+        return _ID_OF_A_CUSTOMER
+    return _NAME_OF_A_CUSTOMER if words == ["name"] else key
 
 
 def may_count_rows(name: str) -> bool:
@@ -209,6 +245,7 @@ _ANY_NAME = re.compile(
     r"|insured|claim|contract|policy|agreement|lease|loan|kunden|mitglied|versicherten"
     r"|personal|vertrag|policen|nino|insurance|\bni[ _]?number|kennzeichen|immatric|kenteken"
     r"|regist|wieczyst|kw|jazdy|driv|legitymac|pwz|wykonywania|szkody|roszczenia|klienci|abonenci|pacjenci|pracownic"
+    r"|osob|person|ucze[nń]|uczennic|kunde|kundin|mitarbeit"
 )
 
 
@@ -218,16 +255,16 @@ def fields(text: str) -> Iterator[tuple[str, _tables.Named]]:
     words = distinct_words(text)
     if _ANY_NAME.search(words) is None:
         return
-    numbered: Iterable[tuple[int, int]] = ()
+    owned: Iterable[_tables.Named] = ()
     if _A_CUSTOMER.search(words) is not None and _OBJECT.search(text) is not None:
-        numbered = _tables.ids_in_objects(text, names_a_customer)
+        owned = _tables.in_objects(text, names_a_customer)
     # A table repeats its headings in every row, and a town or a department in many. What was asked
     # is remembered for this text alone, so no cell of it stays in memory.
     is_a_field = lru_cache(maxsize=None)(names_a_field)
     held_under = lru_cache(maxsize=None)(kind_of)
     for named in (
         *_tables.keyed(text),
-        *(_tables.Named(_ID_OF_A_CUSTOMER, *place) for place in numbered),
+        *(one._replace(name=field_in(one.name, of_a_customer=True)) for one in owned),
         *_tables.in_sql(text),
         *_tables.in_cells(text, is_a_field),
         *(one for one, _ in _markup.named(text, is_a_field, side_by_side=True)),
@@ -267,6 +304,20 @@ def is_a_name(value: str) -> bool:
     return bool(words) and words[0] not in _NOT_A_SURNAME and not names_a_field(value)
 
 
+def full_names(text: str) -> Iterator[tuple[int, int]]:
+    """Yield what may be a first name with a surname in a field for somebody: ``osoba``, ``klient``.
+
+    One word there is as often a role or a program, so it takes two or three. Whether they are words
+    of a name is for the name guard to tell.
+    """
+    for kind, named in fields(text):
+        if kind == "PERSON" and names_somebody(named.name):
+            start, end = _tables.undressed(text, named.start, named.end)
+            value = text[start:end].replace("''", "'")
+            if " " in value and is_a_surname(value):
+                yield start, end
+
+
 #: "Nazwisko: Żółw", "nazwisko klienta to Żółw", "Imię i nazwisko: Szczepan Żółw", "Surname: Lis".
 _SURNAME_FIELD = re.compile(
     r"(?<![\w.])(?i:nazwisko|surname|last[ \t]+name|family[ \t]+name|nachname)"
@@ -285,7 +336,7 @@ _REST_OF_LINE = re.compile(r"[ \t]*(?=[\r\n]|\Z)")
 def surnames(text: str) -> Iterator[tuple[int, int]]:
     """Yield every surname that stands in a field for one, in data or in a form."""
     for kind, named in fields(text):
-        if kind != "PERSON":
+        if kind != "PERSON" or names_somebody(named.name):
             continue
         value = text[named.start : named.end]
         if is_a_surname(value.replace("''", "'")):  # an apostrophe in SQL

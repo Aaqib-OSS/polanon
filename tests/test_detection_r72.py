@@ -148,8 +148,8 @@ def test_a360_a_tuple_and_an_object_a_function_makes_are_read_as_the_customers_t
 def test_a360_an_object_without_a_key_inside_the_customers_is_nobodys(text, found):
     from polanon.guards import _fields, _tables
 
-    places = _tables.ids_in_objects(text, _fields.names_a_customer)
-    assert [text[start:end] for start, end in places] == found
+    places = _tables.in_objects(text, _fields.names_a_customer)
+    assert [text[start:end] for _, start, end in places] == found
 
 
 @pytest.mark.parametrize(
@@ -177,7 +177,7 @@ def test_a360_objects_are_read_in_linear_time(unit):
         best = float("inf")
         for _ in range(3):
             start = time.perf_counter()
-            list(_tables.ids_in_objects(text, _fields.names_a_customer))
+            list(_tables.in_objects(text, _fields.names_a_customer))
             best = min(best, time.perf_counter() - start)
         return best
 

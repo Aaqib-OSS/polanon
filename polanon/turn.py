@@ -24,8 +24,11 @@ from polanon.guards._fields import (
     field_in,
     kind_of,
     may_count_rows,
+    names_a_card,
     names_a_customer,
     names_a_street,
+    names_somebody,
+    needs_a_telling_number,
 )
 from polanon.guards.denylist import DenylistGuard
 from polanon.guards.recognizers_pl import is_valid_pesel, pesel_with_its_zeros
@@ -757,6 +760,13 @@ _FIELD_LABELS = {
     "CUSTOMER_NUMBER": _Label('"nr_klienta": ', quoted=True, digits=range(5, 19)),
     "CONTRACT_NUMBER": _Label('"nr_umowy": ', quoted=True, digits=range(5, 19)),
 }
+#: And for one that says who or what its value is and not that it is a name or a number.
+_OTHER_LABELS = {
+    "PERSON": _Label('"osoba": ', quoted=True),
+    "CUSTOMER_NUMBER": _Label('"klient": ', quoted=True, digits=range(7, 19)),
+    "CONTRACT_NUMBER": _Label('"umowa": ', quoted=True, digits=range(7, 19)),
+    "CREDIT_CARD": _Label('"nr_karty": ', quoted=True, digits=range(5, 20)),
+}
 #: The same for a key that may hold the number of a row as well, ``"customer_id": 42``.
 _ROW_LABELS = {
     "CUSTOMER_NUMBER": _Label('"customer_id": ', quoted=True, digits=range(5, 19)),
@@ -782,6 +792,12 @@ def _label_of(key: Any) -> _Label | None:
     field = kind_of(key)
     if field == "ADDRESS":
         return _STREET if names_a_street(key) else _ADDRESS
+    if field == "PERSON" and names_somebody(key):
+        return _OTHER_LABELS["CUSTOMER_NUMBER" if names_a_customer(key) else field]
+    if field == "CREDIT_CARD" and names_a_card(key):
+        return _OTHER_LABELS[field]
+    if field == "CONTRACT_NUMBER" and needs_a_telling_number(key):
+        return _OTHER_LABELS[field]
     if field in _ROW_LABELS and may_count_rows(key):
         return _ROW_LABELS[field]
     if field in _FIELD_LABELS:

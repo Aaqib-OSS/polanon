@@ -2308,6 +2308,10 @@ def _values_of_fields(text: str) -> Iterator[tuple[str, int, int]]:
     """
     for kind, (name, start, end) in _fields.fields(text):
         value = text[start:end]
+        if kind == "PERSON" and _fields.names_a_customer(name):
+            kind = "CUSTOMER_NUMBER"  # {"klient": "88140-519"}
+        elif kind == "CREDIT_CARD" and _fields.names_a_card(name) and _is_no_banks_card(value):
+            kind = "CUSTOMER_NUMBER"
         if kind == "ADDRESS":
             street = _fields.names_a_street(name)
             match = (
@@ -2320,6 +2324,8 @@ def _values_of_fields(text: str) -> Iterator[tuple[str, int, int]]:
             group = 1
         if match is None or not _may_fill_a_field(kind, match[group], value):
             continue
+        if _fields.needs_a_telling_number(name) and not _claims_and_papers.tells_enough(match[1]):
+            continue
         if (
             kind in ("CUSTOMER_NUMBER", "CONTRACT_NUMBER")
             and _fields.may_count_rows(name)
@@ -2327,6 +2333,11 @@ def _values_of_fields(text: str) -> Iterator[tuple[str, int, int]]:
         ):
             continue
         yield kind, start + match.start(group), start + match.end(group)
+
+
+def _is_no_banks_card(value: str) -> bool:
+    """Whether the number of a card is too short for a bank's, and too long for its last digits."""
+    return 5 <= sum(map(str.isdigit, value)) < 12
 
 
 def _may_fill_a_field(kind: str, found: str, value: str) -> bool:

@@ -34,6 +34,7 @@ from polanon.guards import (
     _tables,
 )
 from polanon.guards._first_look import distinct_words
+from polanon.guards._software_english import SOFTWARE_WORDS
 from polanon.guards.base import Guard, check_detect, not_found_yet
 from polanon.types import Span
 
@@ -1459,7 +1460,10 @@ class PersonNameGuard(Guard):
             index = taken = last + 1
         in_fields = [
             Span(start, end, "PERSON", NAME_SCORE, self.name)
-            for start, end in _fields.surnames(text)
+            for start, end in (
+                *_fields.surnames(text),
+                *(place for place in _fields.full_names(text) if _names_somebody(text, *place)),
+            )
         ]
         spans += not_found_yet(in_fields, spans)
         if any(_fills_a_cell(text, word) for word in words if word.key in NAME_FORMS):
@@ -1894,6 +1898,53 @@ def _fills_a_cell(text: str, word: _Word) -> bool:
     return (
         _CELL_AFTER.match(text, word.end) is not None
         or _CELL_BEFORE.search(text, max(0, word.start - 8), word.start) is not None
+    )
+
+
+#: Words, folded, that a field for a person holds where nobody's name does: "Do ustalenia", "Not
+#: assigned", "Night Shift", "Microsoft Outlook". The words of the other lists are not repeated.
+_NEVER_SOMEBODY = frozenset(
+    _words(
+        """
+        do nie bez brak inny inna kazdy kazda dowolny dowolna pierwszy pierwsza drugi druga trzeci
+        trzecia prawna prywatny prywatna publiczna podstawowa czlonek rodzic opiekun
+        any another be contact default first for full guest hired my new no not nobody other part
+        second somebody third to unassigned walk your
+        applicable assigned entity holdings legal night shift specified time
+        kein keine nicht neue neuer unbekannt unbekannte unbekannter
+        adobe amazon android apple chrome edge explorer facebook firefox gmail google huawei iphone
+        linux messenger microsoft mozilla opera outlook postman safari samsung slack thunderbird
+        whatsapp windows
+        """
+    )
+)
+#: Endings of :data:`_NO_SURNAME_ENDING` that foreign surnames have: "Keating", "Harrow".
+_FOREIGN_ENDING = re.compile(r"(?:ing|ow|burg)$")
+
+
+def _names_somebody(text: str, start: int, end: int) -> bool:
+    """Whether two or three words in a field for a person are a name, not a firm or a remark.
+
+    "Klient Indywidualny", "Dział Sprzedaży", "Google Chrome": one word that is no part of a name
+    settles it, unless a first name opens the value.
+    """
+    words = _WORD.findall(text[start:end])
+    return any(map(_is_a_first_name, words)) or not any(map(_is_nobodys, words))
+
+
+def _is_nobodys(word: str) -> bool:
+    """Whether a word of such a value is no part of a name, by the lists or by its ending."""
+    key = fold(word)
+    return (
+        key in _NEVER_SOMEBODY
+        or key in SOFTWARE_WORDS
+        or key in _BESIDE_A_FIRST_NAME
+        or key in _ROLES
+        or key in _NOT_NAMES
+        or key in _NOT_SURNAMES
+        or is_common_adjective(word)
+        or _fields.names_somebody(word)
+        or (_NO_SURNAME_ENDING.search(key) is not None and not _FOREIGN_ENDING.search(key))
     )
 
 

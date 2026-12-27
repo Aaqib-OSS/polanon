@@ -1,4 +1,4 @@
-"""Round R88: numbers without "nr" (A417)."""
+"""Round R88: numbers without "nr" (A417) and names under a field that says "somebody" (A418)."""
 
 from __future__ import annotations
 
@@ -7,9 +7,10 @@ import time
 
 import pytest
 
-from polanon import Anonymizer, MaskedTurn, default_guards
+from polanon import Anonymizer, MaskedTurn, default_guards, leaked_tokens
 
 RULES_ONLY = Anonymizer(default_guards(with_ner=False))
+NAME = "Sędzimir Ogórkowicz"
 
 
 def masked(text: str) -> str:
@@ -33,10 +34,39 @@ def masked(text: str) -> str:
         ("Do polisy na życie TZ/0044918/B dopisano", "TZ/0044918/B", "<NR_UMOWY_1>"),
         ("umowę najmu (NAJ/2022/0319)", "NAJ/2022/0319", "<NR_UMOWY_1>"),
         ("umowę najmu (nr NAJ/2022/0319)", "NAJ/2022/0319", "<NR_UMOWY_1>"),
+        ("Badanie;Nr karty\nTSH;440718", "440718", "<NR_KLIENTA_1>"),
+        ("nr karty pacjenta;badanie\n551208;TSH", "551208", "<NR_KLIENTA_1>"),
+        ("polisa;kwota\n7712-4418;15", "7712-4418", "<NR_UMOWY_1>"),
     ],
 )
 def test_a417_a_number_without_nr_is_masked_whole(text, number, token):
     assert masked(text) == text.replace(number, token)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"kunde": {"id": "KD-118834"}}',
+        '{"kunden": [{"id": 20933718}]}',
+        '{"mitarbeiter": {"id": "MA-60318"}}',
+        '{"klient": 88120034}',
+        '{"klient": "88140-519"}',
+        '{"pacjent": "PAC-60477"}',
+        '{"polisa": "TZ/0055123/C"}',
+        '{"umowa": 88120034}',
+        '{"nr_karty": "440718"}',
+        '{"nr_karty": 440718}',
+        '{"nrKartyPacjenta": 440718}',
+    ],
+)
+def test_a417_and_under_its_field_in_a_text_and_in_a_turn(text):
+    data = json.loads(text)
+    turn = MaskedTurn(RULES_ONLY)
+    out = turn.mask_data(data)
+    for written in (masked(text), json.dumps(out)):
+        assert "<NR_" in written
+        assert not any(map(str.isdigit, written.replace("_1>", "")))
+    assert leaked_tokens(out, turn.mapping) == []
 
 
 NO_NUMBERS = [
@@ -78,6 +108,96 @@ def test_a417_dates_versions_amounts_and_rows_stay_readable(text):
     if text.startswith("{"):
         data = json.loads(text)
         assert MaskedTurn(RULES_ONLY).mask_data(data) == data
+
+
+SOMEBODY = [
+    "osoba", "Osoba kontaktowa", "Pracownik", "pracownica", "klient", "Klientka", "pacjent",
+    "abonent", "uczeń", "student", "person", "customer", "employee", "patient", "kunde",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("field", SOMEBODY)
+def test_a418_a_name_no_list_knows_is_masked_under_a_field_for_somebody(field):
+    for separator in ";", "\t", "|", ",":
+        table = f"{field}{separator}kwota\n{NAME}{separator}15"
+        assert masked(table) == table.replace(NAME, "<OSOBA_1>")
+    text = json.dumps({field: NAME}, ensure_ascii=False)
+    assert masked(text) == text.replace(NAME, "<OSOBA_1>")
+    assert MaskedTurn(RULES_ONLY).mask_data({field: NAME}) == {field: "<OSOBA_1>"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"customer": {"name": "Sędzimir Ogórkowicz", "id": 88120034}}',
+        '{"klienci": [{"name": "Sędzimir Ogórkowicz"}]}',
+        '{"kunde": {"tier": "gold", "name": "Sędzimir Ogórkowicz"}}',
+    ],
+)
+def test_a418_and_as_the_name_of_a_customers_own_object(text):
+    assert NAME not in masked(text)
+    out = MaskedTurn(RULES_ONLY).mask_data(json.loads(text))
+    assert NAME not in json.dumps(out, ensure_ascii=False)
+
+
+def test_a418_a_title_and_an_apostrophe_are_read_over():
+    assert masked('{"osoba": "dr Sędzimir Ogórkowicz"}') == '{"osoba": "dr <OSOBA_1>"}'
+    assert masked("osoba;kwota\nCorwin O'Harrow;15") == "osoba;kwota\n<OSOBA_1>;15"
+    assert masked('{"osoba": "Ogórkowicz Anna"}') == '{"osoba": "<OSOBA_1>"}'
+    # A first name says more than the town after it.
+    assert masked('{"osoba": "Kalina Radom"}') == '{"osoba": "<OSOBA_1>"}'
+
+
+NOBODY = [
+    ("osoba", "Osoba Fizyczna"),
+    ("osoba", "Ogórkowicz"),  # one word is as often a role
+    ("osoba", "Do Ustalenia"),
+    ("osoba", "Razem"),
+    ("osoba_typ", NAME),
+    ("pracownik", "Dział Sprzedaży"),
+    ("pracownik", "Kierownik Zmiany"),
+    ("pracownik", "Dyrektor Marketing"),
+    ("klient", "Klient Indywidualny"),
+    ("klient", "Google Chrome"),
+    ("klient", "Backup Desktop"),
+    ("pracownik", "Pacjent Dorosły"),
+    ("klient", "Aplikacja Mobilna"),
+    ("klient", "Urząd Miasta"),
+    ("klient", "Poczta Polska"),
+    ("employee", "Not Assigned"),
+    ("person", "Third Person"),
+    ("name", "Migracja Bazy"),
+    ("name", "Lampa Stojąca"),
+    ("name", "get_weather"),
+    ("name", "raport.pdf"),
+]
+
+
+@pytest.mark.parametrize(("field", "value"), NOBODY)
+def test_a418_a_remark_a_program_and_a_file_stay_readable(field, value):
+    text = json.dumps({field: value}, ensure_ascii=False)
+    assert masked(text) == text
+    assert MaskedTurn(RULES_ONLY).mask_data({field: value}) == {field: value}
+
+
+def test_a418_the_name_of_what_a_customer_owns_or_of_a_tool_is_nobodys():
+    for text in (
+        '{"customer": {"plan": {"name": "Fiber Zimowy"}}}',
+        '{"customer": {"orders": [{"name": "Lampa Stojąca"}]}}',
+        '{"function": {"name": "Migracja Bazy"}}',
+    ):
+        assert masked(text) == text
+
+
+def test_every_field_passes_the_first_look():
+    """A word the first look does not know would leave the field unread."""
+    from polanon.guards import _fields
+    from polanon.guards._first_look import distinct_words
+
+    for name in (*SOMEBODY, "uczennica", "kundin", "mitarbeiterin", "polisa", "umowa", "nr karty"):
+        assert _fields.kind_of(name) is not None, name
+        for written in (name, name.upper()):
+            assert _fields._ANY_NAME.search(distinct_words(written)) is not None, written
 
 
 @pytest.mark.parametrize(
