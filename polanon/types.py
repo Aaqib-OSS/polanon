@@ -14,6 +14,7 @@ from enum import StrEnum
 from operator import attrgetter
 from pathlib import Path
 from types import MappingProxyType
+from typing import Any
 
 #: What a token looks like, near enough to tell a mapping the wrong way round from a right one. The
 #: exact pattern is in polanon.policy, which this module does not import.
@@ -80,6 +81,21 @@ class NerModelUnavailableError(MaskingUnavailableError, ModuleNotFoundError):
 
     Still a ModuleNotFoundError, which is what ``default_guards`` raised for it before, so code that
     catches that keeps working.
+    """
+
+
+class JudgeNotRunError(RuntimeError, ValueError):
+    """A call that cannot wait for a stage-2 judge was made with an Anonymizer that has one.
+
+    ``anonymize_sync`` raised a RuntimeError for it, and turns, files and search indexes a
+    ValueError. It is both, so code that catches either keeps working, for every call.
+    """
+
+
+class SingleStringError(TypeError, ValueError):
+    """A single string was given for a list of them, and would have been read letter by letter.
+
+    ``enabled`` raised a ValueError for it, and every other list a TypeError. It is both.
     """
 
 
@@ -220,6 +236,37 @@ def check_anonymizer(anonymizer: object, taker: str) -> None:
         )
 
 
+def check_no_judge(judge: Any, taker: str) -> None:
+    """Raise JudgeNotRunError for a judge where nothing can await its review."""
+    if judge is not None:
+        raise JudgeNotRunError(
+            f"{taker} masks without an event loop, so it cannot run the stage-2 judge "
+            f"{judge.name!r}: use an Anonymizer without a judge"
+        )
+
+
+def check_items(name: str, items: object, *, one: str, attribute: str) -> list[Any]:
+    """Return `items` as a list, or raise TypeError unless they are objects with `attribute`.
+
+    What comes back is read from then on: a generator is empty once it has been checked.
+
+    Args:
+        name: the parameter, as the message calls it.
+        items: what the caller passed.
+        one: what each of them is, "Document".
+        attribute: what tells one from anything else.
+    """
+    if hasattr(items, attribute) and not isinstance(items, type):
+        raise TypeError(f"{name} is a list of {one}, not a single one: pass [{one}(...)]")
+    if isinstance(items, str | bytes | Mapping) or not isinstance(items, Iterable):
+        raise TypeError(f"{name} is a list of {one}, not {type(items).__name__}")
+    listed = list(items)
+    for item in listed:
+        if not hasattr(item, attribute) or isinstance(item, type):
+            raise TypeError(f"{name} is a list of {one}, not of {type(item).__name__}")
+    return listed
+
+
 def check_mapping(mapping: object, *, required: bool = False) -> None:
     """Raise TypeError for anything but a mapping of text tokens and text values.
 
@@ -297,7 +344,7 @@ def check_texts(name: str, texts: object, *, one: str) -> list[str]:
     if texts is None:
         raise TypeError(f"{name} takes a list of {one}s, not None: leave it out for none")
     if isinstance(texts, str):
-        raise TypeError(f"{name} takes a list of {one}s, not a single string: pass [{one}]")
+        raise SingleStringError(f"{name} takes a list of {one}s, not a single string: pass [{one}]")
     if isinstance(texts, bytes | bytearray | memoryview) or not isinstance(texts, Iterable):
         raise TypeError(f"{name} takes a list of {one}s, not {type(texts).__name__}")
     listed = list(texts)

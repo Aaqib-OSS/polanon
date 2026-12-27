@@ -6,6 +6,7 @@ It flags configured phrases and can be told to fail, which exercises the fallbac
 from collections.abc import Mapping
 
 from polanon.judge.base import Judge, JudgeError, JudgeFinding
+from polanon.types import check_flag
 
 
 class MockJudge(Judge):
@@ -21,6 +22,7 @@ class MockJudge(Judge):
                 "phrases is a dict of a phrase and its type, such as {'notariusz': 'OTHER'}, not "
                 f"{type(given).__name__}"
             )
+        check_flag("fail", fail)
         self.phrases = phrases or {}
         self.fail = fail
 

@@ -39,6 +39,7 @@ from polanon.types import (
     check_flag,
     check_function,
     check_mapping,
+    check_no_judge,
     check_text,
     check_texts,
     failure_of,
@@ -211,11 +212,7 @@ class MaskedTurn:
         listed = check_texts("known", known, one="value")
         check_flag("plain_input", plain_input)
         check_mapping(mapping)
-        if anonymizer.judge is not None:
-            raise ValueError(
-                "a MaskedTurn masks without an event loop, so it cannot run the stage-2 judge "
-                f"{anonymizer.judge.name!r}: use an Anonymizer without a judge"
-            )
+        check_no_judge(anonymizer.judge, "a MaskedTurn")
         given: object = unknown_blocks
         if given not in ("raise", "drop", "keep"):
             here = _GATEWAYS_WORDS.get(str(given))

@@ -18,7 +18,7 @@ import decimal
 import numbers
 import re
 from collections.abc import Callable, Iterator, Mapping
-from pathlib import PurePath
+from pathlib import Path, PurePath
 from typing import Any, NamedTuple
 
 try:
@@ -52,11 +52,19 @@ from polanon import (
 from polanon.guards.base import Guard
 from polanon.guards.recognizers_pl import is_valid_pesel, pesel_with_its_zeros
 from polanon.guards.secrets import key_words, says_about_a_value
-from polanon.index import _index
+from polanon.index import _index, check_store
 from polanon.leaks import digits_of
 from polanon.policy import TOKEN_PATTERN, Mode, check_mode
+from polanon.pseudonyms import check_scope_and_digits
 from polanon.turn import _Label, _label_in, _only_holds, _with_known_values
-from polanon.types import Span, check_texts
+from polanon.types import (
+    Span,
+    check_flag,
+    check_function,
+    check_items,
+    check_mapping,
+    check_texts,
+)
 
 #: The environment variable the key is read from unless a component is given another Secret.
 KEY_VARIABLE = "POLANON_KEY"
@@ -121,11 +129,43 @@ class _Masker:
         scope: str = "",
         digits: int = 12,
         with_ner: bool = False,
-        spacy_model: str = "pl_core_news_md",
+        spacy_model: str | Path = "pl_core_news_md",
         mode: Mode = "normal",
         ml_filter: bool = True,
     ) -> None:
+        """Take the settings; the key is read and the language model loaded by :meth:`warm_up`.
+
+        Args:
+            store: the application's store of what tokens hide, kept apart from the documents.
+            key: a Haystack Secret with the key in hexadecimal; the ``POLANON_KEY`` variable when
+                omitted.
+            scope: a name that keeps the tokens of one index apart from another's.
+            digits: digits in a token's number, from 6 to 24; see :class:`~polanon.Pseudonyms`.
+            with_ner: add the spaCy guard, which :func:`~polanon.default_guards` has by default
+                and these components do not.
+            spacy_model: the spaCy model it loads, a name or a directory.
+            mode: "normal" or "paranoid", how much of what the model reads as a name is masked.
+            ml_filter: let the ML filter drop more of it in the normal mode.
+
+        Raises:
+            TypeError: for a setting of a wrong type, such as a key given as text, or a switch
+                that is None.
+            ValueError: for digits outside 6 to 24 and an unknown mode.
+        """
         check_mode(mode)
+        check_store(store, "get", "add")
+        if not hasattr(key, "resolve_value") or isinstance(key, type):
+            raise TypeError(
+                f"key is a Secret, not {type(key).__name__}: put the key into the variable "
+                f'{KEY_VARIABLE} and leave `key` out, or pass Secret.from_env_var("...")'
+            )
+        check_scope_and_digits(scope, digits)
+        check_flag("with_ner", with_ner)
+        if with_ner and not isinstance(spacy_model, str | Path):
+            raise TypeError(
+                "spacy_model is the name of a model's package or its directory, a str or a Path, "
+                f"not {type(spacy_model).__name__}"
+            )
         if not isinstance(ml_filter, bool):
             raise TypeError(f"ml_filter is True or False, not {type(ml_filter).__name__}")
         self.store = store
@@ -133,7 +173,8 @@ class _Masker:
         self.scope = scope
         self.digits = digits
         self.with_ner = with_ner
-        self.spacy_model = spacy_model
+        # As text, which is what a saved pipeline can hold.
+        self.spacy_model = str(spacy_model) if isinstance(spacy_model, Path) else spacy_model
         self.mode: Mode = mode
         self.ml_filter = ml_filter
         self._anonymizer: Anonymizer | None = None
@@ -227,9 +268,11 @@ class PolanonDocumentMasker(_Masker):
             ``documents``: the masked documents, in the same order.
 
         Raises:
+            TypeError: for anything but a list of documents.
             ValueError: for a document with a blob or an embedding.
             MaskingUnavailableError: when masking fails; none of the documents may be written.
         """
+        documents = check_items("documents", documents, one="Document", attribute="blob")
         for position, document in enumerate(documents):
             _check_maskable(document, position)
         anonymizer = self._masking(known)
@@ -285,7 +328,12 @@ class PolanonStreamRestorer:
         Args:
             store: the store the documents were indexed into.
             on_text: called with every piece ready to show, such as ``print`` with ``end=""``.
+
+        Raises:
+            TypeError: for a store that is none, and an `on_text` that is no function.
         """
+        check_store(store, "get")
+        check_function("on_text", on_text, "print")
         self._lookup = _LazyMapping(store)
         self._restorer = StreamRestorer(self._lookup)
         # Tokens arrive after this is built, so the restorer cannot size what it holds back by them.
@@ -294,6 +342,7 @@ class PolanonStreamRestorer:
 
     def remember(self, mapping: Mapping[str, str]) -> None:
         """Learn what the tokens of the question stand for."""
+        check_mapping(mapping, required=True)
         self._lookup.known.update(mapping)
 
     def __copy__(self) -> "PolanonStreamRestorer":
@@ -314,6 +363,11 @@ class PolanonStreamRestorer:
 
     def __call__(self, chunk: StreamingChunk) -> None:
         """Restore a chunk and show it; the last chunk of a reply also shows what was held back."""
+        if not hasattr(chunk, "finish_reason"):
+            raise TypeError(
+                f"the callback takes a StreamingChunk, not {type(chunk).__name__}: pass a text to "
+                "feed()"
+            )
         shown = self.feed(chunk.content or "")
         if chunk.finish_reason is not None:
             shown += self.flush()
@@ -387,8 +441,11 @@ class PolanonQueryMasker(_Masker):
             ``query``, masked, and ``mapping``, what its tokens stand for.
 
         Raises:
+            TypeError: for a question that is not a str, and a `stream` that restores nothing.
             MaskingUnavailableError: when masking fails; nothing of the question may be sent.
         """
+        if stream is not None and not hasattr(stream, "remember"):
+            raise TypeError(f"stream is a PolanonStreamRestorer, not {type(stream).__name__}")
         result = self._masking(known).mask_query(query, self.store, mapping)
         if stream is not None:
             stream.remember(result.mapping)
@@ -410,6 +467,7 @@ class PolanonRestorer:
         Args:
             store: the application's store of what tokens hide.
         """
+        check_store(store, "get")
         self.store = store
 
     @component.output_types(replies=list[ChatMessage], documents=list[Document])
@@ -428,7 +486,16 @@ class PolanonRestorer:
 
         Returns:
             ``replies`` and ``documents``, with the original values in place of the tokens.
+
+        Raises:
+            TypeError: for replies that are no list of ChatMessage, such as texts, documents that
+                are no list of Document, and a whole result in place of its mapping.
         """
+        check_mapping(mapping)
+        if replies:
+            replies = check_items("replies", replies, one="ChatMessage", attribute="is_from")
+        if documents:
+            documents = check_items("documents", documents, one="Document", attribute="blob")
         replies, documents = replies or [], documents or []
         texts = [text for reply in replies for text in _message_texts(reply)]
         for document in documents:

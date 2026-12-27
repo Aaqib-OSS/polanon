@@ -10,7 +10,7 @@ import difflib
 import inspect
 import re
 from collections.abc import Iterable
-from typing import cast
+from typing import SupportsFloat, SupportsIndex, cast
 
 from polanon._json import encodable
 from polanon._quotes import without_quotes
@@ -18,7 +18,7 @@ from polanon._view import View
 from polanon.guards._first_look import shared_reading
 from polanon.guards.base import Guard
 from polanon.policy import ENTITY_TYPES, LABEL_TO_ENTITY
-from polanon.types import Span, raised_in
+from polanon.types import SingleStringError, Span, raised_in
 
 #: What a custom entity type may be called. It becomes the label inside its tokens, and
 #: TOKEN_PATTERN only recognises uppercase letters and underscores there: a type spelled any other
@@ -107,6 +107,13 @@ def _usable(span: Span, guard: Guard, length: int) -> bool:
             f"guard {guard.name!r} returned a list with {type(span).__name__} in it: detect() "
             "returns Span(start, end, entity_type, score, source) objects"
         )
+    if type(span.start) is not int or type(span.end) is not int or type(span.score) is not float:
+        _check_numbers(span, guard)
+    if not isinstance(span.entity_type, str):
+        raise TypeError(
+            f"guard {guard.name!r} returned a span whose entity_type is of type "
+            f"{type(span.entity_type).__name__}: a type is a str, such as 'PERSON'"
+        )
     if not 0 <= span.start <= span.end <= length:
         raise ValueError(
             f"guard {guard.name!r} returned the span {span.start}..{span.end}, "
@@ -117,6 +124,21 @@ def _usable(span: Span, guard: Guard, length: int) -> bool:
     if problem is not None:
         raise ValueError(f"guard {guard.name!r} returned the entity type {problem}")
     return span.start < span.end
+
+
+def _check_numbers(span: Span, guard: Guard) -> None:
+    """Refuse places and a score that are no numbers; numpy's own are taken as Python's are."""
+    for name, value, kind in (
+        ("start", span.start, SupportsIndex),
+        ("end", span.end, SupportsIndex),
+        ("score", span.score, SupportsFloat),
+    ):
+        if not isinstance(value, kind):
+            what = "a number up to 1.0" if name == "score" else "an int, a place in the text"
+            raise TypeError(
+                f"guard {guard.name!r} returned a span whose {name} is of type "
+                f"{type(value).__name__}: it is {what}"
+            )
 
 
 def custom_type_problem(entity_type: str) -> str | None:
@@ -171,7 +193,7 @@ def entity_types(enabled: object, declared: frozenset[str]) -> set[str]:
         ValueError: for a single string, and for a type nothing would find.
     """
     if isinstance(enabled, str):
-        raise ValueError(
+        raise SingleStringError(
             "enabled takes a set of entity types, not a single string: pass {'PESEL'}, or read "
             "a comma-separated list with polanon.policy.enabled_entities"
         )

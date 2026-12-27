@@ -30,7 +30,7 @@ class OllamaJudge(Judge):
         client: httpx.AsyncClient | None = None,
     ) -> None:
         """Configure the endpoint; pass `client` to inject a transport in tests."""
-        check_settings(base_url=base_url, model=model)
+        check_settings(base_url=base_url, model=model, timeout=timeout, client=client)
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout = timeout

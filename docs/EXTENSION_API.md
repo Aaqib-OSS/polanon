@@ -506,7 +506,7 @@ Umowę podpisał Jan Kowalski.
   subclass. The package has a `py.typed`, so mypy and pyright read these types.
 - `Anonymizer()` has the guards of `default_guards()`. A guard of your own needs the list:
   `Anonymizer([ProjectGuard(), *default_guards()])`.
-- The tests compare the signatures of these modules, but for the Haystack components, with those of
+- The tests compare the signatures of these modules, and of the Haystack components, with those of
   0.5.2, so a call written for it is taken still.
 
 ### What a mistake raises
@@ -527,12 +527,19 @@ Umowę podpisał Jan Kowalski.
 | a dict or a class in place of a mapping store | `TypeError` from `index_chunks`, `mask_query` and `stored_mapping` |
 | a whole result in place of `result.mapping` | `TypeError` that says so, from every call that takes a mapping |
 | a mapping the wrong way round, `{"Jan Kowalski": "<OSOBA_1>"}`, or with tokens without their brackets | a `UserWarning`, on the line that passed it: it restores nothing |
+| an Anonymizer with a judge in a call that cannot wait for one: `anonymize_sync`, a turn, files, a search index | one error that is both a `RuntimeError` and a `ValueError` |
+| a single string in place of a list: `enabled`, `denylist`, `known`, an `Allowlist` | one error that is both a `TypeError` and a `ValueError` |
+| a span whose `start`, `end`, `score` or `entity_type` is of a wrong type | `TypeError` naming the guard and the field |
 | None, a text or a function for a switch: `with_ner`, `arbiter`, `ml_filter`, `plain_input`, `lookup`, `as_held`, `originals` | `TypeError` naming the switch: None counted as off, and the text "false" as on |
 | an object that is not JSON-like in `mask_data` or `leaked_tokens` | `TypeError`, unless `default=` turns it into one |
 | a type no guard has, or an unknown `institutions`, in `sweep` | `ValueError`: nothing would be looked for, and the answer would look clean |
 | the label `"OSOBA"` in place of the type `"PERSON"` in `Pseudonyms.token` | `ValueError` naming the type |
 | a mapping store in place of its record in `Pseudonyms(collisions=...)` | `TypeError` that says to pass `store.collisions` |
-| None in place of a judge's `base_url`, `api_key` or `model` | `TypeError` when the judge is built |
+| None in place of a judge's `base_url`, `api_key` or `model`, a `timeout` given as text, a `client` that is none | `TypeError` when the judge is built |
+| an empty `api_key` or `model`, a `base_url` without `http://`, a `timeout` that is not above zero | `ValueError` when the judge is built: it would fail every time, and the default lets the text go on |
+| a wrong setting of a Haystack component: `with_ner=None`, a key as text, a dict in place of a store | `TypeError` when the component is built |
+| an empty text for `out_dir` of `mask_files` | `ValueError`: it was the current directory |
+| a negative number in `token_for`, or a type that cannot label a token there or in `Pseudonyms.token` | `ValueError`: nothing would read that token back |
 | the gateway's word for a turn, `unknown_blocks="pass"`, or a turn's for the gateway, `GatewayConfig(unsupported="keep")` | `ValueError` with the word used there |
 | any other argument of a wrong type | `TypeError` naming the argument; none quotes a value |
 

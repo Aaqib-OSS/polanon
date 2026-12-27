@@ -29,7 +29,7 @@ from collections.abc import Callable
 
 from polanon.guards import _foreign_addresses, _streets_without_a_number
 from polanon.guards._first_look import lowered
-from polanon.guards.base import Guard
+from polanon.guards.base import Guard, check_detect
 from polanon.types import Span
 
 #: A test of one match: a validator of the value, or a look at the text around it.
@@ -840,6 +840,7 @@ class InternationalGuard(Guard):
 
     def detect(self, text: str, enabled: set[str]) -> list[Span]:
         """Return spans for every enabled rule whose match also passes its check."""
+        check_detect(text, enabled)
         spans: list[Span] = []
         towns: set[tuple[int, int]] = set()
         lowercase = lowered(text)

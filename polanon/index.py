@@ -34,9 +34,11 @@ from polanon.stream_restore import restoring_key, tokens_written
 from polanon.types import (
     AnonymizationResult,
     MaskingUnavailableError,
+    SingleStringError,
     Span,
     check_flag,
     check_mapping,
+    check_no_judge,
     check_text,
     failure_of,
 )
@@ -105,11 +107,27 @@ class InMemoryMappingStore:
 
     def get(self, tokens: Collection[str]) -> dict[str, StoredValue]:
         """Return what the store holds for each of `tokens` it has."""
+        given: object = tokens
+        if isinstance(given, str):  # read letter by letter, it was never found
+            raise SingleStringError("get takes a list of tokens, not a single string: pass [token]")
+        if not isinstance(given, Iterable):
+            raise TypeError(f"get takes a list of tokens, not {type(given).__name__}")
         with self._lock:
             return {token: self._entries[token] for token in tokens if token in self._entries}
 
     def add(self, entries: Mapping[str, StoredValue]) -> dict[str, StoredValue]:
         """Store each entry whose token is not held yet; return what is held for the others."""
+        given: object = entries
+        if not isinstance(given, Mapping):
+            raise TypeError(
+                "add takes a dict of a token and its StoredValue, not " + type(given).__name__
+            )
+        for entry in given.values():
+            if not hasattr(entry, "fingerprint"):
+                raise TypeError(
+                    "add takes a StoredValue(value, fingerprint) for each token, not "
+                    f"{type(entry).__name__}"
+                )
         held: dict[str, StoredValue] = {}
         with self._lock:
             for token, entry in entries.items():
@@ -169,7 +187,7 @@ def stored_mapping(store: MappingStore, *texts: str) -> dict[str, str]:
     Add the mapping of the question on the left, so a value only the question named restores too:
     ``question.mapping | stored_mapping(store, question.anonymized, *passages)``.
     """
-    _check_store(store, "get")
+    check_store(store, "get")
     return {token: entry.value for token, entry in _get(store, tokens_in(*texts)).items()}
 
 
@@ -230,7 +248,7 @@ def _index(
     Those are the fields of a document, not cut from its text; they come after the passages.
     """
     pseudonyms = _pseudonyms(anonymizer, "index_chunks")
-    _check_store(store, "get", "add")
+    check_store(store, "get", "add")
     document = _laid_out(anonymizer, texts, apart)
     texts = [*texts, *apart]
     joined = [document.text]
@@ -274,7 +292,7 @@ def mask_query(
     pseudonyms = _pseudonyms(anonymizer, "mask_query")
     if not isinstance(text, str):
         raise TypeError(f"mask_query takes a str, not {type(text).__name__}")
-    _check_store(store, "get")
+    check_store(store, "get")
     check_mapping(mapping)
     check_flag("lookup", lookup)
     for _ in range(_ATTEMPTS):
@@ -296,7 +314,7 @@ def mask_query(
 _TOO_MANY = "the store kept reporting collisions; check that every process uses the same key"
 
 
-def _check_store(store: object, *methods: str) -> None:
+def check_store(store: object, *methods: str) -> None:
     """Raise TypeError for what cannot be a store at all, which read as a store that is down."""
     if isinstance(store, type):
         raise TypeError(f"the store is an instance: pass {store.__name__}(), not the class")
@@ -346,11 +364,7 @@ def _chunks(chunks: str | Sequence[str]) -> list[str]:
 
 
 def _no_judge(anonymizer: Anonymizer, method: str) -> None:
-    if anonymizer.judge is not None:
-        raise ValueError(
-            f"{method} masks without an event loop, so it cannot run the stage-2 judge "
-            f"{anonymizer.judge.name!r}: use an Anonymizer without a judge"
-        )
+    check_no_judge(anonymizer.judge, method)
 
 
 def _pseudonyms(anonymizer: Anonymizer, method: str) -> Pseudonyms:

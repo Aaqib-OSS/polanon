@@ -90,13 +90,34 @@ LABEL_TO_ENTITY: dict[str, str] = {label: entity for entity, label in ENTITY_TYP
 
 
 def token_for(entity_type: str, n: int) -> str:
-    """Return the nth token for an entity type, e.g. ``token_for("PERSON", 1) == "<OSOBA_1>"``."""
-    if not isinstance(entity_type, str) or not isinstance(n, int):
+    """Return the nth token for an entity type, e.g. ``token_for("PERSON", 1) == "<OSOBA_1>"``.
+
+    Raises:
+        TypeError: for a type that is not a str, or a number that is not an int.
+        ValueError: for a number below zero, or a type that cannot label a token, such as "person":
+            nothing would read ``<OSOBA_-1>`` or ``<person_1>`` back as a token.
+    """
+    if not isinstance(entity_type, str) or not isinstance(n, int) or isinstance(n, bool):
         raise TypeError(
             "token_for takes an entity type and a number, such as token_for('PERSON', 1), not "
             f"{type(entity_type).__name__} and {type(n).__name__}"
         )
-    return f"<{ENTITY_TYPES.get(entity_type, entity_type)}_{n}>"
+    if n < 0:
+        raise ValueError(f"a token's number is zero or more, not {n}")
+    label = ENTITY_TYPES.get(entity_type)
+    if label is None:
+        check_label(entity_type)
+        label = entity_type
+    return f"<{label}_{n}>"
+
+
+def check_label(entity_type: str) -> None:
+    """Raise ValueError for a type that cannot label a token, so that no one would read it back."""
+    if entity_type not in ENTITY_TYPES and re.fullmatch("[A-Z_]+", entity_type) is None:
+        raise ValueError(
+            "the entity type is written in capital letters and underscores, such as 'PERSON' or "
+            "'KOD_PROJEKTU'; what was given is not, and may be the value itself"
+        )
 
 
 def entity_type_for_token(token: str) -> str:

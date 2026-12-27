@@ -29,7 +29,7 @@ from typing import cast
 
 from polanon._view import as_read
 from polanon.guards.names_pl import decline_feminine, decline_masculine, fold
-from polanon.types import Span, check_text
+from polanon.types import Span, check_items, check_text
 
 #: Entity types an allowlist may remove. Identifiers are absent on purpose.
 NAME_TYPES = frozenset({"PERSON", "ORG", "LOCATION", "OTHER"})
@@ -411,6 +411,11 @@ class Allowlist:
 
     def exempts(self, entity_type: str, fragment: str, source: str = "") -> bool:
         """Return whether a detection of `fragment` as `entity_type` should be left unmasked."""
+        if not isinstance(entity_type, str) or not isinstance(source, str):
+            raise TypeError(
+                "exempts takes an entity type, a fragment and a guard's name, each a str, not "
+                f"{type(entity_type).__name__} and {type(source).__name__}"
+            )
         if entity_type not in NAME_TYPES or source in PROTECTED_SOURCES:
             return False
         if entity_type == "PERSON" and source in _PERSON_EVIDENCE_SOURCES:
@@ -421,6 +426,8 @@ class Allowlist:
         """Return the spans that remain once the detections of allowed names are removed."""
         if not self._phrases:
             return spans
+        check_text(text)
+        spans = check_items("spans", spans, one="Span", attribute="entity_type")
         return [
             span
             for span in spans

@@ -28,7 +28,7 @@ from collections.abc import Iterable, Iterator
 from functools import lru_cache
 
 from polanon._view import as_read
-from polanon.guards.base import Guard
+from polanon.guards.base import Guard, check_detect
 from polanon.guards.company_pl import _FOREIGN_FORMS, _SUFFIX_FORMS
 from polanon.types import Span, check_texts
 
@@ -136,6 +136,7 @@ class DenylistGuard(Guard):
 
     def detect(self, text: str, enabled: set[str]) -> list[Span]:
         """Return one span per denylisted term found in `text`, overlapping terms joined."""
+        check_detect(text, enabled)
         if "ORG" not in enabled or not self._patterns:
             return []
         folded = _fold(text)

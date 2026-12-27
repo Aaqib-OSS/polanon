@@ -120,6 +120,23 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - An empty `--file` is named, "umowa.txt holds no text", where the advice was to use `--file`. A
   `--port` that is none is refused before the gateway starts, where 99999 ended in a traceback.
 
+- **A setting that masked less, or nothing, is refused where it is given.** These are deliberate
+  breaks with calls 0.5.2 took. The Haystack components refuse a `with_ner` that is None, which
+  masked with the rules alone, and check the store, the key, `scope` and `digits` when they are
+  built, not at the first document. `RemoteJudge` and `OllamaJudge` refuse an empty `model` or
+  `api_key`, a `base_url` without `http://`, a `timeout` that is no number above zero and a `client`
+  that is none: such a judge failed every time, and by default the text went on with stage 1 alone.
+  `GatewayConfig` refuses NaN, which was no limit at all, a `timeout` of zero and an unknown
+  language of `instructions`. `mask_files` refuses an empty `out_dir`, which put the copies into the
+  current directory; write `"."` for it. `token_for` and `Pseudonyms.token` refuse a number below
+  zero and a type that cannot label a token, which nothing read back. `default_guards(with_ner=False)`
+  checks `ml_filter` too, and `MockJudge` its `fail`.
+- **One mistake is one error.** A judge in a call that cannot wait for it was a `RuntimeError` from
+  `anonymize_sync` and a `ValueError` elsewhere, and a single string for a list a `ValueError` for
+  `enabled` and a `TypeError` elsewhere. Each is now both, so code that catches either keeps working.
+- The guards called on their own, spans of wrong types, `InMemoryMappingStore`, `Allowlist` and the
+  Haystack components name a wrong argument, where an `AttributeError` came from inside.
+
 ### Left as it was, on purpose
 
 - The numbers of invoices and orders go out readable: they number a company's papers, and a model
@@ -148,7 +165,8 @@ Both old names work as before and raise a `DeprecationWarning`.
   `Allowlist` works as before.
 - `Anonymizer.mask_file` and `Anonymizer.mask_files`, the functions of `polanon.docs` as methods.
 - `leaked_tokens(payload, mapping, default=...)`, as in `mask_data`.
-- `spacy_model` takes a `Path` as `fastpdn_dir` does, and `masked_name` a `str`.
+- `spacy_model` takes a `Path` as `fastpdn_dir` does, in the Haystack components too, and
+  `masked_name` a `str`.
 - `Mode`, `Institutions` and `UnknownBlocks` are exported from `polanon`, for type hints; a strict type
   checker refused the import.
 - The tests compare the public API with that of 0.5.2, call by call.

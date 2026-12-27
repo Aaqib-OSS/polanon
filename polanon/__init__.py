@@ -76,6 +76,7 @@ from polanon.turn import MaskedTurn, UnknownBlocks, token_instructions
 from polanon.types import (
     AnonymizationResult,
     JudgeFallback,
+    JudgeNotRunError,
     MaskingUnavailableError,
     NerModelUnavailableError,
     Span,
@@ -241,6 +242,7 @@ def default_guards(
     check_mode(mode)
     check_flag("with_ner", with_ner)
     check_flag("arbiter", arbiter)
+    check_flag("ml_filter", ml_filter)
     guards: list[Guard] = [
         RegexGuard(),
         SecretsGuard(),
@@ -508,7 +510,7 @@ class Anonymizer:
         check_text(text)
         check_mapping(mapping)
         if self.judge is not None:
-            raise RuntimeError(
+            raise JudgeNotRunError(
                 f"anonymize_sync() cannot run the stage-2 judge {self.judge.name!r}, because "
                 "judges are asynchronous: use 'await anonymizer.anonymize(...)', or an Anonymizer "
                 "without a judge."

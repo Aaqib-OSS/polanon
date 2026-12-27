@@ -13,7 +13,7 @@ from functools import lru_cache
 
 from polanon.guards import _markup, _tables
 from polanon.guards._first_look import Needed, distinct_words, lowered, may_hold
-from polanon.guards.base import Guard, not_found_yet
+from polanon.guards.base import Guard, check_detect, not_found_yet
 from polanon.types import Span
 
 #: The header of a private key in any armor: PEM ("RSA", "EC", "ENCRYPTED", "OPENSSH", none) and
@@ -612,6 +612,7 @@ class SecretsGuard(Guard):
 
     def detect(self, text: str, enabled: set[str]) -> list[Span]:
         """Return spans covering credential-like substrings."""
+        check_detect(text, enabled)
         if "SECRET" not in enabled:
             return []
         # A key block taken up to its last base64 line ends in a newline; the span stops before

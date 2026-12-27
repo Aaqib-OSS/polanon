@@ -69,7 +69,7 @@ from polanon.gateway.payloads import (
 )
 from polanon.gateway.workers import Build, Kind, MaskingPool, masked_request, new_turn
 from polanon.stream_restore import restored, tokens_written
-from polanon.types import check_anonymizer, check_flag
+from polanon.types import check_anonymizer, check_flag, check_function
 
 logger = logging.getLogger("polanon.gateway")
 
@@ -268,8 +268,13 @@ class GatewayConfig:
         if isinstance(self.workers, bool) or not isinstance(self.workers, int) or self.workers < 1:
             raise ValueError(f"workers is 1 or more, not {self.workers!r}")
         self._check_types()
-        if self.max_calls < 1 or self.max_body < 1 or self.request_timeout <= 0:
+        # Asked so, NaN is refused as well: nothing is larger than it, so it was no limit at all.
+        if not (self.max_calls >= 1 and self.max_body >= 1 and self.request_timeout > 0):
             raise ValueError("max_calls, max_body and request_timeout are more than zero")
+        if self.timeout is not None and not self.timeout > 0:
+            raise ValueError("timeout is more than zero seconds, or None for no limit")
+        if self.instructions:
+            token_instructions(self.instructions)
         if self.upstream is not None:
             provider_address(self.upstream)
         origins: object = self.cors_origins
@@ -326,9 +331,14 @@ def cors_origin(value: str) -> str:
         The origin in lower case, without the slash.
 
     Raises:
+        TypeError: for an origin that is not a str.
         ValueError: for ``*`` and ``null``, which would let any web page use the gateway, and for
             anything that is not an origin, such as an address with a path.
     """
+    if not isinstance(value, str):
+        raise TypeError(
+            f"a CORS origin is a str, such as 'app://obsidian.md', not {type(value).__name__}"
+        )
     origin = value.strip().rstrip("/").lower()
     if origin in ("*", "null"):
         raise ValueError(
@@ -345,6 +355,10 @@ def cors_origin(value: str) -> str:
 
 def _passed_header(name: str) -> str:
     """The name of a header the operator passes on, in lower case, if it may be passed on."""
+    if not isinstance(name, str):
+        raise TypeError(
+            f"a header to pass on is a str, such as 'Helicone-Auth', not {type(name).__name__}"
+        )
     header = name.strip().lower()
     if not re.fullmatch(_HEADER_NAME, header):
         raise ValueError(f"{name!r} is not the name of a header, such as Helicone-Auth")
@@ -364,10 +378,13 @@ def provider_address(
     The address alone may be shown: a password or a key may stand in the other two.
 
     Raises:
+        TypeError: for an address that is not a str.
         ValueError: for what is no address of an API. A password with ``/``, ``#``, ``?`` or ``@``
             in it as they are ends the host early, and the rest of it would be a port, a path or
             part of another host's name, so the message never quotes the address.
     """
+    if not isinstance(upstream, str):
+        raise TypeError(f"upstream is a str, not {type(upstream).__name__}")
     try:
         url = httpx.URL(upstream)
     except httpx.InvalidURL:
@@ -459,7 +476,8 @@ class Gateway:
                 :class:`~polanon.Pseudonyms` cannot be pickled, so the key never travels.
 
         Raises:
-            TypeError: for guards in place of an Anonymizer, or an address in place of a config.
+            TypeError: for guards in place of an Anonymizer, an address in place of a config, a
+                transport that carries nothing, and a `build` that is no function.
             ValueError: for more than one worker without `build`.
         """
         check_anonymizer(anonymizer, "Gateway")
@@ -468,6 +486,11 @@ class Gateway:
                 f"config is a GatewayConfig, not {type(config).__name__}: pass "
                 "GatewayConfig(upstream=...)"
             )
+        if transport is not None and not hasattr(transport, "handle_async_request"):
+            raise TypeError(
+                f"transport is an httpx.AsyncBaseTransport, not {type(transport).__name__}"
+            )
+        check_function("build", build, "one that returns an Anonymizer")
         self._anonymizer = anonymizer
         self._reads_names = any(guard.name in _LANGUAGE_MODELS for guard in anonymizer.guards)
         self._config = config

@@ -807,7 +807,9 @@ potoku.
 
 **Detektory.** Oba maskowniki używają samych reguł, chyba że dostaną `with_ner=True`; wtedy
 `spacy_model`, `mode` i `ml_filter` działają tak jak w `default_guards`:
-`PolanonDocumentMasker(store=mappings, with_ner=True, mode="paranoid")`.
+`PolanonDocumentMasker(store=mappings, with_ner=True, mode="paranoid")`. Złe ustawienie, jak
+`with_ner` równe None albo klucz podany jako tekst, jest odrzucane przy budowie komponentu, a nie
+przy pierwszym dokumencie.
 
 **Zapisywanie potoku.** Klucz to `Secret` Haystacka, a zapisany potok zawiera tylko nazwę jego
 zmiennej. Magazyn mapowań zapisuje się przez własne `to_dict`, które powinno mówić, dokąd się łączy,
@@ -1596,6 +1598,11 @@ async def main(text: str) -> None:
 
 asyncio.run(main("..."))
 ```
+
+`RemoteJudge` i `OllamaJudge` odrzucają już przy budowie ustawienie, z którym żadna ocena się nie
+uda: pusty model lub klucz, adres bez `http://`, limit czasu, który nie jest większy od zera. Bez
+`judge_fallback="block"` taki sędzia zawodził za każdym razem, a każdy tekst szedł dalej po samym
+etapie 1.
 
 Potrzebne są `pip install "polanon[ner,judge]"`, model spaCy i `llama-server` z llama.cpp, który
 przy pierwszym uruchomieniu pobiera model (973 MB). Nie pomijaj `--no-jinja`: z szablonami Jinja

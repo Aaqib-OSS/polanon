@@ -31,7 +31,7 @@ from itertools import pairwise
 from typing import NoReturn
 
 from polanon._canonical import canonical
-from polanon.policy import ENTITY_TYPES, LABEL_TO_ENTITY
+from polanon.policy import ENTITY_TYPES, LABEL_TO_ENTITY, check_label
 
 #: The rules a token is computed by. Tokens computed under another scheme do not match these.
 SCHEME = "polanon-pseudonyms/1"
@@ -114,12 +114,7 @@ class Pseudonyms:
                 UserWarning,
                 stacklevel=2,
             )
-        if not isinstance(scope, str):
-            raise TypeError(f"scope is a str, not {type(scope).__name__}")
-        if isinstance(digits, bool) or not isinstance(digits, int):
-            raise TypeError(f"digits is an int, not {type(digits).__name__}")
-        if not _MIN_DIGITS <= digits <= _MAX_DIGITS:
-            raise ValueError(f"digits is from {_MIN_DIGITS} to {_MAX_DIGITS}, not {digits}")
+        check_scope_and_digits(scope, digits)
         if collisions is not None and (
             isinstance(collisions, type)
             or not (hasattr(collisions, "get") and hasattr(collisions, "setdefault"))
@@ -178,7 +173,8 @@ class Pseudonyms:
 
         Raises:
             TypeError: for a value or a type that is not a str.
-            ValueError: for the label of a built-in type, or its name in other letters.
+            ValueError: for the label of a built-in type, its name in other letters, and a type
+                that cannot label a token.
             PseudonymCollisionError: when the value collides at every length.
         """
         if isinstance(entity_type, str) and entity_type not in ENTITY_TYPES:
@@ -186,6 +182,7 @@ class Pseudonyms:
             meant = LABEL_TO_ENTITY.get(meant, meant)
             if meant in ENTITY_TYPES:
                 raise ValueError(f"the entity type is {meant!r}, not {entity_type!r}")
+            check_label(entity_type)
         return self.allocate(value, entity_type, lambda token: None)
 
     def fingerprint(self, value: str, entity_type: str) -> str:
@@ -205,6 +202,8 @@ class Pseudonyms:
             taken: returns the fingerprint of the value that holds a token where the caller
                 knows of one, such as in the mapping of the current conversation, or None.
         """
+        if not callable(taken):
+            raise TypeError(f"taken is a function of a token, not {type(taken).__name__}")
         message = self._message(value, entity_type)
         owner_of_value = self._digest(message, 0).hex()
         label = ENTITY_TYPES.get(entity_type, entity_type)
@@ -228,6 +227,11 @@ class Pseudonyms:
         A token already recorded keeps its first owner, so two processes that meet the same
         collision agree on it.
         """
+        if not isinstance(token, str) or not isinstance(owner, str):
+            raise TypeError(
+                "a collision is recorded as a token and a fingerprint, both str, not "
+                f"{type(token).__name__} and {type(owner).__name__}"
+            )
         return self._collisions.setdefault(token, owner)
 
     def _message(self, value: str, entity_type: str) -> bytes:
@@ -256,6 +260,16 @@ class Pseudonyms:
             "Pseudonyms is not pickled or copied, so its key cannot leak that way: "
             "build one from the key in each process"
         )
+
+
+def check_scope_and_digits(scope: object, digits: object) -> None:
+    """Refuse a scope that is not a str, and digits that are no int from 6 to 24."""
+    if not isinstance(scope, str):
+        raise TypeError(f"scope is a str, not {type(scope).__name__}")
+    if isinstance(digits, bool) or not isinstance(digits, int):
+        raise TypeError(f"digits is an int, not {type(digits).__name__}")
+    if not _MIN_DIGITS <= digits <= _MAX_DIGITS:
+        raise ValueError(f"digits is from {_MIN_DIGITS} to {_MAX_DIGITS}, not {digits}")
 
 
 def _key_bytes(key: object) -> bytes:

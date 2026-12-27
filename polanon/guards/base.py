@@ -5,9 +5,10 @@ A guard is a deterministic, local detector that returns spans in original text c
 
 from abc import ABC, abstractmethod
 from bisect import bisect_right
+from collections.abc import Container
 from itertools import accumulate
 
-from polanon.types import Span
+from polanon.types import Span, check_text
 
 
 class Guard(ABC):
@@ -22,6 +23,18 @@ class Guard(ABC):
     @abstractmethod
     def detect(self, text: str, enabled: set[str]) -> list[Span]:
         """Return spans for entity types in `enabled` only. Must be side-effect free and fast."""
+
+
+def check_detect(text: object, enabled: object) -> None:
+    """Raise TypeError for what a guard called on its own cannot read, naming the argument.
+
+    A single string for `enabled` is refused too: "PESEL" in it is True, and so is "ORG" in "FORGE".
+    """
+    if not isinstance(text, str):
+        check_text(text)
+    if isinstance(enabled, str | bytes) or not isinstance(enabled, Container):
+        given = "a single string" if isinstance(enabled, str) else type(enabled).__name__
+        raise TypeError(f"enabled is a set of entity types, such as {{'PESEL'}}, not {given}")
 
 
 def not_found_yet(spans: list[Span], known: list[Span]) -> list[Span]:

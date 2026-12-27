@@ -786,7 +786,9 @@ never end up in a saved pipeline.
 
 **The detectors.** Both maskers use the rules alone unless given `with_ner=True`, and then
 `spacy_model`, `mode` and `ml_filter` work as they do in `default_guards`:
-`PolanonDocumentMasker(store=mappings, with_ner=True, mode="paranoid")`.
+`PolanonDocumentMasker(store=mappings, with_ner=True, mode="paranoid")`. A wrong setting, such as a
+`with_ner` that is None or a key given as text, is refused when the component is built, not at the
+first document.
 
 **Saving a pipeline.** The key is a Haystack `Secret`, and a saved pipeline holds the name of its
 variable only. A mapping store is saved through its own `to_dict`, which should say where it
@@ -1555,6 +1557,10 @@ async def main(text: str) -> None:
 
 asyncio.run(main("..."))
 ```
+
+`RemoteJudge` and `OllamaJudge` refuse, when they are built, a setting no review could work with: an
+empty model or key, an address without `http://`, a timeout that is not above zero. Without
+`judge_fallback="block"` such a judge failed every time, and every text went on with stage 1 alone.
 
 It needs `pip install "polanon[ner,judge]"`, the spaCy model and llama.cpp's `llama-server`, which
 downloads the model, 973 MB, on its first start. Keep `--no-jinja`: with llama.cpp's Jinja

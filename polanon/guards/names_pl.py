@@ -34,7 +34,7 @@ from polanon.guards import (
     _tables,
 )
 from polanon.guards._first_look import distinct_words
-from polanon.guards.base import Guard, not_found_yet
+from polanon.guards.base import Guard, check_detect, not_found_yet
 from polanon.types import Span
 
 #: A grammatical reading of a word: gender (``m`` or ``f``) and case.
@@ -1414,6 +1414,7 @@ class PersonNameGuard(Guard):
 
     def detect(self, text: str, enabled: set[str]) -> list[Span]:
         """Return one span per person: first names with their surname, or an addressed surname."""
+        check_detect(text, enabled)
         if "PERSON" not in enabled:
             return []
         # A login written from a name is one person: the dot used to end the first name, and the

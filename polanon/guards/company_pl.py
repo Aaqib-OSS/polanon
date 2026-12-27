@@ -27,7 +27,7 @@ import re
 from collections.abc import Iterator
 from functools import lru_cache
 
-from polanon.guards.base import Guard
+from polanon.guards.base import Guard, check_detect
 from polanon.types import Span
 
 _UPPER = "A-ZĄĆĘŁŃÓŚŹŻ"
@@ -276,6 +276,7 @@ class CompanyGuard(Guard):
 
     def detect(self, text: str, enabled: set[str]) -> list[Span]:
         """Return one span per company name, covering the name and its legal form."""
+        check_detect(text, enabled)
         if "ORG" not in enabled:
             return []
         patterns = [_PREFIX_RE]

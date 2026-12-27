@@ -45,6 +45,7 @@ from polanon.types import (
     as_path,
     check_anonymizer,
     check_mapping,
+    check_no_judge,
     noted,
 )
 
@@ -187,6 +188,8 @@ def _mask_case(
         raise TypeError(f"mask_files takes a list of files, not {type(given).__name__}")
     sources = [as_path("each of the files", path) for path in paths]
     directory = as_path("out_dir", out_dir)
+    if out_dir == "":  # a setting that was not there put the copies where the program ran
+        raise ValueError("out_dir is empty: name a directory, '.' for the current one")
     targets = [directory / masked_name(source, text_format) for source in sources]
     # Files are named after people, so these messages count them instead.
     seen: dict[str, int] = {}
@@ -264,11 +267,7 @@ def _plan(source: Path, target: Path, anonymizer: Anonymizer) -> _Masker:
     kind = source.suffix.lower()
     if kind not in MASKABLE_SUFFIXES:
         raise UnsupportedFileError(UNSUPPORTED)
-    if anonymizer.judge is not None:
-        raise ValueError(
-            "mask_file masks without an event loop, so it cannot run the stage-2 judge "
-            f"{anonymizer.judge.name!r}: use an Anonymizer without a judge"
-        )
+    check_no_judge(anonymizer.judge, "mask_file")
     written = target.suffix.lower()
     if target.is_dir():
         raise ValueError(

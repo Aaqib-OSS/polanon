@@ -19,7 +19,7 @@ from polanon.guards import (
     _plates,
 )
 from polanon.guards._first_look import Needed, distinct_words, lowered, may_hold
-from polanon.guards.base import Guard, not_found_yet
+from polanon.guards.base import Guard, check_detect, not_found_yet
 from polanon.types import Span
 
 
@@ -2215,6 +2215,7 @@ class RegexGuard(Guard):
 
     def detect(self, text: str, enabled: set[str]) -> list[Span]:
         """Return spans for every enabled identifier pattern that also passes its validator."""
+        check_detect(text, enabled)
         # First, so that a contract's nine digits are its number and not a phone, which is as long.
         spans = [
             Span(start, end, entity_type, 1.0, self.name)
