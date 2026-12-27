@@ -150,8 +150,16 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - **Some words that name nobody are masked with the new rules:** "Nombre: Producto Nuevo" as a person,
   and "umowa (RODO/2016/679)" as a contract.
 
+- `NerGuard` and `ArbiterGuard` refuse a `cache_texts` that is no number, a `spacy_model` or
+  `fastpdn_dir` of a wrong type and `threads` that are no int when they are built. They failed on the
+  first text. Every number is taken as before.
+
 ### Left as it was, on purpose
 
+- `institutions="masked"` hides a court's or an office's name where the language model or a guard
+  finds one. With the rules alone it leaves the name and its town as written, a town the default
+  would mask too; the documentation says so now. Masking them would part the questions from an index
+  masked before.
 - The numbers of invoices and orders go out readable: they number a company's papers, and a model
   asked about an invoice needs them.
 - A mapping the wrong way round, `{"Jan Kowalski": "<OSOBA_1>"}`, gets a warning and no error, and a
@@ -176,6 +184,15 @@ Both old names work as before and raise a `DeprecationWarning`.
   as this file and the README wrote it.
 - `Anonymizer(allowlist=["Zorza"])` and `sweep` take a plain list of names, as `denylist` does; an
   `Allowlist` works as before.
+- **The Haystack maskers take `enabled`, `allowlist`, `institutions`, `arbiter`, `fastpdn_dir` and
+  `cache_texts`,** as `Anonymizer` and `default_guards` do, and a saved pipeline holds them. Left out,
+  they mask as before, and a pipeline 0.5.2 saved loads as before; one saved now does not load in
+  0.5.2.
+- `default_guards(cache_texts=0)` remembers no text. The list of guards had to be written by hand for
+  it, without the check that the model is there.
+- `MaskedChunks.restore(answer)`, as on the result of one text, and `replacement_report` takes
+  `MaskedChunks`, counting in every passage. A turn given to it, or a whole result given to
+  `save_mapping`, is told to pass its `.mapping`.
 - `Anonymizer.mask_file` and `Anonymizer.mask_files`, the functions of `polanon.docs` as methods.
 - `leaked_tokens(payload, mapping, default=...)`, as in `mask_data`.
 - `spacy_model` takes a `Path` as `fastpdn_dir` does, in the Haystack components too, and

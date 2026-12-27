@@ -32,8 +32,9 @@ from dataclasses import asdict, dataclass, field
 
 from polanon._matching import held_type
 from polanon._private_file import write_private
+from polanon.index import MaskedChunks
 from polanon.stream_restore import RESTORED_TOKEN_PATTERN, restoring_key
-from polanon.types import AnonymizationResult, as_path, check_flag, check_text
+from polanon.types import AnonymizationResult, as_path, check_flag, check_text, mapping_hint
 
 #: A token as restoring reads one in a text, with a case or a surname's word after it.
 _TOKEN_RE = re.compile(RESTORED_TOKEN_PATTERN)
@@ -141,7 +142,8 @@ class ReplacementReport:
 
 
 def replacement_report(
-    result_or_mapping: AnonymizationResult | Mapping[str, str], masked_text: str | None = None
+    result_or_mapping: AnonymizationResult | MaskedChunks | Mapping[str, str],
+    masked_text: str | None = None,
 ) -> ReplacementReport:
     """List what the masking replaced: each token, its type, the original and its occurrences.
 
@@ -159,11 +161,12 @@ def replacement_report(
     The report holds the originals: keep it as safely as the mapping.
 
     Args:
-        result_or_mapping: what :meth:`Anonymizer.anonymize_sync` returned, or a mapping of
-            token -> original value, such as ``turn.mapping`` or one :func:`load_mapping` read.
-        masked_text: the text to count the tokens in. A result's own masked text by default;
-            without it, for a mapping, nothing is counted and every count is None. A model's
-            answer counts the tokens the model wrote.
+        result_or_mapping: what :meth:`Anonymizer.anonymize_sync` or
+            :meth:`Anonymizer.mask_chunks` returned, or a mapping of token -> original value,
+            such as ``turn.mapping`` or one :func:`load_mapping` read.
+        masked_text: the text to count the tokens in. A result's own masked text, or all
+            the passages of masked chunks, by default; without it, for a mapping, nothing is counted
+            and every count is None. A model's answer counts the tokens the model wrote.
 
     Raises:
         TypeError: for anything but a result or a mapping of text tokens and text values.
@@ -172,12 +175,16 @@ def replacement_report(
         mapping: Mapping[str, str] = result_or_mapping.mapping
         if masked_text is None:
             masked_text = result_or_mapping.anonymized
+    elif isinstance(result_or_mapping, MaskedChunks):
+        mapping = result_or_mapping.mapping
+        if masked_text is None:
+            masked_text = "\n".join(result_or_mapping.texts)  # no token holds a line break
     elif isinstance(result_or_mapping, Mapping):
         mapping = result_or_mapping
     else:
         raise TypeError(
             "replacement_report takes an AnonymizationResult or a mapping, "
-            f"not {type(result_or_mapping).__name__}"
+            f"not {type(result_or_mapping).__name__}{mapping_hint(result_or_mapping)}"
         )
     if masked_text is not None:
         check_text(masked_text)

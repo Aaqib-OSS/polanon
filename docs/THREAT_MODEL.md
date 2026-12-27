@@ -129,7 +129,7 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   off. Freed memory is not overwritten, so a dump may hold pieces of it for a while.
 - **How long masking takes.** A text a guard has read before is masked about twice as fast. In a
   service of your own whose users share one `Anonymizer`, the time tells one user whether another
-  sent a text they can guess word for word. Pass `cache_texts=0` to `NerGuard` there. The gateway
+  sent a text they can guess word for word. Pass `default_guards(cache_texts=0)` there. The gateway
   keeps its clients apart itself, as far as "The gateway" below says.
 - **Names and places are found partly by rule, partly statistically.** A surname on its own in
   lowercase ("napisz do kowalskiego") or in a text where the full name never appears, a rare or
@@ -209,8 +209,9 @@ tokens reach the provider, and puts the originals back into the answer, also whi
 - **The names of courts and offices.** They go out as written, departments included, and a
   department of a small court or an office of a few clerks narrows down who handled a case. The
   town in such a name stays masked unless `institutions="readable_with_town"`, since a court
-  sits where its parties live; `institutions="masked"` masks the names as any organisation. With
-  the town readable, a place the text or the conversation masks elsewhere stays masked in such a
+  sits where its parties live; `institutions="masked"` masks the names as any organisation, where the
+  language model or a guard of yours finds one: **with the rules alone it hides neither the names nor
+  their towns**, not even a town masked in an address beside them. With the town readable, a place the text or the conversation masks elsewhere stays masked in such a
   name in whichever case either writes it, as far as the rules decline Polish towns: a town named
   only in such names goes out, and so does one known by fewer words than the name writes
   ("Gorzów" for "Gorzowie Wielkopolskim") or written in a form the rules do not give, such as the

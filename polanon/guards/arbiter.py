@@ -35,7 +35,7 @@ from bisect import bisect_left
 from collections import OrderedDict
 from itertools import accumulate, pairwise
 from pathlib import Path
-from typing import Any
+from typing import Any, SupportsIndex
 
 from polanon._canonical import _is_title
 from polanon._remembered import text_digest
@@ -51,7 +51,7 @@ from polanon.guards._span_features import (
     span_vector,
 )
 from polanon.guards.base import Guard
-from polanon.types import ADDED_SCORE, ADDED_SOURCE, Span
+from polanon.types import ADDED_SCORE, ADDED_SOURCE, Span, as_path, check_cache_texts
 
 #: The spaCy model the arbiter and its ML filter were fitted with: the only one it reads with.
 SPACY_MODEL = "pl_core_news_md"
@@ -281,8 +281,17 @@ class ArbiterGuard(Guard):
                 every text every time. See :class:`~polanon.guards.ner.NerGuard`.
             threads: how many threads onnxruntime may use for one text; its default otherwise.
             fastpdn: an object with FastPDN's ``entities(text)``, in place of the exported model.
+
+        Raises:
+            TypeError: for a `fastpdn_dir` that is no path, a `cache_texts` that is no number and
+                `threads` that are no int.
         """
-        self.fastpdn_dir = Path(fastpdn_dir) if fastpdn_dir is not None else DEFAULT_DIRECTORY
+        check_cache_texts(cache_texts)
+        if threads is not None and not isinstance(threads, SupportsIndex):
+            raise TypeError(f"threads is an int, or None, not {type(threads).__name__}")
+        self.fastpdn_dir = (
+            as_path("fastpdn_dir", fastpdn_dir) if fastpdn_dir is not None else DEFAULT_DIRECTORY
+        )
         self.cache_texts = cache_texts
         self.threads = threads
         self._fastpdn = fastpdn

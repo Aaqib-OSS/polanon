@@ -821,15 +821,21 @@ i nie wysyłaj do modelu. `PolanonStreamRestorer` przywraca odpowiedź w strumie
 podajesz w czasie uruchomienia, `{"mask": {"known": clients}}`, więc nigdy nie trafiają do zapisanego
 potoku.
 
-**Detektory.** Oba maskowniki używają samych reguł, chyba że dostaną `with_ner=True`; wtedy
-`spacy_model`, `mode` i `ml_filter` działają tak jak w `default_guards`:
-`PolanonDocumentMasker(store=mappings, with_ner=True, mode="paranoid")`. Złe ustawienie, jak
-`with_ner` równe None albo klucz podany jako tekst, jest odrzucane przy budowie komponentu, a nie
-przy pierwszym dokumencie.
+**Ustawienia.** Oba maskowniki używają samych reguł, chyba że dostaną `with_ner=True`; wtedy
+`spacy_model`, `mode`, `ml_filter`, `arbiter`, `fastpdn_dir` i `cache_texts` działają tak jak w
+`default_guards`: `PolanonDocumentMasker(store=mappings, with_ner=True, mode="paranoid")`.
+`enabled`, `allowlist` i `institutions` są takie jak w `Anonymizer`:
+`PolanonQueryMasker(store=mappings, allowlist=["Allegro"])`. Daj obu maskownikom te same ustawienia,
+bo inaczej pytanie zamaskuje to, co w dokumentach zostało czytelne, i niczego nie znajdzie. Po
+zmianie ustawień, które decydują o maskowaniu, zamaskuj i zaindeksuj dokumenty od nowa. Złe
+ustawienie, jak `with_ner` równe None albo klucz podany jako tekst, jest odrzucane przy budowie
+komponentu, a nie przy pierwszym dokumencie.
 
 **Zapisywanie potoku.** Klucz to `Secret` Haystacka, a zapisany potok zawiera tylko nazwę jego
 zmiennej. Magazyn mapowań zapisuje się przez własne `to_dict`, które powinno mówić, dokąd się łączy,
 a nigdy, co przechowuje; `InMemoryMappingStore` go nie ma, więc potok z nim budujesz w kodzie.
+Nazwy z `allowlist` są zapisywane, bo i tak trafiają do modelu czytelne; obiektu `Allowlist` podanego
+zamiast listy zapisać się nie da.
 Haystack 3 wczytuje klasy tylko z własnych modułów, więc dopuść ten moduł i moduł swojego magazynu:
 `Pipeline.loads(text, allowed_modules=["polanon.integrations.haystack", "myapp.vault"])`.
 
@@ -1698,7 +1704,9 @@ maskowało wcześniej, przy 2 fałszywych alarmach mniej; `"readable_with_town"`
 i dlatego nie jest domyślne. W wezwaniu z sądu wśród wywołań agenta w `benchmarks/` ustawienie
 `"masked"` zasłania sąd, jego wydział, komornika i jego sąd, urząd miasta i prokuraturę
 9 tokenami, które nic nie ukrywają, użytymi 12 razy; ustawienie domyślne wysyła każdą z tych
-nazw tak, jak jest napisana, poza jej miejscowością.
+nazw tak, jak jest napisana, poza jej miejscowością. `"masked"` zasłania to, co model
+językowy albo twój detektor czyta jako organizację: przy samych regułach sądy i urzędy zostają
+takie, jak je zapisano, razem ze swoimi miastami.
 
 ## Z czego się składa
 

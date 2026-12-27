@@ -499,7 +499,8 @@ Umowę podpisał Jan Kowalski.
 - One thing has one name: `text` is what a call reads, `mapping` the conversation's tokens and
   values, `default` a function for objects that are not JSON, in `mask_data` and `leaked_tokens`
   alike. `sweep` says `restored_text`, since it wants the answer once it is restored. A method of
-  `Anonymizer` and the function of the same name take the same arguments. The tests hold them to it.
+  `Anonymizer` and the function of the same name take the same arguments, and the Haystack maskers
+  take the settings of `Anonymizer` and `default_guards` by the same names. The tests hold them to it.
 - For annotations: `Mode`, `Institutions`, `UnknownBlocks` and `JudgeFallback` are the values of
   `mode=`, `institutions=`, `unknown_blocks=` and `judge_fallback=`; `TextFormat`, in `polanon.docs`, that of `text_format=`;
   `MappingStore` is the protocol a store of your own follows, `Guard` and `Judge` the classes to
@@ -538,6 +539,8 @@ Umowę podpisał Jan Kowalski.
 | None in place of a judge's `base_url`, `api_key` or `model`, a `timeout` given as text, a `client` that is none | `TypeError` when the judge is built |
 | an empty `api_key` or `model`, a `base_url` without `http://`, a `timeout` that is not above zero | `ValueError` when the judge is built: it would fail every time, and the default lets the text go on |
 | a wrong setting of a Haystack component: `with_ner=None`, a key as text, a dict in place of a store | `TypeError` when the component is built |
+| `fastpdn_dir` without `arbiter=True`, or a type no guard has in `enabled`, in a Haystack masker | `ValueError` when the component is built |
+| `cache_texts` that is no number, a `spacy_model` that is no name, given to a guard of a model | `TypeError` when the guard is built |
 | an empty text for `out_dir` of `mask_files` | `ValueError`: it was the current directory |
 | a negative number in `token_for`, or a type that cannot label a token there or in `Pseudonyms.token` | `ValueError`: nothing would read that token back |
 | the gateway's word for a turn, `unknown_blocks="pass"`, or a turn's for the gateway, `GatewayConfig(unsupported="keep")` | `ValueError` with the word used there |

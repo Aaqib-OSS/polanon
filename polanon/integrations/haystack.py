@@ -17,7 +17,7 @@ import datetime
 import decimal
 import numbers
 import re
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path, PurePath
 from typing import Any, NamedTuple
 
@@ -42,23 +42,31 @@ except ModuleNotFoundError as missing:  # pragma: no cover - the haystack job ha
     ) from None
 
 from polanon import (
+    Allowlist,
     Anonymizer,
+    Institutions,
     MappingStore,
     Pseudonyms,
     StreamRestorer,
+    _check_arbiter,
     default_guards,
     stored_mapping,
 )
+from polanon._detection import entity_types
+from polanon.allowlist import allowlist_of
 from polanon.guards.base import Guard
 from polanon.guards.recognizers_pl import is_valid_pesel, pesel_with_its_zeros
 from polanon.guards.secrets import key_words, says_about_a_value
 from polanon.index import _index, check_store
+from polanon.institutions import check_institutions
 from polanon.leaks import digits_of
 from polanon.policy import TOKEN_PATTERN, Mode, check_mode
 from polanon.pseudonyms import check_scope_and_digits
 from polanon.turn import _Label, _label_in, _only_holds, _with_known_values
 from polanon.types import (
     Span,
+    as_path,
+    check_cache_texts,
     check_flag,
     check_function,
     check_items,
@@ -132,8 +140,17 @@ class _Masker:
         spacy_model: str | Path = "pl_core_news_md",
         mode: Mode = "normal",
         ml_filter: bool = True,
+        enabled: Iterable[str] | None = None,
+        allowlist: Allowlist | Iterable[str] | None = None,
+        institutions: Institutions = "readable",
+        arbiter: bool = False,
+        fastpdn_dir: str | Path | None = None,
+        cache_texts: int = 20_000,
     ) -> None:
         """Take the settings; the key is read and the language model loaded by :meth:`warm_up`.
+
+        Give the maskers of the documents and of the questions the same settings: a value masked in
+        one and left readable in the other is not found.
 
         Args:
             store: the application's store of what tokens hide, kept apart from the documents.
@@ -146,11 +163,26 @@ class _Masker:
             spacy_model: the spaCy model it loads, a name or a directory.
             mode: "normal" or "paranoid", how much of what the model reads as a name is masked.
             ml_filter: let the ML filter drop more of it in the normal mode.
+            enabled: the entity types to mask; :data:`~polanon.DEFAULT_ENABLED` when omitted.
+            allowlist: public names left readable, as in :class:`~polanon.Anonymizer`. A saved
+                pipeline holds a list of them, so put no name there that is to stay hidden; an
+                :class:`~polanon.Allowlist` works, and cannot be saved. Names to mask are `known`
+                of ``run``, which is never saved.
+            institutions: what the names of courts and offices become: "readable",
+                "readable_with_town" or "masked", which needs ``with_ner=True``, as in
+                :class:`~polanon.Anonymizer`.
+            arbiter: read with FastPDN too; it needs ``with_ner=True`` and what
+                :func:`~polanon.default_guards` says.
+            fastpdn_dir: where FastPDN was exported, for the arbiter.
+            cache_texts: how many texts the language model's guard remembers what it found in, 0
+                for none; see :func:`~polanon.default_guards`.
 
         Raises:
             TypeError: for a setting of a wrong type, such as a key given as text, or a switch
                 that is None.
-            ValueError: for digits outside 6 to 24 and an unknown mode.
+            ValueError: for digits outside 6 to 24, an unknown mode, entity type or value of
+                `institutions`, an arbiter with settings it does not take, and a `fastpdn_dir`
+                without the arbiter, which nothing would read.
         """
         check_mode(mode)
         check_store(store, "get", "add")
@@ -168,6 +200,15 @@ class _Masker:
             )
         if not isinstance(ml_filter, bool):
             raise TypeError(f"ml_filter is True or False, not {type(ml_filter).__name__}")
+        check_institutions(institutions)
+        check_cache_texts(cache_texts)
+        check_flag("arbiter", arbiter)
+        if arbiter:
+            _check_arbiter(
+                with_ner=with_ner, spacy_model=spacy_model, mode=mode, ml_filter=ml_filter
+            )
+        elif fastpdn_dir is not None:
+            raise ValueError("fastpdn_dir says where the arbiter reads FastPDN: pass arbiter=True")
         self.store = store
         self.key = key
         self.scope = scope
@@ -177,6 +218,19 @@ class _Masker:
         self.spacy_model = str(spacy_model) if isinstance(spacy_model, Path) else spacy_model
         self.mode: Mode = mode
         self.ml_filter = ml_filter
+        # Sorted, so that one set of types is saved as one list.
+        self.enabled = None if enabled is None else sorted(entity_types(enabled, frozenset()))
+        # A generator is read once: checked here and then kept, it left no name to allow.
+        self.allowlist = (
+            allowlist
+            if allowlist is None or hasattr(allowlist, "drop_allowed")
+            else check_texts("allowlist", allowlist, one="name")
+        )
+        self._allowed = allowlist_of(self.allowlist)
+        self.institutions: Institutions = institutions
+        self.arbiter = arbiter
+        self.fastpdn_dir = None if fastpdn_dir is None else str(as_path("fastpdn_dir", fastpdn_dir))
+        self.cache_texts = cache_texts
         self._anonymizer: Anonymizer | None = None
 
     def warm_up(self) -> None:
@@ -197,8 +251,17 @@ class _Masker:
             spacy_model=self.spacy_model,
             mode=self.mode,
             ml_filter=self.ml_filter,
+            arbiter=self.arbiter,
+            fastpdn_dir=self.fastpdn_dir,
+            cache_texts=self.cache_texts,
         )
-        self._anonymizer = Anonymizer([*guards, _SurnameFields()], pseudonyms=pseudonyms)
+        self._anonymizer = Anonymizer(
+            [*guards, _SurnameFields()],
+            enabled=self.enabled,
+            allowlist=self._allowed,
+            pseudonyms=pseudonyms,
+            institutions=self.institutions,
+        )
 
     def _masking(self, known: list[str] | None) -> Anonymizer:
         self.warm_up()
@@ -208,7 +271,17 @@ class _Masker:
         return _with_known_values(self._anonymizer, terms) if terms else self._anonymizer
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialize the settings; the key only by the name of its variable."""
+        """Serialize the settings; the key only by the name of its variable.
+
+        Raises:
+            SerializationError: for a store without a ``to_dict``, and an allowlist not given as a
+                list of names: left out without a word, it would change what the pipeline masks.
+        """
+        if self.allowlist is not None and not isinstance(self.allowlist, list):
+            raise SerializationError(
+                f"the allowlist is of type {type(self.allowlist).__name__}, which cannot be saved: "
+                "give the masker the list of names itself"
+            )
         return default_to_dict(
             self,
             store=_store_to_dict(self.store),
@@ -219,6 +292,12 @@ class _Masker:
             spacy_model=self.spacy_model,
             mode=self.mode,
             ml_filter=self.ml_filter,
+            enabled=self.enabled,
+            allowlist=self.allowlist,
+            institutions=self.institutions,
+            arbiter=self.arbiter,
+            fastpdn_dir=self.fastpdn_dir,
+            cache_texts=self.cache_texts,
         )
 
     @classmethod

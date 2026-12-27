@@ -22,9 +22,8 @@ from polanon import (
     ner_available,
 )
 from polanon.allowlist import NAME_TYPES, PROTECTED_SOURCES
-from polanon.guards.arbiter import ArbiterGuard
 from polanon.guards.base import Guard
-from polanon.guards.ner import NerGuard
+from polanon.guards.ner import CACHE_TEXTS
 from polanon.policy import Mode
 
 
@@ -74,11 +73,13 @@ def anonymizer(args: argparse.Namespace, env: Mapping[str, str]) -> tuple[Anonym
     else:
         if args.fastpdn_dir is not None:
             raise ValueError("--fastpdn-dir says where --arbiter reads FastPDN: add --arbiter")
-        guards = default_guards(with_ner=with_ner, spacy_model=args.spacy_model, mode=mode)
+        guards = default_guards(
+            with_ner=with_ner,
+            spacy_model=args.spacy_model,
+            mode=mode,
+            cache_texts=_remembered(args),
+        )
     if args.forget_texts:
-        for guard in guards:
-            if isinstance(guard, NerGuard | ArbiterGuard):
-                guard.cache_texts = 0
         detection += ", every text read anew"
     anonymizer = Anonymizer(
         guards,
@@ -89,6 +90,11 @@ def anonymizer(args: argparse.Namespace, env: Mapping[str, str]) -> tuple[Anonym
         institutions=args.institutions,
     )
     return anonymizer, detection
+
+
+def _remembered(args: argparse.Namespace) -> int:
+    """How many texts the guard of the language model remembers what it found in."""
+    return 0 if args.forget_texts else CACHE_TEXTS
 
 
 def _arbiter_guards(args: argparse.Namespace) -> list[Guard]:
@@ -107,7 +113,11 @@ def _arbiter_guards(args: argparse.Namespace) -> list[Guard]:
         raise ValueError("--arbiter decides in the normal mode: leave out --paranoid")
     try:
         return default_guards(
-            with_ner=True, spacy_model=args.spacy_model, arbiter=True, fastpdn_dir=args.fastpdn_dir
+            with_ner=True,
+            spacy_model=args.spacy_model,
+            arbiter=True,
+            fastpdn_dir=args.fastpdn_dir,
+            cache_texts=_remembered(args),
         )
     except ModuleNotFoundError as exc:
         # The library's advice ends with a call of its own; here an option does the same.

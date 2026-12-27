@@ -30,7 +30,7 @@ from polanon.guards.base import Guard
 from polanon.guards.names_pl import capital_tells_a_name, noun_surname_nominatives
 from polanon.policy import TOKEN_PATTERN
 from polanon.pseudonyms import PseudonymCollisionError, Pseudonyms
-from polanon.stream_restore import restoring_key, tokens_written
+from polanon.stream_restore import restored, restoring_key, tokens_written
 from polanon.types import (
     AnonymizationResult,
     MaskingUnavailableError,
@@ -163,6 +163,16 @@ class MaskedChunks:
     texts: list[str]
     mappings: list[dict[str, str]] = field(repr=False)
     mapping: dict[str, str] = field(repr=False)
+
+    def restore(self, text: str) -> str:
+        """Put the document's original values back into `text`, such as a model's answer about it.
+
+        ``chunks.restore(answer)`` is ``Anonymizer.restore(answer, chunks.mapping)``, as
+        :meth:`AnonymizationResult.restore` is for one text. To give one passage back as it was
+        written, use the mapping of that passage: ``restore(passage, chunks.mappings[2])``.
+        """
+        check_text(text)
+        return restored(text, self.mapping)
 
 
 def tokens_in(*texts: str) -> set[str]:

@@ -800,16 +800,22 @@ with `Pipeline.stream()`, feed it the chunks instead: `stream.feed(chunk.content
 are sensitive, such as client names, go in at run time, `{"mask": {"known": clients}}`, so they
 never end up in a saved pipeline.
 
-**The detectors.** Both maskers use the rules alone unless given `with_ner=True`, and then
-`spacy_model`, `mode` and `ml_filter` work as they do in `default_guards`:
-`PolanonDocumentMasker(store=mappings, with_ner=True, mode="paranoid")`. A wrong setting, such as a
+**The settings.** Both maskers use the rules alone unless given `with_ner=True`, and then
+`spacy_model`, `mode`, `ml_filter`, `arbiter`, `fastpdn_dir` and `cache_texts` work as they do in
+`default_guards`: `PolanonDocumentMasker(store=mappings, with_ner=True, mode="paranoid")`.
+`enabled`, `allowlist` and `institutions` are those of `Anonymizer`:
+`PolanonQueryMasker(store=mappings, allowlist=["Allegro"])`. Give both maskers the same settings, or
+a question masks what the documents left readable and finds nothing. Settings that change what is
+masked need the documents masked and indexed again. A wrong setting, such as a
 `with_ner` that is None or a key given as text, is refused when the component is built, not at the
 first document.
 
 **Saving a pipeline.** The key is a Haystack `Secret`, and a saved pipeline holds the name of its
 variable only. A mapping store is saved through its own `to_dict`, which should say where it
 connects and never what it holds; `InMemoryMappingStore` has none, so a pipeline with it is built
-in code. Haystack 3 loads classes from its own modules only, so allow this one and your store's:
+in code. The names of `allowlist` are saved, as they go to the model readable anyway; an `Allowlist`
+in place of the list cannot be saved. Haystack 3 loads classes from its own
+modules only, so allow this one and your store's:
 `Pipeline.loads(text, allowed_modules=["polanon.integrations.haystack", "myapp.vault"])`.
 
 **Keep content tracing off.** With `HAYSTACK_CONTENT_TRACING_ENABLED`, Haystack records what every
@@ -1654,7 +1660,9 @@ leaves 3 of KPWr's 437 towns in the clear, towns of courts and offices that KPWr
 towns, and so is not the default. In the court's summons among the agent's calls in
 `benchmarks/`, `"masked"` hides the court, its department, a bailiff and his court, a city office
 and a prosecutor's office behind 9 tokens that hide nothing, used 12 times; the default sends
-every one of them as written but for its town.
+every one of them as written but for its town. `"masked"` hides what the language model or a guard of
+yours reads as an organisation: with the rules alone, courts and offices stay as written, and their
+towns too.
 
 ## The pieces
 

@@ -32,7 +32,7 @@ from polanon.guards.names_pl import (
     names_a_wedding_couple,
 )
 from polanon.policy import Mode, check_mode
-from polanon.types import Span
+from polanon.types import Span, check_cache_texts
 
 logger = logging.getLogger(__name__)
 
@@ -1097,13 +1097,18 @@ def _cut(text: str, start: int, stop: int) -> int:
     return stop
 
 
-def _model_reference(spacy_model: str | Path) -> str | Path:
-    """Normalize a package's pip spelling without rewriting a model directory's name."""
+def _check_model_name(spacy_model: object) -> None:
+    """Raise TypeError for what names no spaCy model; whether it is installed is asked later."""
     if not isinstance(spacy_model, str | os.PathLike):
         raise TypeError(
             "spacy_model is the name of a model's package or its directory, a str or a Path, not "
             f"{type(spacy_model).__name__}"
         )
+
+
+def _model_reference(spacy_model: str | Path) -> str | Path:
+    """Normalize a package's pip spelling without rewriting a model directory's name."""
+    _check_model_name(spacy_model)
     spacy_model = os.fspath(spacy_model)
     package = spacy_model.replace("-", "_")
     path = Path(spacy_model)
@@ -1178,9 +1183,12 @@ class NerGuard(Guard):
 
         Raises:
             ValueError: for a mode that is neither "normal" nor "paranoid".
-            TypeError: for an `ml_filter` that is not True or False.
+            TypeError: for an `ml_filter` that is not True or False, a `cache_texts` that is no
+                number and a `spacy_model` that is neither a name nor a path.
         """
         check_mode(mode)
+        check_cache_texts(cache_texts)
+        _check_model_name(spacy_model)
         if not isinstance(ml_filter, bool):
             raise TypeError(f"ml_filter is True or False, not {ml_filter!r}")
         self.spacy_model = spacy_model

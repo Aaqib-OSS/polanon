@@ -14,7 +14,7 @@ from enum import StrEnum
 from operator import attrgetter
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, SupportsFloat
 
 #: What a token looks like, near enough to tell a mapping the wrong way round from a right one. The
 #: exact pattern is in polanon.policy, which this module does not import.
@@ -208,6 +208,26 @@ def check_flag(name: str, value: object) -> None:
     if callable(value) and hasattr(value, "__name__"):
         raise TypeError(f"{problem}: call it, {value.__name__}()")
     raise TypeError(problem)
+
+
+def check_cache_texts(value: object) -> None:
+    """Raise TypeError for a number of texts to remember that is no number.
+
+    It was found out at the first text, as a comparison that failed inside a guard. Any number is
+    taken as before, one below zero as zero.
+    """
+    if not isinstance(value, SupportsFloat):
+        raise TypeError(
+            "cache_texts is how many texts to remember, a number, 0 for none, not "
+            f"{type(value).__name__}"
+        )
+
+
+def mapping_hint(given: object) -> str:
+    """Say what to pass where a whole result, a turn or masked chunks stand for their mapping."""
+    if not hasattr(given, "mapping"):
+        return ""
+    return f": pass the .mapping of the {type(given).__name__}"
 
 
 def check_function(name: str, value: object, example: str) -> None:

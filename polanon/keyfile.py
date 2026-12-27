@@ -48,7 +48,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from polanon._private_file import write_whole
-from polanon.types import as_path
+from polanon.types import as_path, mapping_hint
 
 #: The first bytes of every key file.
 MAGIC = b"POLANON-KEY"
@@ -272,7 +272,10 @@ def _serialised(mapping: Mapping[str, str]) -> bytes:
     escape in JSON, which reads back as it was.
     """
     if not isinstance(mapping, Mapping):
-        raise TypeError(f"save_mapping takes a mapping of tokens, not {type(mapping).__name__}")
+        raise TypeError(
+            f"save_mapping takes a mapping of tokens, not {type(mapping).__name__}"
+            f"{mapping_hint(mapping)}"
+        )
     for token, value in mapping.items():
         if not isinstance(token, str) or not isinstance(value, str):
             # The pair itself stays out of the message: it may be an original value.

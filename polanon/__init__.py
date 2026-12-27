@@ -81,6 +81,7 @@ from polanon.types import (
     NerModelUnavailableError,
     Span,
     as_path,
+    check_cache_texts,
     check_flag,
     check_mapping,
     check_text,
@@ -191,6 +192,7 @@ def default_guards(
     ml_filter: bool = True,
     arbiter: bool = False,
     fastpdn_dir: str | Path | None = None,
+    cache_texts: int = 20_000,
 ) -> list[Guard]:
     """Guards in recommended order. NER guard is imported lazily because spaCy is heavy/optional.
 
@@ -222,6 +224,10 @@ def default_guards(
             ``pl_core_news_md`` in the normal mode, with the ML filter.
         fastpdn_dir: where FastPDN was exported, for the arbiter; ~/.cache/polanon/fastpdn by
             default.
+        cache_texts: how many texts the spaCy guard, or the arbiter, remembers what it found in, by
+            a keyed digest and never as written, so a chat's history is not read again with every
+            call. 0 remembers nothing: for a service whose users share one Anonymizer, where the
+            time a text takes tells whether another sent the same one. The rules remember nothing.
 
     Raises:
         TypeError: when `denylist` is no list of texts, such as None, or a single string, which
@@ -243,6 +249,7 @@ def default_guards(
     check_flag("with_ner", with_ner)
     check_flag("arbiter", arbiter)
     check_flag("ml_filter", ml_filter)
+    check_cache_texts(cache_texts)
     guards: list[Guard] = [
         RegexGuard(),
         SecretsGuard(),
@@ -263,11 +270,18 @@ def default_guards(
         if arbiter:
             from polanon.guards.arbiter import ArbiterGuard
 
-            guards.append(ArbiterGuard(fastpdn_dir))
+            guards.append(ArbiterGuard(fastpdn_dir, cache_texts=cache_texts))
         else:
             from polanon.guards.ner import NerGuard
 
-            guards.append(NerGuard(spacy_model=spacy_model, mode=mode, ml_filter=ml_filter))
+            guards.append(
+                NerGuard(
+                    spacy_model=spacy_model,
+                    cache_texts=cache_texts,
+                    mode=mode,
+                    ml_filter=ml_filter,
+                )
+            )
     return guards
 
 
@@ -276,13 +290,9 @@ def _check_arbiter(*, with_ner: bool, spacy_model: str | Path, mode: Mode, ml_fi
     from polanon.guards.ner import _model_reference
 
     if not with_ner:
-        raise ValueError(
-            "the arbiter reads with the spaCy model: call default_guards(with_ner=True)"
-        )
+        raise ValueError("the arbiter reads with the spaCy model: pass with_ner=True")
     if mode != "normal":
-        raise ValueError(
-            'the arbiter decides in the normal mode: call default_guards(mode="normal")'
-        )
+        raise ValueError('the arbiter decides in the normal mode: pass mode="normal"')
     if not ml_filter:
         raise ValueError("the arbiter keeps every name the ML filter keeps: leave ml_filter on")
     if _model_reference(spacy_model) != "pl_core_news_md":
@@ -409,8 +419,9 @@ class Anonymizer:
                 "readable_with_town" leaves the town readable too, but for a place masked
                 elsewhere in the text or the conversation, in any grammatical case: "84-230
                 Rumia" masks the "Rumi" of "Urząd Miasta Rumi". "masked" masks them as any
-                organisation. A person or an identifier next to one is masked in all three; see
-                :mod:`polanon.institutions`.
+                organisation, where the language model or a guard finds one: with the rules alone
+                they stay as written, and the town in them too. A person or an identifier next to
+                one is masked in all three; see :mod:`polanon.institutions`.
 
         Raises:
             TypeError: for guards that are not a list of guards, such as ``default_guards`` without

@@ -408,7 +408,12 @@ def test_the_components_take_every_call_of_the_release(component, method):
         written.append(
             name if one.default is one.empty or name == "key" else f"{name}={one.default!r}"
         )
-    assert " ".join(written) == RELEASED[component, method]
+    released = RELEASED[component, method].split()
+    assert written[: len(released)] == released
+    # What came later is left out by a call of the release: by keyword only, with a default.
+    later = written[len(released) :]
+    assert not later or "*" in released
+    assert all("=" in one for one in later)
 
 
 def test_every_way_to_name_a_fallback_is_taken():
