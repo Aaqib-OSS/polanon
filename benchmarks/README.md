@@ -167,6 +167,19 @@ The extra ones are `"order_id": 600700800` and the like, nine digits a Polish ph
 name in "id" counted, `client_id`, `member_id`, `user_id` and `policy_id` among them, `keys_plain`
 would have 8. [`klucze_audytu.py`](klucze_audytu.py) counts the same for the results of an agent's tools.
 
+[`samples/objects/`](samples/objects/) holds the same question one level up: the `id` inside
+`"customer": {...}`, and the ids of orders, users, tasks and of what a customer's object holds. Written
+by the same author before the rule, so a regression check as well.
+
+| Set | Before: masked, partial, extra | Now: masked, partial, extra |
+|---|---:|---:|
+| `objects`, 20 values, no model | 0, 0, 0 | **20, 0, 0** |
+| `objects_plain`, nothing to mask, no model | 0, 0, 0 | 0, 0, 0 |
+
+Had every `id` counted, `objects_plain` would have 34 extra, and with the objects of `client`, `user`,
+`member` and `account` 4. A number a database gave a customer's row is masked, as it is under
+`customer_id`: nothing in the text tells the two apart.
+
 ## Claims, cards, plates and streets without a number
 
 [`samples/papers/`](samples/papers/) holds four: claims, student and service cards, the PWZ of doctors,

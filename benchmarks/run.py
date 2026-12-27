@@ -34,7 +34,8 @@ student cards, land registers and streets without a number, beside versions and 
 ``labels`` holds numbers after a label in a sentence and tables with rows longer or shorter than
 their headings, and ``labels_plain`` what only reads like them.
 ``keys`` holds customers and contracts under the names of their fields, and ``keys_plain`` what a
-program numbers.
+program numbers. ``objects`` holds the ``id`` of a customer inside the customer's own object, and
+``objects_plain`` the ids of orders, users, tasks and whatever else an object holds.
 They are kept apart so that the numbers published for the first thirteen documents, Presidio's too,
 stay comparable.
 
@@ -102,6 +103,8 @@ SETS: dict[str, tuple[str, Callable[[str], bool]]] = {
     "labels_plain": ("labels", lambda name: name in _PLAIN),
     "keys": ("keys", lambda name: name not in _PLAIN),
     "keys_plain": ("keys", lambda name: name in _PLAIN),
+    "objects": ("objects", lambda name: name not in _PLAIN),
+    "objects_plain": ("objects", lambda name: name in _PLAIN),
 }
 #: Documents that hold nothing to mask.
 _PLAIN = frozenset(
@@ -114,6 +117,7 @@ _PLAIN = frozenset(
         "niczyje.txt",
         "obcy_nic.txt",
         "klucze_techniczne.txt",
+        "obiekty_techniczne.txt",
         "slepy_pisma_nic.txt",
         "pisma_niczyje.txt",
     }

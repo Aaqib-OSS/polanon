@@ -1,10 +1,10 @@
-"""Pomiar A228: co numer klienta i umowy pod kluczem kosztuje agenta. Bez sieci, dane zmyślone.
+"""Pomiar A228 i A360: co numer klienta i umowy pod kluczem kosztuje agenta. Dane zmyślone.
 
     python benchmarks/klucze_audytu.py [--pokaz]
 
-Każdy wiersz JSON-u z `samples/keys` idzie przez turę jak wynik narzędzia: ile wartości wychodzi
-jawnie, ile zbędnych masek dostają klucze techniczne i co wraca do narzędzia. `PYTHONPATH` wybiera
-badany kod.
+Każdy wiersz JSON-u z `samples/keys` i `samples/objects` idzie przez turę jak wynik narzędzia: ile
+wartości wychodzi jawnie, ile zbędnych masek dostają klucze techniczne i co wraca do narzędzia.
+`PYTHONPATH` wybiera badany kod.
 """
 
 from __future__ import annotations
@@ -22,28 +22,36 @@ DANE = Path(__file__).parent
 
 def wiersze(nazwa: str) -> list[dict[str, Any]]:
     """Wiersze próbki, które są obiektami JSON-u."""
-    tekst = (DANE / "samples" / "keys" / f"{nazwa}.txt").read_text(encoding="utf-8")
-    return [json.loads(wiersz) for wiersz in tekst.splitlines() if wiersz.startswith("{")]
+    tekst = (DANE / "samples" / f"{nazwa}.txt").read_text(encoding="utf-8")
+    return [json.loads(wiersz) for wiersz in tekst.splitlines() if wiersz.startswith('{"')]
 
 
 def pary(przed: Any, po: Any) -> Iterator[tuple[Any, Any]]:
-    """Wartości obok siebie, także z zagnieżdżonych obiektów."""
+    """Wartości obok siebie, także z zagnieżdżonych obiektów i list."""
     if isinstance(przed, dict):
         for klucz, wartosc in przed.items():
             yield from pary(wartosc, po[klucz])
+    elif isinstance(przed, list):
+        for wartosc, maska in zip(przed, po, strict=True):
+            yield from pary(wartosc, maska)
     else:
         yield przed, po
 
 
 def main() -> None:
-    """Wypisz liczby dla obu próbek."""
-    parser = argparse.ArgumentParser(description="Klucze klienta i umowy w turze (A228).")
+    """Wypisz liczby dla każdej próbki."""
+    parser = argparse.ArgumentParser(description="Klucze klienta i umowy w turze (A228, A360).")
     parser.add_argument("--pokaz", action="store_true", help="wypisz zamaskowane wiersze")
     pokaz = parser.parse_args().pokaz
-    gold = json.loads((DANE / "gold" / "keys" / "klucze.json").read_text(encoding="utf-8"))
-    wartosci = {wpis["value"] for wpis in gold["entities"]}
     anonimizator = Anonymizer(default_guards(with_ner=False))
-    for nazwa, szukane in (("klucze", wartosci), ("klucze_techniczne", set[str]())):
+    for nazwa in (
+        "keys/klucze",
+        "keys/klucze_techniczne",
+        "objects/obiekty",
+        "objects/obiekty_techniczne",
+    ):
+        gold = json.loads((DANE / "gold" / f"{nazwa}.json").read_text(encoding="utf-8"))
+        szukane = {wpis["value"] for wpis in gold["entities"]}
         jawne = zamaskowane = zbedne = zgubione = liczby = 0
         for wiersz in wiersze(nazwa):
             tura = MaskedTurn(anonimizator)
@@ -52,7 +60,7 @@ def main() -> None:
             if pokaz:
                 print(json.dumps(po, ensure_ascii=False))
             for wartosc, maska in pary(wiersz, po):
-                if str(wartosc) in szukane:
+                if any(szukana in str(wartosc) for szukana in szukane):
                     jawne += wartosc == maska
                     zamaskowane += wartosc != maska
                 else:

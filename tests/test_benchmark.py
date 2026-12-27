@@ -114,7 +114,7 @@ def identifiers():
 
 
 @pytest.mark.parametrize(
-    "folder", ["identifiers", "documents", "numbers", "papers", "labels", "keys"]
+    "folder", ["identifiers", "documents", "numbers", "papers", "labels", "keys", "objects"]
 )
 def test_the_sets_hold_every_document_of_the_folder_once(folder):
     names = [path.name for path in (SAMPLES / folder).glob("*.txt")]
@@ -219,6 +219,14 @@ def test_customers_and_contracts_are_masked_under_their_keys_and_other_ids_are_n
     assert {name: score for name, score in totals.items() if score.right_type != score.gold} == {}
     assert extra <= 3
     assert identifiers["keys_plain"][1] <= 2
+
+
+def test_the_id_of_a_customers_object_is_masked_and_the_ids_of_other_objects_are_not(identifiers):
+    totals, extra, _ = identifiers["objects"]
+    assert {name: score for name, score in totals.items() if score.right_type != score.gold} == {}
+    assert sum(score.gold for score in totals.values()) == 20
+    assert extra == 0
+    assert identifiers["objects_plain"][1] == 0
 
 
 @needs_model
