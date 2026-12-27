@@ -1151,7 +1151,8 @@ company names anchored on a legal form ("Sp. z o.o.", "S.A.", "Ltd", "GmbH"), on
 after them ("Nabywca: Zielona Spiżarnia, NIP ...") or on the address and the NIP below them, as in a
 stamp. The number of an invoice or an order stays
 readable, and so does an identifier of a program, `"request_id"`, `"client_id"`; a customer's and a
-contract's are masked, `"customer_id": 88120034`. A value found once is masked wherever the text
+contract's are masked, `"customer_id": 88120034`, a customer's also as the `id` of their own object,
+`"customer": {"id": 88120034}`. A value found once is masked wherever the text
 repeats it, also where it means something else: after "umowa nr 12/2024" the "12/2024" of "raport
 12/2024" too. Once a person or a
 profile link is masked, the surname or the handle alone is masked wherever it appears in the same
@@ -1431,7 +1432,9 @@ list(ENTITY_TYPES)  # every name you can use
 ```
 
 A name that is neither built in nor declared in a guard's `entity_types` raises `ValueError`, so a
-typo such as `"PERSONS"` cannot quietly switch masking off.
+typo such as `"PERSONS"` cannot quietly switch masking off. `polanon.policy.enabled_entities`, which
+reads the types from a settings field, `"pesel, emial, IBAN"`, drops such a name and logs a warning
+with its place in the list and the type that was probably meant, `EMAIL`.
 
 With the spaCy model, `mode` sets how much of what it reads as a name is masked. The Polish model
 takes English words for names, and an AI agent's prompt, tools, code and logs are full of them:

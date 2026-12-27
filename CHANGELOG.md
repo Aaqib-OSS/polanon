@@ -185,6 +185,10 @@ Both old names work as before and raise a `DeprecationWarning`.
   `customer_id: 88120034` too. **An agent's tool gets the number back as a text,** `"88120034"`, as
   it does one under `pesel`. Fewer than five digits, a UUID, `client_id`, `user_id` and `request_id`
   stay. To leave them all, take `CUSTOMER_NUMBER` and `CONTRACT_NUMBER` out of `enabled`.
+- **The `id` of a customer's own object,** `"customer": {"id": 88120034}`, `"klienci": [{"id": ...}]`,
+  and of a patient's, a subscriber's, a student's and an employee's, in JSON, in code, in a turn and in
+  Haystack's `meta`. A row's number from a database looks the same and is masked from five digits on.
+  The `id` of an order, of `"client"` and `"user"`, and of an object inside the customer's stay.
 - A street with its number in words, "One Market Plaza, Suite 300", and a house with a name and no
   postcode, "Rose Cottage, Mill Lane", or on lines of their own.
 - A postcode under `zip`, `plz` or `kod_pocztowy`, a street under `strasse`, a town under `ort`; the
@@ -225,6 +229,9 @@ Both old names work as before and raise a `DeprecationWarning`.
   left it readable by everyone. `originals=False` in `save`, `to_csv` and `to_json`, and
   `--report-without-originals`, leave the originals out.
 - `polanon-gateway --forget-texts` reads every text anew, for clients who share a key and an address.
+- `enabled_entities` logs a warning for each name it drops, with the type that was probably meant:
+  after `"pesel, emial, IBAN"` e-mails went out in clear without a word. The result is the same as
+  before, and the warning gives the place in the list, not what was typed there.
 - Warnings for a key file's password that is quick to guess, `password1234` and `qwertyuiop12` among
   them, for a key of `Pseudonyms` that is
   plainly not random, and in the log when a judge fails and stage 1 goes on alone.

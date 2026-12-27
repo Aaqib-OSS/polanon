@@ -78,11 +78,17 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   Canada the names those numbers have there, "Codice fiscale", "BSN", "personnummer". A number of fewer than four digits, or of four digits alone, "umowa nr 1204",
   goes out, and so do the numbers of invoices and orders, on purpose. Under a key in JSON or a column
   of a table it is masked where the key says that it is a customer's or a contract's,
-  `"nr_klienta": "88120034"`, `nr_umowy`, `"customer_id": 88120034`, `contract_number`. Under
-  a plain `id`, also inside `"customer": {"id": 88120034}`, `client_id`, `member_id`, `user_id`,
-  `account_id` and `policy_id`, which name an application, an account of a chat or a rule of access
-  as often, it goes out, and so does one of fewer than five digits alone, a UUID and a mixed value
-  like `cus_Nffr...`: add those to a denylist or write a guard.
+  `"nr_klienta": "88120034"`, `nr_umowy`, `"customer_id": 88120034`, `contract_number`, and under
+  the `id` of an object that is a customer, a patient, a subscriber, a student or an employee,
+  `"customer": {"id": 88120034}`, `"klienci": [{"id": 88120034}]`. A number a database gave its own
+  row looks the same there, so from five digits on it is masked too, and an agent's tool gets it back
+  as a text. Under any other `id`, of an order, of `"client"`, `"user"`, `"member"` or `"account"`, of
+  an object inside the customer's, or beside `"type": "customer"`, and under `client_id`, `member_id`,
+  `user_id`, `account_id` and `policy_id`, which name an application, an account of a chat or a rule
+  of access as often, it goes out. So does the `id` of a customer in YAML and XML,
+  `<customer id="88120034">`, or one level deeper, `"customer": {"data": {"id": 88120034}}`, their
+  `"number"`, one of fewer than five digits alone, a UUID and a mixed value like `cus_Nffr...`: add
+  those to a denylist or write a guard.
 - **A password that looks like a word, where the sentence does not say so.** "Hasło do konta brzmi:
   zimowysen" is masked, since the sentence names what the password opens and ends with it. The same
   word goes out after "to" or "is" without a colon, in the middle of a sentence, or as several words

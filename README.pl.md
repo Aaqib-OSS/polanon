@@ -1179,7 +1179,8 @@ imiona razem z nazwiskami oraz nazwy firm rozpoznawane po formie prawnej („Sp.
 „Ltd”, „GmbH”), po numerze NIP, REGON albo KRS tuż za nimi („Nabywca: Zielona Spiżarnia, NIP ...”)
 albo po adresie i NIP-ie pod nimi, jak na pieczęci. Numer
 faktury i zamówienia zostaje czytelny, tak samo identyfikator z programu, `"request_id"`,
-`"client_id"`; numer klienta i umowy jest maskowany, `"customer_id": 88120034`. Wartość raz znaleziona
+`"client_id"`; numer klienta i umowy jest maskowany, `"customer_id": 88120034`, a numer klienta także
+jako `id` jego własnego obiektu, `"customer": {"id": 88120034}`. Wartość raz znaleziona
 jest maskowana wszędzie, gdzie tekst ją powtarza, także gdy znaczy tam co innego: po „umowa nr
 12/2024” również „12/2024” w „raport 12/2024”. Gdy zamaskowana zostanie osoba albo link do profilu, wszędzie w tym samym tekście
 maskowane jest też samo nazwisko albo sama nazwa użytkownika: „Kowalski” po „Jan Kowalski”, także
@@ -1470,7 +1471,9 @@ list(ENTITY_TYPES)  # wszystkie nazwy, których można użyć
 
 Nazwa, która nie jest ani wbudowana, ani zadeklarowana w `entity_types` któregoś detektora,
 powoduje wyjątek `ValueError`, więc literówka w rodzaju `"PERSONS"` nie może po cichu wyłączyć
-maskowania.
+maskowania. `polanon.policy.enabled_entities`, które czyta typy z pola ustawień,
+`"pesel, emial, IBAN"`, pomija taką nazwę i zapisuje w logu ostrzeżenie z jej miejscem na liście
+i typem, o który pewnie chodziło, `EMAIL`.
 
 Z modelem spaCy `mode` ustala, ile z tego, co model uznaje za nazwę, zostaje zamaskowane. Polski
 model bierze angielskie słowa za nazwy, a prompt, narzędzia, kod i logi agenta AI są ich pełne:

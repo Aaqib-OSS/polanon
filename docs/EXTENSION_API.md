@@ -369,7 +369,7 @@ Jan Kowalski, tel. 600 100 200, prowadzi <KOD_PROJEKTU_1>, klient Zakład Wichur
 | To | Pass |
 |---|---|
 | mask more or fewer types | `Anonymizer(guards, enabled=...)`, starting from `DEFAULT_ENABLED` or from `anonymizer.enabled`, which holds your own types too |
-| read the types from a settings field | `polanon.policy.enabled_entities("pesel, OSOBA; GPS")`; it knows the built-in types only and drops any other name |
+| read the types from a settings field | `polanon.policy.enabled_entities("pesel, OSOBA; GPS")`; it knows the built-in types only and drops any other name, with a warning in the log |
 | always mask a term | `default_guards(denylist=["Zakład Wichura"])` |
 | leave public names readable | `Anonymizer(guards, allowlist=["Zorza"])`, or an `Allowlist` made once and shared; [`WELL_KNOWN_NAMES`](../README.md#names-that-should-stay-readable) is a ready list |
 | choose what courts and offices become | `Anonymizer(guards, institutions="readable_with_town")` |
