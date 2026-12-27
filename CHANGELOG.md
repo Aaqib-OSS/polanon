@@ -544,6 +544,8 @@ Both old names work as before and raise a `DeprecationWarning`.
   left "owak" in the cell under its own.
 - **More small files that ask for much are refused:** a worksheet kept in `xl/media/`, and a long
   formula that thousands of cells share.
+- **A formula that names a range of sheets of another workbook stays one Excel reads.** With a name
+  masked in it, `[1]Kowalski:Nowak!B2` was written with its quote after the `[1]`.
 - **More of an Office file is read:** a birth date in the code of a formula, a number spelled in a
   number format or as `_x0035_`, a value that the name of its element in custom XML names, a long
   number in an attribute for a size, and the name of a picture. A DTD is refused in any part and

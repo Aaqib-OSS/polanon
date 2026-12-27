@@ -450,7 +450,7 @@ def joined_texts(code: str) -> list[list[Literal]]:
 _NAMES = re.compile(
     r"""(?P<text>"(?:[^"]|"")*")"""
     r"""|'(?P<sheet>(?:[^']|'')+)'(?=!)"""
-    r"""|(?P<outside>\[\d+\][^\W\d][\w.]*)(?=!)"""
+    r"""|(?P<outside>\[\d+\][^\W\d][\w.]*(?::[^\W\d][\w.]*)?)(?=!)"""
     r"""|(?P<open>\[?)\[(?P<column>(?:[^\[\]']|'.)+)\](?P<close>\]?)"""
     r"""|(?P<name>[^\W\d][\w.]*)(?P<after>:[^\W\d][\w.]*(?=!))?(?P<sign>[!(]?)"""
 )
