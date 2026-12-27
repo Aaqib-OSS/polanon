@@ -9,13 +9,19 @@ looks up each word's label in a table.
 
 import json
 import struct
+import sys
+import types
+from pathlib import Path
 
 import pytest
 
 pytest.importorskip("onnxruntime")
 tokenizers = pytest.importorskip("tokenizers")
 
+from polanon import fastpdn as export_command  # noqa: E402
+from polanon import ner_available  # noqa: E402
 from polanon.guards import _fastpdn as fp  # noqa: E402
+from polanon.guards.arbiter import ArbiterGuard  # noqa: E402
 
 WORDS = ["[UNK]", "[PAD]", "Jan", "Kowalski", "mieszka", "Gdynia"]
 LABELS = ["O", "B-nam_liv_person", "I-nam_liv_person", "B-nam_loc_gpe_city"]
@@ -107,3 +113,108 @@ def test_a_text_longer_than_the_model_reads_is_cut_into_chunks_and_read_to_its_e
         ]
         * 5
     )
+
+
+class _TheTokenizer:
+    """What the export asks of a tokenizer of transformers, around one of tokenizers' own."""
+
+    model_max_length = 512
+    unk_token_id, pad_token_id, pad_token = 0, 1, "[PAD]"
+
+    def __init__(self, backend):
+        self.backend_tokenizer = backend
+
+    def __call__(self, text, return_tensors):
+        assert return_tensors == "pt"
+        return {"input_ids": [[2, 3]], "attention_mask": [[1, 1]]}
+
+
+@pytest.fixture
+def tools(monkeypatch, exported):
+    """Stand-ins for torch and transformers: nothing is downloaded, and the network is ours.
+
+    What the original model reads in a sentence is `read`, which a test may change.
+    """
+    backend = tokenizers.Tokenizer.from_file(str(exported / fp.TOKENIZER_FILE))
+    asked = []
+
+    class Model:
+        config = types.SimpleNamespace(id2label=dict(enumerate(LABELS)))
+
+        def eval(self):
+            return self
+
+        def __call__(self, input_ids, attention_mask):
+            return types.SimpleNamespace(logits=(input_ids, attention_mask))
+
+    def loaded(what):
+        def from_pretrained(source, revision):
+            asked.append((source, revision))
+            return what
+
+        return types.SimpleNamespace(from_pretrained=from_pretrained)
+
+    def read(sentence):
+        at = sentence.find("Jan Kowalski")
+        return [] if at < 0 else [{"start": at, "end": at + 12, "entity_group": "nam_liv_person"}]
+
+    def write_onnx(network, sample, path, *, input_names, output_names, **_):
+        # The network is traced with the sample, and gives its logits alone.
+        assert network.forward(*sample) == sample
+        assert (input_names, output_names) == (["input_ids", "attention_mask"], ["logits"])
+        Path(path).write_bytes(_onnx_model())
+
+    torch = types.ModuleType("torch")
+    torch.nn = types.SimpleNamespace(Module=type("Module", (), {}))
+    torch.onnx = types.SimpleNamespace(export=write_onnx)
+    transformers = types.ModuleType("transformers")
+    transformers.AutoTokenizer = loaded(_TheTokenizer(backend))
+    transformers.AutoModelForTokenClassification = loaded(Model())
+    transformers.pipeline = lambda *_, **__: lambda sentence: made.read(sentence)
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "transformers", transformers)
+    made = types.SimpleNamespace(read=read, asked=asked)
+    return made
+
+
+def test_the_export_writes_what_the_arbiter_reads_with_the_licence_beside_it(
+    tools, tmp_path, capsys
+):
+    where = tmp_path / "nowy" / "fastpdn"
+    assert export_command.main(["--dir", str(where), "--revision", "abc123"]) == 0
+    assert str(where) in capsys.readouterr().out
+    assert set(tools.asked) == {("clarin-pl/FastPDN", "abc123")}
+
+    assert fp.missing_files(where) == []
+    assert _found(fp.FastPDN(where), "Jan Kowalski mieszka Gdynia") == [
+        ("Jan Kowalski", "nam_liv_person"),
+        ("Gdynia", "nam_loc_gpe_city"),
+    ]
+    config = json.loads((where / fp.CONFIG_FILE).read_text(encoding="utf-8"))
+    assert config["labels"] == LABELS
+    assert (config["max_length"], config["unknown_id"], config["pad_id"]) == (512, 0, 1)
+    assert config["subword_prefix"] is None
+    notice = (where / "NOTICE.txt").read_text(encoding="utf-8")
+    assert "CC-BY-4.0" in notice
+    assert "abc123" in notice
+
+
+def test_an_export_that_reads_otherwise_than_the_original_is_refused(tools, tmp_path, capsys):
+    tools.read = lambda sentence: [{"start": 0, "end": 3, "entity_group": "nam_org_company"}]
+    assert export_command.main(["--dir", str(tmp_path)]) == 1
+    assert "reads a check sentence otherwise" in capsys.readouterr().err
+
+
+@pytest.mark.slow
+def test_the_arbiter_loads_the_export_once_on_its_first_text(exported):
+    if not ner_available():
+        pytest.skip("pl_core_news_md is not installed")
+    guard = ArbiterGuard(exported, threads=1)
+    assert guard._fastpdn is None
+    text = "Jan Kowalski mieszka tutaj od wczoraj, a pracuje w dziale umów."
+    found = guard.detect(text, {"PERSON"})
+    assert "Jan Kowalski" in {text[span.start : span.end] for span in found}
+    loaded = guard._fastpdn
+    assert isinstance(loaded, fp.FastPDN)
+    guard.detect(f"{text} Do jutra.", {"PERSON"})
+    assert guard._fastpdn is loaded

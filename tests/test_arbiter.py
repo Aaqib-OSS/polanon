@@ -21,10 +21,10 @@ from polanon._detection import detect
 from polanon._view import detection_view
 from polanon.guards import _arbiter_weights as fitted
 from polanon.guards._fastpdn import Entity
-from polanon.guards.arbiter import ArbiterGuard, fastpdn_type, polish_runs
+from polanon.guards.arbiter import ArbiterGuard, _Index, fastpdn_type, polish_runs
 from polanon.guards.ner import NerGuard
 from polanon.policy import ENTITY_TYPES
-from polanon.types import ADDED_SOURCE
+from polanon.types import ADDED_SOURCE, Span
 
 ALL = set(ENTITY_TYPES)
 
@@ -292,3 +292,67 @@ def test_a_text_read_before_is_neither_read_nor_decided_again_and_never_remember
     masked(forgetful, text)
     masked(forgetful, text)
     assert len(stand_in.read) == 3
+
+
+# --- R61: what coverage and mutants showed no test held ---
+
+
+def test_consecutive_polish_lines_are_one_run_and_another_line_ends_it():
+    polish = "Pisała do mnie wczoraj, że przyjedzie.\n"
+    text = polish * 2 + "The chat app renders a subset of Markdown.\n" + polish
+    assert [text[a:b] for a, b in polish_runs(text)] == [polish * 2, polish]
+
+
+def test_ranges_over_a_span_are_found_past_shorter_ones_that_end_before_it():
+    """A long range starts first and reaches over the span; the short ones after it do not."""
+    index = _Index([(12, 14, "za"), (0, 20, "długi"), (2, 4, "krótki"), (5, 6, "krótszy")])
+    assert [name for _, _, name in index.over(10, 12)] == ["długi"]
+    assert [name for _, _, name in index.over(3, 13)] == ["długi", "krótki", "krótszy", "za"]
+    assert index.over(20, 30) == []
+    assert index.any(10, 12)
+    assert not index.any(20, 30)
+    # Ranges that only touch are not over each other.
+    short = _Index([(2, 4, "krótki")])
+    assert not short.any(4, 6)
+    assert not short.any(0, 2)
+
+
+@pytest.mark.slow
+def test_the_name_of_a_piece_of_software_is_no_company(monkeypatch):
+    monkeypatch.setitem(fitted.THRESHOLDS, "LOCATION", 0.0)
+    text = "Notatkę zapisałam wczoraj w formacie Markdown, a potem wysłałam ją do działu."
+    found = FastPDN(("Markdown", "nam_loc_gpe_city", 0.99))
+    guard = ArbiterGuard(fastpdn=found)
+    guard.detect(text, ALL)
+    (reading,) = guard._read.values()
+    assert [text[s.start : s.end] for s in reading.fp_raw] == ["Markdown"]
+    assert reading.fp_kept == []
+
+
+@pytest.mark.slow
+def test_an_entity_of_nothing_but_marks_is_dropped_and_a_blank_text_is_not_read(monkeypatch):
+    monkeypatch.setitem(fitted.THRESHOLDS, "PERSON", 0.0)
+    text = "Pisała do mnie wczoraj ( ... ), że przyjedzie jutro rano."
+    found = FastPDN(("( ... )", "nam_liv_person", 0.99))
+    guard = ArbiterGuard(fastpdn=found)
+    assert masked(guard, text) == []
+    assert guard.detect(" \n ", ALL) == []
+    assert found.read == [text]
+
+
+@pytest.mark.slow
+def test_a_span_the_arbiter_never_proposed_stays_masked():
+    """More masked rather than something let through: the span is not one it can judge."""
+    text = "Pisała do mnie wczoraj, że przyjedzie jutro rano."
+    guard = ArbiterGuard(fastpdn=FastPDN())
+    stranger = Span(0, 6, "PERSON", 0.8, guard.name)
+    assert guard._review(text, [stranger], []) == [stranger]
+
+
+@pytest.mark.slow
+def test_no_more_decisions_are_remembered_than_texts():
+    guard = ArbiterGuard(fastpdn=FastPDN(("Renata Kubiak", "nam_liv_person", 0.99)), cache_texts=2)
+    for day in ("wczoraj", "dzisiaj", "rano", "wieczorem"):
+        text = f"Pisała do mnie {day} Renata Kubiak w sprawie umowy."
+        assert ("Renata Kubiak", "PERSON") in masked(guard, text)
+    assert len(guard._decided) == 2

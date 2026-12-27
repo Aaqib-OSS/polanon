@@ -11,6 +11,11 @@ The mutations: a comparison turned to its opposite or its boundary moved, "and" 
 dropped, and a number in a condition raised by one. Only code inside functions is mutated, so the
 patterns and lists built on import are out of its reach. The agent's benchmark, minutes long, is
 left out of the runs unless --slow is given. A survivor may be equivalent to the original: read it.
+
+The same seed and --count break the same conditions every time. After writing tests, measure the
+coverage again and run only what survived, against the tests there are now:
+
+    python benchmarks/mutanty_audytu.py COVERAGE_DATA --again /tmp/mutanty/wyniki.json --work ...
 """
 
 import argparse
@@ -32,7 +37,7 @@ import coverage
 ROOT = Path(__file__).resolve().parent.parent
 SLOW = "tests/test_agent_benchmark.py"
 #: Test files that load the spaCy model, most of them on import: run only for a mutant the others
-#: pass, and at most two at once, for the memory.
+#: pass, and at most --models at once, for the memory: 0.7 GB each.
 MODEL = re.compile(r"_model_available|spacy\.load|importorskip\(.(spacy|pl_core)|ner_available\(\)")
 SWAPS: dict[type, type] = {
     ast.Lt: ast.LtE,
@@ -127,30 +132,56 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=8)
     parser.add_argument("--only", nargs="*", default=[])
     parser.add_argument("--slow", action="store_true")
+    parser.add_argument("--models", type=int, default=2, help="runs with spaCy's model at once")
+    parser.add_argument("--count", type=int, help="stop after so many mutants")
+    parser.add_argument("--again", help="wyniki.json of a run: only the mutants not killed in it")
     options = parser.parse_args()
 
     data = coverage.CoverageData(options.data)
     data.read()
     rng = random.Random(options.seed)  # noqa: S311 - a sample, not a secret
+    # A line changed since that run matches nothing here, and is reported below.
+    wanted = None
+    if options.again:
+        earlier = json.loads(Path(options.again).read_text(encoding="utf-8"))
+        wanted = {
+            (row["file"], row["line"], row["kind"], row["change"])
+            for row in earlier
+            if row["outcome"] != "killed"
+        }
     queues = []
     for measured in sorted(data.measured_files()):
         path = Path(measured)
         name = path.relative_to(ROOT).as_posix()
         if "_weights" in name or (options.only and not any(o in name for o in options.only)):
             continue
+        if wanted is not None and not any(name == one[0] for one in wanted):
+            continue
         contexts = data.contexts_by_lineno(measured)
+        source = path.read_text(encoding="utf-8")
         queue = []
-        for index, line, kind in sites(ast.parse(path.read_text(encoding="utf-8"))):
-            tests = {c.split("|")[0].split("[")[0] for c in contexts.get(line, []) if c}
+        for index, line, kind in sites(ast.parse(source)):
+            if wanted is not None:
+                key = (name, line, kind)
+                if not any(key == one[:3] for one in wanted):
+                    continue
+                if (*key, mutate(source, index, kind)[1]) not in wanted:
+                    continue
+            # One copy of a test's name for all the lines it runs: the lists took gigabytes.
+            tests = {sys.intern(c.split("|")[0].split("[")[0]) for c in contexts.get(line, []) if c}
             if not options.slow:
                 tests = {test for test in tests if not test.startswith(SLOW)}
             if tests:
                 queue.append((name, index, line, kind, sorted(tests)))
         rng.shuffle(queue)
         queues.append(queue)
-    order = [q[i] for i in range(max(map(len, queues))) for q in queues if i < len(q)]
+    longest = max(map(len, queues), default=0)
+    order = [q[i] for i in range(longest) for q in queues if i < len(q)][: options.count]
+    if wanted is not None:
+        print(f"{len(order)} of the {len(wanted)} mutants not killed before are found again")
     results: list[dict[str, object]] = []
-    model = threading.Semaphore(2)
+    saved = Path(options.work, "wyniki.json")
+    model = threading.Semaphore(options.models)
     heavy = {
         f"tests/{path.name}"
         for path in (ROOT / "tests").glob("test_*.py")
@@ -184,6 +215,8 @@ def main() -> None:
             row = {"file": name, "line": line, "kind": kind, "change": words, "outcome": outcome}
             with lock:
                 results.append(row | {"tests": len(tests)})
+                # After each, so a run cut short by the machine or by its time loses none.
+                saved.write_text(json.dumps(results, ensure_ascii=False, indent=1))
                 if outcome != "killed":
                     print(f"{outcome}\t{name}:{line}\t{len(tests)}\t{words[:230]}", flush=True)
 
@@ -192,7 +225,6 @@ def main() -> None:
         worker.start()
     for worker in workers:
         worker.join()
-    Path(options.work, "wyniki.json").write_text(json.dumps(results, ensure_ascii=False, indent=1))
     for name in sorted({str(row["file"]) for row in results}):
         rows = [row for row in results if row["file"] == name]
         print(f"{name}\t{sum(r['outcome'] == 'survived' for r in rows)} of {len(rows)} survived")

@@ -7,6 +7,7 @@ gateway extra.
 """
 
 import functools
+import http.client
 import json
 import os
 import socket
@@ -333,3 +334,26 @@ def test_a58_the_health_check_says_whether_the_gateway_answers(limited, tmp_path
     for port, status in ((limited, 0), (1, 1)):
         command.write_text(f"polanon-gateway\0--port\0{port}\0")
         assert _health.main() == status
+
+
+def test_a_connection_in_use_is_kept_and_closed_once_nothing_more_comes(limited):
+    """Counted from its opening, the time ran out between two calls of a client that kept it."""
+    client = http.client.HTTPConnection("127.0.0.1", limited, timeout=5)
+    client.connect()
+    client.auto_open = 0  # a connection the gateway closed may not be opened again unseen
+    for _ in range(4):
+        client.request("GET", "/health")
+        answer = client.getresponse()
+        assert (answer.status, answer.read()[:1]) == (200, b"{")
+        time.sleep(0.3)
+    assert closed(client.sock)
+    client.close()
+
+
+def test_as_many_connections_as_are_allowed_are_served(limited):
+    held = [socket.create_connection(("127.0.0.1", limited)) for _ in range(7)]
+    try:
+        assert httpx.get(f"http://127.0.0.1:{limited}/health").status_code == 200
+    finally:
+        for connection in held:
+            connection.close()
