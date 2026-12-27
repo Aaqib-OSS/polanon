@@ -78,6 +78,8 @@ RSS ze spaCy bez zmian (411 MB). Rozmowy pilnują dwie nowe pozycje w `progi_wyd
 
 **Po R72** ([72-naprawy-v.md](72-naprawy-v.md)): czas reguł na starych korpusach w granicy szumu (umowa 239 -> 240 ms, czat 6,4 -> 6,5 ms), pamięć bez zmian; JSON z 500 obiektami klientów 111 -> 143 ms, bo maskuje 500 wartości więcej; `progi_wydajnosci.py` kod 0.
 
+**Po R88** ([88-naprawy-w.md](88-naprawy-w.md)): teksty bez nowych trafień w granicach -1% do +3%, pamięć bez zmian; tabela z 500 osobami pod `osoba` 94 → 167 ms i JSON z 500 klientami z `name` 224 → 272 ms, bo te osoby są teraz maskowane (pod `nazwisko` ta sama tabela: 156 ms). `progi_wydajnosci.py`: kod 0, ze spaCy i bez.
+
 ## 1. Najważniejsze
 
 1. **400 znaków zawiesza maskowanie (A119).** Wzorzec współrzędnych po etykiecie „GPS” cofa się wykładniczo: każde
