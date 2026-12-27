@@ -180,6 +180,25 @@ Had every `id` counted, `objects_plain` would have 34 extra, and with the object
 `member` and `account` 4. A number a database gave a customer's row is masked, as it is under
 `customer_id`: nothing in the text tells the two apart.
 
+## Numbers without "nr" and names under "osoba"
+
+[`samples/bare/`](samples/bare/) holds the numbers of customers, policies, contracts and claims written
+without "nr", and the versions, dates, amounts and keys that read like them.
+[`samples/people/`](samples/people/) holds names on no list under `osoba`, `pracownik`, `klient` or
+inside `"customer": {...}`, and the firms, programs, files and remarks that stand under the same fields
+or under `name`. The author of the rules wrote both, the texts with nothing to mask before the rules but
+for a few lines, so they are a regression check.
+
+| Set | Before: masked, partial, extra | Now: masked, partial, extra |
+|---|---:|---:|
+| `bare`, 28 values, no model | 3, 0, 0 | **28, 0, 0** |
+| `bare_plain`, nothing to mask, no model | 0, 0, 0 | 0, 0, 0 |
+| `people`, 23 values, no model | 7, 0, 0 | **23, 0, 0** |
+| `people_plain`, nothing to mask, no model | 0, 0, 0 | 0, 0, 1 |
+
+The extra one is a firm, "Zefirtech Montage". Had every `name` counted, `people_plain` would have 7
+extra, and 20 without the lists of words that are no part of a name.
+
 ## Claims, cards, plates and streets without a number
 
 [`samples/papers/`](samples/papers/) holds four: claims, student and service cards, the PWZ of doctors,

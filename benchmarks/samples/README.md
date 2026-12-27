@@ -39,6 +39,11 @@ holds only text that reads like them.
 `objects/` holds the `id` of a customer inside the customer's own object, in JSON and code, and
 `obiekty_techniczne.txt` the ids of orders, users, tasks and other things a program numbers.
 
+`bare/` holds the numbers of customers, policies, contracts and claims without "nr" before them, and
+`bez_nr_nic.txt` the versions, dates, amounts and keys that read like them. `people/` holds names on no
+list under a field for somebody, and `osoby_nic.txt` the firms, programs, files and remarks there.
+Everything in them is made up.
+
 `papers/` holds the numbers of claims, cards, doctors' licences, land registers and contracts, plates of
 several countries, and streets whose number is a word or that have none. `pisma_niczyje.txt` and
 `slepy_pisma_nic.txt` hold only text that reads like them. The files named `slepy_` were written by

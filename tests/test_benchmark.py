@@ -114,7 +114,18 @@ def identifiers():
 
 
 @pytest.mark.parametrize(
-    "folder", ["identifiers", "documents", "numbers", "papers", "labels", "keys", "objects"]
+    "folder",
+    [
+        "identifiers",
+        "documents",
+        "numbers",
+        "papers",
+        "labels",
+        "keys",
+        "objects",
+        "bare",
+        "people",
+    ],
 )
 def test_the_sets_hold_every_document_of_the_folder_once(folder):
     names = [path.name for path in (SAMPLES / folder).glob("*.txt")]
@@ -227,6 +238,23 @@ def test_the_id_of_a_customers_object_is_masked_and_the_ids_of_other_objects_are
     assert sum(score.gold for score in totals.values()) == 20
     assert extra == 0
     assert identifiers["objects_plain"][1] == 0
+
+
+def test_numbers_without_nr_are_masked_and_versions_dates_and_rows_are_not(identifiers):
+    totals, extra, _ = identifiers["bare"]
+    assert {name: score for name, score in totals.items() if score.right_type != score.gold} == {}
+    assert sum(score.gold for score in totals.values()) == 28
+    assert extra == 0
+    assert identifiers["bare_plain"][1] == 0
+
+
+def test_names_no_list_knows_are_masked_under_a_field_for_somebody(identifiers):
+    """The one extra span is a firm, "Zefirtech Montage", under the name of a "kunde"."""
+    totals, extra, _ = identifiers["people"]
+    assert {name: score for name, score in totals.items() if score.right_type != score.gold} == {}
+    assert sum(score.gold for score in totals.values()) == 23
+    assert extra == 0
+    assert identifiers["people_plain"][1] <= 1
 
 
 @needs_model

@@ -36,6 +36,10 @@ their headings, and ``labels_plain`` what only reads like them.
 ``keys`` holds customers and contracts under the names of their fields, and ``keys_plain`` what a
 program numbers. ``objects`` holds the ``id`` of a customer inside the customer's own object, and
 ``objects_plain`` the ids of orders, users, tasks and whatever else an object holds.
+``bare`` holds the numbers of customers, policies, contracts and claims written without "nr", and
+``bare_plain`` versions, amounts, dates and keys that read like them. ``people`` holds names no list
+knows under a field that says they are somebody's, ``osoba`` or ``klient``, and ``people_plain`` the
+firms, programs, files and remarks such a field, or ``name``, holds as well.
 They are kept apart so that the numbers published for the first thirteen documents, Presidio's too,
 stay comparable.
 
@@ -105,6 +109,10 @@ SETS: dict[str, tuple[str, Callable[[str], bool]]] = {
     "keys_plain": ("keys", lambda name: name in _PLAIN),
     "objects": ("objects", lambda name: name not in _PLAIN),
     "objects_plain": ("objects", lambda name: name in _PLAIN),
+    "bare": ("bare", lambda name: name not in _PLAIN),
+    "bare_plain": ("bare", lambda name: name in _PLAIN),
+    "people": ("people", lambda name: name not in _PLAIN),
+    "people_plain": ("people", lambda name: name in _PLAIN),
 }
 #: Documents that hold nothing to mask.
 _PLAIN = frozenset(
@@ -120,6 +128,8 @@ _PLAIN = frozenset(
         "obiekty_techniczne.txt",
         "slepy_pisma_nic.txt",
         "pisma_niczyje.txt",
+        "bez_nr_nic.txt",
+        "osoby_nic.txt",
     }
 )
 
