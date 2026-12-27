@@ -98,9 +98,11 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   `nazwisko`, and as two or three capitalised words under `osoba`, `pracownik`, `klient`, `pacjent`,
   `uczeń`, `person`, `customer`, `employee` and the like, and under the `name` of an object that is a
   customer or an employee, `"customer": {"name": ...}`. Under any other `name` or `Name` it goes out,
-  since tools, files, tasks and products are called so, and so does one word under `osoba`. The other
-  side of it: a firm or a remark under these fields, `"klient": "Agrożubr Maszyny"`, may be masked as a
-  person, and a name with a word on the lists that tell remarks from names, "Corwin Price", may not be.
+  since tools, files, tasks and products are called so, and so does one word under `osoba`. All of
+  these are read in JSON, code, columns and tags: on a line of a form or of YAML without quotes,
+  "Pracownik: Sędzimir Ogórkowicz", "klient: 88140-227", "Nr karty: 440718", the rules leave the value
+  as it is, and a name there takes the spaCy model or a denylist. The other side of it: a firm or a
+  remark under these fields, `"klient": "Agrożubr Maszyny"`, may be masked as a person, and a name with a word on the lists that tell remarks from names, "Corwin Price", may not be.
 - **A password that looks like a word, where the sentence does not say so.** "Hasło do konta brzmi:
   zimowysen" is masked, since the sentence names what the password opens and ends with it. The same
   word goes out after "to" or "is" without a colon, in the middle of a sentence, or as several words

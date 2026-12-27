@@ -1,14 +1,15 @@
 # Raport audytu polanon 0.5.2
 
-Stan po R62, 27 grudnia 2026. Gałąź `audyt/0.5.2`; `main` = `v0.5.2` (`014bdbc`), nietknięty. Wszystkie dane w próbach są zmyślone.
+Stan po R89, 27 grudnia 2026. Gałąź `audyt/0.5.2`; `main` = `v0.5.2` (`014bdbc`), nietknięty. Wszystkie dane w próbach są zmyślone.
 
 **[Podsumowanie dla właściciela](#podsumowanie-dla-właściciela) wystarczy, żeby podjąć decyzje.** Części 1-24 to archiwum: każda opisuje stan po swojej partii, a jej listy otwartych pozycji są nieaktualne.
 
 ## Podsumowanie dla właściciela
 
-- **Gałąź nadaje się na pull request, ale jeszcze nie na wydanie.** Najpierw potrzebne są zielone CI na GitHubie, gdzie gałąź nie była ani razu, oraz naprawa A417 i części A418.
+- **Gałąź nadaje się na pull request, ale jeszcze nie na wydanie.** Najpierw potrzebne są zielone CI na GitHubie, gdzie gałąź nie była ani razu, oraz naprawa A427.
+- **A417 i A418 są zamknięte w R88 i niezależnie potwierdzone w R89** dla zdań, JSON-u, kolumn i znaczników. Zwykła linia „Pracownik: Imię Nazwisko” nadal wychodzi jawnie na samych regułach (A427).
 - **Znanych otwartych błędów wagi A nie ma.** Naprawiono 29. To nie znaczy, że żadnego nie ma: ostatni, A356, wyszedł dopiero w R54.
-- **Maskowanie jest wyraźnie lepsze niż w 0.5.2, ale nie szczelne.** W ślepej próbie na trudnych tekstach w całości ukryte jest 160 z 207 danych ze spaCy (0.5.2: 72) i 138 na samych regułach (0.5.2: 44). Prawie co czwarta wychodzi jawnie albo w części.
+- **Maskowanie jest wyraźnie lepsze niż w 0.5.2, ale nie szczelne.** W próbie z R60 na trudnych tekstach w całości ukryte są 174 z 207 danych ze spaCy (0.5.2: 72) i 154 na samych regułach (0.5.2: 44). **Tych liczb nie można już czytać jako skuteczności,** bo reguły z R88 powstały po przeczytaniu braków. Ostatni prawdziwie ślepy wynik to 160 i 138 z R60.
 - **Wydanie powinno mieć numer 0.6.0,** bo część wywołań i plików, które 0.5.2 przyjmowała, jest teraz odrzucana.
 
 ### Hierarchia na dziś `[policzone]`
@@ -17,23 +18,23 @@ Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md). Naprawione w części, toler
 
 | | A | B | C | Razem |
 |---|---|---|---|---|
-| Wszystkie | 29 | 141 | 255 | 425 |
-| Zamknięte | 29 | 138 | 187 | 354 |
-| **Otwarte** | **0** | **3** | **68** | **71** |
+| Wszystkie | 29 | 143 | 257 | 429 |
+| Zamknięte | 29 | 140 | 187 | 356 |
+| **Otwarte** | **0** | **3** | **70** | **73** |
 
 ### Otwarte, waga B
 
 | ID | Co wychodzi źle | Co zrobić |
 |---|---|---|
-| **A417** | jawne numery klienta, polisy i umowy w zwykłych zapisach: „klient 88140-227”, „numer klienta: 7 041 883 26”, „umowę najmu (NAJ/2022/0319)” | reguły i pomiar nadmiaru, **przed wydaniem** |
-| **A418** | imię i nazwisko spoza list jawne pod `osoba`, `Pracownik`, `klient`, `name`; pod `nazwisko` maskowane | `osoba` i `pracownik` **przed wydaniem**, `klient` i `name` po pomiarze, bo nazywają też firmy i pliki |
-| A287 | testy nie pilnują części warunków w `leaks.py`, `turn.py` i `keyfile.py`; kod działa dobrze | testy; R61 dodała część |
+| **A427** | linia formularza bez cudzysłowu jawna na samych regułach: „Pracownik: Bożydar Krzemionkowicz”, „Klient: ...”, „klient: 77310-452”, „Nr karty: 771034”; spaCy ukrywa większość nazwisk, numerów nie | reguła i pomiar nadmiaru, **przed wydaniem** |
+| A426 | nazwisko spoza list jawne pod samym `name` | decyzja właściciela; pomiar R88 mówi przeciw |
+| A287 | testy nie pilnują części warunków w `leaks.py`, `turn.py`, `keyfile.py` i w regułach z R88; kod działa dobrze | testy; R61 dodała część |
 
-A417 i A418 są też w wydanej 0.5.2; R62 odtworzyła obie na dzisiejszym kodzie.
+A426 i A427 są też w wydanej 0.5.2.
 
 ### Co domknięto, partia po partii
 
-Sha każdej pozycji jest w [ZNALEZISKA.md](ZNALEZISKA.md). Pozycja domykana w dwóch partiach liczy się w obu, stąd suma 357, a nie 354.
+Sha każdej pozycji jest w [ZNALEZISKA.md](ZNALEZISKA.md). Pozycja domykana w dwóch partiach liczy się w obu, stąd suma 359, a nie 356.
 
 | Partia | Rundy | Commity | Zamknięte (A/B/C) | Najważniejszy skutek |
 |---|---|---|---|---|
@@ -50,15 +51,17 @@ Sha każdej pozycji jest w [ZNALEZISKA.md](ZNALEZISKA.md). Pozycja domykana w dw
 | Ulepszenia IV i naprawy U, V | [R55](55-ulepszenia-wydajnosc.md), [R56](56-ulepszenia-wykrywanie.md), [R71](71-naprawy-u.md), [R72](72-naprawy-v.md); [R73](73-weryfikacja14.md) | `40e6a60`..`03332c1` | 12 (0/7/5) | długie rozmowy 2-3 razy szybsze, szkody, tablice, numer klienta pod `id` |
 | Ulepszenia IV, cd. | [R57](57-ulepszenia-dokumentacja.md)-[R59](59-ulepszenia-api.md); [R60](60-weryfikacja11.md) | `eef260a`..`5cf003c` | 27 (0/5/22) | zawartość paczek i najstarsze wersje w CI, złe ustawienia odrzucane od razu |
 | Higiena | [R61](61-ulepszenia-higiena.md); [R62](62-weryfikacja12.md) | `a11a2cb`..`60352dc` | 1 (0/0/1) | testy na warunki, których nic nie pilnowało |
+| Naprawy W | [R88](88-naprawy-w.md); [R89](89-weryfikacja17.md) | `ad06de5`..`943921b` i commit R89 | 2 (0/2/0) | numery bez „nr” (`ad06de5`, `b3db0fe`), nazwisko pod `osoba`, `pracownik`, `klient` (`b3db0fe`) |
 
-Runda R63 tylko dokończyła przerwaną R40. Numerów R64-R70 nie ma.
+Runda R63 tylko dokończyła przerwaną R40. Numerów R64-R70 i R74-R87 nie ma.
 
 ### Jakość i wydajność, 0.5.2 i dziś
 
 | Pomiar | 0.5.2 | Dziś | Źródło |
 |---|---|---|---|
-| Ślepa próba, 207 danych ukrytych w całości: reguły / ze spaCy | 44 / 72 | **138 / 160** | [R60](60-weryfikacja11.md) |
-| `run.py`, 190 danych: reguły / ze spaCy | 177 / 188 | **182 / 189** | R62 reguły, R60 spaCy |
+| Próba z R60, 207 danych ukrytych w całości: reguły / ze spaCy | 44 / 72 | **154 / 174** (ślepo, w R60: 138 / 160) | [R89](89-weryfikacja17.md) |
+| Wszystkie zbiory `gold`, jawne z 1550, same reguły | 808 | **105** | R89 |
+| `run.py`, 190 danych: reguły / ze spaCy | 177 / 188 | **182 / 189** | R89 |
 | w tym zbędne maski | 0 / 6 | 0 / 6 | jw. |
 | Umowa 50 KB, same reguły | 322 ms | **246 ms** | R60 |
 | Umowa 50 KB, ze spaCy | 1001 ms | **934 ms** | [R52](52-weryfikacja9.md); R60 bez zmian |
@@ -67,10 +70,11 @@ Runda R63 tylko dokończyła przerwaną R40. Numerów R64-R70 nie ma.
 | Tabela CSV, 500 wierszy | **76 ms** | 92 ms | R60; koszt czytania kolumn |
 | `import polanon` | **176-230 ms** | 311-338 ms | [09](09-wydajnosc.md), A320 |
 | Szczyt pamięci, 200 KB ze spaCy | 636 MB | **411 MB** | [09](09-wydajnosc.md) |
-| Testy | 3903 | **8775** | R62 |
+| Testy | 3903 | **8888** | R89 |
 | Zepsute warunki, których testy nie widzą | 16% (R08) | 6 z 55 (11%) | R62, inne próby |
 
 Zbiory w repozytorium pisali autorzy reguł, więc 189 ze 190 mówi mniej niż ślepa próba.
+R88 zmierzyła koszt nowych reguł: JSON z 500 klientami i `name` +22%, CSV z 500 wierszami pod `osoba` +78%, reszta do 3,2%. R89 potwierdziła tylko, że progi czasu przechodzą.
 
 ### Świadome zerwania zgodności
 
@@ -90,7 +94,7 @@ Pełna lista jest w `CHANGELOG.md`, `[Unreleased]`. Publiczne nazwy i sygnatury 
 
 ### Decyzje właściciela
 
-1. **Zakres 0.6.0:** czy czekać na A417 i A418. Zalecam tak.
+1. **Zakres 0.6.0:** czy czekać na A427. Zalecam tak, bo „Klient: Imię Nazwisko” to zwykły zapis w mailu i formularzu. **A426:** czy maskować nazwisko pod samym `name`. Zalecam nie: R88 naliczyła 7 zbędnych masek na 6 trafień.
 2. **A413:** czy Haystack ma domyślnie używać spaCy. Dziś nie, więc maskuje słabiej niż reszta biblioteki; zmiana łamie instalacje bez modelu.
 3. **A404:** `tokenizers>=0.21`. Zalecam tak: starsze wersje trzymają słowa z tekstów w pamięci.
 4. **A401:** dopisać Pythona 3.14 do CI. **A369:** osobny typ na faktury i zamówienia, domyślnie wyłączony.
@@ -99,17 +103,17 @@ Pełna lista jest w `CHANGELOG.md`, `[Unreleased]`. Publiczne nazwy i sygnatury 
 ### Kolejność
 
 1. Pull request i zielone CI. Pierwszy raz ruszą Windows, ARM, obraz Dockera i najstarsze pakiety.
-2. A417, `osoba` i `pracownik` z A418, testy do A287.
+2. A427 z pomiarem nadmiaru, przy okazji A428, i testy do A287.
 3. Ręczne otwarcie w Wordzie i Excelu kilku zamaskowanych plików z tabelami.
-4. Nowa ślepa próba. Obecna po naprawie A417 i A418 będzie już tylko testem regresji.
+4. Nowa ślepa próba. Obecna jest od R88 już tylko testem regresji.
 5. Wydanie 0.6.0 z ostrzeżeniem: **kopie DOCX z tabelami zrobione wersją 0.5.2 lub starszą trzeba zamaskować ponownie** (A356).
 
-### Co zostaje, waga C (68)
+### Co zostaje, waga C (70)
 
 | Grupa | Pozycje | Dlaczego zostaje |
 |---|---|---|
-| Jawne, rzadkie zapisy (28) | A257, A262-A265, A299, A301, A306, A307, A317, A318, A326, A328, A350, A355, A362, A370-A372, A374, A378, A379, A381-A383, A385, A416, A419 | każda reguła może dodać zbędne maski, więc wymaga osobnego pomiaru |
-| Zbędne maski i zły typ (13) | A253, A254, A266, A292, A300, A303, A304, A319, A327, A373, A375, A380, A386 | nic nie wycieka; A253, A254 i A373 to regresy tej gałęzi |
+| Jawne, rzadkie zapisy (29) | A257, A262-A265, A299, A301, A306, A307, A317, A318, A326, A328, A350, A355, A362, A370-A372, A374, A378, A379, A381-A383, A385, A416, A419, A429 | każda reguła może dodać zbędne maski, więc wymaga osobnego pomiaru |
+| Zbędne maski i zły typ (14) | A253, A254, A266, A292, A300, A303, A304, A319, A327, A373, A375, A380, A386, A428 | nic nie wycieka; A253, A254, A373 i A428 to regresy tej gałęzi |
 | Indeks, model, czas (8) | A37, A258, A259, A320, A321, A367, A422, A424 | A422 zmieniłoby tokeny istniejących indeksów; reszta to koszt albo brak testu |
 | API, CI, narzędzia (18) | A237, A251, A274, A284, A336, A346, A347, A354, A368, A390, A401, A402, A404, A412-A414, A421, A423 | część czeka na decyzje wyżej |
 | Z zasady jawne (1) | A369 | model pytany o fakturę potrzebuje jej numeru |
@@ -129,11 +133,13 @@ Pełna lista jest w `CHANGELOG.md`, `[Unreleased]`. Publiczne nazwy i sygnatury 
 **Dało się, ale tego nie zrobiono:**
 
 - Pełny zestaw na Pythonie 3.11 i 3.13 od R58; po niej kod się zmieniał.
-- Czas ze spaCy po R60 i ślepa próba po R60. R61 i R62 nie zmieniły reguł, a `run.py` i `run_agent.py` dają ten sam wynik.
+- Czas ze spaCy po R60, porównanie czasu i pamięci z R88 drugim pomiarem.
+- Nowa ślepa próba po R88: skuteczność na obcym tekście po tej rundzie nie jest zmierzona.
+- W R89: skrypty `bramka`, `dokumenty`, `strumien`, `prywatnosc` i `niezmienniki`. Bramkę i pliki objęły testy oraz nowe próby.
 
 ### Poprzeczka
 
-Kod `60352dc`: kod wyjścia 0, 8775 testów przeszło, 1 pominięty (`tesseract`), pokrycie 99%, haki, `ruff` i `mypy` czyste. Szczegóły: [62-weryfikacja12.md](62-weryfikacja12.md). Wersji nie podniesiono, niczego nie wypchnięto.
+Kod `943921b` z próbami R89: kod wyjścia 0, 8888 testów przeszło, 1 pominięty (`tesseract`), pokrycie 99%, haki, `ruff` i `mypy` czyste. Szczegóły: [89-weryfikacja17.md](89-weryfikacja17.md). Wersji nie podniesiono, niczego nie wypchnięto.
 
 ## Archiwum: kolejne partie
 
