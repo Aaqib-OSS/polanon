@@ -43,6 +43,8 @@ examples need Node.js. `tests/test_documentation.py` compares the table with wha
 - One job runs the suite with the oldest release of every package an extra allows, on Python 3.11.
   The versions are the lower bounds in `pyproject.toml`, so a new dependency needs one that works:
   `python .github/oldest.py` prints them.
+- CI stops at a skipped test unless `.github/skipped.py` lists its reason. A test that cannot run
+  on Windows, or needs a program CI does not install, gets its reason written there.
 - `pre-commit run --all-files` passes too. After `pre-commit install` every commit runs it on the
   files you changed: whitespace and ends of files, YAML and TOML, large files, private keys, names
   that differ in case alone, conflict markers, actionlint for the workflows, ruff, ruff-format, and
@@ -105,8 +107,8 @@ new one, at least until the second number goes up. `tests/test_api_stability.py`
 ## A release
 
 Merge to `main`, then tag the merged commit. `release.yml` stops at a tag that is not on `main` or
-does not match the version and `CHANGELOG.md`, runs all of CI on it, and only then publishes the
-wheel and the sdist that CI tested. A red job publishes nothing: PyPI never lets a version be
+does not match the version and `CHANGELOG.md`, or while entries are left under `[Unreleased]`, runs
+all of CI on it, and only then publishes the wheel and the sdist that CI tested. A red job publishes nothing: PyPI never lets a version be
 replaced. To try the packages before the merge:
 
 ```bash

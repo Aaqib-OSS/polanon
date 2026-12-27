@@ -52,6 +52,10 @@ jobs:
           dated = rf"^## \[{re.escape(tag)}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"
           if not re.search(dated, changelog, re.MULTILINE):
               sys.exit(f"CHANGELOG.md has no release date for {tag}: write '## [{tag}] - YYYY-MM-DD'")
+          # What is left there goes out with this release, and its notes would not say so.
+          waiting = re.search(r"^## \[Unreleased\][^\n]*\n(.*?)(?=^## \[|\Z)", changelog, re.M | re.S)
+          if waiting and waiting.group(1).strip():
+              sys.exit(f"CHANGELOG.md still has entries under [Unreleased]: move them to [{tag}]")
           PY
 
   tests:

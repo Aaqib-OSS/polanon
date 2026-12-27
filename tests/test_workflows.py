@@ -6,6 +6,7 @@ tests are skipped.
 """
 
 import importlib.util
+import os
 import re
 import shutil
 import subprocess
@@ -71,9 +72,7 @@ def test_the_wheel_is_tested_with_every_extra_python_and_system():
     assert set(extras) == set(PROJECT["optional-dependencies"]) - {"dev"}
     assert set(job["strategy"]["matrix"]["python"]) == PYTHONS
     assert set(job["strategy"]["matrix"]["os"]) == SYSTEMS
-    assert "could not import" in _commands(job), "a test skipped for a missing package must fail"
-    # Given by name, bash runs with pipefail; without it `pytest | tee` passes whatever pytest says.
-    assert "| tee" in _commands(job)
+    # PowerShell, the shell of Windows, goes on after a command that failed.
     assert job["defaults"]["run"]["shell"] == "bash"
 
 
@@ -104,7 +103,11 @@ def test_no_job_can_be_red_and_let_the_release_through():
         assert not {"if", "continue-on-error"} & set(job), name
         for step in job.get("steps", []):
             assert not {"if", "continue-on-error"} & set(step), f"{name}: {step.get('name')}"
-            assert not re.search(r"\|\|\s*(true|:|exit 0)", step.get("run", "")), name
+            script = re.sub(r"\$\{\{.*?\}\}", "x", step.get("run", ""))
+            assert not re.search(r"\|\||\bset \+|;\s*(true|:|exit 0)\s*$", script, re.M), name
+            # Named, bash runs with pipefail; unnamed, `pytest | tee` passes whatever pytest says.
+            shell = job.get("defaults", {}).get("run", {}).get("shell")
+            assert "| tee" not in script or shell == "bash", name
         # An `exclude` takes a system out of a matrix whose lists still name it.
         assert set(job.get("strategy", {}).get("matrix", {})) <= {"os", "python"}, name
 
@@ -117,10 +120,6 @@ def test_the_oldest_packages_are_the_ones_the_extras_declare():
     assert set(extras) == set(PROJECT["optional-dependencies"])
     assert "python .github/oldest.py | tee oldest.txt" in commands
     assert "--constraint oldest.txt" in commands
-    # A package that is too old reads as one not installed, and what needs it is skipped.
-    assert "| tee tests.txt" in commands
-    assert "could not import|is not installed" in commands
-    assert job["defaults"]["run"]["shell"] == "bash"
     pinned = [n for n, job in CI.items() if re.search(r"[\w\]]==\d", _commands(job))]
     assert pinned == [], "a bound written here as well is one that can differ"
 
@@ -151,9 +150,81 @@ def test_a_requirement_without_a_lower_bound_is_not_passed_over(requirement):
 
 def test_a_scan_is_read_by_tesseract_itself_somewhere():
     """Every job skipped the one test that nothing stands in for."""
-    for name in ("docs", "oldest"):
+    for name in ("docs", "oldest", "wheel", "package"):
         assert "tesseract-ocr tesseract-ocr-pol" in _commands(CI[name])
     assert "assert ready()" in _commands(CI["docs"])
+
+
+@pytest.mark.parametrize(
+    ("job", "left_out"),
+    [("wheel", "mypy"), ("package", "workflows"), ("oldest", "model"), ("arbiter", "model")],
+)
+def test_a449_a_job_names_what_its_tests_may_skip(job, left_out):
+    """Nobody read the skips of the sdist, and any line with `tesseract` in it was let through."""
+    commands = _commands(CI[job])
+    # A package too old, or not there at all, is a skipped test, and a skipped test is green.
+    assert re.findall(r"skipped\.py\"? tests\.xml ?(.*)", commands) == [left_out]
+    runs = [line for line in commands.splitlines() if re.search(r"\bpytest .*tests\.xml", line)]
+    assert len(runs) == 1
+    assert commands.index("--junitxml=tests.xml") < commands.index("skipped.py")
+
+
+#: pytest's own report: a test skipped by its mark, one inside, a whole file, and one that passed.
+SKIPS = """
+import pytest
+
+@pytest.mark.skipif(True, reason={reason!r})
+def test_marked(): pass
+
+def test_inside(): pytest.skip({reason!r})
+
+def test_passes(): pass
+"""
+
+
+@pytest.mark.parametrize(
+    ("reason", "left_out", "system", "stops"),
+    [
+        ("tesseract with its Polish data is not installed", [], "linux", True),
+        ("tesseract with its Polish data is not installed", [], "win32", False),
+        ("could not import 'pytesseract': No module named 'pytesseract'", ["mypy"], "win32", True),
+        ("could not import 'onnxruntime': No module named 'onnxruntime'", ["model"], "linux", True),
+        ("pl_core_news_md is not installed", ["model"], "linux", False),
+        ("pl_core_news_md is not installed", ["mypy"], "linux", True),
+        ("POSIX file modes", [], "linux", True),
+        ("Node.js is not on the PATH", ["model", "mypy", "workflows"], "win32", True),
+    ],
+)
+def test_a449_a_skip_nobody_allowed_stops_the_job(tmp_path, reason, left_out, system, stops):
+    (tmp_path / "test_some.py").write_text(SKIPS.format(reason=reason), encoding="utf-8")
+    whole = f"import pytest\npytest.skip({reason!r}, allow_module_level=True)\n"
+    (tmp_path / "test_whole.py").write_text(whole, encoding="utf-8")
+    (tmp_path / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
+    subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--junitxml=tests.xml"],
+        cwd=tmp_path,
+        capture_output=True,
+        check=True,
+    )
+    script = _script("skipped")
+    assert len(script.skipped(tmp_path / "tests.xml")) == 3
+    found = script.problems(tmp_path / "tests.xml", left_out, system)
+    assert len(found) == (3 if stops else 0)
+    assert all(line.endswith(reason) for line in found)
+
+
+def test_a449_every_reason_windows_alone_has_is_known():
+    """Nothing ran on Windows yet, so its reasons are read from the tests."""
+    script = _script("skipped")
+    marks = re.compile(
+        r"skipif\(\s*(?:sys\.platform == \"win32\"|os\.name != \"posix\"),\s*reason=\"([^\"]+)\""
+    )
+    found = {
+        reason
+        for path in (ROOT / "tests").glob("*.py")
+        for reason in marks.findall(path.read_text(encoding="utf-8"))
+    }
+    assert found == {reason for reason in script.WINDOWS if "tesseract" not in reason}
 
 
 TRACKED = {"polanon/__init__.py", "polanon/py.typed", "README.pl.md", ".github/workflows/ci.yml"}
@@ -263,6 +334,8 @@ def test_the_packages_are_built_once_and_those_files_are_tested():
     builders = [n for n, job in CI.items() if re.search(r"python -m build", str(job))]
     assert builders == ["build"]
     assert "--require-hashes" in _commands(CI["build"])
+    # What the release downloads is what this one job made: nobody else puts files there.
+    assert [n for n, job in JOBS if "upload-artifact" in str(job)] == ["build"]
     for name in ("wheel", "alone", "package"):
         assert _needs(CI[name]) == {"build"}
         assert "actions/download-artifact" in _actions(CI[name])
@@ -272,9 +345,47 @@ def test_nothing_is_published_before_the_tests_pass():
     assert RELEASE["tests"]["uses"] == "./.github/workflows/ci.yml"
     assert "workflow_call" in CI_EVENTS
     assert _needs(RELEASE["pypi"]) == {"check", "tests"}
-    assert "merge-base --is-ancestor HEAD origin/main" in _commands(RELEASE["check"])
     for name in set(RELEASE) - {"check", "tests", "pypi"}:
         assert _needs(RELEASE[name]) == {"pypi"}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash there may be the one of WSL")
+@pytest.mark.parametrize(("tagged", "passes"), [("main", True), ("older", True), ("side", False)])
+def test_a_tag_that_is_not_on_main_stops_the_release(tmp_path, tagged, passes):
+    """The script itself, in a repository made here and cloned as checkout leaves it."""
+
+    def git(folder, *arguments):
+        identity = ["-c", "user.name=test", "-c", "user.email=test@example.com"]
+        subprocess.run(  # noqa: S603
+            ["git", "-C", str(folder), *identity, *arguments],  # noqa: S607
+            check=True,
+            capture_output=True,
+        )
+
+    origin, clone = tmp_path / "origin", tmp_path / "clone"
+    origin.mkdir()
+    git(origin, "init", "-b", "main")
+    git(origin, "commit", "--allow-empty", "-m", "one")
+    git(origin, "tag", "older")
+    git(origin, "checkout", "-b", "side")
+    git(origin, "commit", "--allow-empty", "-m", "not merged")
+    git(origin, "checkout", "main")
+    git(origin, "commit", "--allow-empty", "-m", "two")
+    git(tmp_path, "clone", str(origin), str(clone))
+    git(clone, "checkout", "--detach", {"side": "origin/side"}.get(tagged, tagged))
+    script = next(
+        s["run"] for s in RELEASE["check"]["steps"] if s.get("name") == "The tag is on main"
+    )
+    done = subprocess.run(  # noqa: S603
+        ["bash", "-e", "-c", script],  # noqa: S607
+        cwd=clone,
+        env={**os.environ, "GITHUB_REF_NAME": "v1.2.3"},
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert (done.returncode == 0) is passes, done.stderr
+    assert ("v1.2.3 is not on main" in done.stdout) is not passes
 
 
 def test_a110_what_pypi_reads_is_checked_before_it_is_published():
@@ -350,6 +461,12 @@ def _python_of(job, folder, tag):
         ("1.2.4", "## [1.2.4] - 2030-01-31", "tag v1.2.4 does not match polanon 1.2.3"),
         ("1.2.3", "## [Unreleased]", "CHANGELOG.md has no '## [1.2.3]' section"),
         ("1.2.3", "## [1.2.3]", "CHANGELOG.md has no release date for 1.2.3"),
+        ("1.2.3", "## [Unreleased]\n\n## [1.2.3] - 2030-01-31", None),
+        (
+            "1.2.3",
+            "## [Unreleased]\n\n### Fixed\n\n- x\n\n## [1.2.3] - 2030-01-31",
+            "CHANGELOG.md still has entries under [Unreleased]",
+        ),
     ],
 )
 def test_a_release_stops_at_a_tag_the_code_or_the_changelog_does_not_know(

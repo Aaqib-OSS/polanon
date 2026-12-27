@@ -181,8 +181,11 @@ jobs:
       # FastPDN itself is not downloaded: a tokenizer and a network of a few bytes, made by the
       # test, go through the real onnxruntime and tokenizers. tests/test_arbiter.py needs the spaCy
       # model as well, and runs with the wheel.
+      # A package that does not import is a test skipped, and the job stayed green.
       - name: Test loading and reading a model
-        run: pytest tests/test_arbiter_runtime.py tests/test_fastpdn.py
+        run: |
+          pytest tests/test_arbiter_runtime.py tests/test_fastpdn.py -rs --junitxml=tests.xml
+          python .github/skipped.py tests.xml model
 
   # The other end of what the extras allow: every job above gets the newest releases. All of them at
   # once, on the oldest Python, which is the one that has wheels of them all. The bounds are read
@@ -216,11 +219,8 @@ jobs:
       # that is not installed, and its tests are skipped: pytesseract's were.
       - name: Test
         run: |
-          pytest -p no:cacheprovider -rs | tee tests.txt
-          if grep SKIPPED tests.txt | grep -vE "pl_core_news_md|spaCy model" \
-            | grep -E "could not import|is not installed"; then
-            exit 1
-          fi
+          pytest -p no:cacheprovider -rs --junitxml=tests.xml
+          python .github/skipped.py tests.xml model
 
       # The model made for spaCy 3.7 finds some other names than the one for 3.8, which the rest of
       # the suite and the benchmarks expect. These files hold how polanon works with spaCy.
@@ -288,6 +288,14 @@ jobs:
           name: dist
           path: dist
 
+      # The test of a real scan needs the program. The machines with Windows have no package of it
+      # with the Polish data, so there that one test is skipped, as .github/skipped.py says.
+      - name: Install tesseract with its Polish data, on Linux
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-pol
+          fi
+
       # Without pytest-cov and the linters: only what the tests need to run.
       - name: Install the wheel with its extras
         run: |
@@ -297,15 +305,13 @@ jobs:
           python -m spacy download pl_core_news_md
 
       # The source tree is moved aside, so the tests import the installed wheel and nothing else.
-      # Every package is installed here, so a test skipped for a missing one is a failure: that is
-      # how a whole file of tests once ran nowhere. Only the tesseract program is left out.
+      # Every package is installed here, so a skipped test is a failure unless .github/skipped.py
+      # allows its reason: that is how a whole file of tests once ran nowhere.
       - name: Test the installed wheel
         run: |
           mv polanon .polanon-source
-          python -m pytest -p no:cacheprovider -rs | tee tests.txt
-          if grep SKIPPED tests.txt | grep -v tesseract | grep -E "could not import|is not installed"; then
-            exit 1
-          fi
+          python -m pytest -p no:cacheprovider -rs --junitxml=tests.xml
+          python .github/skipped.py tests.xml mypy
 
   # What `pip install polanon` gets, from the wheel and from the sdist: no dependencies at all. The
   # job above installs every extra, so it would not notice a core that needs one of them, on Windows
@@ -365,6 +371,9 @@ jobs:
       - name: Check what PyPI will read
         run: pip install twine && twine check --strict dist/*
 
+      - name: Install tesseract with its Polish data
+        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-pol
+
       # The whole suite, from the sdist alone: a list of files kept here left out the new ones.
       - name: Test the unpacked sdist
         run: |
@@ -374,7 +383,8 @@ jobs:
           "$RUNNER_TEMP/from-sdist/bin/pip" install \
             ".[dev,ner,arbiter,judge,haystack,gateway,keyfile,docs,ocr]" anthropic openai
           "$RUNNER_TEMP/from-sdist/bin/python" -m spacy download pl_core_news_md
-          "$RUNNER_TEMP/from-sdist/bin/python" -m pytest -p no:cacheprovider -rs
+          "$RUNNER_TEMP/from-sdist/bin/python" -m pytest -p no:cacheprovider -rs --junitxml=tests.xml
+          python "$GITHUB_WORKSPACE/.github/skipped.py" tests.xml workflows
 
       # A command on the PATH, and what it says when an extra is missing.
       - name: Install the wheel alone and mask a document

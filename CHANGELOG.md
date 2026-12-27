@@ -368,6 +368,13 @@ Both old names work as before and raise a `DeprecationWarning`.
   uploads the very wheel and sdist those jobs tested: with every extra, on Linux and Windows, with
   Python 3.11, 3.12 and 3.13. CI also runs every week, so a dependency's release that breaks a fresh
   install, as tokenizers 1.0 did, shows before a user meets it.
+- **A test CI skips has to be one it is allowed to skip.** The skips of the unpacked sdist were read by
+  nobody, those of the arbiter's packages neither, and the wheel's passed whenever the line had
+  "tesseract" in it. `.github/skipped.py` lists the reasons, by system; any other stops the job, and
+  so the release. The test of a real scan now runs from the wheel and the sdist on Linux; on Windows
+  it is still left out.
+- **A release stops while this file has entries under `[Unreleased]`.** They would have gone out with it,
+  and its notes would not have said so.
 - **The core is tried without any extra on every system it supports.** CI installs the wheel and the
   sdist, each in an environment of its own, on Linux and Windows with Python 3.11, 3.12 and 3.13, and
   masks and restores a sentence. Only the wheel was, on Linux with 3.12, and the tests ran with every
