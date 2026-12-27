@@ -41,6 +41,8 @@ R40 ([40-weryfikacja6.md](40-weryfikacja6.md)) powtórzyła je i mutanty: w `pol
 
 **Stan po R77** ([77-domkniecie-0.6.md](77-domkniecie-0.6.md)): stare zbiory `run.py` bez zmian, z modelem i bez, `run_agent.py` i `proby_audytu.py` na regułach identyczne; nowy zbiór `forms` 0 → 20 z 20, `forms_plain` 0 nadmiarowych; 9631 testów, pokrycie 99%. Mutanty na wszystkich 171 miejscach w `leaks.py`, `turn.py` i `keyfile.py`: przeżyło 0, przed rundą co najmniej 17. Ogólnej próby nie powtarzano.
 
+**Po dogrywce R77** ([77-domkniecie-0.6.md](77-domkniecie-0.6.md), rozdział 11): 33 stare zbiory `run.py` bez zmian, z modelem i bez, `run_agent.py` i `proby_audytu.py` na regułach identyczne; nowy zbiór `form_names` 19 → 37 z 52, `form_names_plain` 0 nadmiarowych; 9704 testów, pokrycie 99%.
+
 ## 1. Najważniejsze
 
 1. **Pokrycie 98% zawyża obraz: ok. 16% zepsutych warunków nie zauważa żaden test, w `polanon/docs` ok. 31% (A108).**

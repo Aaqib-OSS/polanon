@@ -4,7 +4,8 @@ Gałąź `audyt/0.5.2`, Python 3.12, spaCy z `pl_core_news_md`, 27 grudnia 2026.
 Liczby `[odtworzone]`, o ile nie zaznaczono inaczej.
 
 **Najkrócej:** A427 i A287 są zamknięte, wersja 0.6.0 jest przygotowana lokalnie, bez tagu i bez wypchnięcia.
-A426, A453, A457 i A480 czekają na decyzję właściciela. Runda znalazła dwie nowe pozycje: A485 (C) i **A486 (B): nazwisko spoza list po „Osoba kontaktowa:” nadal wychodzi jawnie na samych regułach.**
+A426, A453, A457 i A480 czekają na decyzję właściciela. Runda znalazła dwie nowe pozycje, A485 (C) i A486 (B). **Dogrywka z 28 grudnia (rozdział 11) zamknęła A485, a A486 w części: nazwisko, po którym nie widać, że nim jest, zostaje jawne na samych regułach. To nowa pozycja A487 i decyzja właściciela.**
+Rozdziały 2-10 opisują stan sprzed dogrywki.
 
 ## 1. Stan pozycji
 
@@ -16,7 +17,9 @@ A426, A453, A457 i A480 czekają na decyzję właściciela. Runda znalazła dwie
 | A457, `institutions="masked"` bez modelu | decyzja właściciela | rozdział 4 |
 | A480, sekwencje ucieczki z pliku JSON | decyzja właściciela | rozdział 4 |
 | A453, kto wypycha tagi `v*` | zadanie właściciela na GitHubie | rozdział 5 |
-| A485 (C), A486 (B) | **nowe, otwarte** | rozdział 6 |
+| A485 (C) | **naprawione**, `6d586ab` | rozdział 11 |
+| A486 (B) | **naprawione w części**, `6d586ab` | rozdział 11; reszta to A487 |
+| A487 (B), A488 (C) | nowe, otwarte; A487 to decyzja właściciela | rozdział 11 |
 
 ## 2. A427
 
@@ -112,8 +115,8 @@ Tych ustawień z repozytorium nie widać i niczego w nich nie ruszałem.
 ## 6. Nowe znaleziska
 
 - **A486 (B):** „Osoba kontaktowa: Sędzimir Ogórkowicz” wychodzi jawnie na samych regułach, tak samo po „Osoba:”, `customer:`, `person:` i `employee:`. Po „Pracownik:”, „Klient:”, „Pacjent:” i „Uczeń:” nazwisko jest maskowane od R75. To niezamknięta część A427, której opis mówił o nazwiskach; zlecenie tej rundy obejmowało numery. `docs/THREAT_MODEL.md` podaje teraz, po których słowach nazwisko jest ukrywane.
-  **Do decyzji: czy naprawić przed 0.6.0.** Reguła jest mała, ale trzeba zmierzyć jej nadmiar.
-- **A485 (C):** „Klient 88140-227” bez dwukropka jest jawne, gdy następny wiersz zaczyna się od „Osoba”. Starsza reguła bierze to za „osób”. Lista jest wspólna dla wielu reguł, więc jej nie zmieniałem.
+  **Naprawione w części w dogrywce,** rozdział 11.
+- **A485 (C):** „Klient 88140-227” bez dwukropka jest jawne, gdy następny wiersz zaczyna się od „Osoba”. Starsza reguła bierze to za „osób”. Lista jest wspólna dla wielu reguł, więc jej wtedy nie zmieniałem. **Naprawione w dogrywce,** rozdział 11.
 
 ## 7. Wydanie 0.6.0
 
@@ -162,3 +165,54 @@ Same nowe reguły kosztują 1,5% czasu prozy, 0,8% umowy i 0,9% e-maila, więc r
 - `run_agent.py --ner` przed i po (progi benchmarku agenta z modelem są w bramce i przechodzą), Python 3.11 i 3.13, Windows, Docker, CI na GitHubie, FastPDN, zbiory zewnętrzne.
 - Ślepa próba na A427: potrzebny obcy autor.
 - Niezależnej weryfikacji tej rundy nie było.
+
+## 11. Dogrywka: A485 i A486
+
+28 grudnia 2026. „Przed” to `c574bf6`, „po” to `6d586ab`. Wersja zostaje `0.6.0`.
+
+**A485:** „osoba” nie jest już czytana jako liczone „osób”. „8814022 osób” i „osoby” nadal zostają jawne.
+
+**A486:** nazwisko jest maskowane po „Osoba:”, „Osoba kontaktowa:” (też „odpowiedzialna”, „upoważniona”, „zgłaszająca”), `customer:`, `person:`, `employee:` i po pozostałych słowach, pod którymi R77 czyta numery (`patient:`, „abonent:”, „Mitarbeiter:”).
+Potrzebny jest ślad, że to nazwisko: imię z listy, końcówka nazwiska („-ski”, „-wicz”) albo słowiańskie imię złożone („Ludomiła”, „Sędzimir”). Wartość musi stać w tym samym wierszu.
+
+### Dlaczego nie każde dwa słowa z wielkiej litery
+
+Pierwsza wersja używała filtra z pól JSON-a. Porównanie obu wariantów na tych samych listach, same reguły:
+
+| Lista | Przed | **A. ze śladem nazwiska** (wdrożone) | B. każde dwa słowa, jak w JSON-ie |
+|---|---|---|---|
+| 150 zwykłych określeń, zbędne maski | 1 | **1** | 49 |
+| 36 nazwisk ukrytych | 16 | **26** | 36 |
+
+- Jedna zbędna maska była już przedtem („Zakład Krawiecki” jako firma). Wariant B dodaje 48, na przykład „Inspektor Nadzoru”, „Starsza Samotna”, „High Priority”.
+- Listy pisał autor reguły, więc nie jest to ślepa próba. 78 określeń powstało przed wariantem A i to one go wymusiły; pozostałe 72 i wszystkie nazwiska sprawdzono dopiero po jego napisaniu. Końcówek słowiańskich imion po pomiarze nie zmieniałem.
+
+### Pomiary
+
+| Pomiar | Przed | Po |
+|---|---|---|
+| `form_names`, 50 osób i 2 telefony (nowy zbiór), same reguły | 19 | **37** |
+| `form_names_plain`, 206 wierszy bez danych (nowy zbiór), same reguły, nadmiar | 0 | **0** |
+| `form_names`, ze spaCy: ukryte / w części / jawne | 39 / 6 / 7 | **48 / 1 / 3** |
+| `form_names_plain`, ze spaCy, nadmiar | 102 | 102 |
+| 33 stare zbiory `run.py`, same reguły i ze spaCy | - | identyczne co do bajtu (`core` 182 i 189 ze 190, nadmiar 0 i 6) |
+| `run_agent.py`, `proby_audytu.py --bez-ner`, `slepa_r60`, `slepa_r70`, same reguły | - | identyczne co do bajtu |
+| obce teksty z dysku, 21 017 plików, 274 mln znaków | - | 0 trafień; słaby dowód, bo etykieta z dwoma słowami z wielkiej litery nie stała tam ani razu |
+| czas ośmiu korpusów z R09, same reguły | - | od -0,6% do +0,5%, pamięć bez zmian |
+| 500 formularzy z osobą | 131 ms | 156 ms (+19%), bo maskuje więcej osób |
+| `progi_wydajnosci.py` | - | kod 0 |
+
+- **102 zbędne maski ze spaCy to stan zastany:** model bierze określenia pisane wielką literą za nazwiska i firmy. Dogrywka go nie zmienia.
+- 46 nowych testów pada na kodzie sprzed zmiany.
+
+### Zostaje
+
+- **A487 (B), decyzja właściciela:** „Osoba: Zbylut Strzępek” i „customer: Thorvald Quisenberry” są nadal jawne na samych regułach. Domknięcie to wariant B, czyli mniej więcej co trzecie zwykłe określenie w takiej linii zamaskowane jako osoba. **Zalecenie: zostawić A.** Kto ma w formularzach cudzoziemców, włącza spaCy albo podaje `denylist`.
+- **A488 (C):** „Klient 88140-227” nad wierszem „Punkt odbioru: 3” jest jawne z tej samej przyczyny co A485: „Punkt” to też liczona rzecz. To samo dotyczy „Strona”, „Wpis”, „Users”. Zlecenie obejmowało „Osoba”; naprawa wymaga rozróżnienia, czy następny wiersz jest polem, i osobnego pomiaru.
+- Nazwisko w wierszu pod etykietą zostaje jawne; opisane w `docs/THREAT_MODEL.md`.
+- „Klient:”, „Pracownik:”, „Pacjent:” i „Uczeń:” działają jak od R75, bez wymogu śladu.
+
+### Bramka
+
+`docs/audyt/poprzeczka.sh` na osobnym klonie `6d586ab`, kod 0: 9704 testów zaliczonych (przed dogrywką 9631), 1 pominięty (brak polskich danych tesseracta), pokrycie 99%, 56 z 12 910 instrukcji bez testu. Haki, `ruff` i `mypy` kod 0.
+Po bramce doszły tylko pliki w `docs/audyt`; dla nich powtórzyłem haki i testy dokumentacji. Niezależnej weryfikacji dogrywki nie było.
