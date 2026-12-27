@@ -43,6 +43,10 @@ program numbers. ``objects`` holds the ``id`` of a customer inside the customer'
 ``bare_plain`` versions, amounts, dates and keys that read like them. ``people`` holds names no list
 knows under a field that says they are somebody's, ``osoba`` or ``klient``, and ``people_plain`` the
 firms, programs, files and remarks such a field, or ``name``, holds as well.
+``letters``, ``letters_blind``, by another author, and ``letters_plain`` hold letters, chats and
+reports: papers named inside a sentence, plates in lowercase, addresses as people say them, foreign
+headings, references of letters and who signs. ``trade`` and ``trade_blind`` hold the numbers of
+invoices, orders and delivery notes, scored with ``BUSINESS_DOCUMENT``, off by default, turned on.
 They are kept apart so that the numbers published for the first thirteen documents, Presidio's too,
 stay comparable.
 
@@ -125,6 +129,16 @@ SETS: dict[str, tuple[str, Callable[[str], bool]]] = {
     "bare_plain": ("bare", lambda name: name in _PLAIN),
     "people": ("people", lambda name: name not in _PLAIN),
     "people_plain": ("people", lambda name: name in _PLAIN),
+    "letters": ("letters", lambda name: not name.startswith("slepy_") and name not in _PLAIN),
+    "letters_blind": ("letters", lambda name: name.startswith("slepy_") and name not in _PLAIN),
+    "letters_plain": ("letters", lambda name: name in _PLAIN),
+    "trade": ("trade", lambda name: not name.startswith("slepy_")),
+    "trade_blind": ("trade", lambda name: name.startswith("slepy_")),
+}
+#: Types off by default that a set is about, and that are asked for there.
+ALSO_ASKED_FOR = {
+    "trade": {"BUSINESS_DOCUMENT"},
+    "trade_blind": {"BUSINESS_DOCUMENT"},
 }
 #: Documents that hold nothing to mask.
 _PLAIN = frozenset(
@@ -144,6 +158,8 @@ _PLAIN = frozenset(
         "osoby_nic.txt",
         "firmowe_niczyje.txt",
         "slepy_firmowe_nic.txt",
+        "listy_niczyje.txt",
+        "slepy_listy_nic.txt",
     }
 )
 
@@ -156,8 +172,9 @@ INSTITUTIONS_SAID = {
 
 #: The entity types the library masks by default. DATE is deliberately outside it: a date rarely
 #: identifies anyone on its own and masking it makes the answers worse, so the annotations do not
-#: mark dates either and the guards are not asked to find them here.
-EVALUATED = set(ENTITY_TYPES) - {"DATE"}
+#: mark dates either and the guards are not asked to find them here. The numbers of invoices and
+#: orders are off by default as well, and scored in the sets ``trade`` alone.
+EVALUATED = set(ENTITY_TYPES) - {"DATE", "BUSINESS_DOCUMENT"}
 
 
 @dataclass(frozen=True)
@@ -278,6 +295,7 @@ def run(
     `documents_of` names one of :data:`SETS`.
     """
     folder, belongs = SETS[documents_of]
+    enabled = EVALUATED | ALSO_ASKED_FOR.get(documents_of, set())
     totals: dict[str, Score] = {}
     extra = 0
     documents = sorted(
@@ -288,7 +306,7 @@ def run(
     for name in documents:
         text, gold = load_gold(name)
         scores, document_extra = evaluate(
-            text, gold, guards, EVALUATED, union=union, institutions=institutions
+            text, gold, guards, enabled, union=union, institutions=institutions
         )
         extra += document_extra
         for entity_type, score in scores.items():

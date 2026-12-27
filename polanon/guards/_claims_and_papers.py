@@ -396,4 +396,5 @@ BESIDE_A_WORD: tuple[Rule, ...] = (
 
 def claims_and_papers(text: str, enabled: set[str]) -> Iterator[Found]:
     """Yield every number of an enabled type that a label of this module names."""
-    return read(text, enabled, RULES + BESIDE_A_WORD)
+    yield from read(text, enabled, RULES, near_its_words=True)
+    yield from read(text, enabled, BESIDE_A_WORD)

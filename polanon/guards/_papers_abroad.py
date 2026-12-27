@@ -378,4 +378,4 @@ RULES: tuple[Rule, ...] = (
 
 def papers_abroad(text: str, enabled: set[str]) -> Iterator[Found]:
     """Yield every number of an enabled type that a label of this module names."""
-    return read(text, enabled, RULES)
+    return read(text, enabled, RULES, near_its_words=True)

@@ -19,7 +19,7 @@ _NO_AREA = (
     r"(?!(?:FV|FA|FS|FZ|FK|FP|PF|PA|KP|KW|WZ|PZ|RW|PW|ZK|ZD|ZW|ZO|RK|WB|NK|PLN|EUR|USD|GBP|CHF|CZK"
     r"|SEK|NOK|DKK|HUF|UAH|RON|KRS|NIP|VAT|ISO|IEC|DIN|PN|EN|RFC|SN|GPS|EAN|DMC|BDO|BMW|DAF|KIA"
     r"|OC|AC"
-    r"|NR|OWU|SKU|UE|EU|WE|PKD|TDI|LPG|CNG|KM|DO|OD|ZA|NA|PO(?= 20[0-3]\d\b))(?![A-Z])"
+    r"|TAK|NIE|NR|OWU|SKU|UE|EU|WE|PKD|TDI|LPG|CNG|KM|DO|OD|ZA|NA|PO(?= 20[0-3]\d\b))(?![A-Z])"
     # Letters on both sides are a plate of France, Italy or Slovakia: "FK 482 RT".
     r"(?![ -]?\d{3}[ -]?[A-Z]{2}(?!\w)))"
 )
@@ -63,7 +63,7 @@ _LABEL = (
     r"|(?:licen[cs]e|number|registration)[ -]plates?(?:\s+(?:no\b\.?|number|is))?"
     r"|(?:plaque\s+(?:d['\u2019])?|num[ée]ro\s+d['\u2019])?immatricul(?:ation|[ée]e?)"
     r"|kenteken(?:nummer)?"
-    r"|\btarga|matr[íi]cula(?:\s+de(?:l|\s+la)\s+[^\W\d_]{3,15})?|nummerpl(?:ade|åt|ate)|registreringsnummer"
+    r"|\btarga(?:\s+del(?:la|l['\u2019])?\s?[^\W\d_]{3,15})?|\bplates(?=\s[A-Z])|matr[íi]cula(?:\s+de(?:l|\s+la)\s+[^\W\d_]{3,15})?|nummerpl(?:ade|åt|ate)|registreringsnummer"
     r"|номер\w{0,3}(?:\s+(?:авто|знак)\w{0,6})?|(?:держ|гос)\w{0,8}\s?номер))"  # noqa: RUF001
 )
 #: Words that name other registers too, "registration no.", "RZ". Only a strict shape counts.
@@ -89,6 +89,47 @@ _OF_ANOTHER = (
     r"(?i:seryjn|testow|faktur|polis|um[oó]w|szkod|zam[óo]wi|zlece|\btype?\b|model|wersj|norm"
     r"|serial|cz[ęe][śs]c"
     r"|part\b|\bkod|kateg|silnik|order|invoice)"
+)
+
+#: Makes that are no other word. After one a plate is read as after "samochód", in lowercase and
+#: together too: "mój passat dw0417z". After "blachy" one in lowercase may stand in two parts.
+_MAKE = (
+    r"(?i:passat|octavi[aęi]|[šs]kod[aęy]|audi|opl(?:a|em)|opel|ford\w{0,2}|fiat\w{0,2}|toyot[aęy]"
+    r"|bmw|mercedes\w{0,2}|sprinter\w{0,2}|renault\w{0,2}|peugeot\w{0,2}|citro[eë]n\w{0,2}|hyundai"
+    r"|mazd[aęy]|volvo|daci[aęi]|iveco|scani[aęi]|volkswagen\w{0,2}|nissan\w{0,2}|suzuki|aut(?:o|a|em)"
+    r"|samoch[óo]d(?:u|em)?)"
+)
+_LOWERCASE_PLATE = (
+    r"(?:[bcdefghklnoprstuwz][a-z]{1,2}(?=[a-z\d]{0,3}\d[a-z\d]{0,3}[a-z]|\d{5})\d[a-z\d]{3,4}"
+    r"|[bcdefghklnoprstuwz][a-z]{2}[a-z]\d{3})"
+)
+#: In two parts the second has a letter, as "tablice za 12345 zł" is an amount.
+_LOWERCASE_IN_PARTS = (
+    r"[bcdefghklnoprstuwz][a-z]{1,2} (?=\d{0,4}[a-z])(?=(?:[a-z]?\d){2})[a-z\d]{4,5}"
+)
+_LOWERCASE_END = r"(?![\w/-]|[.,]\d|\.[a-z])"
+MAKE_WORDS: tuple[str | re.Pattern[str], ...] = (
+    "passat", "octavi", "skod", "škod", "audi", "opla", "oplem", "opel", "ford", "fiat", "toyot",
+    "bmw", "mercedes", "sprinter", "renault", "peugeot", "citroen", "citroën", "hyundai", "mazd",
+    "volvo", "daci", "iveco", "scani", "volkswagen", "nissan", "suzuki", "auto", "auta", "autem",
+    "samoch",
+)  # fmt: skip
+_beside_a_make = cache(
+    lambda: re.compile(
+        rf"(?<!\w){_MAKE}(?!\w)(?:(?!\.\s|{_OF_ANOTHER})[^\n;\d]){{0,25}}?(?<![\w./-])"
+        rf"(?P<value>{_NO_AREA}{_POLISH}{_END}|{_LOWERCASE_PLATE}{_LOWERCASE_END})"
+    )
+)
+_in_lowercase = cache(
+    lambda: re.compile(
+        r"(?<!\w)(?i:blach(?:y|ach|ami)|tablic\w{0,3}|(?:nr|numer)\.?\s?rej(?:\.|estracyjn\w{1,3}|\b)"
+        rf"|rejestracj[aięą]){_WHOSE}{_SEP}(?<![^\W_])"
+        rf"(?P<value>{_LOWERCASE_PLATE}|{_LOWERCASE_IN_PARTS}){_LOWERCASE_END}"
+    )
+)
+#: "Ford Transit, rej. ZKO 47HE". "rej." is a register and a district as well.
+_shortly = cache(
+    lambda: re.compile(rf"(?<!\w)(?i:rej\.)\s?:?\s?(?P<value>{_NO_AREA}{_POLISH}{_END})")
 )
 
 #: What joins the plates of a list: "TKI 4417A / TKI 1204P", "KR 4417A oraz KR 1204P".
@@ -119,6 +160,7 @@ CAR_WORDS: tuple[str | re.Pattern[str], ...] = (
 )
 
 # fmt: on
+IN_LOWERCASE_WORDS: tuple[str, ...] = ("blach", "tablic", "rej")
 #: How far before a plate its label may start.
 _REACH = 130
 #: More than any plate has signs, with what may not follow one.
@@ -159,6 +201,14 @@ def is_a_plate(value: str) -> bool:
     return _foreign().fullmatch(value) is not None
 
 
+#: The plates of a lorry and its trailer, of one area: "CBZ 18FL / CBZ 402P".
+_PAIR = re.compile(
+    rf"(?<![\w-]){_NO_AREA}(?P<area>[BCDEFGHKLNOPRSTUWZ][A-Z]{{1,2}}) "
+    rf"(?=[A-Z]*\d[A-Z]*\d)[A-Z\d]{{4,5}} ?/ ?"
+    r"(?P<value>(?P=area) (?=[A-Z]*\d[A-Z]*\d)[A-Z\d]{4,5})(?![\w/-])"
+)
+
+
 def plates(text: str, enabled: set[str]) -> Iterator[Found]:
     """Yield every registration after its label or beside its car, and those listed after it."""
     if "PLATE" not in enabled:
@@ -171,6 +221,21 @@ def plates(text: str, enabled: set[str]) -> Iterator[Found]:
             if _ASKED().search("\n".join(before)) is not None:
                 for given in _IN_AN_ANSWER().finditer(text, *answer.span()):
                     yield "PLATE", *given.span()
+    if "/" in text and may_hold(CAR_WORDS, text, words):
+        for pair in _PAIR.finditer(text):
+            yield "PLATE", *pair.span("value")
+    for alone, needed in (
+        (_beside_a_make, MAKE_WORDS),
+        (_in_lowercase, IN_LOWERCASE_WORDS),
+        (_shortly, ("rej.",)),
+    ):
+        if may_hold(needed, text, words):
+            for match in alone().finditer(text):
+                yield "PLATE", *match.span("value")
+                joint = _next().match(text, match.end("value"))
+                while joint is not None and (value := _foreign().match(text, joint.end())):
+                    yield "PLATE", *value.span()
+                    joint = _next().match(text, value.end())
     for labels, needed in (
         (_labelled, LABEL_WORDS),
         (_loosely, LOOSE_WORDS),

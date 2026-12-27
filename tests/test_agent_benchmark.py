@@ -124,9 +124,10 @@ def test_the_rules_alone_mask_nothing_for_nothing(model_free):
 
 def test_the_papers_of_a_contractor_leak_only_what_the_agent_knew_before(model_free):
     """The numbers after a few words, the register's extract and the addresses in Prague and The
-    Hague; the two values left are of the system prompt, which every call holds."""
+    Hague; the value left is of the system prompt, which every call holds. The town
+    of "mieszka w Gdyni" is masked since R75."""
     papers = model_free["papiery"]
-    assert {value for _, value in papers.leaked_values} == {"Gdyni", "Przychodnia Morska"}
+    assert {value for _, value in papers.leaked_values} == {"Przychodnia Morska"}
 
 
 @needs_model

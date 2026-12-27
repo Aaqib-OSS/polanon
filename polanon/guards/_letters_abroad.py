@@ -25,7 +25,8 @@ _BORN = (
     r"|data\s+di\s+nascita|fecha\s+de\s+nacimiento|nacid[oa]\s+el|data\s+de\s+nascimento"
     r"|nascid[oa]\s+(?:a|em)|geboortedatum|geboren\s+op|datum\s+narozen[íi]|narozen[aáýy]?(?:\s+dne)?"
     r"|d[áa]tum\s+narodenia|f[øo]dselsdato|f[öo]delsedatum|f[øöo]dt|syntym[äa]aika|sz[üu]let[ée]si\s+(?:d[áa]tum"
-    r"|id[őo])|data\s+na[șsş]terii|gimimo\s+data|dzimšanas\s+datums|дата\s+народження|дата\s+рождения)"
+    r"|id[őo])|data\s+na[șsş]terii|gimimo\s+data|dzimšanas\s+datums|дата\s+народження|дата\s+рождения"
+    r"|geburtsdatum|geboren\s+am|geb\.(?:\s+am)?|nar\.|syntynyt|sz[üu]l\.)"
 )
 _UPPER = "A-ZŁŚŻŹĆÓ"
 _CAP = rf"[{_UPPER}][a-ząćęłńóśźż]{{2,20}}(?:-[{_UPPER}][a-ząćęłńóśźż]{{2,20}})?"
@@ -41,8 +42,10 @@ RULES: tuple[Rule, ...] = (
     _rule(
         "BIRTH_DATE",
         "naissance nato nata nascita nacimiento nacid nascimento nascid geboorte"
-        " geboren narozen naroden dselsdat delsedat født fodt fött föd fod syntym szület szulet"
-        " naşterii născut nașterii nasterii gimimo dzimšanas народження рождения",
+        " geboren geburts geb. nar. syntynyt szül. szul."
+        " narozen naroden dselsdat delsedat født fodt"
+        " fött föd fod syntym szület szulet naşterii"
+        " născut nașterii nasterii gimimo dzimšanas народження рождения",
         _after(rf"{_BORN}\s{{0,3}}[:=]?\s{{0,8}}", _DATE),
         shape=r"(?:19|20)\d\d",
     ),
@@ -85,4 +88,4 @@ RULES: tuple[Rule, ...] = (
 
 def letters_abroad(text: str, enabled: set[str]) -> Iterator[Found]:
     """Yield the birth dates and the addresses the rules of this module find."""
-    return read(text, enabled, RULES)
+    return read(text, enabled, RULES, near_its_words=True)

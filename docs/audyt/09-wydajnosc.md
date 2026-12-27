@@ -106,6 +106,8 @@ Pilnują tego zaostrzone wzorce i dwie nowe pozycje w `progi_wydajnosci.py`: „
 | 2000 nazwisk / tabela CSV, reguły | 637 / 434 ms | 585 / 395 ms |
 | szczyt `tracemalloc`, 200 KB: zwykłe / z twardymi spacjami | 4,5 / 20,1 MiB | 4,4 / 6,4 MiB |
 
+**Po R75** ([75-ulepszenia-jakosc.md](75-ulepszenia-jakosc.md)): ok. 40 nowych rodzajów zapisu kosztuje na samych regułach 3-10% czasu pojedynczego tekstu (umowa 225 -> 234 ms, proza 131 -> 141 ms, tabela CSV 419 -> 449 ms), a listy nazwisk są o 2-6% szybsze. Pamięć bez zmian.
+
 Pamięć tekstów kosztuje do ok. 25 MB na proces maskujący. Pilnują tego trzy nowe pozycje w `progi_wydajnosci.py`.
 
 ## 1. Najważniejsze

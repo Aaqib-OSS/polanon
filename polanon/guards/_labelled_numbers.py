@@ -16,7 +16,7 @@ import re
 from collections.abc import Callable, Iterator
 from functools import cache
 
-from polanon.guards._first_look import distinct_words
+from polanon.guards._first_look import distinct_words, near
 
 #: One finding: entity type, start and end.
 Found = tuple[str, int, int]
@@ -114,7 +114,7 @@ _CONTRACT = r"(?:um[oó]w(?:a|y|ę|e|ą|ie|o)?|aneks(?:u|em|ie|y)?|polis(?:a|y|�
 _CONTRACT_KIND = (
     r"(?:\s+(?:o|na|i|z|do|oc|ac|nnw|pod|dzie[łl]o|prac[ęe]|[żz]ycie"
     r"|(?:najm|dzier[żz]aw|zleceni|kredyt|po[żz]yczk|leasing|ubezpiecze|hipoteczn|got[óo]wkow"
-    r"|konsumenck|sprzeda[żz]|kupn|abonenck|abonamentow|ramow|przedwst[ęe]pn|deweloperski|wsp[óo][łl]prac"
+    r"|konsumenck|sprzeda[żz]|kupn|abonenck|abonamentow|ramow|przedwst[ęe]pn|ugod|deweloperski|wsp[óo][łl]prac"
     r"|darowizn|rachunk|bankow|serwisow|dostaw|us[łl]ug|[śs]wiadczeni|licencyjn|inwestycyjn"
     r"|turystyczn|mieszkaniow|lokal|mieszkani|powierzeni|przetwarzani|zawart|komunikacyjn|um[oó]w"
     r"|telekomunikacyjn|internet|telewizyjn|telefoniczn|kom[óo]rkow|mobiln|elektroniczn|drog[ąa]"
@@ -375,7 +375,7 @@ RULES: tuple[_Rule, ...] = (
     # A Polish passport, two letters and seven digits, is PL_PASSPORT.
     _rule(
         "DOCUMENT_NUMBER",
-        "passport paszport passn pass- reisepass ausweis",
+        "pass paszport ausweis",
         _after(
             (
                 rf"passport(?:\s+{_NO})?{_SEP}",
@@ -609,7 +609,7 @@ def labelled_numbers(text: str, enabled: set[str]) -> Iterator[Found]:
                 break
         else:
             continue
-        for match in _compiled(pattern).finditer(text):
+        for match in near(needed, _compiled(pattern), text):
             group = "us" if match.re.groupindex.get("us") and match["us"] else "value"
             if check is None or check(match[group]):
                 yield kind, *match.span(group)

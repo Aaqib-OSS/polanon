@@ -126,6 +126,8 @@ def identifiers():
         "bare",
         "people",
         "paperwork",
+        "letters",
+        "trade",
     ],
 )
 def test_the_sets_hold_every_document_of_the_folder_once(folder):
@@ -165,7 +167,7 @@ def test_the_documents_of_another_author_are_masked_as_far_as_they_were(identifi
     """Written without a look at the rules, which were not adjusted to them: 181 before R36."""
     totals, extra, _ = identifiers["documents_blind"]
     assert sum(score.gold for score in totals.values()) == 257
-    assert sum(score.masked for score in totals.values()) >= 215
+    assert sum(score.masked for score in totals.values()) >= 250
     assert extra <= 1
 
 
@@ -186,7 +188,7 @@ def test_the_numbers_of_another_author_are_masked_as_far_as_they_were(identifier
     from reading them. The one extra span is "Finch", a name the author did not mark."""
     totals, extra, _ = identifiers["numbers_other"]
     assert sum(score.gold for score in totals.values()) == 256
-    assert sum(score.masked for score in totals.values()) >= 213
+    assert sum(score.masked for score in totals.values()) >= 224
     assert extra <= 1
 
 
@@ -204,11 +206,12 @@ def test_claims_plates_papers_and_streets_without_a_number_are_masked(identifier
 
 def test_the_papers_of_another_author_are_masked_as_far_as_they_were(identifiers):
     """92 before R56 and 117 with rules written before the document was read; the rest came from
-    reading it. The one extra span is a Czech invoice's number with a REGON's check digit."""
+    reading it. A Czech invoice's number with a REGON's check digit was one extra span
+    until R75."""
     totals, extra, _ = identifiers["papers_blind"]
     assert sum(score.gold for score in totals.values()) == 172
-    assert sum(score.masked for score in totals.values()) >= 134
-    assert extra <= 1
+    assert sum(score.masked for score in totals.values()) >= 153
+    assert extra == 0
 
 
 def test_technical_numbers_and_invoices_are_left_alone(identifiers):
@@ -268,16 +271,51 @@ def test_letterheads_footers_tables_and_foreign_papers_are_masked(identifiers):
 
 def test_the_paperwork_of_another_author_is_masked_as_far_as_it_was(identifiers):
     """259 before R65 and 270 with rules written before the document was read; the rest came from
-    reading it. The extra spans are first names and signatures its author did not write down."""
+    reading it. The extra spans are first names and signatures its author did not write down, since
+    R75 "Hi Tom," and "Beste Femke," too."""
     totals, extra, _ = identifiers["paperwork_blind"]
     assert sum(score.gold for score in totals.values()) == 322
     assert sum(score.masked for score in totals.values()) == 322
-    assert extra <= 11
+    assert extra <= 13
 
 
 def test_text_that_only_reads_like_paperwork_is_left_alone(identifiers):
     _, extra, _ = identifiers["paperwork_plain"]
     assert extra <= 5
+
+
+def test_letters_chats_and_reports_are_masked(identifiers):
+    """56 of 114 before R75."""
+    totals, extra, _ = identifiers["letters"]
+    assert {name: score for name, score in totals.items() if score.masked != score.gold} == {}
+    assert sum(score.gold for score in totals.values()) == 114
+    assert extra == 0
+
+
+def test_the_letters_of_another_author_are_masked_as_far_as_they_were(identifiers):
+    """179 before R75 and 193 with rules written before the document was read; the rest came from
+    reading it. Left are nicknames of a chat, a firm's "w likwidacji" and names without a label."""
+    totals, extra, _ = identifiers["letters_blind"]
+    assert sum(score.gold for score in totals.values()) == 278
+    assert sum(score.masked for score in totals.values()) >= 237
+    assert extra == 0
+
+
+def test_text_that_only_reads_like_letters_is_left_alone(identifiers):
+    """All four were there before R75: a playground "Plac Zabaw 60", the standards "NF C 15-100"
+    and "10204-2005", and the Italian "alle"."""
+    _, extra, _ = identifiers["letters_plain"]
+    assert extra <= 4
+
+
+def test_the_numbers_of_trade_are_masked_once_they_are_asked_for(identifiers):
+    """30 of the 35 by another author with rules written before they were read."""
+    totals, extra, _ = identifiers["trade"]
+    assert (totals["BUSINESS_DOCUMENT"].right_type, extra) == (26, 0)
+    totals, extra, _ = identifiers["trade_blind"]
+    assert sum(score.gold for score in totals.values()) == 35
+    assert sum(score.masked for score in totals.values()) >= 34
+    assert extra == 0
 
 
 @needs_model

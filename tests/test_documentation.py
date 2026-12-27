@@ -148,7 +148,7 @@ def test_the_readme_lists_every_variable_the_gateway_reads(name):
 def test_the_readme_lists_every_type_with_its_token(name):
     listed = [(row[0], row[1]) for row in rows(section(name, "types"))[1:]]
     assert listed == [(entity, f"<{label}_1>") for entity, label in ENTITY_TYPES.items()]
-    assert set(ENTITY_TYPES) - DEFAULT_ENABLED == {"DATE"}
+    assert set(ENTITY_TYPES) - DEFAULT_ENABLED == {"DATE", "BUSINESS_DOCUMENT"}
 
 
 @READMES

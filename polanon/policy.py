@@ -47,10 +47,11 @@ ENTITY_TYPES: dict[str, str] = {
     "CASE_NUMBER": "SYGNATURA",  # a court, bailiff's, prosecutor's or notarial case number
     "COORDINATES": "GPS",  # a point's latitude and longitude, to a hundred metres or closer
     "KSEF": "KSEF",  # an invoice's number in the National e-Invoice System (KSeF)
-    "CASE_REFERENCE": "ZNAK_SPRAWY",  # an office's case reference (znak sprawy), JRWA-shaped
+    "CASE_REFERENCE": "ZNAK_SPRAWY",  # an office's case reference, or a letter's
     "CONTRACT_NUMBER": "NR_UMOWY",  # a contract's or an insurance policy's number after its label
     "CUSTOMER_NUMBER": "NR_KLIENTA",  # what a firm calls a person by: customer, patient, claim, ...
     "DOCUMENT_NUMBER": "NR_DOKUMENTU",  # a residence card, a vehicle's papers, a foreign ID, ...
+    "BUSINESS_DOCUMENT": "DOKUMENT_HANDLOWY",  # an invoice's or an order's number; off by default
     "OTHER": "INNE",  # only produced by the stage-2 judge, for context that identifies someone
 }
 

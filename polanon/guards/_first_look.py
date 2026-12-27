@@ -47,6 +47,68 @@ def may_hold(needed: Needed | None, text: str, lowercase: str, words: str = "") 
     return needed.search(text) is not None
 
 
+#: Longer than any label up to the word it needs: "numer telefonu naszego stałego klienta" is 38.
+LONGEST = 120
+
+
+def spots(needed: Iterable[str | re.Pattern[str]], text: str) -> list[int] | None:
+    """Return where each of the words ends, in order, or None where that cannot be told."""
+    lowercase, words = lowered(text), distinct_words(text)
+    if len(lowercase) != len(text):  # places in one are not places in the other
+        return None
+    found: list[int] = []
+    for word in needed:
+        if not isinstance(word, str):
+            found.extend(match.end() for match in word.finditer(lowercase))
+        elif word in (lowercase if " " in word else words):
+            at = lowercase.find(word)
+            while at >= 0:
+                found.append(at + len(word))
+                at = lowercase.find(word, at + 1)
+    return sorted(found)
+
+
+def near(
+    needed: Iterable[str | re.Pattern[str]],
+    pattern: re.Pattern[str],
+    text: str,
+    before: int = LONGEST,
+) -> Iterator[re.Match[str]]:
+    """Yield what ``finditer`` would, trying the pattern only around the words every match holds.
+
+    For a costly rule whose words are ordinary ones, "klient" or "mail", so that a first look alone
+    lets most texts through. A pattern that may open in the middle of a word is tried everywhere;
+    a match of another starts where a word or a sign does, at most `before` characters before
+    the end of the needed one.
+    """
+    opens_a_word = pattern.pattern.startswith(_OPENS_A_WORD)
+    places = spots(needed, text) if opens_a_word else None
+    if places is None:
+        yield from pattern.finditer(text)
+    else:
+        yield from ending(places, pattern, text, before)
+
+
+def ending(
+    spots: Iterable[int], pattern: re.Pattern[str], text: str, before: int
+) -> Iterator[re.Match[str]]:
+    """Yield the matches that start at most `before` characters before the places, in order."""
+    start = 0
+    for spot in spots:
+        start = max(start, spot - before)
+        while (opens := _A_START.search(text, start, spot + 1)) is not None:
+            match = pattern.match(text, opens.start())
+            start = opens.end() if match is None else max(match.end(), opens.end())
+            if match is not None:
+                yield match
+
+
+#: Where a word or a sign starts.
+_A_START = re.compile(r"(?<![^\W_])\S|[^\w\s]")
+#: How a pattern begins that finds nothing in the middle of one.
+_OPENS_A_WORD = (r"\b", r"(?i:\b", r"(?<!\w)", r"(?<![\w", r"(?<![^\W_])", r"(?<![^\W\d_])")
+
+
 #: The text the guards read now, and what was read in it for all of them.
 _shared: ContextVar[tuple[str, dict[Any, tuple[Any, ...]]] | None] = ContextVar(
     "polanon_shared_reading", default=None

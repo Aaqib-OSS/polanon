@@ -261,10 +261,10 @@ def test_a184_a_family_is_masked_after_one_of_its_people(name, text, form):
     ("name", "text"),
     [
         ("Adam Sokół", "Jedziemy przez Sokołów i Sokołów Podlaski."),
-        ("Adam Kur", "Mieszka w Kurowie."),
+        ("Adam Kur", "Był w Kurowie."),
         ("Adam Kozieł", "Byliśmy w Kozłach."),
         ("Adam Wąż", "Wężów nie widać, boi się wężów."),
-        ("Anna Biała", "Mieszka w Białej Podlaskiej, w białej koszuli."),
+        ("Anna Biała", "Był w Białej Podlaskiej, w białej koszuli."),
         ("Anna Kowalska", "Kowalskich nie ma w kowalskim fachu."),
     ],
 )

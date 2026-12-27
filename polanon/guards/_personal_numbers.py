@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterator
 
-from polanon.guards._first_look import distinct_words, lowered
+from polanon.guards._first_look import distinct_words, lowered, near
 from polanon.guards._labelled_numbers import (
     _CONTRACT_KIND,
     _NO,
@@ -612,8 +612,13 @@ def personal_numbers(text: str, enabled: set[str]) -> Iterator[Found]:
     return read(text, enabled, _ALL)
 
 
-def read(text: str, enabled: set[str], rules: tuple[Rule, ...]) -> Iterator[Found]:
-    """Yield every number of an enabled type that one of the `rules` finds."""
+def read(
+    text: str, enabled: set[str], rules: tuple[Rule, ...], *, near_its_words: bool = False
+) -> Iterator[Found]:
+    """Yield every number of an enabled type that one of the `rules` finds.
+
+    `near_its_words` is for rules that open with the words they need.
+    """
     words, lowercase = distinct_words(text), lowered(text)
     for kind, needed, pattern, check, shape in rules:
         if kind not in enabled:
@@ -625,6 +630,11 @@ def read(text: str, enabled: set[str], rules: tuple[Rule, ...]) -> Iterator[Foun
             continue
         if shape is not None and _compiled(shape).search(lowercase) is None:
             continue
-        for match in _compiled(pattern).finditer(text):
+        found = _compiled(pattern)
+        for match in (
+            near([piece.lower() for piece in needed], found, text)
+            if near_its_words
+            else found.finditer(text)
+        ):
             if check is None or check(match["value"]):
                 yield kind, *match.span("value")

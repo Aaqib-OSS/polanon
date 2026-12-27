@@ -1234,7 +1234,7 @@ stream, and 46 of their 47 lines read exactly as a person would write them.
 ### Every type
 
 The names `enabled=` and `--skip` take, with the token each becomes. All are masked by default but
-`DATE`:
+`DATE` and `BUSINESS_DOCUMENT`:
 
 | Type | Token | What it is |
 |---|---|---|
@@ -1270,10 +1270,11 @@ The names `enabled=` and `--skip` take, with the token each becomes. All are mas
 | `CASE_NUMBER` | `<SYGNATURA_1>` | court, bailiff, prosecutor or notarial case number |
 | `COORDINATES` | `<GPS_1>` | GPS coordinates |
 | `KSEF` | `<KSEF_1>` | KSeF invoice number |
-| `CASE_REFERENCE` | `<ZNAK_SPRAWY_1>` | an office's case reference |
+| `CASE_REFERENCE` | `<ZNAK_SPRAWY_1>` | the reference of an office's case, or of a letter after "Nasz znak" or "Our ref" |
 | `CONTRACT_NUMBER` | `<NR_UMOWY_1>` | contract or policy, after its label or under its key |
 | `CUSTOMER_NUMBER` | `<NR_KLIENTA_1>` | customer, patient, student, claim, card or meter, after its label or under its key |
 | `DOCUMENT_NUMBER` | `<NR_DOKUMENTU_1>` | residence card, student or service card, doctor's PWZ, vehicle papers, prescription, diploma, foreign ID and others, after its label |
+| `BUSINESS_DOCUMENT` | `<DOKUMENT_HANDLOWY_1>` | number of an invoice, order, delivery note or offer; **off by default** |
 | `OTHER` | `<INNE_1>` | context that identifies someone, found by the [judge](#a-second-opinion-the-judge) only |
 
 ## Worth knowing
@@ -1448,8 +1449,10 @@ the tokens of the masked text it restores, such as the model's answer.
 
 ## Choosing what to mask
 
-`Anonymizer(guards)` masks `DEFAULT_ENABLED`: every type in `ENTITY_TYPES` except `DATE`, because a
-date rarely identifies anyone and masking every deadline leaves the model unable to answer. A birth
+`Anonymizer(guards)` masks `DEFAULT_ENABLED`: every type in `ENTITY_TYPES` except `DATE` and
+`BUSINESS_DOCUMENT`. A date rarely identifies anyone, and masking every deadline leaves the model
+unable to answer; the number of an invoice or an order names nobody, but finds the buyer for whoever
+has the firm's system, so turn it on where that matters. A birth
 date does identify someone, so a date after "ur.", "data urodzenia", "DOB" or "geb." is its own
 type, `BIRTH_DATE`, and stays masked. Pass `enabled` to choose for yourself:
 
@@ -1458,6 +1461,7 @@ from polanon import DEFAULT_ENABLED, ENTITY_TYPES, Anonymizer, default_guards
 
 guards = default_guards(with_ner=False)
 Anonymizer(guards, enabled=DEFAULT_ENABLED | {"DATE"})  # dates too
+Anonymizer(guards, enabled=DEFAULT_ENABLED | {"BUSINESS_DOCUMENT"})  # invoices and orders too
 Anonymizer(guards, enabled={"PESEL", "NIP", "IBAN"})  # identifiers only
 list(ENTITY_TYPES)  # every name you can use
 ```

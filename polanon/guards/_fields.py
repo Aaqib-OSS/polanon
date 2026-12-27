@@ -90,7 +90,7 @@ _KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "PLATE",
         re.compile(
             r"nrrej|rejestrac|tablic|licen[cs]eplate|platen(?:o|umber)|^plate$|kennzeichen"
-            r"|immatriculation|kenteken|(?:number|registration)plate|vehiclereg"
+            r"|^(?:ciagnik|naczepa|przyczepa|pojazd)$|immatriculation|kenteken|(?:number|registration)plate|vehiclereg"
         ),
     ),
     ("LAND_REGISTER", re.compile(r"ksieg[aieęą]?wieczyst|^(?:nr|numer)?kw$|landregist")),
@@ -104,7 +104,8 @@ _KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "TAX_ID",
         re.compile(
             r"^ssn$|^taxn(?:o|r|umber)$|steuernummer|steuerid|^ustid|^nhsn"
-            r"|^nino(?:no|nr|number)?$|nationalinsurance(?:no|nr|number)?$|^ninumber$"
+            r"|^nino(?:no|nr|number)?$|^p(?:artita)?iva$|^[nc]if$|^codicefiscale$|^dic$|^btw(?:nr|nummer)?$"
+            r"|^(?:nr|numer)?vat(?:no|nr|id|number|ue|eu)$|nationalinsurance(?:no|nr|number)?$|^ninumber$"
         ),
     ),
     (
@@ -137,7 +138,12 @@ _KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
 #: All of them at once: a cell of a table is a value far more often than the name of a field.
 _ANY_KIND = re.compile("|".join(pattern.pattern for _, pattern in _KINDS))
 #: Words any of which makes a name one of a town or of a street.
-_TOWN_WORDS = frozenset({"miasto", "miejscowosc", "city", "town", "ort", "wohnort"})
+_TOWN_WORDS = frozenset(
+    _words("""
+    miasto miejscowosc city town ort wohnort comune città citta ciudad población poblacion localidad
+    ville commune stadt plaats woonplaats mesto město obec
+    """)
+)
 _STREET_WORDS = frozenset({"ulica", "street", "strasse", "straße"})
 #: The same for a whole address, whose value must have a house number.
 _ADDRESS_WORDS = frozenset({"adres", "address"})
@@ -148,7 +154,8 @@ _OTHER_NAMES = frozenset(
     age amount company country cena count currency data date department dzial email firma first
     gender haslo id imie imiona kod kraj kwota login lp mail mobile name nr number numer opis pass
     password phone plec position postcode price rola role sex stan stanowisko status suma tel
-    telefon title total typ type tytul uwagi waluta wartosc wiek wojewodztwo zawod zip
+    telefon cap cp psc npa pagamento title total typ type tytul uwagi waluta wartosc wiek
+    wojewodztwo zawod zip
     """)
 )
 #: Words that make a cell a sentence, "KRS to rejestr; 12345 wpisów", and no name of a field.
@@ -245,7 +252,9 @@ _ANY_NAME = re.compile(
     r"|insured|claim|contract|policy|agreement|lease|loan|kunden|mitglied|versicherten"
     r"|personal|vertrag|policen|nino|insurance|\bni[ _]?number|kennzeichen|immatric|kenteken"
     r"|regist|wieczyst|kw|jazdy|driv|legitymac|pwz|wykonywania|szkody|roszczenia|klienci|abonenci|pacjenci|pracownic"
-    r"|osob|person|ucze[nń]|uczennic|kunde|kundin|mitarbeit"
+    r"|comune|citt[aà]|ciudad|poblaci|localidad|ville|commune|stadt|plaats|m[eě]sto|obec"
+    r"|iva\b|\b[nc]if\b|codice|\bdi[cč]\b|btw|vat"
+    r"|ci[aą]gnik|naczep|przyczep|pojazd|osob|person|ucze[nń]|uczennic|kunde|kundin|mitarbeit"
 )
 
 

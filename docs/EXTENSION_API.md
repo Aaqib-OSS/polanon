@@ -314,7 +314,7 @@ class ProjectGuard(Guard):
 guards = [ProjectGuard(), *default_guards(denylist=["Zakład Wichura"], with_ner=False)]
 text = "Jan Kowalski, tel. 600 100 200, prowadzi PRJ-0417, klient Zakład Wichura, od 12.03.2024."
 
-defaults = Anonymizer(guards)  # every built-in type but DATE, and the guard's own
+defaults = Anonymizer(guards)  # every built-in type but the two off by default, and the guard's own
 result = defaults.anonymize_sync(text)
 print(result.anonymized)
 print(Anonymizer.restore("Zamykam <KOD_PROJEKTU_1>.", result.mapping))

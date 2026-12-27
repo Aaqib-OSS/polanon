@@ -118,16 +118,15 @@ well.
 |---|---|---:|---:|
 | `documents`, 3 documents, 189 values | no model | 121, 1, 1 | **189, 0, 0** |
 | | `pl_core_news_md` | 136, 6, 18 | **189, 0, 18** |
-| `documents_blind`, 3 documents, 257 values | no model | 181, 10, 1 | **216, 7, 1** |
-| | `pl_core_news_md` | 210, 13, 29 | **235, 7, 18** |
+| `documents_blind`, 3 documents, 257 values | no model | 181, 10, 1 | **250, 3, 1** |
+| | `pl_core_news_md` | 210, 13, 29 | **252, 3, 18** |
 | `documents_plain`, 2 documents, nothing to mask | no model | 0, 0, 2 | 0, 0, 1 |
 | | `pl_core_news_md` | 0, 0, 17 | 0, 0, 16 |
 
 The blind documents, one of the two without data among them, were written by another language model
-that did not see the rules, and no rule was adjusted to them. 84% without a model says more than the
-100% of the documents the rules were written on. Most of what it misses there are foreign names after a
-foreign label ("Bezorgadres: ...") and addresses with a floor, a street in lowercase or "|" between
-their parts.
+that did not see the rules, and no rule was adjusted to them until 27
+December 2026: 224 without a model and 241 with it were the last results before that. The rest came
+from reading what was missed, so the set is a regression check now.
 
 ## Numbers of people, cards, meters and other countries
 
@@ -140,8 +139,8 @@ hold nothing to mask.
 |---|---|---:|---:|
 | `numbers`, 2 documents, 106 values | no model | 34, 3, 0 | **106, 0, 0** |
 | | `pl_core_news_md` | 41, 6, 10 | **106, 0, 10** |
-| `numbers_other`, 2 documents, 256 values | no model | 150, 12, 1 | **214, 4, 1** |
-| | `pl_core_news_md` | 168, 17, 22 | **228, 7, 23** |
+| `numbers_other`, 2 documents, 256 values | no model | 150, 12, 1 | **224, 4, 1** |
+| | `pl_core_news_md` | 168, 17, 22 | **234, 6, 23** |
 | `numbers_plain`, 2 documents, nothing to mask | no model | 0, 0, 3 | 0, 0, 3 |
 | | `pl_core_news_md` | 0, 0, 15 | 0, 0, 15 |
 
@@ -211,8 +210,8 @@ orders, which stay readable on purpose.
 |---|---|---:|---:|
 | `papers`, 1 document, 98 values | no model | 16, 3, 0 | **98, 0, 0** |
 | | `pl_core_news_md` | 27, 14, 8 | **98, 0, 8** |
-| `papers_blind`, 1 document, 172 values | no model | 92, 1, 1 | **134, 0, 1** |
-| | `pl_core_news_md` | 121, 14, 16 | **162, 1, 16** |
+| `papers_blind`, 1 document, 172 values | no model | 92, 1, 1 | **153, 0, 0** |
+| | `pl_core_news_md` | 121, 14, 16 | **169, 0, 15** |
 | `papers_plain`, 2 documents, nothing to mask | no model | 0, 0, 0 | 0, 0, 0 |
 | | `pl_core_news_md` | 0, 0, 23 | 0, 0, 23 |
 
@@ -221,7 +220,7 @@ the two without data were written by another language model that did not see the
 those were read masked **117** of the 172 values without a model and **146** with it, and that is the blind
 result. The rest came from reading what was missed, so the set is a regression check now. Before the
 scoring a few invented numbers in it were changed, because one stood inside another, and 15 numbers of
-invoices and orders were taken out of the values. Of the 38 it still misses without a model, 31 are names
+invoices and orders were taken out of the values. Of the 19 it still misses without a model, most are names
 of people and towns in sentences.
 
 ## Company paperwork and papers from abroad
@@ -233,9 +232,9 @@ floors and boxes. Two of the four hold nothing to mask.
 | Set | Configuration | Before: masked, partial, extra | Now: masked, partial, extra |
 |---|---|---:|---:|
 | `paperwork`, 1 document, 196 values | no model | 63, 8, 0 | **196, 0, 0** |
-| | `pl_core_news_md` | 89, 16, 20 | **196, 0, 21** |
-| `paperwork_blind`, 1 document, 322 values | no model | 259, 12, 12 | **322, 0, 11** |
-| | `pl_core_news_md` | 271, 21, 44 | **322, 0, 44** |
+| | `pl_core_news_md` | 89, 16, 20 | **196, 0, 20** |
+| `paperwork_blind`, 1 document, 322 values | no model | 259, 12, 12 | **322, 0, 13** |
+| | `pl_core_news_md` | 271, 21, 44 | **322, 0, 46** |
 | `paperwork_plain`, 2 documents, nothing to mask | no model | 0, 0, 4 | 0, 0, 5 |
 | | `pl_core_news_md` | 0, 0, 32 | 0, 0, 33 |
 
@@ -243,8 +242,31 @@ floors and boxes. Two of the four hold nothing to mask.
 written by another language model that did not see the rules. Rules frozen before it was read masked
 **270** of the 322 values without a model and **279** with it, and that is the blind result. The rest came
 from reading what was missed, so the set is a regression check now. A few annotations and one invented
-number were corrected, and every version is scored on the corrected set. The 11 extra spans are first
+number were corrected, and every version is scored on the corrected set. The 13 extra spans are first
 names and signatures its author did not write down.
+
+## Letters, chats, reports and the numbers of trade
+
+[`samples/letters/`](samples/letters/) holds four: papers named inside a sentence, plates in lowercase,
+addresses as people say them, foreign headings of a table, references and who signs. Two of the four hold
+nothing to mask. [`samples/trade/`](samples/trade/) holds two with the numbers of invoices, orders and
+delivery notes, scored with `BUSINESS_DOCUMENT`, a type off by default, turned on.
+
+| Set | Configuration | Before: masked, partial, extra | Now: masked, partial, extra |
+|---|---|---:|---:|
+| `letters`, 1 document, 114 values | no model | 56, 2, 0 | **114, 0, 0** |
+| | `pl_core_news_md` | 72, 7, 12 | **114, 0, 12** |
+| `letters_blind`, 1 document, 278 values | no model | 179, 6, 0 | **237, 4, 0** |
+| | `pl_core_news_md` | 205, 11, 28 | **250, 5, 27** |
+| `letters_plain`, 2 documents, nothing to mask | no model | 0, 0, 6 | 0, 0, 4 |
+| | `pl_core_news_md` | 0, 0, 33 | 0, 0, 31 |
+| `trade`, 1 document, 26 values | no model | 0, 0, 0 | **26, 0, 0** |
+| `trade_blind`, 1 document, 35 values | no model | 0, 0, 0 | **34, 0, 0** |
+
+`letters` and `trade` were written with the rules, so their 100% says nothing about other texts. The blind
+ones were written by another language model that did not see the rules. Rules frozen before they were read
+masked **193** of the 278 values without a model and **213** with it, and **30** of the 35: that is the
+blind result. The rest came from reading what was missed, so the sets are a regression check now.
 
 ## Numbers in a sentence and uneven tables
 
@@ -315,11 +337,11 @@ passport and a licence, and addresses in Prague and The Hague:
 
 | Tenth call, 33 occurrences | Leaked before | Leaked now | Uses that hide nothing |
 |---|---:|---:|---:|
-| guards only, no model | 17 | 2 | 0 of 33 |
+| guards only, no model | 17 | 1 | 0 of 34 |
 | guards + `pl_core_news_md` | 13 | **0** | 1 of 37 |
 
 `run_agent.py` prints the sum of all ten: 2 of 317 leaked with the model and 7 of 398 uses over
-nothing, 28 of 317 and none without it.
+nothing, 18 of 317 and none without it.
 
 The court's summons is what a lawyer's mail holds: a district court and its civil department, a
 bailiff at another court with his case number, a city office's decision with its case reference

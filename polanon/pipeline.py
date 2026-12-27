@@ -729,6 +729,7 @@ _DIGIT_TYPES = frozenset(
     | {"POSTAL_CODE", "ADDRESS", "PLATE", "VIN", "DATE", "BIRTH_DATE", "TAX_ID", "COMPANY_ID"}
     | {"BANK_ACCOUNT", "LAND_REGISTER", "PARCEL", "CASE_NUMBER", "COORDINATES", "KSEF"}
     | {"CASE_REFERENCE", "CONTRACT_NUMBER", "CUSTOMER_NUMBER", "DOCUMENT_NUMBER"}
+    | {"BUSINESS_DOCUMENT"}
 )
 #: A piece with fewer letters and digits than this names nothing on its own.
 _SHORTEST_PIECE = 3

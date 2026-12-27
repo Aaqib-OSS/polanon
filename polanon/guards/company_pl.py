@@ -83,9 +83,11 @@ _TRADE_ABBREVIATIONS = (
 #: Legal forms written before the name.
 _PREFIX_FORMS = "|".join(
     (
-        r"Fundacja",
-        r"Stowarzyszenie",
-        r"Spółdzielnia",
+        # In any case, "Pełnomocnik Fundacji Zielony Kasztan", but not one the law speaks of.
+        rf"Fundacj[aięąo](?!{_GAP}(?:Rodzinn|Zarząd|Rad[ay]\b))",
+        rf"Stowarzyszeni(?:e|a|u|em)(?!{_GAP}(?:Zwykł|Rejestrow|Zarząd|Rad[ay]\b))",
+        r"Spółdzielni(?:a|ę|ą)?",
+        rf"Wspólno(?:t[aąęy]|cie){_GAP}Mieszkaniow(?:a|ej|ą)",
         rf"Kancelaria(?:{_GAP}(?:Adwokacka|Radcy{_GAP}Prawnego|Notarialna|Prawna))?",
         rf"Przedsiębiorstwo(?:{_GAP}\w+)?",
         _TRADE_ABBREVIATIONS,
@@ -249,6 +251,26 @@ _BEFORE_ITS_ADDRESS = (
     r"(?=(?i:ul|al|pl|os|plac|aleja)\b\.?[ \t]?[^\n]{0,80}?\d{2}-\d{3}[ \t]|\d{2}-\d{3}[ \t])"
     rf"[^\n]{{0,160}}?(?<!\w){_THEN_NIP}"
 )
+#: In the middle of a sentence, where two capitalised words stand right before the number: "Fakturę
+#: wystawić na: Brzoskwinex Meble, NIP ...". After "w" it is a town.
+_IN_A_SENTENCE = (
+    rf"(?:(?m:^)[ \t]*|(?<=[a-ząćęłńóśźż:][ ])(?<![ (][Ww][ ])(?<![ (][Ww]e[ ]))"
+    rf"(?!{_PARTY}\b)(?!{_NO_FIRM})(?P<value>{_FIRST_WORD}(?:{_GAP}(?:{_CONNECTOR}{_GAP})?{_INNER_WORD})"
+    rf"{{1,6}}|(?:{_FIRST_WORD}{_GAP})?{_QUOTED})[ \t]*(?:,[ \t]*|\([ \t]*|[ \t]){_THEN_NIP}"
+)
+#: Alone on its line after the word for a party: "Kontrahent: Zielona Podkowa". A heading stands
+#: there too, "Dostawca: Dane Adresowe", so every word has to be one a sign may have.
+_NO_SIGN = (
+    r"(?i:dane|adres\w*|now\w{1,3}|sta[łl]\w|zagraniczn\w|krajow\w|brak|wed[łl]ug|zgodnie|indywidualn\w"
+    r"|detaliczn\w|biznesow\w|kluczow\w|g[łl][óo]wn\w|potencjaln\w|nazwa|numer|typ|status|lista|patrz|osoba|osoby"
+    r"|fizyczn\w|prawn\w|kontaktow\w|zewn[ęe]trzn\w|wewn[ęe]trzn\w|jednorazow\w|tak|nie|wszyscy|wszystkie"
+    r"|dowoln\w|inn\w|ten|sam|jak|wy[żz]ej|n/d|test\w*|przyk[łl]ad\w*|premium|standard|vip|umow\w|faktur\w"
+    r"|zam[óo]wieni\w|wynajmuj\w+|sprzeda\w+|kupuj\w+)(?!\w)"
+)
+_ALONE_AFTER_A_PARTY = (
+    rf"(?m)(?<![\w-]){_PARTY}[ \t]*:[ \t]*(?!{_NO_FIRM})(?P<value>(?!{_NO_SIGN}){_FIRST_WORD}"
+    rf"(?:{_GAP}(?:{_CONNECTOR}{_GAP})?(?!{_NO_SIGN}){_WORD}){{1,4}})(?=[ \t]*(?:\r?$|\Z))"
+)
 _NIP_RE = re.compile(_THEN_NIP)
 #: How far before its NIP a name may start.
 _NAME_REACH = 300
@@ -289,6 +311,16 @@ def _before_its_address_re() -> re.Pattern[str]:
 
 
 @lru_cache(maxsize=1)
+def _in_a_sentence_re() -> re.Pattern[str]:
+    return re.compile(_IN_A_SENTENCE)
+
+
+@lru_cache(maxsize=1)
+def _alone_after_a_party_re() -> re.Pattern[str]:
+    return re.compile(_ALONE_AFTER_A_PARTY)
+
+
+@lru_cache(maxsize=1)
 def _letterhead_re() -> re.Pattern[str]:
     return re.compile(_LETTERHEAD)
 
@@ -303,7 +335,9 @@ _FIRMS_COLUMN = re.compile(
     rf"(?:(?i:nazwa|dane)[ ])?(?:{_PARTY}|(?i:firm[ayę]?|kontrahent(?:a|ci)?|nabywc[ay]"
     rf"|sprzedawc[ay]"
     r"|dostawc[ay]|odbiorc[ay]|klienta?|podwykonawc[ay]|supplier|vendor|buyer|seller|company"
-    r"|customer|lieferant|kunde|fournisseur)(?:[ ](?:name|nazwa))?)"
+    r"|customer|lieferant|kunde|fournisseur|ragione[ ]sociale|raison[ ]sociale"
+    r"|raz[óo]n[ ]social|bedrijf|cliente|proveedor|fornitore|dodavatel|odb[ěe]ratel)(?:[ ]"
+    r"(?:name|nazwa))?)"
 )
 _PARTY_FIELD = re.compile(r"(?i:nabywca|sprzedawca|odbiorca|dostawca|kontrahent|p[łl]atnik):?")
 #: Two capitalised words at least, that name no part of the reader's own firm.
@@ -313,10 +347,12 @@ _FIRM_OF_A_FIELD = re.compile(
 )
 #: A number that makes a cell of the same row, or below in the same column, a firm.
 _OF_A_FIRM = re.compile(
-    r"(?<!\w)(?:(?:PL)?\d{3}-?\d{3}-?\d{2}-?\d{2}|(?:PL)?\d{3}-\d{2}-\d{2}-\d{3}|\d{9}|\d{14}"
+    r"(?<!\w)(?:(?:PL)?\d{3}-?\d{3}-?\d{2}-?\d{2}|(?:PL)?\d{3}-\d{2}-\d{2}-\d{3}|\d{9}|\d{11}|\d{14}|[A-HJ-NP-SUVW]\d{8}|\d{8}[A-Z]"
     r"|(?!PL)[A-Z]{2}[A-Z\d]?\d{7,11}[A-Z\d]{0,3})(?!\w)"
 )
-_NIP_WORDS = re.compile(r"(?i:\b(?:nip|regon|krs|vat|tax|ust-?id\w*|tva|p\.?iva)\b)")
+_NIP_WORDS = re.compile(
+    r"(?i:\b(?:nip|regon|krs|vat|tax|ust-?id\w*|tva|p\.?[ ]?iva|[nc]if|siret|di[čc]|i[čc]o|btw)\b)"
+)
 _CELL_OF_A_FIRM = re.compile(rf"(?=.{{3,80}}\Z)[{_UPPER}\d{_QUOTE_CHARS}].*[^\W\d_]{{2}}.*")
 
 #: Confidence: a legal form is certain, the extent of the name in front of it is a judgement call.
@@ -346,6 +382,11 @@ class CompanyGuard(Guard):
         ]
         spans = _coalesce(spans)
         beside = {*_beside_a_nip(text), *_in_columns(text)}
+        if ":" in text:
+            beside |= {
+                Span(*match.span("value"), "ORG", BESIDE_NIP_SCORE, self.name)
+                for match in _alone_after_a_party_re().finditer(text)
+            }
         return spans + [span for span in sorted(beside) if not _overlaps(span, spans)]
 
 
@@ -370,6 +411,8 @@ def _beside_a_nip(text: str) -> Iterator[Span]:
             yield Span(*found, "ORG", BESIDE_NIP_SCORE, CompanyGuard.name)
         line = max(text.rfind("\n", read, nip.start()) + 1, start)
         for match in _before_its_address_re().finditer(text, line, nip.end()):
+            yield Span(*match.span("value"), "ORG", BESIDE_NIP_SCORE, CompanyGuard.name)
+        for match in _in_a_sentence_re().finditer(text, max(line, nip.start() - 160), nip.end()):
             yield Span(*match.span("value"), "ORG", BESIDE_NIP_SCORE, CompanyGuard.name)
         yield from _above_its_address(text, read, nip.start())
         read = nip.end()

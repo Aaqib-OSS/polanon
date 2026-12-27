@@ -12,6 +12,7 @@ from itertools import takewhile
 from polanon.guards import (
     _beside_names,
     _claims_and_papers,
+    _everyday_numbers,
     _fields,
     _hashes,
     _labelled_numbers,
@@ -20,6 +21,7 @@ from polanon.guards import (
     _personal_numbers,
     _plates,
     _tables,
+    _trade_papers,
 )
 from polanon.guards._first_look import Needed, distinct_words, lowered, may_hold
 from polanon.guards.base import Guard, check_detect, not_found_yet
@@ -1805,6 +1807,8 @@ def _locate_regon(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
         return []
     if _follows(_PHONE_LABEL, text, match):
         return []
+    if _everyday_numbers.follows_an_invoice(text, match.start()):
+        return []  # "Faktura č. 250100417"
     return [match.span()]
 
 
@@ -1837,6 +1841,10 @@ def _locate_phone(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
         and not _follows(_PHONE_WORDS_BEFORE, text, match)
     ):
         return []
+    if re.fullmatch(r"\d{9}", match.group()) and _everyday_numbers.follows_an_invoice(
+        text, match.start()
+    ):
+        return []  # "Zamówienie 100200300 wysłano."
     return [match.span()]
 
 
@@ -2284,6 +2292,8 @@ class RegexGuard(Guard):
                 _papers_abroad.papers_abroad,
                 _letters_abroad.letters_abroad,
                 _plates.plates,
+                _everyday_numbers.everyday_numbers,
+                _trade_papers.trade_papers,
             )
             for entity_type, start, end in read(text, enabled)
         ]
@@ -2342,9 +2352,12 @@ _FIELD_VALUES: dict[str, re.Pattern[str]] = {
     "DOCUMENT_NUMBER": re.compile(
         rf"({_FOUR_DIGITS}[A-Z0-9]{{1,16}}(?:[ /.-][A-Z0-9]{{1,16}}){{0,4}})(?![\w/.-])"
     ),
-    "LOCATION": re.compile(rf"({_TOWN})[ \t]*(?=$|[,(/])"),
+    "LOCATION": re.compile(
+        rf"({_TOWN}|[À-ÖØ-ÞČĎĚŇŘŠŤŮŽ][\w'\u2019-]{{1,30}}(?: [\w'\u2019-]{{2,20}}){{0,3}})"
+        r"[ \t]*(?=$|[,(/])"
+    ),
     "TAX_ID": re.compile(
-        r"((?:[A-Z]{2} ?)?\d(?:[ ./-]?\d){7,13}[A-Z]{0,2}"
+        r"((?:[A-Z]{2} ?)?\d(?:[ ./-]?\d){7,13}[A-Z]{0,2}|[A-HJ-NP-SUVWXYZ]\d{7}[0-9A-Z]"
         r"|(?i:[A-Z]{2}(?:[ -]?\d{2}){3}[ -]?[A-D]))(?![\w/-])"  # the British "QQ 12 34 56 C"
     ),
     "CUSTOMER_NUMBER": re.compile(
@@ -2406,7 +2419,7 @@ _WHOLE_STREET = re.compile(
     r"[\w .,/'\u2019\u00ba\u00aa-]{2,60}(?<=[\w.\u00ba])"
 )
 #: The heading of a column of postcodes that says "code" alone, which a town's column explains.
-_CODE_COLUMN = frozenset({"kod", "code", "cap", "cp", "psc", "psč", "npa"})
+_CODE_COLUMN = frozenset({"kod", "code", "cap", "cp", "c.p.", "psc", "psč", "npa"})
 
 
 def _codes_beside_towns(text: str) -> Iterator[tuple[str, int, int]]:

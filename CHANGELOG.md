@@ -265,6 +265,16 @@ Both old names work as before and raise a `DeprecationWarning`.
   (NAJ/2022/0319)", "nr zgłoszenia szkody (nasz: 0071-AC-662190)", under `klient`, `polisa`, `umowa` and
   "Nr karty", and the `id` of a `"kunde"` and a `"mitarbeiter"`. "o numerze kartoteki PC-20817" went out
   because "kartoteki" was read as the number.
+- **A type for the numbers of invoices, orders, delivery notes and offers, `BUSINESS_DOCUMENT`,**
+  `<DOKUMENT_HANDLOWY_1>`, off by default: `enabled=DEFAULT_ENABLED | {"BUSINESS_DOCUMENT"}`. They
+  name nobody and a model asked about an invoice needs its number, so they stay readable as before.
+- **Letters, chats and reports:** papers named in a sentence ("des Reisepasses ...", "legitka: s
+  90417", a British NINO, a Czech or a German insurance number), references after "Nasz znak" and
+  "Our ref" (`CASE_REFERENCE`), plates in lowercase or beside a make, birth dates after "geboren am"
+  and "nar.", addresses as people say them ("na lipowej dwanaście", "mieszka w ..."), foreign
+  headings of a table (`P. IVA`, `NIF`, `CAP`, `Comune`), who signs a letter or is greeted by it, and
+  firms without a legal form in the middle of a sentence. Fewer numbers of invoices and orders are
+  taken for a REGON or a phone, and "auto TAK 12345" is no plate.
 - **A name on no list under a field for somebody,** `osoba`, `pracownik`, `klient`, `pacjent`, `uczeń`,
   `customer`, `employee`, in JSON, in a column and in a turn, and as the `name` inside
   `"customer": {...}`. It takes two or three capitalised words, so a firm there, "Agrożubr Maszyny", may
@@ -325,6 +335,8 @@ Both old names work as before and raise a `DeprecationWarning`.
 ### Fixed
 
 - The word "NIP" on the line under an e-mail ending in ".pl" was masked as the name of a square.
+- **A German passport after "Pass Nr." is masked;** only "Pass-Nr.", "Passnummer" and the longer words
+  were looked for.
 - **A table in a DOCX is read by its headings.** The cells of a row went to the guards one under
   another, so a masked copy kept a surname, a street, a town, a KRS or a customer's number in clear
   under its heading, also with the language model on, while the same table in XLSX and CSV was masked.

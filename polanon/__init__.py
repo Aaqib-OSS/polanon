@@ -156,11 +156,12 @@ def __dir__() -> list[str]:
     return sorted(name for name in globals() if name in public or name.startswith("__"))
 
 
-#: The entity types an Anonymizer masks unless told otherwise: every built-in type except DATE.
+#: The entity types an Anonymizer masks unless told otherwise: every built-in type except
+#: DATE and BUSINESS_DOCUMENT.
 #: A date rarely identifies anyone on its own, and masking every deadline and invoice date leaves
-#: the model unable to answer the question the text was sent with. Add it back with
-#: ``DEFAULT_ENABLED | {"DATE"}``.
-DEFAULT_ENABLED = frozenset(ENTITY_TYPES) - {"DATE"}
+#: the model unable to answer the question the text was sent with. The same goes for the number of
+#: an invoice or an order, which names nobody. Add either back with ``DEFAULT_ENABLED | {"DATE"}``.
+DEFAULT_ENABLED = frozenset(ENTITY_TYPES) - {"DATE", "BUSINESS_DOCUMENT"}
 
 
 def _masked_by_default(guards: Iterable[Guard]) -> frozenset[str]:

@@ -1262,7 +1262,7 @@ ich 47 linii brzmi dokładnie tak, jak napisałby je człowiek.
 ### Wszystkie typy
 
 Nazwy, które przyjmują `enabled=` i `--skip`, z tokenem, którym staje się każda wartość. Domyślnie
-maskowane są wszystkie oprócz `DATE`:
+maskowane są wszystkie oprócz `DATE` i `BUSINESS_DOCUMENT`:
 
 | Typ | Token | Co to jest |
 |---|---|---|
@@ -1298,10 +1298,11 @@ maskowane są wszystkie oprócz `DATE`:
 | `CASE_NUMBER` | `<SYGNATURA_1>` | sygnatura sądowa, komornicza, prokuratorska albo notarialna |
 | `COORDINATES` | `<GPS_1>` | współrzędne GPS |
 | `KSEF` | `<KSEF_1>` | numer faktury w KSeF |
-| `CASE_REFERENCE` | `<ZNAK_SPRAWY_1>` | znak sprawy urzędu |
+| `CASE_REFERENCE` | `<ZNAK_SPRAWY_1>` | znak sprawy urzędu albo znak pisma po „Nasz znak” czy „Our ref” |
 | `CONTRACT_NUMBER` | `<NR_UMOWY_1>` | umowa albo polisa, po etykiecie albo pod kluczem |
 | `CUSTOMER_NUMBER` | `<NR_KLIENTA_1>` | klient, pacjent, student, szkoda, karta albo licznik, po etykiecie albo pod kluczem |
 | `DOCUMENT_NUMBER` | `<NR_DOKUMENTU_1>` | karta pobytu, legitymacja, PWZ, dowód rejestracyjny, recepta, dyplom, zagraniczny dowód i inne, po etykiecie |
+| `BUSINESS_DOCUMENT` | `<DOKUMENT_HANDLOWY_1>` | numer faktury, zamówienia, dokumentu dostawy albo oferty; **domyślnie wyłączony** |
 | `OTHER` | `<INNE_1>` | kontekst wskazujący osobę, znajduje go tylko [sędzia](#druga-opinia-sędzia) |
 
 ## Warto wiedzieć
@@ -1484,8 +1485,10 @@ na przykład odpowiedzi modelu.
 
 ## Co maskować
 
-`Anonymizer(guards)` maskuje `DEFAULT_ENABLED`: każdy typ z `ENTITY_TYPES` oprócz `DATE`, bo data
-rzadko kogoś identyfikuje, a po zamaskowaniu każdego terminu model nie jest w stanie odpowiedzieć.
+`Anonymizer(guards)` maskuje `DEFAULT_ENABLED`: każdy typ z `ENTITY_TYPES` oprócz `DATE`
+i `BUSINESS_DOCUMENT`. Data rzadko kogoś identyfikuje, a po zamaskowaniu każdego terminu model nie
+jest w stanie odpowiedzieć; numer faktury albo zamówienia nikogo nie nazywa, ale kto ma system firmy,
+znajdzie po nim kupującego, więc włącz go tam, gdzie to ważne.
 Data urodzenia natomiast kogoś identyfikuje, więc data po „ur.”, „data urodzenia”, „DOB” albo
 „geb.” ma własny typ, `BIRTH_DATE`, i pozostaje zamaskowana. Przekaż `enabled`, żeby wybrać
 samodzielnie:
@@ -1495,6 +1498,7 @@ from polanon import DEFAULT_ENABLED, ENTITY_TYPES, Anonymizer, default_guards
 
 guards = default_guards(with_ner=False)
 Anonymizer(guards, enabled=DEFAULT_ENABLED | {"DATE"})  # także daty
+Anonymizer(guards, enabled=DEFAULT_ENABLED | {"BUSINESS_DOCUMENT"})  # także faktury i zamówienia
 Anonymizer(guards, enabled={"PESEL", "NIP", "IBAN"})  # tylko identyfikatory
 list(ENTITY_TYPES)  # wszystkie nazwy, których można użyć
 ```

@@ -27,8 +27,14 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterator
 
-from polanon.guards import _foreign_addresses, _shortened_addresses, _streets_without_a_number
-from polanon.guards._first_look import Needed, distinct_words, lowered, may_hold
+from polanon.guards import (
+    _foreign_addresses,
+    _shortened_addresses,
+    _signatures,
+    _spoken_addresses,
+    _streets_without_a_number,
+)
+from polanon.guards._first_look import Needed, distinct_words, lowered, may_hold, near
 from polanon.guards.base import Guard, check_detect
 from polanon.types import Span
 
@@ -282,7 +288,8 @@ _NOT_PERSON_WORDS = _words(
     """
     Customer Service Services Support Sales Team Department Dept Office Accounts Payable Receivable
     Billing Credit Control Finance Help Desk Center Centre Us Our Your The Same Above Below As
-    Please Warehouse Manager Management Purchasing Procurement Reception Bank Company Ltd Limited
+    Ihr Ihre Kundenservice Kundendienst Please
+    Warehouse Manager Management Purchasing Procurement Reception Bank Company Ltd Limited
     Inc Corp GmbH Plc Llc
     """
 )
@@ -992,6 +999,38 @@ _NEEDED.update(
     for _, pattern, _, _ in RULES
     if pattern.pattern.startswith(start)
 )
+#: What a label of a tax number holds. "ust" and "ein" stand in many texts, so the rules are tried
+#: around them alone. So is the one for phones.
+_TAX_WORDS = (
+    "uid",
+    "ein",
+    "tin",
+    "utr",
+    "vat",
+    "mwst",
+    "ust",
+    "tva",
+    "iva",
+    "btw",
+    "moms",
+    "mva",
+    "tax",
+)
+_PHONE_WORDS = (
+    *("tel", "tél", "mob", "ruf", "handy", "fax", "phone", "cell", "tfn", "puh", "gsm", "natel"),
+    *("portable", "móvil", "movil", re.compile(r"(?<!\w)[tfm]\.?[ \t]*:")),
+)
+_AROUND: dict[re.Pattern[str], tuple[str | re.Pattern[str], ...]] = {
+    pattern: words
+    for start, words in (
+        (_TAX_ID_LABEL, _TAX_WORDS),
+        (_TAX_NAME_LABEL, _TAX_WORDS),
+        (_PHONE_LABEL, _PHONE_WORDS),
+    )
+    for _, pattern, _, _ in RULES
+    if pattern.pattern.startswith(start)
+}
+_NEEDED.update((pattern, words) for pattern, words in _AROUND.items() if words is _TAX_WORDS)
 #: And the pieces of words, in lowercase, one of which a label has to hold.
 _NEEDED.update(
     (pattern, tuple(words.split()))
@@ -1059,7 +1098,9 @@ class InternationalGuard(Guard):
                 continue
             if not may_hold(_NEEDED.get(pattern), text, lowercase, words):
                 continue
-            found = [match for match in pattern.finditer(text) if check is None or check(match)]
+            around = _AROUND.get(pattern)
+            tried = pattern.finditer(text) if around is None else near(around, pattern, text)
+            found = [match for match in tried if check is None or check(match)]
             if entity_type in enabled:
                 spans.extend(
                     Span(match.start("value"), match.end("value"), entity_type, score, self.name)
@@ -1076,14 +1117,25 @@ class InternationalGuard(Guard):
                 Span(start, end, "PERSON", 0.9, self.name)
                 for start, end in (*_officers(text), *_born(text))
             )
-        spans.extend(
-            Span(start, end, entity_type, 1.0, self.name)
+            spans.extend(  # below a name the lists know, which says where it ends
+                Span(start, end, entity_type, 0.88, self.name)
+                for entity_type, start, end in _signatures.signatures(text)
+                if entity_type in enabled
+            )
+        addresses = [
+            (entity_type, start, end)
             for read in (
                 _foreign_addresses.foreign_addresses,
                 _streets_without_a_number.streets_without_a_number,
                 _shortened_addresses.shortened_addresses,
+                _spoken_addresses.spoken_addresses,
             )
             for entity_type, start, end in read(text)
             if entity_type in enabled
-        )
+        ]
+        codes = {end for entity_type, _, end in addresses if entity_type == "POSTAL_CODE"}
+        for entity_type, start, end in addresses:
+            if entity_type == "LOCATION" and start - 1 in codes:
+                end = _spoken_addresses.rest_of_a_town(text, end)
+            spans.append(Span(start, end, entity_type, 1.0, self.name))
         return spans
