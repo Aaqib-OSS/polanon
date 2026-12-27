@@ -102,9 +102,12 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   customer or an employee, `"customer": {"name": ...}`. Under any other `name` or `Name` it goes out,
   since tools, files, tasks and products are called so, and so does one word under `osoba`. All of
   these are read in JSON, code, columns and tags. On a line of a form or of YAML without quotes the
-  rules mask a name after "Pracownik:", "Klient:", "Pacjent:" and "Uczeń:", and leave it after
-  "Osoba:", "Osoba kontaktowa:", "customer:", "person:" and "employee:", where it takes the spaCy
-  model, which finds most, or a denylist. The other side of it: a firm or a
+  rules mask a name after "Pracownik:", "Klient:", "Pacjent:" and "Uczeń:". After "Osoba:", "Osoba
+  kontaktowa:", "customer:", "person:", "employee:" and the like they mask one that shows it is a
+  name, by a listed first name, a surname's ending, "-ski" or "-wicz", or an old Slavic first name,
+  "Ludomiła Pędziwiatr". "Osoba: Zbylut Strzępek" and "customer: Thorvald Quisenberry" go out, as
+  "Osoba: Starsza Samotna" and "customer: High Priority" look the same, and take the spaCy model,
+  which finds most, or a denylist. So does a name on the line below its label. The other side of it: a firm or a
   remark under these fields, `"klient": "Agrożubr Maszyny"`, may be masked as a person, and a name with a word on the lists that tell remarks from names, "Corwin Price", may not be.
 - **A password that looks like a word, where the sentence does not say so.** "Hasło do konta brzmi:
   zimowysen" is masked, since the sentence names what the password opens and ends with it. The same

@@ -35,8 +35,9 @@ _OURS = r"\s?\((?:nasz|wasz|m[óo]j|tw[óo]j|pa[ńn]sk|pana|pani)[^\W\d_]{0,2}(?
 _WHOSE = rf"(?:(?:\s[^\W\d_]{{1,20}}){{1,3}}(?=\s{{0,3}}:)|{_OURS})?"
 
 #: Units and counted things after digits: "Licznik nr 1: 48213 kWh", "karta miejska: 12000 osób".
+#: Such a number counts "osób", never "osoba": that is the next field, "Osoba kontaktowa:".
 _NOT_COUNTED = (
-    r"(?!\s?(?i:kwh|mwh|m3|m³|km|kg|szt|sztuk|os[óo]b|stron|punkt|pkt|razy|dni|wnios|posiadacz"
+    r"(?!\s?(?i:kwh|mwh|m3|m³|km|kg|szt|sztuk|os[óo]b(?!a(?!\w))|stron|punkt|pkt|razy|dni|wnios|posiadacz"
     r"|people|users|items|points|pages|patients|st[üu]ck|personen|euro|z[łl]|pln|eur\b|usd|gbp|chf|wpis|znak|bajt"
     r"|minut|godzin|miesi|cyfr|linii|lines\b)|\s?%)"
 )

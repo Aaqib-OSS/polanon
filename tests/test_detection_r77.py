@@ -1,4 +1,4 @@
-"""Round R77: numbers on a line of a form with no quotes, "klient: 77310-452" (A427)."""
+"""Round R77: lines of a form with no quotes, "klient: 77310-452" (A427, A485, A486)."""
 
 from __future__ import annotations
 
@@ -110,3 +110,86 @@ def test_a427_the_card_of_a_bank_is_still_one_in_a_turn():
     data = {"karta": "4111 1111 1111 1111", "card": 4111111111111111}
     assert MaskedTurn(RULES_ONLY).mask_data(data)["karta"] == "<KARTA_1>"
     assert "4111" not in str(MaskedTurn(RULES_ONLY).mask_data(data))
+
+
+# ---------- A485: the next line is another field ----------
+
+
+@pytest.mark.parametrize(
+    ("text", "number"),
+    [
+        ("Klient 88140-227\nOsoba kontaktowa: brak", "88140-227"),
+        ("Klient 88140-227\r\nOsoba: brak", "88140-227"),
+        ("Pacjent PC-20933\nosoba do kontaktu nieznana", "PC-20933"),
+        ("Abonent 88140227 OSOBA KONTAKTOWA: brak", "88140227"),
+    ],
+)
+def test_a485_a_number_over_the_field_osoba_counts_nobody(text, number):
+    assert masked(text) == text.replace(number, "<NR_KLIENTA_1>")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Klient 8814022 osób",
+        "Klient 8814022\nosób na liście",
+        "Klient 8814022 osoby",
+        "Klient 8814022 OSÓB",
+        "Klient 88140-88160\nOsoba kontaktowa: brak",
+    ],
+)
+def test_a485_people_that_are_counted_stay_readable(text):
+    assert masked(text) == text
+
+
+# ---------- A486: a name no list knows on a line of a form ----------
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        *("Osoba kontaktowa:", "Osoba:", "customer:", "person:", "employee:"),
+        *("OSOBA KONTAKTOWA :", "**Osoba kontaktowa:**", "- osoba:", "Employee:\t"),
+        *("Osoba odpowiedzialna:", "patient:", "abonent:", "Mitarbeiter:"),
+    ],
+)
+@pytest.mark.parametrize("name", ["Sędzimir Ogórkowicz", "Ludomiła Pędziwiatr", "Zbylut Mazgajski"])
+def test_a486_a_name_on_a_line_of_a_form_is_masked_whole(label, name):
+    text = f"Zgłoszenie\n{label} {name}\nstatus: nowy"
+    result = RULES_ONLY.anonymize_sync(text)
+    assert result.anonymized == text.replace(name, "<OSOBA_1>")
+    assert Anonymizer.restore(result.anonymized, result.mapping) == text
+    assert name not in MaskedTurn(RULES_ONLY).mask(text)
+
+
+@pytest.mark.parametrize(
+    "after",
+    [", magazyn", " (magazyn)", "; magazyn", " Dyrektor", " PESEL: brak", " Tel. brak", "."],
+)
+def test_a486_what_follows_the_name_stays(after):
+    text = f"Osoba kontaktowa: Sędzimir Ogórkowicz{after}"
+    assert masked(text) == f"Osoba kontaktowa: <OSOBA_1>{after}"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Osoba kontaktowa: brak",
+        "Osoba kontaktowa: Do Ustalenia",
+        "Osoba kontaktowa: Dział Obsługi",
+        "Osoba kontaktowa: Inspektor Nadzoru",
+        "Osoba kontaktowa: Wydział Komunikacji",
+        "Osoba kontaktowa: Przemysł Spożywczy",
+        "Osoba: Starsza Samotna",
+        "Osoba: Osoba Fizyczna",
+        "person: First Name",
+        "person: Person | None",
+        "customer: High Priority",
+        "customer: United Kingdom",
+        "employee: Permanent Contract",
+        "osobaX: Sędzimir Ogórkowicz",
+        "Osoba kontaktowa:\nSędzimir Ogórkowicz",  # the value of a line is on it
+    ],
+)
+def test_a486_ordinary_words_on_such_a_line_stay_readable(text):
+    assert masked(text) == text

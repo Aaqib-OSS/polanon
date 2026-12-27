@@ -125,6 +125,7 @@ def identifiers():
         "objects",
         "bare",
         "forms",
+        "form_names",
         "people",
         "paperwork",
         "letters",
@@ -260,6 +261,15 @@ def test_numbers_on_a_line_of_a_form_are_masked_and_what_else_stands_there_is_no
     assert sum(score.gold for score in totals.values()) == 20
     assert extra == 0
     assert identifiers["forms_plain"][1] == 0
+
+
+def test_names_on_a_line_of_a_form_are_masked_and_roles_and_remarks_are_not(identifiers):
+    """17 of the 50 before A486. Nothing about the 15 left says they are names."""
+    totals, extra, _ = identifiers["form_names"]
+    assert totals["PERSON"].gold == 50
+    assert totals["PERSON"].right_type >= 35
+    assert extra == 0
+    assert identifiers["form_names_plain"][1] == 0
 
 
 def test_names_no_list_knows_are_masked_under_a_field_for_somebody(identifiers):

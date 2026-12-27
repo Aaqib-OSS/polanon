@@ -12,6 +12,7 @@ import re
 from collections.abc import Iterator
 from functools import cache
 
+from polanon.guards._claims_and_papers import _SOMEBODYS_LINE
 from polanon.guards._first_look import near, spots
 
 #: One finding: entity type, start and end.
@@ -260,6 +261,36 @@ _SOMEBODY_WORDS = (
     *("prezes", "odebra", "vyřiz", "vyriz", "attn", "referent"),
     *("sierż.", "sierz.", "st.", "mł.", "ml.", "adw.", "mec.", "pr.", "podkom.", "nadkom."),
 )
+
+
+# ---------- on a line of a form ----------
+
+
+@cache
+def _on_a_line() -> re.Pattern[str]:
+    # A job or another label may follow: "Osoba: Sędzimir Ogórkowicz Tel. 600 100 200".
+    name = _NAME.replace("{1,3}|", "{1,2}|")
+    return re.compile(
+        rf"(?<!\w)(?i:{_SOMEBODYS_LINE})[ \t]?\*{{0,2}}:\*{{0,2}}[ \t]{{0,20}}{name}"
+        rf"(?![\w'\u2019]|[ ](?!{_NO_NAME}|(?:PESEL|NIP|REGON)(?!\w))[{_UPPER}])"
+    )
+
+
+_ON_A_LINE_WORDS = (
+    *("klient", "pacjent", "abonent", "student", "pracowni", "uczeń", "uczen", "uczennica"),
+    *("osoba", "person", "customer", "patient", "subscriber", "employee", "kunde", "kundin"),
+    "mitarbeiter",
+)
+
+
+def names_on_a_line(text: str) -> Iterator[tuple[int, int]]:
+    """Yield what may be a name on a line of a form without quotes, "Osoba kontaktowa: ...".
+
+    A firm or a remark stands there as often, so whether the words are those of a name is for the
+    name guard to tell, as it does for the same fields in JSON.
+    """
+    for match in near(_ON_A_LINE_WORDS, _on_a_line(), text, 12):
+        yield match.span("value")
 
 
 #: Whom a letter greets by a first name: "Bonjour Clothilde,". "Dear All," greets nobody by it.

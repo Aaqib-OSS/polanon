@@ -204,6 +204,15 @@ stand after the same words. The author of the rule wrote both, so they are a reg
 | `forms`, 20 values, no model | 0, 0, 0 | **20, 0, 0** |
 | `forms_plain`, nothing to mask, no model | 0, 0, 0 | 0, 0, 0 |
 
+[`samples/form_names/`](samples/form_names/) holds people on such a line, "Osoba kontaktowa: Sędzimir
+Ogórkowicz", "customer: ...", and the roles, remarks and states that stand there, "Inspektor Nadzoru",
+"High Priority". The names left are those nothing tells from such words, "Thorvald Quisenberry".
+
+| Set | Before: masked, partial, extra | Now: masked, partial, extra |
+|---|---:|---:|
+| `form_names`, 52 values, no model | 19, 0, 0 | **37, 0, 0** |
+| `form_names_plain`, nothing to mask, no model | 0, 0, 0 | 0, 0, 0 |
+
 The extra one in `people_plain` is a firm, "Zefirtech Montage". Had every `name` counted, `people_plain` would have 7
 extra, and 20 without the lists of words that are no part of a name.
 

@@ -354,6 +354,13 @@ Both old names work as before and raise a `DeprecationWarning`.
   kontaktowa: 88140-519", "customer: CU-440918", and so is the number of a card that is no bank's, "Nr
   karty: 771034". They were read in JSON, in tables and in a sentence, and went out on such a line.
   "klient: 88140", a date, an amount, a range and a version stay.
+- **A name no list knows is masked on such a line as well,** after "Osoba kontaktowa:", "Osoba:",
+  "customer:", "person:", "employee:" and the like, when something in it says it is a name: a listed
+  first name, a surname's ending, "Zbylut Mazgajski", or an old Slavic first name, "Ludomiła
+  Pędziwiatr". "customer: Thorvald Quisenberry" still takes the spaCy model or a denylist, since
+  "customer: High Priority" looks the same.
+- A customer's number in a sentence, "Klient 88140-227", went out when the next line began with
+  "Osoba", which was read as "osób", people that are counted.
 - The word "NIP" on the line under an e-mail ending in ".pl" was masked as the name of a square.
 - **A German passport after "Pass Nr." is masked;** only "Pass-Nr.", "Passnummer" and the longer words
   were looked for.

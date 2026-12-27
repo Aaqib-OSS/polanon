@@ -31,6 +31,7 @@ from polanon.guards import (
     _markup,
     _noun_surnames,
     _pesel_names,
+    _signatures,
     _tables,
 )
 from polanon.guards._first_look import distinct_words
@@ -1465,6 +1466,11 @@ class PersonNameGuard(Guard):
             for start, end in (
                 *_fields.surnames(text),
                 *(place for place in _fields.full_names(text) if _names_somebody(text, *place)),
+                *(
+                    place
+                    for place in _signatures.names_on_a_line(text)
+                    if _names_somebody(text, *place) and _looks_like_a_name(text, *place)
+                ),
             )
         ]
         spans += not_found_yet(in_fields, spans)
@@ -1932,6 +1938,23 @@ def _names_somebody(text: str, start: int, end: int) -> bool:
     """
     words = _WORD.findall(text[start:end])
     return any(map(_is_a_first_name, words)) or not any(map(_is_nobodys, words))
+
+
+#: Old Slavic first names, made of two words, of which no list has all: "Sędzimir", "Ludomiła".
+_SLAVIC_FIRST_NAME = re.compile(r"[a-z]{2}(?:[eiou]mir|[ou]mil|slaw|gniew|zydar|pelk)a?$")
+
+
+def _looks_like_a_name(text: str, start: int, end: int) -> bool:
+    """Whether a word on a line of a form says it is a name: a first name, or a surname's ending.
+
+    A person writes such a line, and "Osoba: Inspektor Nadzoru" or "customer: High Priority" stands
+    there as often as a name. In data, where a program wrote the value, the field is enough.
+    """
+    first, *rest = _WORD.findall(text[start:end])
+    if _is_a_first_name(first) or _SLAVIC_FIRST_NAME.search(fold(first)) is not None:
+        return True
+    readings = map(surname_reading, rest)
+    return any(reading is not None and reading.strong for reading in readings)
 
 
 def _is_nobodys(word: str) -> bool:
