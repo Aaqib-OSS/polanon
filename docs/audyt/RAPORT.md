@@ -3,7 +3,7 @@
 Stan na 27 grudnia 2026: `main` = `v0.5.2` (`014bdbc`), gałąź `audyt/0.5.2`. Wszystkie dane w próbach są zmyślone.
 
 **Części 1-11 opisują stan po R13.** Rundy R14-R17 dopisuje [część 12](#12-druga-partia-r14-r16), R18-R23
-[część 13](#13-trzecia-partia-r18-r23), R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35), R29-R34 [część 15](#15-piąta-partia-r29-r34), R36-R40 [część 16](#16-szósta-partia-r36-r40), R41 i R42 [część 17](#17-siódma-partia-r41-i-r42), R43 [część 18](#18-ósma-partia-r43), R44 [część 19](#19-dziewiąta-partia-r44), R45 i R46 [część 20](#20-dziesiąta-partia-r45-i-r46), R47-R52 [część 21](#21-jedenasta-partia-r47-r52), R53 i R54 [część 22](#22-dwunasta-partia-r53-i-r54), a R55, R56 i R71-R73 [część 23](#23-trzynasta-partia-r55-r56-i-r71-r73): **to w niej jest hierarchia A/B/C na dziś**. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
+[część 13](#13-trzecia-partia-r18-r23), R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35), R29-R34 [część 15](#15-piąta-partia-r29-r34), R36-R40 [część 16](#16-szósta-partia-r36-r40), R41 i R42 [część 17](#17-siódma-partia-r41-i-r42), R43 [część 18](#18-ósma-partia-r43), R44 [część 19](#19-dziewiąta-partia-r44), R45 i R46 [część 20](#20-dziesiąta-partia-r45-i-r46), R47-R52 [część 21](#21-jedenasta-partia-r47-r52), R53 i R54 [część 22](#22-dwunasta-partia-r53-i-r54), R55, R56 i R71-R73 [część 23](#23-trzynasta-partia-r55-r56-i-r71-r73), a R57-R60 [część 24](#24-czternasta-partia-r57-r60): **to w niej jest hierarchia A/B/C na dziś**. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
 
 ## 1. Streszczenie
 
@@ -951,3 +951,72 @@ CI na GitHubie, Windows, Docker, Python 3.11 i 3.13, Word i Excel, prawdziwi dos
 ### Poprzeczka
 
 Kod `288127c`: kod wyjścia 0, 8531 testów przeszło, 1 pominięty (`tesseract`), pokrycie 99%. `main` = `v0.5.2`, wersji nie podniesiono, niczego nie wypchnięto.
+
+## 24. Czternasta partia (R57-R60)
+
+Stan na dziś, po niezależnej weryfikacji ulepszeń R55-R59: [60-weryfikacja11.md](60-weryfikacja11.md). **Ta część zastępuje hierarchię, listy otwartych pozycji i kolejność z części 23.**
+
+### Hierarchia na dziś `[policzone]`
+
+Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md). Naprawione w części, tolerowane i odrzucone liczą się jako zamknięte.
+
+| | A | B | C | Razem |
+|---|---|---|---|---|
+| Wszystkie | 29 | 141 | 250 | 420 |
+| Otwarte | **0** | **3** | **65** | 68 |
+
+- **A: żadnej znanej.** To nie znaczy „nie ma”.
+- **B: trzy.** A287 to brakujące testy. A417 i A418 to przecieki w zwykłych zapisach, obecne też w wydanej 0.5.2; znalazła je dopiero ślepa próba.
+
+| Otwarte B | Co | Czego trzeba |
+|---|---|---|
+| **A417** | jawne „klient 88140-227”, „numer klienta: 7 041 883 26”, „polisy na życie TZ/0044918/B”, „umowę najmu (NAJ/2022/0319)”, kolumna „Nr karty” | reguł i pomiaru nadmiaru; **zrobić przed wydaniem** |
+| **A418** | imię i nazwisko spoza list jawne pod `osoba`, `Pracownik`, `klient`, `name` | `osoba` i `pracownik` od razu, `name` i `klient` po pomiarze |
+| A287 | testy nie pilnują części warunków w `turn.py` i `keyfile.py` | testów |
+
+### Skuteczność na obcym tekście
+
+Ślepa próba z R60, 207 danych, autor nie widział kodu: na `main` same reguły maskują w całości 44, przed R55 78, dziś **138 (67%)**. Ze spaCy 72, 104 i **160 (77%)**. Nadmiar bez zmian.
+**Prawie co czwarta dana wychodzi więc jawnie albo w części także ze spaCy.** To trudne, celowo różnorodne zapisy, a nie zwykły dokument, gdzie wynik to 189 ze 190.
+
+### Co domknięte
+
+| Runda | Pozycje i sha |
+|---|---|
+| [R57](57-ulepszenia-dokumentacja.md) dokumentacja | A333, A387, A388: `eef260a`; A389: `c20ae27` |
+| [R58](58-ulepszenia-ci.md) CI i wydanie | A397: `2495884`; A391, A399: `e0fbc67`; A392-A396, A398, A400: `838870b`; A403: `dbadba2` |
+| [R59](59-ulepszenia-api.md) API | A250, A405-A411: `2ae6e04`; A415, obejście: `60cb24b` |
+| [R60](60-weryfikacja11.md) weryfikacja | A420, opis w CHANGELOG: commit tej rundy |
+
+R55 i R56 są w tabeli części 23; R60 potwierdziła je niezależnie.
+
+### Co zostaje, waga C
+
+Listy z części 23 obowiązują z tymi zmianami:
+
+- **wypadają:** A250, A252 (zostaje świadomie) i A333,
+- **jawne, rzadkie zapisy:** dochodzą A416 (drugi numer szkody, legitymacji, PWZ) i A419 (firma przy REGON-ie w środku zdania),
+- **API, CI i narzędzia:** dochodzą A390, A401, A402, A404, A412, A413 i A414.
+
+### Decyzje właściciela
+
+1. **A369:** osobny typ na numery faktur i zamówień, domyślnie wyłączony.
+2. **A413, A412:** domyślne `with_ner` w Haystacku (dziś False) i cisza przy pustej liście typów.
+3. **A401, A404:** czy wspierać Pythona 3.14 i czy podnieść `tokenizers` do 0.21.
+4. **A274, A360:** bez zmian od części 23.
+
+### Kolejność
+
+1. **Pull request z tej gałęzi** i zielone CI. Na GitHubie nie było uruchomione ani razu; pierwszy raz pójdą też Windows, `oldest` i obraz na ARM.
+2. **Przed `0.6.0`:** A417, `osoba` i `pracownik` z A418, testy do A287, ręcznie otwarte w Wordzie i Excelu kopie plików z tabelami.
+3. **Numer wydania to `0.6.0`, nie `0.5.3`:** R59 i wcześniejsze rundy świadomie odrzucają wywołania, które 0.5.2 przyjmowała.
+4. **Po naprawie A417 i A418 nowa ślepa próba.** Obecna, `benchmarks/slepa_audytu.py`, będzie wtedy już tylko testem regresji.
+5. **W opisie wydania:** kopie DOCX z tabelami zrobione wersją 0.5.2 lub starszą trzeba zamaskować ponownie (A356).
+
+### Czego nie sprawdzono w tej partii
+
+CI na GitHubie, Windows, Docker, ARM, prawdziwy `tesseract` w R60, pełny zestaw na 3.11 i 3.13 w R60 (R58 uruchomiła go z koła), Word i Excel, prawdziwi dostawcy, FastPDN, zbiory zewnętrzne, pełna próba mutantów.
+
+### Poprzeczka
+
+Kod `76b4cd8` z próbami R60: kod wyjścia 0, 8653 testy przeszły, 1 pominięty (`tesseract`), pokrycie 99%. `main` = `v0.5.2`, wersji nie podniesiono, niczego nie wypchnięto.

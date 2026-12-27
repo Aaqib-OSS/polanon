@@ -260,8 +260,10 @@ Both old names work as before and raise a `DeprecationWarning`.
   digits right after "auto" is now read as a plate, "auto TAK 12345" too.
 - A street whose number is a word or that has none, "ul. Lipowa dwanaście", "Dorfstraße, 17291
   Prenzlau", "Via dei Tigli s.n.c.", and a house known by its name, "Leśniczówka Dębina, 14-200 Iława".
-- A company without a legal form beside its REGON or KRS, not its NIP alone. The numbers of invoices
-  and orders stay readable, as before.
+- A company without a legal form beside its REGON or KRS, not its NIP alone, where its name opens the
+  line or follows a label such as "Wykonawca:". In the middle of a sentence the rules leave it in
+  clear, and the language model finds most. The numbers of invoices and orders stay readable, as
+  before.
 - `ReplacementReport.save(path)` writes the report readable by its owner only. The README's example
   left it readable by everyone. `originals=False` in `save`, `to_csv` and `to_json`, and
   `--report-without-originals`, leave the originals out.
@@ -362,10 +364,11 @@ Both old names work as before and raise a `DeprecationWarning`.
   for every value: 50 KB against 200 people took seconds.
 - **Tables are read faster,** and the rules for foreign companies run only where a text holds a legal
   form.
-- **A short message in a long conversation is masked six times faster with 400 people known,** and
-  checked four times faster by `leaked_tokens`: the values of a mapping are prepared once, not for
-  each text. A list of names takes 15% less time, and a long text a quarter less memory with the
-  rules alone.
+- **A short message in a long conversation is masked some ten times faster with 400 people known:**
+  the values of a mapping are prepared once, not for each text. A list of names takes a fifth less
+  time, and a long text up to a quarter less memory with the rules alone. `leaked_tokens` takes 1.3 ms
+  for each text where 0.5.2 took 1.9, but some 70 ms for the first one with a new mapping of 400
+  people, where it took 4: it looks for the forms of their names too.
 - **A number cut in two is put together when the passages come out of order,** in `index_chunks` and
   `mask_chunks`: a PESEL, a NIP, a REGON, a KRS, a card and an account, not a phone number or a name.
 - **A label in bold or a value in backticks no longer hides what it names:** `**Hasło:** Zima2026!`,

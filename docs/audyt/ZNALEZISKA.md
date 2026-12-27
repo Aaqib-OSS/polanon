@@ -23,6 +23,7 @@ Naprawy partii S, małe otwarte C: [45-naprawy-s.md](45-naprawy-s.md).
 Weryfikacja napraw R41-R45: [46-weryfikacja8.md](46-weryfikacja8.md).
 Weryfikacja ulepszeń R47-R51: [52-weryfikacja9.md](52-weryfikacja9.md).
 Weryfikacja napraw R53: [54-weryfikacja10.md](54-weryfikacja10.md).
+Weryfikacja ulepszeń R55-R59: [60-weryfikacja11.md](60-weryfikacja11.md).
 
 Waga: **A** - wyciek danych, błędne odtworzenie albo awaria w zwykłym użyciu; **B** - realny problem
 w określonych warunkach; **C** - drobne ryzyko, niespójność dokumentacji, dług.
@@ -349,7 +350,7 @@ A195 | Rodzina w dopełniaczu lub bierniku bez słowa, które ją odróżnia od 
 
 ## R25 - naprawy L
 
-Szczegóły: [25-naprawy-l.md](25-naprawy-l.md). Wszystkie trzy występują też na `main`.
+Szczegóły: [25-naprawy-l.md](25-naprawy-l.md). A416-A419 występują też na `main`.
 
 A196 | Znacznik obok hasła był brany za hasło: w `<b>Hasło:</b> Zima2026!` maskowany był `</b>`, a hasło wychodziło jawnie; `Zima2026!</p>` maskowane razem ze znacznikiem | B | polanon/guards/secrets.py:78 | [odtworzone] | `anonymize_sync` tego tekstu | **naprawione w 514c7e2** (R25): znacznik zamykający i `<br>` kończą wartość
 A197 | Rzadsze zapisy w znacznikach i SQL zostają jawne: element bez zamknięcia (`<nazwisko>Żółw`), nazwa tylko w `id`, litery jako encje (`&#379;ółw`), znacznik wewnątrz wartości JSON, `INSERT` bez listy kolumn, `SELECT 'Żółw' AS nazwisko`, komórki HTML „imię, nazwisko” bez nagłówka | B | polanon/guards/_markup.py, polanon/guards/_tables.py | [odtworzone] | `anonymize_sync` tych tekstów, same reguły | **naprawione w 24163a8 i 1afeb82** (a, bez zamknięcia), **4ea4ae5** (b, `id`), **bb3773b** (c, encje), **970bbe1** (d, JSON), **7bf80c7** (e, `INSERT`), **cdcebb6** (f, alias), **5a2afb1** (g, komórki HTML) (R41); jeszcze rzadsze zapisy tolerowane w A290
@@ -757,3 +758,13 @@ A412 | `enabled_entities("")` daje pusty zbiór, czyli wyłącza maskowanie typ�
 A413 | Domyślne `with_ner` to True w `default_guards` i False w komponentach Haystacka, więc ten sam użytkownik dostaje tam słabsze maskowanie | C | polanon/integrations/haystack.py | [z kodu] | sygnatury | otwarte, decyzja właściciela przy 0.6: True łamie instalacje bez modelu i zmienia tokeny istniejących indeksów; opisane w README i docstringu
 A414 | Komponenty Haystacka nie przyjmują `denylist`, `allowlist`, `enabled`, `institutions` ani `arbiter` | C | polanon/integrations/haystack.py | [z kodu] | sygnatury | otwarte, propozycja: te same nazwy co w `Anonymizer`, zapisywane w `to_dict` poza listami nazw
 A415 | Katalog `/tmp` (tmpfs 3,4 GB) zapełniły pliki poprzednich rund audytu, więc poprzeczka przerwała się z braku miejsca | C | docs/audyt/poprzeczka.sh | [odtworzone] | `df -h /tmp` | obejście w R59: `PO_KOLEI=1` uruchamia tory po kolei, a `TMPDIR` i katalog wyników można wskazać na dysku; stare katalogi do usunięcia przez właściciela
+
+## R60 - weryfikacja ulepszeń R55-R59
+
+Szczegóły: [60-weryfikacja11.md](60-weryfikacja11.md). Próby: `benchmarks/weryfikacja11_audytu.py`, ślepy zestaw: `benchmarks/slepa_audytu.py`. A416-A419 występują też na `main`.
+
+A416 | Drugi numer w wyliczeniu szkód, roszczeń, legitymacji i PWZ jawny: „szkody nr 55120093 i 55120094”, „legitymacje studenckie nr 551200 i 551201”, „PWZ 5512009, 5512010”; przy umowach, klientach, tablicach i księgach maskowane są wszystkie | C | polanon/guards/_personal_numbers.py (`read`) | [odtworzone] | `weryfikacja11 A376` | otwarte; ta sama przyczyna co A385: `read` nie szuka następnych numerów
+A417 | Zwykłe zapisy numeru klienta, polisy, umowy i szkody jawne, także ze spaCy: „klient 88140-227”, „numer klienta: 7 041 883 26”, „polisy na życie TZ/0044918/B”, „umowę najmu (NAJ/2022/0319)”, „nr zgłoszenia szkody (nasz: 0071-AC-662190)”, „o numerze kartoteki PC-20817”, kolumna „Nr karty”, `{"kunde": {"id": "KD-118834"}}`. Z „nr” albo ciągiem ośmiu cyfr te same dane są maskowane | B | polanon/guards/_labelled_numbers.py, _personal_numbers.py, _claims_and_papers.py, _fields.py | [odtworzone] | `slepa_audytu.py --ner --pokaz` | otwarte; najpierw pomiar nadmiaru na agencie i na zbiorach `*_plain`
+A418 | Imię i nazwisko spoza list jawne pod nagłówkiem albo kluczem, który mówi wprost, że to osoba: `osoba`, `Pracownik`, `klient`, `name` („osoba;kwota” nad „Sędzimir Ogórkowicz;15”), w CSV, JSON-ie i turze; pod `nazwisko` i `imie_nazwisko` maskowane. spaCy znajduje tylko część | B | polanon/guards/_fields.py | [odtworzone] | `slepa_audytu.py --ner --pokaz`, S93, S94 | otwarte; `osoba` i `pracownik` wyglądają na bezpieczne, `name` i `klient` nazywają też pliki, funkcje i firmy, więc trzeba pomiaru
+A419 | Firma bez formy prawnej przy poprawnym NIP-ie, REGON-ie albo KRS jawna, gdy nie stoi na początku wiersza ani po znanej etykiecie: „Fakturę wystawić na: Brzoskwinex Meble, NIP ...”, „Wykonawcą jest Dachy Kasztan (REGON ...)”; R56 opisuje te dane jako domknięte | C | polanon/guards/company_pl.py | [odtworzone] | te teksty, same reguły: 8 z 9 nazw jawnych; ze spaCy większość ukryta | otwarte; bliskie A374
+A420 | CHANGELOG podawał przyspieszenia z R55 wobec poprzedniej rundy, a nie wobec 0.5.2: krótki tekst przy 400 osobach jest 11 razy szybszy, a nie sześć, a `leaked_tokens` 1,4 raza, a nie cztery. Pierwsze `leaked_tokens` z nowym mapowaniem 400 osób trwa ok. 72 ms, w 0.5.2 4 ms (przed R55 94 ms), i o tym nie było słowa | C | CHANGELOG.md, polanon/pipeline.py | [odtworzone] | trzy stany kodu, ten sam skrypt, `_matching.forget()` przed pierwszym tekstem | **opis poprawiony w R60**; koszt zostaje: to cena szukania form nazwiska, patrz A367
