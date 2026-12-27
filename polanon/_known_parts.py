@@ -76,24 +76,18 @@ def known_forms(value: str, entity_type: str, *, trusted: bool) -> list[str]:
     return list(_parts_and_forms(value, entity_type, trusted)[1])
 
 
-def opening_forms(value: str, entity_type: str, *, trusted: bool) -> list[str]:
-    """Return the forms of a person's surname that may open a sentence, to mask where they do.
-
-    See :func:`known_parts` for the arguments. They are the forms of :func:`known_forms` in the
-    cases a sentence may open with, :data:`~polanon.guards.names_pl.OPENING_CASES`, and the
-    surname declined with the first name where the rules read the name for sure: "Stępnia" of
-    "Jan Stępień", which no stem gives.
-    """
-    return list(_parts_and_forms(value, entity_type, trusted)[2])
-
-
 def form_keys(
     value: str, entity_type: str, *, trusted: bool
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Return :func:`known_forms` and :func:`opening_forms` as the search reads them.
+    """Return a person's surname in the forms the search reads: anywhere, and opening a sentence.
 
-    Each read as :func:`~polanon._matching.skeleton` reads it, once per value: every text of a call
-    reads the forms of every value of the mapping, and reading them again for each text made a
+    The first are those of :func:`known_forms`. The second are the ones of them in the cases a
+    sentence may open with, :data:`~polanon.guards.names_pl.OPENING_CASES`, and the surname
+    declined with the first name where the rules read the name for sure: "Stępnia" of
+    "Jan Stępień", which no stem gives.
+
+    Each is read as :func:`~polanon._matching.skeleton` reads it, once per value: every text of a
+    call reads the forms of every value of the mapping, and reading them again for each text made a
     turn of 120 notes 9% slower once the forms that open a sentence came with them.
     """
     return _form_keys(value, entity_type, trusted)
