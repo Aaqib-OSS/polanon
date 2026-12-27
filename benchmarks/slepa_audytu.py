@@ -1,15 +1,17 @@
-r"""Ślepa próba z R60: 131 tekstów, których autor nie widział kodu, testów ani dokumentacji.
+r"""Ślepe próby: teksty, których autor nie widział kodu, testów ani dokumentacji.
 
 Użycie z katalogu repozytorium, bez sieci i na zmyślonych danych:
 
-    .venv312/bin/python benchmarks/slepa_audytu.py [--ner] [--pokaz]
+    .venv312/bin/python benchmarks/slepa_audytu.py [--zbior slepa_r60|slepa_r70] [--ner] [--pokaz]
 
 Ten sam plik uruchomiony z `PYTHONPATH` wskazującym na stary kod mierzy stary kod. Teksty leżą w
-`slepa_r60/proby.jsonl`: `hide` ma zniknąć w całości, `keep` ma zostać nietknięte; liczone są litery
-i cyfry. Napisał je osobny model z listą rodzajów danych, bez żadnego przykładu. Reguł pod nie nie
-zmieniano. Po pomiarze zamieniono trzy numery KRS i trzy telefony na takie, których nikt nie ma;
-wynik się nie zmienił. Kto poprawi reguły po przeczytaniu braków, dostanie test regresji, a nie
-miarę skuteczności.
+`ZBIÓR/proby.jsonl`: `hide` ma zniknąć w całości, `keep` ma zostać nietknięte; liczone są litery i
+cyfry. Kto poprawi reguły po przeczytaniu braków, dostanie test regresji, a nie miarę skuteczności.
+
+- `slepa_r60`, domyślny: 131 tekstów osobnego modelu z listą rodzajów danych, bez żadnego przykładu.
+  Reguł pod nie nie zmieniano. Po pomiarze zamieniono trzy numery KRS i trzy telefony na takie,
+  których nikt nie ma; wynik się nie zmienił.
+- `slepa_r70`: 109 tekstów o papierach firmowych i zagranicznych, napisanych tak samo.
 """
 
 from __future__ import annotations
@@ -22,7 +24,8 @@ sys.path.append(str(Path(__file__).parents[1]))  # za `PYTHONPATH`, który wskaz
 
 from polanon import Anonymizer, default_guards
 
-PROBY = Path(__file__).parent / "slepa_r60" / "proby.jsonl"
+ZBIOR = sys.argv[sys.argv.index("--zbior") + 1] if "--zbior" in sys.argv else "slepa_r60"
+PROBY = Path(__file__).parent / ZBIOR / "proby.jsonl"
 
 
 def pokrycie(text: str, value: str, maska: bytearray) -> list[bool]:
