@@ -51,6 +51,7 @@ from pathlib import Path
 from typing import TextIO
 
 from polanon import Anonymizer, __version__, _masked_by_default, default_guards
+from polanon._options import parsed
 from polanon._private_file import write_private
 from polanon.docs import (
     MASKABLE_SUFFIXES,
@@ -231,7 +232,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="leave a type of value unmasked, named as a type or as its tokens' label in any case, "
         "such as COORDINATES or GPS; may be given many times, and every other type is masked",
     )
-    args = parser.parse_args(argv)
+    args = parsed(parser, argv)
     files: list[str] = args.file or []
     if files and args.text:
         parser.error("--file cannot be combined with text arguments")

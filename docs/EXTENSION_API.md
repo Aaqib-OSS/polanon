@@ -339,6 +339,25 @@ Zamykam PRJ-0417.
 Jan Kowalski, tel. 600 100 200, prowadzi <KOD_PROJEKTU_1>, klient Zakład Wichura, od 12.03.2024.
 ```
 
+[`examples/own_guard_offline.py`](../examples/own_guard_offline.py) is a whole script to copy and
+change. Its guard takes a number only when the check digit is right, and its type goes through a text,
+a CSV file, a tool's result and the answer. `python examples/own_guard_offline.py` prints:
+
+```text
+A text:
+  <OSOBA_1> zgłasza awarię drukarki <NR_INWENTARZOWY_1>. Wzór numeru: INW-000000-7.
+A CSV file, with the same tokens:
+  osoba;sprzet
+  <OSOBA_1>;<NR_INWENTARZOWY_1>
+  <OSOBA_2>;<NR_INWENTARZOWY_2>
+A tool's result:
+  {'sprzet': '<NR_INWENTARZOWY_1>', 'opiekun': '<OSOBA_2>', 'naprawy': 2}
+What the reader gets:
+  Sprzęt INW-204417-8 był naprawiany 2 razy. Proszę pytać Annę Nowak.
+With the type switched off:
+  <OSOBA_1> zgłasza awarię drukarki INW-204417-8. Wzór numeru: INW-000000-7.
+```
+
 ### A guard
 
 - Subclass `Guard`, give it a `name`, which error messages quote, and write `detect(text, enabled)`.

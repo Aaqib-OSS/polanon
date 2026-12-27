@@ -32,6 +32,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Literal
 
+from polanon._options import parsed
 from polanon.gateway._build import anonymizer as _anonymizer
 from polanon.gateway._build import worker_anonymizer
 from polanon.institutions import INSTITUTION_MODES
@@ -62,7 +63,7 @@ def main(
     Returns:
         The exit status: 0 after a clean stop, 2 for a setting the gateway refuses.
     """
-    args = _parser().parse_args(argv)
+    args = parsed(_parser(), argv)
     env = os.environ if environ is None else environ
     try:
         from polanon.gateway.app import Gateway, GatewayConfig

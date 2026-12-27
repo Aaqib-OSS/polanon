@@ -9,6 +9,7 @@ from __future__ import annotations
 import difflib
 import logging
 import re
+from collections.abc import Iterable
 from typing import Literal
 
 logger = logging.getLogger(__name__)
@@ -172,8 +173,8 @@ def enabled_entities(policy_csv: str) -> set[str]:
             dropped.append((place, name))
     if names and not found:
         raise ValueError(
-            f"no entity type in {policy_csv!r}, so nothing would be masked; the types, with their "
-            f"tokens' labels, are {_TYPE_NAMES}"
+            f"no entity type in {policy_csv!r}, so nothing would be masked"
+            f"{_the_types(*names)}, with their tokens' labels, are {_TYPE_NAMES}"
         )
     for place, name in dropped:
         logger.warning(
@@ -186,11 +187,24 @@ def enabled_entities(policy_csv: str) -> set[str]:
     return found
 
 
-def _meant(name: str) -> str:
-    """Ask whether a type close to a misspelt name was meant; empty when none is close."""
+def _meant(*names: str) -> str:
+    """Ask whether the types close to misspelt names were meant; empty when none is close."""
     known = [*ENTITY_TYPES, *LABEL_TO_ENTITY]
-    close = difflib.get_close_matches(name.upper(), known, n=1, cutoff=0.75)
-    return f" Did you mean {close[0]}?" if close else ""
+    close = [_closest(name.upper(), known) for name in names]
+    meant = ", ".join(dict.fromkeys(name for name in close if name is not None))
+    return f" Did you mean {meant}?" if meant else ""
+
+
+def _the_types(*names: str) -> str:
+    """Start the list of the types, after the question which of them was meant, if any is close."""
+    meant = _meant(*names)
+    return f".{meant} The types" if meant else "; the types"
+
+
+def _closest(name: str, known: Iterable[str]) -> str | None:
+    """Return the known name a misspelt one was probably meant to be, or None."""
+    close = difflib.get_close_matches(name, list(known), n=1, cutoff=0.75)
+    return close[0] if close else None
 
 
 #: Every entity type with the label of its tokens where the two differ, as a message lists them.
@@ -215,6 +229,7 @@ def entity_type_named(name: str) -> str:
     entity = wanted if wanted in ENTITY_TYPES else LABEL_TO_ENTITY.get(wanted)
     if entity is None:
         raise ValueError(
-            f"{name!r} is no entity type; the types, with their tokens' labels, are {_TYPE_NAMES}"
+            f"{name!r} is no entity type{_the_types(name)}, with their tokens' labels, "
+            f"are {_TYPE_NAMES}"
         )
     return entity

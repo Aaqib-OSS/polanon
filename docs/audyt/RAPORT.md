@@ -1,6 +1,6 @@
 # Raport audytu polanon 0.5.2
 
-Stan po R75, 27 grudnia 2026 (R64-R70, R74 i R75 powstały po R89; R74 i R75 nie mają jeszcze niezależnej weryfikacji). Gałąź `audyt/0.5.2`; `main` = `v0.5.2` (`014bdbc`), nietknięty. Wszystkie dane w próbach są zmyślone.
+Stan po R76, 27 grudnia 2026 (R64-R70 i R74-R76 powstały po R89; R74-R76 nie mają jeszcze niezależnej weryfikacji). Gałąź `audyt/0.5.2`; `main` = `v0.5.2` (`014bdbc`), nietknięty. Wszystkie dane w próbach są zmyślone.
 
 **[Podsumowanie dla właściciela](#podsumowanie-dla-właściciela) wystarczy, żeby podjąć decyzje.** Części 1-24 to archiwum: każda opisuje stan po swojej partii, a jej listy otwartych pozycji są nieaktualne.
 
@@ -19,15 +19,16 @@ Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md). Naprawione w części, toler
 
 | | A | B | C | Razem |
 |---|---|---|---|---|
-| Wszystkie | 29 | 151 | 299 | 479 |
-| Zamknięte | 29 | 146 | 232 | 407 |
-| **Otwarte** | **0** | **5** | **67** | **72** |
+| Wszystkie | 29 | 152 | 303 | 484 |
+| Zamknięte | 29 | 146 | 237 | 412 |
+| **Otwarte** | **0** | **6** | **66** | **72** |
 
 ### Otwarte, waga B
 
 | ID | Co wychodzi źle | Co zrobić |
 |---|---|---|
 | **A427** | numery w linii formularza bez cudzysłowu jawne: „klient: 77310-452”, „Nr karty: 771034”; nazwiska w takich liniach ukryte od R75 | reguła i pomiar nadmiaru, **przed wydaniem** |
+| A480 | wartości z pliku JSON wracają w odpowiedzi pisanej zdaniami z sekwencjami ucieczki (`\u017baneta`); opisane, z obejściem | decyzja właściciela, przy 0.6 |
 | A453 | kto może wypchnąć tag `v*`, może ominąć sprawdzenia wydania | ustawienia GitHuba, właściciel |
 | A457 | `institutions="masked"` bez modelu chroni mniej niż ustawienie domyślne; opisane w dokumentacji | decyzja właściciela, przy 0.6 |
 | A426 | nazwisko spoza list jawne pod samym `name` | decyzja właściciela; pomiar R88 mówi przeciw |
@@ -57,7 +58,7 @@ Sha każdej pozycji jest w [ZNALEZISKA.md](ZNALEZISKA.md). Pozycja domykana w dw
 | Naprawy W | [R88](88-naprawy-w.md); [R89](89-weryfikacja17.md) | `ad06de5`..`943921b` i commit R89 | 2 (0/2/0) | numery bez „nr” (`ad06de5`, `b3db0fe`), nazwisko pod `osoba`, `pracownik`, `klient` (`b3db0fe`) |
 | Ulepszenia V | [R64](64-ulepszenia-wydajnosc.md)-[R69](69-ulepszenia-higiena.md); [R70](70-weryfikacja13.md) | `1e140d8`..`601d1e2` i commity R70 | 28 (0/3/25) | rozmowy z wieloma osobami 5 razy szybsze, papiery firmowe i zagraniczne, pominięte testy widoczne w CI, te same ustawienia w Haystacku |
 
-Runda R63 tylko dokończyła przerwaną R40. Numerów R76-R87 nie ma. [R74](74-ulepszenia-wydajnosc.md) przyspieszyła czat i zmniejszyła pamięć długich tekstów: 7 pozycji wagi C, otwarta jedna (A475). [R75](75-ulepszenia-jakosc.md) dodała typ numerów handlowych, wyłączony domyślnie, i pięć zbiorów z listami i dokumentami handlu; zamknięte 3 pozycje wagi B i 14 wagi C, nowe otwarte A478 i A479.
+Runda R63 tylko dokończyła przerwaną R40. Numerów R77-R87 nie ma. [R74](74-ulepszenia-wydajnosc.md) przyspieszyła czat i zmniejszyła pamięć długich tekstów: 7 pozycji wagi C, otwarta jedna (A475). [R75](75-ulepszenia-jakosc.md) dodała typ numerów handlowych, wyłączony domyślnie, i pięć zbiorów z listami i dokumentami handlu; zamknięte 3 pozycje wagi B i 14 wagi C, nowe otwarte A478 i A479. [R76](76-ulepszenia-dokumentacja.md) dodała dwa przykłady i podpowiedzi przy literówkach; zamknięte A447 i cztery nowe wagi C, nowe otwarte A480 (B).
 
 ### Jakość i wydajność, 0.5.2 i dziś
 
@@ -119,14 +120,14 @@ Pełna lista jest w `CHANGELOG.md`, `[Unreleased]`. Publiczne nazwy i sygnatury 
 4. Kolejna ślepa próba po tych naprawach. Ta z R70 stanie się wtedy testem regresji.
 5. Wydanie 0.6.0 z ostrzeżeniem: **kopie DOCX z tabelami zrobione wersją 0.5.2 lub starszą trzeba zamaskować ponownie** (A356).
 
-### Co zostaje, waga C (76)
+### Co zostaje, waga C (75)
 
 | Grupa | Pozycje | Dlaczego zostaje |
 |---|---|---|
 | Jawne, rzadkie zapisy (32) | A257, A262, A264, A265, A299, A301, A306, A307, A317, A318, A328, A350, A355, A362, A370-A372, A374, A378, A379, A381-A383, A385, A416, A419, A429, A439-A441, A467, A468 | każda reguła może dodać zbędne maski, więc wymaga osobnego pomiaru |
 | Zbędne maski i zły typ (16) | A253, A254, A266, A292, A300, A303, A304, A319, A327, A373, A375, A380, A386, A428, A437, A438 | nic nie wycieka; A253, A254, A373 i A428 to regresy tej gałęzi |
 | Indeks, model, czas (7) | A37, A258, A259, A320, A321, A422, A424 | A422 zmieniłoby tokeny istniejących indeksów; reszta to koszt albo brak testu |
-| API, CI, narzędzia (20) | A237, A251, A274, A284, A336, A346, A347, A354, A368, A390, A401, A402, A404, A412, A413, A421, A423, A447, A458, A461 | część czeka na decyzje wyżej |
+| API, CI, narzędzia (19) | A237, A251, A274, A284, A336, A346, A347, A354, A368, A390, A401, A402, A404, A412, A413, A421, A423, A458, A461 | część czeka na decyzje wyżej |
 | Z zasady jawne (1) | A369 | model pytany o fakturę potrzebuje jej numeru |
 
 **Odrzucone:** połowa A88 (`guards=[]` ma znaczenie), A166 (trzy kolumny w PDF wyglądają jak tabela), A167 (czcionki noszą nazwiska), A219 (zysk mniejszy niż koszt).

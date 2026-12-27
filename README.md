@@ -164,6 +164,8 @@ without guards, `Anonymizer()` takes `default_guards()`. For type hints, `polano
 | `NerModelUnavailableError` | The spaCy model is missing. Run the two commands the message gives, or take `with_ner=False` |
 | "Facebook" or another public name becomes a token | `Anonymizer(guards, allowlist=WELL_KNOWN_NAMES)`, or a list of your own |
 | Dates stay readable | They do by default, birth dates apart: `enabled=DEFAULT_ENABLED \| {"DATE"}` |
+| The number of an invoice or an order stays readable | It does by default: `enabled=DEFAULT_ENABLED \| {"BUSINESS_DOCUMENT"}` |
+| A value from a JSON file comes back as `\u017baneta` or with `\"` in it | `mask_file` keeps it as the file spells it, for the copy restored as a whole. Mask the records instead: `anonymizer.turn().mask_data(json.loads(text))` |
 | The restored answer still holds `<OSOBA_2>` | The mapping is of an earlier call, or the model made the token up: restore with the last `result.mapping`, and see `anonymizer.sweep` |
 | Two people get the same `<OSOBA_1>` | Each call started anew: pass `result.mapping` to the next one |
 | `anonymize_sync` refuses an anonymizer with a judge | A judge is asynchronous: `await anonymizer.anonymize(text)` |
@@ -393,7 +395,7 @@ polanon --file umowa.docx --file aneks.pdf --file klienci.xlsx --out zamaskowane
 |---|---|
 | DOCX | A DOCX file with its formatting. A table is read by its headings, so a surname or a town alone in a cell is masked under its own. A value that runs across several runs goes into the first run's formatting, and the others lose that text. Every text in the file is masked, also what Word keeps without showing it: text deleted with changes tracked, field codes, link targets, the lists of a form, SmartArt, charts, watermarks, properties. Embedded files, controls, signatures, the thumbnail and the mail merge source are left out. A file with a part that Word shows and this library cannot read (`altChunk`), or with a DTD, is refused with `MaskingUnavailableError`; a "Strict Open XML Document" as `unreadable`: save it as an ordinary DOCX first. |
 | XLSX, XLSM | A workbook masked cell by cell with one mapping. A number and a date are read as Excel shows them, so a PESEL kept as a number is masked, also one that lost its zero, and so is a birth date beside its label or under its heading. A formula keeps its code; the text in its quotes, its numbers of eight digits or more and a birth date in it are masked, also a value it puts together or works out, `"508"&"101"&"12354"`, `SUBSTITUTE("508-101-12354","-","")`. Its last result stays for programs that read the copy, unless it was worked out from a masked cell: `=LEFT(A1,3)` would give away a piece of the name, so it is left out, in every cell an array formula fills, until Excel opens the copy and works it out again. Filters, drop-down lists, conditional formatting, scenarios, chart sheets, comments and links are masked as well, and so are the names of sheets, tables, columns and cells, which the formulas follow. **The copy of an .xlsm has no macros, controls or ribbon, and no copy has shapes or text boxes;** a warning in the log says so. A "Strict Open XML Spreadsheet" is refused as `unreadable`. |
-| TXT, MD, LOG, JSON, CSV, TSV | The same file in UTF-8, masked as text; a CSV cell by cell, with its delimiter. JSON stays valid: a number that is masked becomes a string, `"<PESEL_1>"`, also in a file with a record in every line. A PESEL that lost its zero is masked in CSV and JSON as it is in a workbook, and in the other files as in any text. |
+| TXT, MD, LOG, JSON, CSV, TSV | The same file in UTF-8, masked as text; a CSV cell by cell, with its delimiter. JSON stays valid: a number that is masked becomes a string, `"<PESEL_1>"`, also in a file with a record in every line. The mapping keeps a value as the file spells it, with its escapes, so restore the copy as a whole; for an answer in words see [`json_offline.py`](https://github.com/boromat/polanon/blob/main/examples/json_offline.py). A PESEL that lost its zero is masked in CSV and JSON as it is in a workbook, and in the other files as in any text. |
 | PDF, and pictures by OCR | Text, `.txt` or `.docx`: the layout is not rebuilt. Words broken at the end of a line are joined, and two columns are read one after the other. The fields of a form and the notes on a page follow its text. |
 
 Each file is masked as one text, so a value recognised anywhere in it is masked everywhere in it,
@@ -489,6 +491,8 @@ them, with stand-ins for the paid services:
 | A call refused when the masking fails, an answer checked before it is shown | [`refusal_offline.py`](https://github.com/boromat/polanon/blob/main/examples/refusal_offline.py) | nothing |
 | A file of your own, with the network shut and the copy checked | [`mask_file_offline.py`](https://github.com/boromat/polanon/blob/main/examples/mask_file_offline.py) | nothing |
 | The files of one case, with one mapping | [`documents_offline.py`](https://github.com/boromat/polanon/blob/main/examples/documents_offline.py) | nothing |
+| Records in JSON, with an answer in JSON a program can read | [`json_offline.py`](https://github.com/boromat/polanon/blob/main/examples/json_offline.py) | nothing |
+| A detector and a type of your own, in a text, a CSV file and a tool's result | [`own_guard_offline.py`](https://github.com/boromat/polanon/blob/main/examples/own_guard_offline.py) | nothing |
 | A Word contract and an Excel schedule, with one mapping | [`office_offline.py`](https://github.com/boromat/polanon/blob/main/examples/office_offline.py) | `polanon[docs]` |
 | A search index that holds tokens only | [`rag_offline.py`](https://github.com/boromat/polanon/blob/main/examples/rag_offline.py) | nothing |
 | The same index in a Haystack 3 pipeline | [`haystack_rag.py`](https://github.com/boromat/polanon/blob/main/examples/haystack_rag.py) | `polanon[haystack]` |
@@ -504,6 +508,7 @@ the tool arguments and the answer, and refuses instead of sending anything it co
 
 ```python
 import json
+from typing import Any
 
 import anthropic
 from polanon import Anonymizer, MaskingUnavailableError, default_guards, token_instructions
@@ -512,19 +517,20 @@ anonymizer = Anonymizer(default_guards(with_ner=False))
 client = anthropic.Anthropic()
 
 
-def chat(history: list[dict], clients: list[str]) -> None:
+def chat(history: list[dict[str, Any]], clients: list[str]) -> None:
     """One turn. `history` ends with the question; SYSTEM, TOOLS and run_tool are your own."""
     try:
         turn = anonymizer.turn(known=clients, unknown_blocks="drop")
-        exchange = []
+        exchange: list[Any] = []  # Any: the SDK has a type of its own for each message
         while True:
+            messages: list[Any] = turn.mask_messages(history)
             restorer = turn.stream_restorer()
             with client.messages.stream(
                 model="claude-opus-5-5",
                 max_tokens=64000,
                 system=SYSTEM + "\n\n" + token_instructions("en"),
                 tools=TOOLS,
-                messages=turn.mask_messages(history) + exchange,
+                messages=messages + exchange,
             ) as stream:
                 for text in stream.text_stream:
                     print(restorer.feed(text), end="")
@@ -1177,7 +1183,7 @@ dates, API keys, tokens and passwords, Polish first names with their surnames, a
 company names anchored on a legal form ("Sp. z o.o.", "S.A.", "Ltd", "GmbH"), on the NIP, REGON or KRS right
 after them ("Nabywca: Zielona Spiżarnia, NIP ...") or on the address and the NIP below them, as in a
 stamp. The number of an invoice or an order stays
-readable, and so does an identifier of a program, `"request_id"`, `"client_id"`; a customer's and a
+readable unless `BUSINESS_DOCUMENT` is [turned on](#choosing-what-to-mask), and so does an identifier of a program, `"request_id"`, `"client_id"`; a customer's and a
 contract's are masked, `"customer_id": 88120034`, a customer's also as the `id` of their own object,
 `"customer": {"id": 88120034}`. Without "nr" such a number is masked where its shape tells it, "klient
 88140-227", "polisa na życie TZ/0044918/B". A value found once is masked wherever the text
@@ -1733,6 +1739,9 @@ yours first to have its type kept.
 
 [Extending polanon in Python](https://github.com/boromat/polanon/blob/main/docs/EXTENSION_API.md#extending-polanon-in-python)
 goes further: a type of your own, a policy, and what each mistake raises.
+[`examples/own_guard_offline.py`](https://github.com/boromat/polanon/blob/main/examples/own_guard_offline.py)
+is a whole script to start from: a guard that checks a check digit, at work in a text, a CSV file and
+a turn.
 
 ## Before you rely on it
 

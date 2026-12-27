@@ -166,6 +166,8 @@ detektorów `Anonymizer()` bierze `default_guards()`. Do adnotacji typów `polan
 | `NerModelUnavailableError` | Brakuje modelu spaCy. Wykonaj dwa polecenia z komunikatu albo użyj `with_ner=False` |
 | „Facebook” albo inna publiczna nazwa zmienia się w token | `Anonymizer(guards, allowlist=WELL_KNOWN_NAMES)` albo własna lista |
 | Daty zostają czytelne | Tak jest domyślnie, poza datami urodzenia: `enabled=DEFAULT_ENABLED \| {"DATE"}` |
+| Numer faktury albo zamówienia zostaje czytelny | Tak jest domyślnie: `enabled=DEFAULT_ENABLED \| {"BUSINESS_DOCUMENT"}` |
+| Wartość z pliku JSON wraca jako `\u017baneta` albo z `\"` w środku | `mask_file` trzyma ją tak, jak zapisał ją plik, dla kopii przywracanej w całości. Zamaskuj zamiast tego rekordy: `anonymizer.turn().mask_data(json.loads(text))` |
 | W przywróconej odpowiedzi został `<OSOBA_2>` | Mapowanie pochodzi z wcześniejszego wywołania albo model zmyślił token: przywracaj ostatnim `result.mapping` i zobacz `anonymizer.sweep` |
 | Dwie osoby dostają ten sam `<OSOBA_1>` | Każde wywołanie zaczęło od nowa: przekaż `result.mapping` do następnego |
 | `anonymize_sync` odrzuca anonimizator z sędzią | Sędzia jest asynchroniczny: `await anonymizer.anonymize(text)` |
@@ -404,7 +406,7 @@ polanon --file umowa.docx --file aneks.pdf --file klienci.xlsx --out zamaskowane
 |---|---|
 | DOCX | Plik DOCX z formatowaniem. Tabela jest czytana razem z nagłówkami, więc samo nazwisko albo miasto w komórce jest maskowane pod swoim. Wartość rozpięta na kilku fragmentach (runach) trafia do pierwszego z nich, z jego formatowaniem, a pozostałe tracą ten tekst. Maskowany jest każdy tekst w pliku, także to, co Word przechowuje, choć tego nie pokazuje: tekst usunięty przy śledzeniu zmian, kody pól, adresy linków, listy formularza, SmartArt, wykresy, znaki wodne, właściwości. Osadzone pliki, formanty, podpisy, miniatura i źródło korespondencji seryjnej są pomijane. Plik z częścią, którą Word pokazuje, a biblioteka nie umie jej przeczytać (`altChunk`), albo z DTD jest odrzucany z `MaskingUnavailableError`, a „Dokument Strict Open XML” jako `unreadable`: zapisz go najpierw jako zwykły DOCX. |
 | XLSX, XLSM | Skoroszyt maskowany komórka po komórce jednym mapowaniem. Liczba i data są czytane tak, jak pokazuje je Excel, więc maskowany jest PESEL zapisany jako liczba, także bez zgubionego zera, i data urodzenia obok etykiety albo pod nagłówkiem. Formuła zachowuje kod; maskowany jest tekst w jej cudzysłowach, liczby od ośmiu cyfr i data urodzenia, także wartość, którą formuła składa z kawałków albo wylicza, `"508"&"101"&"12354"`, `PODSTAW("508-101-12354";"-";"")`. Jej ostatni wynik zostaje dla programów, które czytają kopię, chyba że policzono go z zamaskowanej komórki: `=LEWY(A1;3)` zdradziłby kawałek nazwiska, więc taki wynik znika, i to z każdej komórki, którą wypełnia formuła tablicowa, aż Excel otworzy kopię i policzy go od nowa. Maskowane są też filtry, listy rozwijane, formatowanie warunkowe, scenariusze, arkusze wykresów, komentarze i linki, a także nazwy arkuszy, tabel, kolumn i komórek, za którymi idą formuły. **Kopia pliku .xlsm nie ma makr, formantów ani wstążki, a żadna kopia nie ma kształtów i pól tekstowych;** mówi o tym ostrzeżenie w logu. „Arkusz Strict Open XML” jest odrzucany jako `unreadable`. |
-| TXT, MD, LOG, JSON, CSV, TSV | Ten sam plik w UTF-8, zamaskowany jak tekst; CSV komórka po komórce, z jego separatorem. JSON zostaje poprawny: zamaskowana liczba staje się tekstem, `"<PESEL_1>"`, także w pliku z osobnym rekordem w każdym wierszu. PESEL, który stracił zero, jest maskowany w CSV i JSON tak samo jak w skoroszycie, a w pozostałych plikach tak jak w każdym tekście. |
+| TXT, MD, LOG, JSON, CSV, TSV | Ten sam plik w UTF-8, zamaskowany jak tekst; CSV komórka po komórce, z jego separatorem. JSON zostaje poprawny: zamaskowana liczba staje się tekstem, `"<PESEL_1>"`, także w pliku z osobnym rekordem w każdym wierszu. Mapowanie trzyma wartość tak, jak zapisał ją plik, razem z sekwencjami ucieczki, więc przywracaj kopię w całości; dla odpowiedzi pisanej zdaniami zobacz [`json_offline.py`](https://github.com/boromat/polanon/blob/main/examples/json_offline.py). PESEL, który stracił zero, jest maskowany w CSV i JSON tak samo jak w skoroszycie, a w pozostałych plikach tak jak w każdym tekście. |
 | PDF oraz obrazy przez OCR | Tekst, `.txt` albo `.docx`: układ strony nie jest odtwarzany. Wyrazy podzielone na końcu wiersza są łączone, a dwie kolumny czytane jedna po drugiej. Pola formularza i notatki na stronie stoją po jej tekście. |
 
 Każdy plik jest maskowany jako jeden tekst, więc wartość rozpoznana w dowolnym miejscu jest
@@ -502,6 +504,8 @@ z atrapami płatnych usług:
 | Odmowa wysłania, gdy maskowanie zawiedzie, i sprawdzenie odpowiedzi przed pokazaniem | [`refusal_offline.py`](https://github.com/boromat/polanon/blob/main/examples/refusal_offline.py) | nic |
 | Własny plik, przy odciętej sieci i ze sprawdzeniem kopii | [`mask_file_offline.py`](https://github.com/boromat/polanon/blob/main/examples/mask_file_offline.py) | nic |
 | Pliki jednej sprawy z jednym mapowaniem | [`documents_offline.py`](https://github.com/boromat/polanon/blob/main/examples/documents_offline.py) | nic |
+| Rekordy w JSON-ie i odpowiedź w JSON-ie, którą przeczyta program | [`json_offline.py`](https://github.com/boromat/polanon/blob/main/examples/json_offline.py) | nic |
+| Własny detektor i własny typ: w tekście, w pliku CSV i w wyniku narzędzia | [`own_guard_offline.py`](https://github.com/boromat/polanon/blob/main/examples/own_guard_offline.py) | nic |
 | Umowa w Wordzie i harmonogram w Excelu z jednym mapowaniem | [`office_offline.py`](https://github.com/boromat/polanon/blob/main/examples/office_offline.py) | `polanon[docs]` |
 | Indeks wyszukiwania, w którym są same tokeny | [`rag_offline.py`](https://github.com/boromat/polanon/blob/main/examples/rag_offline.py) | nic |
 | Ten sam indeks w potoku Haystacka 3 | [`haystack_rag.py`](https://github.com/boromat/polanon/blob/main/examples/haystack_rag.py) | `polanon[haystack]` |
@@ -518,6 +522,7 @@ odmawia, zamiast to wysłać:
 
 ```python
 import json
+from typing import Any
 
 import anthropic
 from polanon import Anonymizer, MaskingUnavailableError, default_guards, token_instructions
@@ -526,19 +531,20 @@ anonymizer = Anonymizer(default_guards(with_ner=False))
 client = anthropic.Anthropic()
 
 
-def chat(history: list[dict], clients: list[str]) -> None:
+def chat(history: list[dict[str, Any]], clients: list[str]) -> None:
     """Jedna tura. `history` kończy się pytaniem; SYSTEM, TOOLS i run_tool są twoje."""
     try:
         turn = anonymizer.turn(known=clients, unknown_blocks="drop")
-        exchange = []
+        exchange: list[Any] = []  # Any: SDK ma osobny typ na każdy rodzaj wiadomości
         while True:
+            messages: list[Any] = turn.mask_messages(history)
             restorer = turn.stream_restorer()
             with client.messages.stream(
                 model="claude-opus-5-5",
                 max_tokens=64000,
                 system=SYSTEM + "\n\n" + token_instructions("pl"),
                 tools=TOOLS,
-                messages=turn.mask_messages(history) + exchange,
+                messages=messages + exchange,
             ) as stream:
                 for text in stream.text_stream:
                     print(restorer.feed(text), end="")
@@ -1204,7 +1210,8 @@ daty urodzenia, klucze API, tokeny i hasła, polskie
 imiona razem z nazwiskami oraz nazwy firm rozpoznawane po formie prawnej („Sp. z o.o.”, „S.A.”,
 „Ltd”, „GmbH”), po numerze NIP, REGON albo KRS tuż za nimi („Nabywca: Zielona Spiżarnia, NIP ...”)
 albo po adresie i NIP-ie pod nimi, jak na pieczęci. Numer
-faktury i zamówienia zostaje czytelny, tak samo identyfikator z programu, `"request_id"`,
+faktury i zamówienia zostaje czytelny, dopóki nie [włączysz](#co-maskować) `BUSINESS_DOCUMENT`,
+tak samo identyfikator z programu, `"request_id"`,
 `"client_id"`; numer klienta i umowy jest maskowany, `"customer_id": 88120034`, a numer klienta także
 jako `id` jego własnego obiektu, `"customer": {"id": 88120034}`. Bez „nr” taki numer jest maskowany,
 gdy zdradza go kształt: „klient 88140-227”, „polisa na życie TZ/0044918/B”. Wartość raz znaleziona
@@ -1780,6 +1787,9 @@ na początku, żeby zachować jego typ.
 Więcej opisuje
 [Extending polanon in Python](https://github.com/boromat/polanon/blob/main/docs/EXTENSION_API.md#extending-polanon-in-python):
 własny typ, politykę i to, jaki wyjątek daje każda pomyłka.
+[`examples/own_guard_offline.py`](https://github.com/boromat/polanon/blob/main/examples/own_guard_offline.py)
+to cały skrypt, od którego można zacząć: strażnik sprawdzający cyfrę kontrolną, przy pracy w tekście,
+w pliku CSV i w turze.
 
 ## Zanim zaczniesz na tym polegać
 

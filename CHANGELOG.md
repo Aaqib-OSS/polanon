@@ -182,6 +182,11 @@ Both old names work as before and raise a `DeprecationWarning`.
   raises `NerModelUnavailableError`; `mask(text, with_ner=False)` uses the rules alone.
 - `Anonymizer()` without guards takes `default_guards()`, so `Anonymizer(institutions="masked")` works
   as this file and the README wrote it.
+- **A misspelt name gets the one probably meant:** `--skip EMIAL` and `enabled_entities("emial")` ask
+  "Did you mean EMAIL?", and `polanon --maping` and `polanon-gateway --upsteam` name `--mapping` and
+  `--upstream`. What is refused, and the exit status, are as before.
+- Two examples that need nothing but polanon: `examples/own_guard_offline.py`, a detector and a type of
+  your own, and `examples/json_offline.py`, records in JSON with an answer in JSON.
 - `Anonymizer(allowlist=["Zorza"])` and `sweep` take a plain list of names, as `denylist` does; an
   `Allowlist` works as before.
 - **The Haystack maskers take `enabled`, `allowlist`, `institutions`, `arbiter`, `fastpdn_dir` and
