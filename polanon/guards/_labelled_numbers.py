@@ -30,7 +30,9 @@ _NUMMER = r"(?:nummer|[ -]?nr\b\.?|[ -]?id\b)"
 _IS = r"is(?!\s+\d+\s+(?:higher|lower|more|less|fewer|times|percent)\b)"
 _SEP = rf"(?:\s+(?:to|{_IS}|ist|lautet)(?=\s))?\s{{0,3}}(?:[:#(\u2013\u2014-]\s{{0,3}})?"
 #: Whose the number is, before a colon: "Nr sprawy w kancelarii: ".
-_WHOSE = r"(?:(?:\s[^\W\d_]{1,20}){1,3}(?=\s{0,3}:))?"
+#: Or in brackets, "nr zgłoszenia szkody (nasz: ", "Numer polisy (mój: ".
+_OURS = r"\s?\((?:nasz|wasz|m[óo]j|tw[óo]j|pa[ńn]sk|pana|pani)[^\W\d_]{0,2}(?=\s?:)"
+_WHOSE = rf"(?:(?:\s[^\W\d_]{{1,20}}){{1,3}}(?=\s{{0,3}}:)|{_OURS})?"
 
 #: Units and counted things after digits: "Licznik nr 1: 48213 kWh", "karta miejska: 12000 osób".
 _NOT_COUNTED = (
@@ -57,8 +59,12 @@ _VALUE = (
     + r"|\d{5,7}(?:[ ]\d{3})?[ ]\d\d(?=\s*\Z|[ ]?[\n)\]]|[.,;](?:\s|\Z))"
     + r"|(?=(?:\d[ ]?){5})\d{2,4}(?:[ ]\d{2,4}){1,6}"
     + _NOT_A_GROUP
+    # One digit opens a number as well, "7 041 883 26", when seven at least stand together.
+    + r"|(?=(?:\d[ ]?){7})\d(?:[ ]\d{2,4}){2,5}"
+    + _NOT_A_GROUP
     + r"|\d{2,4}(?:[ ]{1,3}\d{3,4}){1,6}(?![ ]?(?:\d|r\b|rok))"
-    r"|[A-Za-z0-9]{1,24}(?:[/._-][A-Za-z0-9]{1,24}){0,7})"
+    # A word is no number: in "o numerze kartoteki PC-20817" it is the rest of the label.
+    r"|(?=[A-Za-z/._-]{0,60}\d)[A-Za-z0-9]{1,24}(?:[/._-][A-Za-z0-9]{1,24}){0,7})"
     r"(?![\w/]|[._-]\w|,\d|\s?(?:zł|pln|eur|usd|gbp|[€$£%])(?!\w))"
 )
 _FEWEST_DIGITS = 4
@@ -133,7 +139,7 @@ _OF_A_DAY = (
     r"(?:\s?(?:r\.|roku))?"
 )
 _CONTRACTS = (
-    rf"{_CONTRACT}{_CONTRACT_KIND}{{0,8}}(?:,?\s+{_OF_A_DAY},?)?{_OF_A_SERIES}{_HAS},?\s+(?:o\s+)?{_NR}{_SEP}",
+    rf"{_CONTRACT}{_CONTRACT_KIND}{{0,8}}(?:,?\s+{_OF_A_DAY},?)?{_OF_A_SERIES}{_HAS},?\s+(?:o\s+|\()?{_NR}{_SEP}",
     rf"{_NR}\s+(?:umowy|um[oó]w|aneksu|polisy){_CONTRACT_KIND}{{0,4}}{_WHOSE}{_SEP}",
     # A social insurance number is a PESEL.
     rf"{_NR}\s+ubezpieczenia{_SEP}(?!\d{{11}}(?!\d))",

@@ -47,7 +47,8 @@ _SPACED = _NO_PREFIX + _NUMBER.replace(
 _TELLING = re.compile(r"[A-Z]{1,5}[ /-]?\d.*|\d+[/-].*|\d{7,}")
 
 
-def _tells_enough(value: str) -> bool:
+def tells_enough(value: str) -> bool:
+    """Whether a number is one somebody gave by its shape alone, with no "nr" before it."""
     return (
         _is_somebodys(value)
         and sum(map(str.isdigit, value)) >= 5
@@ -96,6 +97,25 @@ _FOREIGN_CLAIM = (
     r"|[čc][íi]slo\s+(?:[šs]kody|[šs]kodn[íi]\s+ud[áa]losti|pojistn[ée]\s+ud[áa]losti)\s?:?\s{0,2}"
     r"|(?:[šs]kod[auy]|[šs]kodn[íi]\s+ud[áa]lost|pojistn[áaé]\s+ud[áa]losti?)\s+[čc]\.\s?:?\s{0,2}"
 )
+
+# ---------- customers without "nr" ----------
+
+#: "klient 88140-227", "pacjent PC-20933", "Klient 88140227". A date, a version and an amount stand
+#: after the word as well, "klient 2026-12-03", "klient TLS-1.3", "klient 1200000 zł".
+_ONE_ALONE = r"(?:klient|abonent|pacjent)(?:k[aię]|a|em|owi)?"
+_OF_A_CUSTOMER = (
+    r"(?!(?:SQL|CVE|RFC|ISO|IEC|DIN|PN|EN|TLS|SSL|SSH|VPN)[/-])(?!(?:19|20)\d{6}(?!\d))"
+    r"(?P<value>\d{4,8}-\d{3,5}|[A-Z]{1,3}[/-]\d{5,8}|\d{7,9})(?![\w/-]|[.,:]\d"
+    r"|\s?(?:zł|pln|eur|usd|gbp|[€$£%])(?!\w))"
+)
+
+
+def _is_no_range(value: str) -> bool:
+    """Whether two numbers with a dash are one, "88140-227", and not from one to the other."""
+    first, dash, last = value.partition("-")
+    is_a_range = dash and first.isdigit() and len(first) == len(last) and first < last
+    return _is_somebodys(value) and not is_a_range and not value.endswith("0000")
+
 
 # ---------- professions ----------
 
@@ -181,7 +201,7 @@ RULES: tuple[Rule, ...] = (
         "CUSTOMER_NUMBER",
         "szkod roszczeni",
         _after(rf"{_CLAIM}(?:{_COLON}|\s{{1,2}}\(?)", _SPACED),
-        _tells_enough,
+        tells_enough,
     ),
     _rule(
         "CUSTOMER_NUMBER",
@@ -323,6 +343,24 @@ RULES: tuple[Rule, ...] = (
             + _NOT_COUNTED,
         ),
         _is_somebodys,
+    ),
+    # "polisy na życie TZ/0044918/B".
+    _rule(
+        "CONTRACT_NUMBER",
+        "polis",
+        _after(
+            rf"polis(?:a|y|ę|e|ą|ie){_CONTRACT_KIND}{{0,3}}\s+\(?",
+            r"(?!(?:EN|PN|ISO|DIN|IEC|UE|WE|EU|NR|RFC)[/-])"
+            r"(?P<value>[A-Z]{1,6}[/-](?:[A-Z0-9]{1,8}[/-]){0,3}[A-Z0-9]{1,8})(?![\w/-]|[.,]\d)",
+        ),
+        tells_enough,
+        r"[a-z][/-][a-z0-9]",
+    ),
+    _rule(
+        "CUSTOMER_NUMBER",
+        "klient abonent pacjent",
+        _after(rf"{_ONE_ALONE}\s{{1,2}}", _OF_A_CUSTOMER + _NOT_COUNTED),
+        _is_no_range,
     ),
     # Without "nr": "Contract C-2026-0417".
     _rule(

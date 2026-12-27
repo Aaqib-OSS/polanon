@@ -21,6 +21,7 @@ from polanon.guards._labelled_numbers import (
     _NOT_COUNTED,
     _NR,
     _ONE,
+    _OURS,
     _SEP,
     _VALUE,
     _YEARS,
@@ -32,7 +33,7 @@ from polanon.guards._labelled_numbers import (
 _NUMBER = _VALUE + _NOT_COUNTED
 _COLON = r"\s?:\s{0,3}"
 #: A few words between a number's name and its colon: "Nr licznika energii w lokalu: ".
-_ON = r"(?:(?:\s[^\W\d_]{1,20}){1,3}(?=\s?:))?"
+_ON = rf"(?:(?:\s[^\W\d_]{{1,20}}){{1,3}}(?=\s?:)|{_OURS})?"
 
 
 def _digits(least: int) -> Callable[[str], bool]:
@@ -346,7 +347,7 @@ RULES: tuple[Rule, ...] = (
         "CONTRACT_NUMBER",
         "umow umów",
         _after(
-            rf"um[oó]w(?:a|y|ę|e|ą|ie){_CONTRACT_KIND}{{0,5}}\s+",
+            rf"um[oó]w(?:a|y|ę|e|ą|ie){_CONTRACT_KIND}{{0,5}}\s+\(?",
             r"(?!(?:EN|PN|ISO|DIN|IEC|UE|WE|EU|NR|RFC)[/-])"
             r"(?P<value>(?:[A-Z0-9]{1,8}[/-]){1,4}(?:19|20)\d\d(?:/[A-Z0-9]{1,6})?"
             # "aneks do umowy 4417/26", "Umowa ramowa UM-2026-0417"
