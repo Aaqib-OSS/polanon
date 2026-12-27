@@ -1214,7 +1214,8 @@ faktury i zamówienia zostaje czytelny, dopóki nie [włączysz](#co-maskować) 
 tak samo identyfikator z programu, `"request_id"`,
 `"client_id"`; numer klienta i umowy jest maskowany, `"customer_id": 88120034`, a numer klienta także
 jako `id` jego własnego obiektu, `"customer": {"id": 88120034}`. Bez „nr” taki numer jest maskowany,
-gdy zdradza go kształt: „klient 88140-227”, „polisa na życie TZ/0044918/B”. Wartość raz znaleziona
+gdy zdradza go kształt: „klient 88140-227”, „polisa na życie TZ/0044918/B”, także w linii
+formularza: „klient: 77310-452”, „Nr karty: 771034”. Wartość raz znaleziona
 jest maskowana wszędzie, gdzie tekst ją powtarza, także gdy znaczy tam co innego: po „umowa nr
 12/2024” również „12/2024” w „raport 12/2024”. Gdy zamaskowana zostanie osoba albo link do profilu, wszędzie w tym samym tekście
 maskowane jest też samo nazwisko albo sama nazwa użytkownika: „Kowalski” po „Jan Kowalski”, także

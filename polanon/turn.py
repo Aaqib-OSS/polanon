@@ -741,7 +741,8 @@ _NUMBER_LABELS = (
         re.compile(r"kont[oa]|rachun\w*|nrb|iban|account"),
         _Label("nr konta: ", digits=range(24, 27), widths=(26,)),
     ),
-    (re.compile(r"kart[ay]|card"), _Label("nr karty: ", digits=range(12, 20))),
+    # "nr karty: " alone may be a patient's, and a key like "nr_karty_sieciowej" is nobody's.
+    (re.compile(r"kart[ay]|card"), _Label("nr karty kredytowej: ", digits=range(12, 20))),
 )
 #: The label of a key that says what it holds in the same words a table or a text's JSON does. The
 #: guards read the value as they read ``"ulica": "Lipowa 5"`` in a text.

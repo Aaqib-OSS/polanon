@@ -93,15 +93,18 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   "PC-20933", or of seven to nine digits; after "polisa" and in brackets after "umowa" one of parts,
   "TZ/0044918/B". Under `klient`, `polisa` and `umowa` as a key or a heading it needs letters or a
   sign and five digits, or seven digits. "klient 88140", "polisa 12000" and `"klient": 88140` go out,
-  as a count, an amount and a row look the same.
+  as a count, an amount and a row look the same. On a line of a form or of YAML, "klient: 77310-452",
+  "Osoba kontaktowa: 88140-519", "customer: CU-440918", the shape is the same, and "Nr karty: 771034"
+  takes five to eleven digits. An invoice's number there, "klient: FV/2026/12/0044", is masked too.
 - **A name no list knows under a field called `name`.** "Sędzimir Ogórkowicz" is masked under
   `nazwisko`, and as two or three capitalised words under `osoba`, `pracownik`, `klient`, `pacjent`,
   `uczeń`, `person`, `customer`, `employee` and the like, and under the `name` of an object that is a
   customer or an employee, `"customer": {"name": ...}`. Under any other `name` or `Name` it goes out,
   since tools, files, tasks and products are called so, and so does one word under `osoba`. All of
-  these are read in JSON, code, columns and tags: on a line of a form or of YAML without quotes,
-  "Pracownik: Sędzimir Ogórkowicz", "klient: 88140-227", "Nr karty: 440718", the rules leave the value
-  as it is, and a name there takes the spaCy model or a denylist. The other side of it: a firm or a
+  these are read in JSON, code, columns and tags. On a line of a form or of YAML without quotes the
+  rules mask a name after "Pracownik:", "Klient:", "Pacjent:" and "Uczeń:", and leave it after
+  "Osoba:", "Osoba kontaktowa:", "customer:", "person:" and "employee:", where it takes the spaCy
+  model, which finds most, or a denylist. The other side of it: a firm or a
   remark under these fields, `"klient": "Agrożubr Maszyny"`, may be masked as a person, and a name with a word on the lists that tell remarks from names, "Corwin Price", may not be.
 - **A password that looks like a word, where the sentence does not say so.** "Hasło do konta brzmi:
   zimowysen" is masked, since the sentence names what the password opens and ends with it. The same

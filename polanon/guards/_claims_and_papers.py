@@ -25,6 +25,7 @@ from polanon.guards._labelled_numbers import (
 )
 from polanon.guards._personal_numbers import (
     _COLON,
+    _NO_PHONE,
     _NUMBER,
     _ON,
     Rule,
@@ -115,6 +116,38 @@ def _is_no_range(value: str) -> bool:
     first, dash, last = value.partition("-")
     is_a_range = dash and first.isdigit() and len(first) == len(last) and first < last
     return _is_somebodys(value) and not is_a_range and not value.endswith("0000")
+
+
+#: A line of a form: "klient: 77310-452", "**Pacjent:** PC-20933", "Osoba kontaktowa: 77310-452".
+#: The colon says a value follows, so the words are those a field of data is read under and the
+#: number may have more parts than in a sentence. A postcode, "Klient: 00-950 Warszawa", and a phone
+#: are for their own rules, and a blood pressure, "pacjent: 120/80", is no number of anybody.
+_LINE = r"\s?\*{0,2}:\*{0,2}\s{0,3}"
+_SOMEBODYS_LINE = (
+    r"(?:(?:klient|pacjent|abonent|student)(?:ka)?|pracowni(?:k|ca)|ucze[ńn]|uczennica"
+    r"|osoba(?:\s(?:kontaktowa|odpowiedzialna|upowa[żz]niona|zg[łl]aszaj[ąa]ca))?"
+    r"|person|customer|patient|subscriber|employee|kund(?:e|in)|patientin|mitarbeiter(?:in)?)"
+)
+_ON_A_LINE = (
+    r"(?!(?:PLN|EUR|USD|SQL|CVE|RFC|ISO|IEC|DIN|PN|EN|TLS|SSL|SSH|VPN)[/-])"
+    r"(?!(?:19|20)\d{6}(?!\d))(?!\d\d-\d{3}(?![\d-]))(?!\d{2,3}/\d{2,3}(?!\d))"
+    + _NO_PHONE
+    + r"(?P<value>[A-Z0-9]{1,16}(?:[/-][A-Z0-9]{1,16}){1,5}|\d{7,9})(?![\w/-]|[.,:]\d"
+    r"|\s?(?:zł|pln|eur|usd|gbp|[€$£%])(?!\w))"
+)
+#: What a number on a line may not be followed by. The next line of a form is another field: in
+#: "klient: 77310-452" over "Osoba kontaktowa:" nobody counts people.
+_NOT_COUNTED_HERE = rf"(?:(?=[ \t]*[\r\n])|{_NOT_COUNTED})"
+#: "Nr karty: 771034": the card of a patient, a member or a reader. One of a bank has more digits.
+_CARDS_LINE = r"(?:nr|numer)\.?\s+karty"
+_ON_A_CARD = (
+    _NO_PHONE + r"(?P<value>(?:[A-Z]{1,5}[/-]?)?\d{5,11}|\d{2,4}(?:[ -]\d{2,4}){1,3})"
+    r"(?![\w/]|[ -]?\d|[.,:]\d)"
+)
+
+
+def _is_a_card(value: str) -> bool:
+    return 5 <= sum(map(str.isdigit, value)) < 12 and _is_somebodys(value)
 
 
 # ---------- professions ----------
@@ -361,6 +394,19 @@ RULES: tuple[Rule, ...] = (
         "klient abonent pacjent",
         _after(rf"{_ONE_ALONE}\s{{1,2}}", _OF_A_CUSTOMER + _NOT_COUNTED),
         _is_no_range,
+    ),
+    _rule(
+        "CUSTOMER_NUMBER",
+        "klient pacjent abonent student pracowni uczeń uczen uczennica osoba person customer"
+        " patient subscriber employee kunde kundin mitarbeiter",
+        _after(_SOMEBODYS_LINE + _LINE, _ON_A_LINE + _NOT_COUNTED_HERE),
+        lambda value: tells_enough(value) and _is_no_range(value),
+    ),
+    _rule(
+        "CUSTOMER_NUMBER",
+        "karty",
+        _after(_CARDS_LINE + _LINE, _ON_A_CARD + _NOT_COUNTED_HERE),
+        _is_a_card,
     ),
     # Without "nr": "Contract C-2026-0417".
     _rule(

@@ -339,6 +339,10 @@ Both old names work as before and raise a `DeprecationWarning`.
 
 ### Fixed
 
+- **A customer's number on a line of a form without quotes is masked,** "klient: 77310-452", "Osoba
+  kontaktowa: 88140-519", "customer: CU-440918", and so is the number of a card that is no bank's, "Nr
+  karty: 771034". They were read in JSON, in tables and in a sentence, and went out on such a line.
+  "klient: 88140", a date, an amount, a range and a version stay.
 - The word "NIP" on the line under an e-mail ending in ".pl" was masked as the name of a square.
 - **A German passport after "Pass Nr." is masked;** only "Pass-Nr.", "Passnummer" and the longer words
   were looked for.

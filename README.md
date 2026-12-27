@@ -1186,7 +1186,8 @@ stamp. The number of an invoice or an order stays
 readable unless `BUSINESS_DOCUMENT` is [turned on](#choosing-what-to-mask), and so does an identifier of a program, `"request_id"`, `"client_id"`; a customer's and a
 contract's are masked, `"customer_id": 88120034`, a customer's also as the `id` of their own object,
 `"customer": {"id": 88120034}`. Without "nr" such a number is masked where its shape tells it, "klient
-88140-227", "polisa na życie TZ/0044918/B". A value found once is masked wherever the text
+88140-227", "polisa na życie TZ/0044918/B", and on a line of a form, "klient: 77310-452", "Nr karty:
+771034". A value found once is masked wherever the text
 repeats it, also where it means something else: after "umowa nr 12/2024" the "12/2024" of "raport
 12/2024" too. Once a person or a
 profile link is masked, the surname or the handle alone is masked wherever it appears in the same
