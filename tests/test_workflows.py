@@ -5,11 +5,14 @@ for the tests all look fine until something gets out. The sdist has no workflows
 tests are skipped.
 """
 
+import importlib.util
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tomllib
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -30,7 +33,8 @@ def _read(name):
 
 CI_EVENTS, CI = _read("ci.yml")
 _, RELEASE = _read("release.yml")
-PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+PROJECT = PYPROJECT["project"]
 HOOKS = yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))["repos"]
 #: A list: both files have a job called docker.
 JOBS = [*CI.items(), *RELEASE.items()]
@@ -48,6 +52,14 @@ def _actions(job):
     return [step["uses"].split("@")[0] for step in job["steps"] if "uses" in step]
 
 
+def _script(name):
+    """A script of .github/, imported from its file: the folder is no package."""
+    spec = importlib.util.spec_from_file_location(name, ROOT / ".github" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _needs(job):
     needs = job.get("needs", [])
     return {needs} if isinstance(needs, str) else set(needs)
@@ -63,6 +75,136 @@ def test_the_wheel_is_tested_with_every_extra_python_and_system():
     # Given by name, bash runs with pipefail; without it `pytest | tee` passes whatever pytest says.
     assert "| tee" in _commands(job)
     assert job["defaults"]["run"]["shell"] == "bash"
+
+
+def test_every_place_that_names_a_python_agrees_with_requires_python():
+    """The matrix was compared with the classifiers alone, and pip reads neither."""
+    oldest = re.fullmatch(r">=(3\.\d+)", PROJECT["requires-python"])[1]
+    minors = sorted(int(python.split(".")[1]) for python in PYTHONS)
+    assert f"3.{minors[0]}" == oldest
+    assert minors == list(range(minors[0], minors[-1] + 1)), "a Python is left out in the middle"
+    assert PYPROJECT["tool"]["mypy"]["python_version"] == oldest
+    assert PYPROJECT["tool"]["ruff"]["target-version"] == f"py{oldest.replace('.', '')}"
+
+    named = {
+        str(step["with"]["python-version"])
+        for _, job in JOBS
+        for step in job.get("steps", [])
+        if "python-version" in step.get("with", {})
+    } - {"${{ matrix.python }}"}
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    images = re.findall(r"^FROM python:(3\.\d+)", dockerfile, re.MULTILINE)
+    assert len(images) == 2
+    assert named | set(images) <= PYTHONS
+
+
+def test_no_job_can_be_red_and_let_the_release_through():
+    """A called workflow is green when a job in it was skipped or told to ignore its errors."""
+    for name, job in JOBS:
+        assert not {"if", "continue-on-error"} & set(job), name
+        for step in job.get("steps", []):
+            assert not {"if", "continue-on-error"} & set(step), f"{name}: {step.get('name')}"
+            assert not re.search(r"\|\|\s*(true|:|exit 0)", step.get("run", "")), name
+        # An `exclude` takes a system out of a matrix whose lists still name it.
+        assert set(job.get("strategy", {}).get("matrix", {})) <= {"os", "python"}, name
+
+
+def test_the_oldest_packages_are_the_ones_the_extras_declare():
+    """CI had some of the lower bounds in lists of its own; pytesseract's never worked."""
+    job = CI["oldest"]
+    commands = _commands(job)
+    extras = re.search(r'"\.\[([\w,]+)\]"', commands)[1].split(",")
+    assert set(extras) == set(PROJECT["optional-dependencies"])
+    assert "python .github/oldest.py | tee oldest.txt" in commands
+    assert "--constraint oldest.txt" in commands
+    # A package that is too old reads as one not installed, and what needs it is skipped.
+    assert "| tee tests.txt" in commands
+    assert "could not import|is not installed" in commands
+    assert job["defaults"]["run"]["shell"] == "bash"
+    pinned = [n for n, job in CI.items() if re.search(r"[\w\]]==\d", _commands(job))]
+    assert pinned == [], "a bound written here as well is one that can differ"
+
+    bounds = _script("oldest").oldest(PROJECT)
+    declared = {
+        re.match(r"[\w.-]+", requirement)[0]
+        for extra, requirements in PROJECT["optional-dependencies"].items()
+        if extra != "dev"
+        for requirement in requirements
+    }
+    assert set(bounds) == declared
+
+
+def test_the_oldest_release_is_the_lower_bound():
+    extras = {"a": ["one>=1.2", "two-x>=3.0,<4"], "b": ["one>=1.2"], "dev": ["ruff==1"]}
+    oldest = _script("oldest").oldest
+    assert oldest({"optional-dependencies": extras}) == {"one": "1.2", "two-x": "3.0"}
+    with pytest.raises(SystemExit, match=r"one: 1.2 in one extra and 1.3 in another"):
+        oldest({"optional-dependencies": {**extras, "b": ["one>=1.3"]}})
+
+
+@pytest.mark.parametrize("requirement", ["httpx", "httpx==0.27", "httpx<1"])
+def test_a_requirement_without_a_lower_bound_is_not_passed_over(requirement):
+    project = {"optional-dependencies": {"judge": [requirement], "dev": ["ruff==1"]}}
+    with pytest.raises(SystemExit, match="no lower bound"):
+        _script("oldest").oldest(project)
+
+
+def test_a_scan_is_read_by_tesseract_itself_somewhere():
+    """Every job skipped the one test that nothing stands in for."""
+    for name in ("docs", "oldest"):
+        assert "tesseract-ocr tesseract-ocr-pol" in _commands(CI[name])
+    assert "assert ready()" in _commands(CI["docs"])
+
+
+TRACKED = {"polanon/__init__.py", "polanon/py.typed", "README.pl.md", ".github/workflows/ci.yml"}
+
+
+@pytest.mark.parametrize(
+    ("wheel", "sdist", "requires", "says"),
+    [
+        (set(), set(), "", []),
+        ({"-polanon/py.typed"}, set(), "", ["the wheel lacks polanon/py.typed"]),
+        (set(), {"-README.pl.md"}, "", ["the sdist lacks README.pl.md"]),
+        ({"tests/x.py"}, set(), "", ["the wheel holds tests/x.py, which git does not track"]),
+        (set(), {"docs/.env"}, "", ["the sdist holds docs/.env, which git does not track"]),
+        (set(), set(), "Requires-Dist: httpx>=1\n", ["the wheel requires httpx>=1 of everyone"]),
+    ],
+)
+def test_a_package_that_differs_from_the_repository_is_not_passed_on(
+    tmp_path, wheel, sdist, requires, says
+):
+    def held(names, changes):
+        return names - {c[1:] for c in changes if c[0] == "-"} | {c for c in changes if c[0] != "-"}
+
+    about = f"Name: polanon\nRequires-Dist: spacy>=3.7; extra == 'ner'\n{requires}\n"
+    with zipfile.ZipFile(tmp_path / "polanon-1-py3-none-any.whl", "w") as archive:
+        for name in held({n for n in TRACKED if n.startswith("polanon/")}, wheel):
+            archive.writestr(name, "")
+        archive.writestr("polanon-1.dist-info/METADATA", about)
+    with tarfile.open(tmp_path / "polanon-1.tar.gz", "w:gz") as archive:
+        shipped = {n for n in TRACKED if not n.startswith(".github/")} | {"PKG-INFO"}
+        for name in held(shipped, sdist):
+            archive.addfile(tarfile.TarInfo(f"polanon-1/{name}"))
+    assert _script("contents").problems(tmp_path, TRACKED) == says
+
+
+def test_the_packages_are_compared_with_the_repository_before_anything_uses_them():
+    steps = [str(step) for step in CI["build"]["steps"]]
+    compare = next(i for i, step in enumerate(steps) if ".github/contents.py dist" in step)
+    upload = next(i for i, step in enumerate(steps) if "actions/upload-artifact" in step)
+    assert compare < upload
+
+
+def test_the_image_is_tried_on_every_processor_it_is_published_for():
+    """The one for ARM was first built by the release, when PyPI already had the version."""
+    published = next(
+        step["with"]["platforms"]
+        for step in RELEASE["docker"]["steps"]
+        if "with" in step and "platforms" in step["with"]
+    )
+    machines = {"linux/amd64": "ubuntu-latest", "linux/arm64": "ubuntu-24.04-arm"}
+    tried = CI["docker"]["strategy"]["matrix"]["os"]
+    assert sorted(tried) == sorted(machines[platform] for platform in published.split(","))
 
 
 def test_the_packages_are_tried_alone_on_every_python_and_system():
@@ -98,6 +240,8 @@ def test_the_hooks_have_the_tools_the_quality_bar_has():
     }
     hooks = {hook["id"]: hook for repo in HOOKS for hook in repo["hooks"]}
     assert {"ruff-check", "ruff-format", "mypy", "actionlint"} <= set(hooks)
+    # Whitespace, line ends and a marker of a conflict are seen by no linter in a Markdown file.
+    assert {"trailing-whitespace", "end-of-file-fixer", "check-merge-conflict"} <= set(hooks)
     assert hooks["mypy"]["args"] == ["polanon"]
     assert hooks["mypy"]["pass_filenames"] is False
 
@@ -111,7 +255,8 @@ def test_ci_runs_the_hooks_the_arbiter_and_every_week():
     assert "pre-commit run --all-files" in _commands(CI["hooks"])
     assert "[dev,arbiter]" in _commands(CI["arbiter"])
     assert "test_arbiter_runtime.py" in _commands(CI["arbiter"])
-    assert CI_EVENTS["schedule"][0]["cron"]
+    # A minute, an hour, any day of any month, one day of the week.
+    assert re.fullmatch(r"\d+ \d+ \* \* [0-6]", CI_EVENTS["schedule"][0]["cron"])
 
 
 def test_the_packages_are_built_once_and_those_files_are_tested():

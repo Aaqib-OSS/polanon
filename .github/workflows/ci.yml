@@ -106,10 +106,6 @@ jobs:
           pytest tests/test_haystack.py tests/test_layering.py
           --cov --cov-config=tests/haystack.coveragerc --cov-report=term-missing
 
-      # The extra allows haystack-ai 3.0, so the oldest release it allows is tested as well.
-      - name: Test against the oldest Haystack allowed
-        run: pip install "haystack-ai==3.0.0" && pytest tests/test_haystack.py -p no:cacheprovider
-
   gateway:
     name: The gateway
     runs-on: ubuntu-latest
@@ -146,11 +142,17 @@ jobs:
           python-version: "3.12"
           cache: pip
 
+      # Most tests stand in for tesseract. One reads a scan with the program itself.
+      - name: Install tesseract with its Polish data
+        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-pol
+
       # The extra with its OCR half, without spaCy: documents are masked with the rules. Pillow
-      # comes with the ocr extra and builds the scans the tests read; the tesseract program stays
-      # out, and the tests stand in for it.
+      # comes with the ocr extra and builds the scans the tests read.
       - name: Install
         run: pip install -e ".[dev,docs,ocr]"
+
+      - name: See that the test of a real scan is not skipped
+        run: python -c "from polanon.docs import ocr_available as ready; assert ready()"
 
       # The main job reads pypdf, python-docx and openpyxl as untyped, since it has none of them.
       - name: Type-check with the document packages installed
@@ -160,12 +162,6 @@ jobs:
         run: >-
           pytest tests/test_docs_*.py tests/test_cli.py
           tests/test_layering.py --cov --cov-config=tests/docs.coveragerc --cov-report=term-missing
-
-      # The extra allows these releases, so the oldest of each is tested as well.
-      - name: Test against the oldest packages allowed
-        run: >-
-          pip install "pypdf==6.21.1" "python-docx==1.1.0" "openpyxl==3.1.0" "lxml==5.0.0" &&
-          pytest tests/test_docs_*.py -p no:cacheprovider
 
   arbiter:
     name: The arbiter's packages
@@ -188,12 +184,51 @@ jobs:
       - name: Test loading and reading a model
         run: pytest tests/test_arbiter_runtime.py tests/test_fastpdn.py
 
-      # The oldest releases the extra allows. onnxruntime 1.18 needs numpy 1, which the newest spaCy
-      # does not take, so only the test that does without spaCy runs with them.
-      - name: Test against the oldest packages allowed
+  # The other end of what the extras allow: every job above gets the newest releases. All of them at
+  # once, on the oldest Python, which is the one that has wheels of them all. The bounds are read
+  # from pyproject.toml, so there is no list here to forget.
+  oldest:
+    name: The oldest packages the extras allow
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install tesseract with its Polish data
+        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-pol
+
+      # spaCy 3.7 and onnxruntime 1.18 were built for numpy 1 and do not say so.
+      - name: Install
+        run: |
+          python .github/oldest.py | tee oldest.txt
+          pip install -e ".[dev,ner,arbiter,judge,haystack,gateway,keyfile,docs,ocr]" \
+            anthropic openai "numpy<2" --constraint oldest.txt
+
+      # Only the spaCy model is missing here. A package too old to be of use is often taken for one
+      # that is not installed, and its tests are skipped: pytesseract's were.
+      - name: Test
+        run: |
+          pytest -p no:cacheprovider -rs | tee tests.txt
+          if grep SKIPPED tests.txt | grep -vE "pl_core_news_md|spaCy model" \
+            | grep -E "could not import|is not installed"; then
+            exit 1
+          fi
+
+      # The model made for spaCy 3.7 finds some other names than the one for 3.8, which the rest of
+      # the suite and the benchmarks expect. These files hold how polanon works with spaCy.
+      - name: Test with the model of the oldest spaCy
         run: >-
-          pip install "onnxruntime==1.18.0" "tokenizers==0.19.0" "numpy<2" &&
-          pytest tests/test_arbiter_runtime.py -p no:cacheprovider
+          python -m spacy download pl_core_news_md && pytest -p no:cacheprovider
+          tests/test_ner_guard.py tests/test_ml_filter.py tests/test_arbiter.py
+          tests/test_span_features.py tests/test_fastpdn.py
 
   # The only place the packages are built. Every job below tests these files, and the release
   # publishes them, so what users install is what was tested. The tools that build them are pinned by
@@ -213,6 +248,11 @@ jobs:
         run: |
           pip install --require-hashes -r .github/build-requirements.txt
           python -m build --no-isolation
+
+      # A file left out of MANIFEST.in, or a file of data left out of the wheel, may fail no test:
+      # the suite skips what it has no files for.
+      - name: Compare the packages with the repository
+        run: python .github/contents.py dist
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -361,10 +401,16 @@ jobs:
           /tmp/bare/bin/polanon --file notatka.txt --out notatka-zamaskowana.txt 2> /dev/null
           test "$(cat notatka-zamaskowana.txt)" = "PESEL <PESEL_1>"
 
+  # On both processors the release publishes for: the ARM image was first built after PyPI already
+  # had the release.
   docker:
-    name: The gateway's image
-    runs-on: ubuntu-latest
+    name: The gateway's image on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

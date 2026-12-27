@@ -8,6 +8,12 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
+      - id: check-toml
+      # Two names that differ in case alone are one file on Windows and macOS.
+      - id: check-case-conflict
+      - id: check-merge-conflict
+        # Without this it looks only while a merge is under way, which CI never sees.
+        args: [--assume-in-merge]
       - id: check-added-large-files
       - id: detect-private-key
         # The secrets guard is tested on PEM headers, which this hook cannot tell from a real key.
