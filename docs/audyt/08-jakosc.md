@@ -35,6 +35,8 @@ R40 ([40-weryfikacja6.md](40-weryfikacja6.md)) powtórzyła je i mutanty: w `pol
 
 **Stan po R65** ([65-ulepszenia-jakosc.md](65-ulepszenia-jakosc.md)): stare zbiory bez spadku, `documents_blind` 216 → 224, `numbers_other` 216 → 217; nowy zbiór `paperwork_blind`: ślepo 259 → 270 z 322; pokrycie co najmniej 93% (z części testów). Mutantów nie powtarzano.
 
+**Stan po R69** ([69-ulepszenia-higiena.md](69-ulepszenia-higiena.md)): 9313 testów (było 9199), bez testu 88 instrukcji z 15 912 zamiast 140, bez `docs` i Haystacka 48 zamiast 70 (99%). Mutanty przed → po: ziarno 69 17 → 4 ze 140, ziarno 70 16 → 9 ze 126, `--only docs` (69) 8 → 6 z 75; świeża próba (ziarno 71) 6 z 54, czyli nowe miejsca dalej mają luki. `run.py` i `run_agent.py` na regułach bez zmian.
+
 ## 1. Najważniejsze
 
 1. **Pokrycie 98% zawyża obraz: ok. 16% zepsutych warunków nie zauważa żaden test, w `polanon/docs` ok. 31% (A108).**
