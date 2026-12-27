@@ -155,6 +155,19 @@ def test_a255_a_code_is_read_under_its_key():
     assert turn.mask_data({"kod_produktu": 88120035}) == {"kod_produktu": 88120035}
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"nr_ubezpieczenia": "4471229018"}',
+        '{"numerUbezpieczenia": 4471229018}',
+        "numer_ubezpieczenia;kwota\n4471229018;15",
+    ],
+)
+def test_a384_an_insurance_number_is_read_under_its_key_with_no_other_field(text):
+    """The first look at the names of fields did not know it, so only a turn masked it."""
+    assert masked(text) == text.replace("4471229018", CONTRACT)
+
+
 @pytest.mark.parametrize("piece", ["umowa o usług ", "12 ", "12345 ", "Klient A", "44712, "])
 def test_a255_the_rules_are_read_in_linear_time(piece):
     def seconds(times):

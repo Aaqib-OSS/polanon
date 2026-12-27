@@ -204,11 +204,11 @@ _ANY_NAME = re.compile(
     r"nazwisk|surname|last|family|nachname|pesel|krs|nip|dow[oó]d|dow\.|card|identity|paszport"
     r"|passport|iban|nrb|kont|rachun|account|kart|rej|tablic|plate|miasto|miejsc|city|town|ulic"
     r"|street|adres|address|birth|urodz|data|dob|geburt|born|pocz|post|zip|plz|\bort\b|wohnort"
-    r"|stra(?:ß|ss)e|ssn|tax|steuer|ustid|nhs|umow|polis|ewidenc|klient|pracowni|pacjent|abonent"
-    r"|liczni|customer|client|member|patient|subscriber|student|employee|insured|claim|contract"
-    r"|policy|agreement|lease|loan|kunden|mitglied|versicherten|personal|vertrag|policen|nino"
-    r"|insurance|\bni[ _]?number|kennzeichen|immatric|kenteken|regist|wieczyst|kw|jazdy|driv"
-    r"|legitymac|pwz|wykonywania|szkody|roszczenia|klienci|abonenci|pacjenci|pracownic"
+    r"|stra(?:ß|ss)e|ssn|tax|steuer|ustid|nhs|umow|polis|ubezpiecz|ewidenc|klient"
+    r"|pracowni|pacjent|abonent|liczni|customer|client|member|patient|subscriber|student|employee"
+    r"|insured|claim|contract|policy|agreement|lease|loan|kunden|mitglied|versicherten"
+    r"|personal|vertrag|policen|nino|insurance|\bni[ _]?number|kennzeichen|immatric|kenteken"
+    r"|regist|wieczyst|kw|jazdy|driv|legitymac|pwz|wykonywania|szkody|roszczenia|klienci|abonenci|pacjenci|pracownic"
 )
 
 

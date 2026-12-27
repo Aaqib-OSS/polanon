@@ -98,7 +98,8 @@ _NAMES = """
     patient_id subscriber_id student_id employee_id insured_no claim_number klient_id id_klienta
     id_pacjenta id_abonenta id_pracownika id_customer contract_id id_contract id_umowy
     contract_number policy_no agreement_no lease_no loan_number kundennummer mitgliedsnr
-    patientennr versichertennr personalnummer vertragsnr policennummer
+    patientennr versichertennr personalnummer vertragsnr policennummer nr_ubezpieczenia
+    numerUbezpieczenia kod_klienta symbol_abonenta customer_code
 """
 
 
