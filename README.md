@@ -22,7 +22,7 @@ and every call is masked before it leaves:
 export POLANON_UPSTREAM_KEY=sk-...                 # your provider's key
 export POLANON_GATEWAY_KEY=$(openssl rand -hex 16)  # the key your tools will send
 docker run --rm -p 127.0.0.1:8787:8787 -e POLANON_UPSTREAM_KEY -e POLANON_GATEWAY_KEY \
-    ghcr.io/boromat/polanon-gateway:0.5 --upstream https://api.openai.com/v1
+    ghcr.io/boromat/polanon-gateway:0.6 --upstream https://api.openai.com/v1
 ```
 
 Then give the tool `http://127.0.0.1:8787/v1` as its base URL and the value of
@@ -241,7 +241,7 @@ and the restored answer matter as much as the numbers.
 | A [gateway](#a-gateway-for-any-openai-compatible-tool) for tools that use the OpenAI API | `pip install "polanon[gateway,ner]"` |
 | Text out of PDF, DOCX and XLSX files, and [masked copies](#documents-pdf-docx-xlsx-and-scans) of them | `pip install "polanon[docs]"` |
 | Scans and photos too, read by OCR | `pip install "polanon[docs,ocr]"` and tesseract with its Polish data |
-| The gateway as a Docker image, with the spaCy model inside | `docker pull ghcr.io/boromat/polanon-gateway:0.5` |
+| The gateway as a Docker image, with the spaCy model inside | `docker pull ghcr.io/boromat/polanon-gateway:0.6` |
 
 Then use `default_guards()` with the model, or `default_guards(with_ner=False)` without it.
 Another spaCy model is one argument away: `default_guards(spacy_model="pl_core_news_lg")`, or a
@@ -854,7 +854,7 @@ Or in Docker, with the spaCy model inside, on Intel and ARM machines alike:
 
 ```bash
 docker run --rm -p 127.0.0.1:8787:8787 -e POLANON_UPSTREAM_KEY -e POLANON_GATEWAY_KEY \
-    ghcr.io/boromat/polanon-gateway:0.5 --upstream https://api.openai.com/v1
+    ghcr.io/boromat/polanon-gateway:0.6 --upstream https://api.openai.com/v1
 ```
 
 Inside a container the gateway listens on every interface, so it starts only with
@@ -863,7 +863,7 @@ Inside a container the gateway listens on every interface, so it starts only wit
 keeps the port on this machine. Every option of `polanon-gateway` goes after the image's
 name. A model on the same machine, such as Ollama, is `--upstream
 http://host.docker.internal:11434/v1`, on Linux with `--add-host=host.docker.internal:host-gateway`.
-The image is tagged with the version, such as `0.5.2`, the minor version, `0.5`, and `latest`.
+The image is tagged with the version, such as `0.6.0`, the minor version, `0.6`, and `latest`.
 
 | Tool | Where the base URL goes |
 |---|---|

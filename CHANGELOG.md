@@ -5,7 +5,18 @@ All notable changes to this project are recorded here. The format follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html); until 1.0, the second number goes up
 only for a change that breaks something, as CONTRIBUTING.md describes.
 
-## [Unreleased]
+## [0.6.0] - 2026-12-27
+
+The second number goes up because some calls, options and files 0.5.2 took are refused now, and some
+settings do something else: "Changed" lists each. No public name is gone, and two have a better one.
+More is masked, in papers of other countries, letters, forms and tables, and long conversations are
+masked several times faster.
+
+**Mask again every copy of a DOCX with tables that 0.5.2 or an older version made:** values that only
+the heading of their column names went out in clear in it. The stable tokens are computed as before,
+but a value only this version finds has none in an older index, and one that has another type now,
+"Klient 600100200", has another token: index the documents again to search for those.
+
 
 ### Changed
 
