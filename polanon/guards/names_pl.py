@@ -151,7 +151,9 @@ _FOLD = str.maketrans("ąćęłńóśźż", "acelnoszz")
 
 def fold(word: str) -> str:
     """Lowercase a word and drop Polish diacritics, the way people type in a hurry."""
-    return word.lower().translate(_FOLD)
+    word = word.lower()
+    # Half of the words have no such letter, and going through the table takes ten times longer.
+    return word if word.isascii() else word.translate(_FOLD)
 
 
 def _merge(forms: list[tuple[str, set[str]]]) -> dict[str, set[str]]:

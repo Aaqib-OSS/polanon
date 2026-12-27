@@ -80,6 +80,18 @@ RSS ze spaCy bez zmian (411 MB). Rozmowy pilnują dwie nowe pozycje w `progi_wyd
 
 **Po R88** ([88-naprawy-w.md](88-naprawy-w.md)): teksty bez nowych trafień w granicach -1% do +3%, pamięć bez zmian; tabela z 500 osobami pod `osoba` 94 → 167 ms i JSON z 500 klientami z `name` 224 → 272 ms, bo te osoby są teraz maskowane (pod `nazwisko` ta sama tabela: 156 ms). `progi_wydajnosci.py`: kod 0, ze spaCy i bez.
 
+**Po R64** ([64-ulepszenia-wydajnosc.md](64-ulepszenia-wydajnosc.md)): reguły szybsze o 10-23%, wynik maskowania identyczny, szczyt pamięci bez zmian (proza 0,9 -> 1,0 MB). Pozycja o `check_mapping` w R55 była złudzeniem profilera.
+
+| | Przed R64 | Po R64 |
+|---|---|---|
+| umowa: reguły / ze spaCy | 259 / 958 ms | 225 / 909 ms |
+| proza bez danych: reguły / ze spaCy | 168 / 769 ms | 129 / 729 ms |
+| 2000 nazwisk / tabela CSV, reguły | 750 / 514 ms | 624 / 406 ms |
+| kolejny krótki tekst bez danych, 0 / 100 / 400 / 1600 osób | 0,70 / 0,87 / 1,48 / 4,30 ms | 0,61 / 0,68 / 0,74 / 1,30 ms |
+| `leaked_tokens` na taki tekst, 100 / 400 / 1600 osób | 0,27 / 0,96 / 4,19 ms | 0,16 / 0,41 / 1,40 ms |
+
+Pilnują tego zaostrzone wzorce i dwie nowe pozycje w `progi_wydajnosci.py`: „1600 osób” i „kontrola wysyłki”.
+
 ## 1. Najważniejsze
 
 1. **400 znaków zawiesza maskowanie (A119).** Wzorzec współrzędnych po etykiecie „GPS” cofa się wykładniczo: każde

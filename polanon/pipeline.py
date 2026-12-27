@@ -36,15 +36,19 @@ from polanon._matching import (
     CASED_TOKEN_RE,
     TOKEN_RE,
     Haystack,
+    Needle,
+    NeedleIndex,
     Ranges,
     _needle,
     base_token,
     folds,
     form_matches,
     held_type,
-    known_value_matches,
+    longest_first,
+    needles,
     payloads_placed,
     place_known_values,
+    place_needles,
     reading,
     surname_holder,
     token_keys,
@@ -427,8 +431,11 @@ def known_values_in(text: str, mapping: Mapping[str, str]) -> list[tuple[int, in
     A part of a value and a form of a surname come with the token of the value.
     """
     known, forms, opening, surnames = _values_with_parts(tuple(mapping.items()))
-    values = [*known, *logins_of(text, surnames)]
     haystack = Haystack.of(text, detection_view(text))
+    logins = [_needle(login, token) for login, token in logins_of(text, surnames)]
+    values = longest_first(
+        [*known.may_stand_in(text, haystack), *(login for login in logins if login is not None)]
+    )
     written = list(CASED_TOKEN_RE.finditer(text))
     hidden = _hidden(mapping) if written else set()
     occupied = [
@@ -437,7 +444,7 @@ def known_values_in(text: str, mapping: Mapping[str, str]) -> list[tuple[int, in
         if mapping.get(base_token(match)) != base_token(match) and match[0] not in hidden
         for part in _sheltered(match)
     ]
-    matches = known_value_matches(text, haystack, values, occupied)
+    matches = place_needles(text, haystack, values, occupied).matches
     for found, reads_as_a_name in (
         (forms, capital_tells_a_name),
         (opening, capital_opens_a_sentence),
@@ -526,7 +533,7 @@ _PREPARED = 8
 def _values_with_parts(
     entries: tuple[tuple[str, str], ...],
 ) -> tuple[
-    tuple[tuple[str, str], ...],
+    NeedleIndex,
     Mapping[str, str],
     Mapping[str, str],
     Mapping[str, tuple[int, str]],
@@ -564,7 +571,7 @@ def _values_with_parts(
             forms.setdefault(key, whose)
         for key in opening_keys:
             opening.setdefault(key, whose)
-    return tuple(values), forms, opening, surnames_of(people)
+    return NeedleIndex(needles(values)), forms, opening, surnames_of(people)
 
 
 def _token_of_a_part(token: str, written: str, mapping: Mapping[str, str]) -> str:
@@ -825,6 +832,12 @@ class _Known:
     surnames: dict[str, tuple[int, str]] = field(default_factory=dict)
     #: Every value as the search reads it, whatever its letter case.
     readings: set[str] = field(default_factory=set)
+    #: The values of type ``LOCATION``, for :func:`~polanon.institutions.towns_of_places`.
+    places: list[str] = field(default_factory=list)
+    #: The values as they are searched for: those of the mapping, which every text of a call
+    #: shares, and those added since, of which a text holds nearly all.
+    index: NeedleIndex = field(default_factory=NeedleIndex)
+    added: list[Needle] = field(default_factory=list)
 
     def copy(self) -> _Known:
         """Return the same values, to add those of one text to."""
@@ -834,7 +847,19 @@ class _Known:
             self.opening.copy(),
             self.surnames.copy(),
             self.readings.copy(),
+            self.places.copy(),
+            self.index,
+            self.added.copy(),
         )
+
+    def settle(self) -> None:
+        """Move the values added to the index, once no more come from the mapping."""
+        self.index = NeedleIndex(self.added, self.index)
+        self.added = []
+
+    def sought_in(self, text: str, haystack: Haystack) -> list[Needle]:
+        """Return the values `text` may hold, in the order they are placed in."""
+        return longest_first([*self.index.may_stand_in(text, haystack), *self.added])
 
     def holds(self, value: str, entity_type: str) -> bool:
         """Whether the value is known already, in this letter case where it matters."""
@@ -847,7 +872,10 @@ class _Known:
             return
         self.values[key] = (value, entity_type)
         needle = _needle(value, entity_type)
+        if entity_type == "LOCATION":
+            self.places.append(value)
         if needle is not None:
+            self.added.append(needle)
             self.readings.add(needle.folded)
             self.forms.pop(needle.folded, None)
             self.opening.pop(needle.folded, None)
@@ -896,6 +924,7 @@ def _known_from(mapping: Mapping[str, str]) -> _Known:
         entity_type = held_type(token)
         if entity_type is not None and value != token:
             known.remember(value, entity_type, trusted=False)
+    known.settle()
     others = [held for held in before if held is not grown]
     _latest = [(entries, known), *others[: _PREPARED - 1]]
     return known.copy()
@@ -1010,8 +1039,13 @@ def _placed(
     for login, _ in logins_of(text, known.surnames):
         known.add(login, "PERSON")
     occupied = [(span.start, span.end) for span in merged] + tokens
-    placement = place_known_values(
-        text, haystack, known.values.values(), occupied, absorb=True, cross_occupied=True
+    placement = place_needles(
+        text,
+        haystack,
+        known.sought_in(text, haystack),
+        occupied,
+        absorb=True,
+        cross_occupied=True,
     )
     held = Ranges(tokens)
     matches = [found for found in placement.matches if not held.overlaps(found[0], found[1])]
@@ -1023,9 +1057,8 @@ def _placed(
     taken = occupied + [(start, end) for start, end, _ in occurrences]
     occurrences += form_matches(haystack, known.forms, taken, capital_tells_a_name)
     occurrences += form_matches(haystack, known.opening, taken, capital_opens_a_sentence)
-    places = [value for value, entity_type in known.values.values() if entity_type == "LOCATION"]
     taken = occupied + [(start, end) for start, end, _ in occurrences]
-    towns = towns_of_places(text, view, institutions, places, taken)
+    towns = towns_of_places(text, view, institutions, known.places, taken)
     occurrences += [(start, end, "LOCATION") for start, end in towns]
     found = kept + [Span(start, end, kind, 0.9, "known_value") for start, end, kind in occurrences]
     spans = merge_spans(found, text)
@@ -1076,8 +1109,13 @@ def _absorbed(
         trusted = span.score >= _TRUSTED_SCORE
         known.remember(text[span.start : span.end], span.entity_type, trusted=trusted)
     occupied = [(span.start, span.end) for span in standing] + tokens
-    placement = place_known_values(
-        text, haystack, known.values.values(), occupied, absorb=True, cross_occupied=True
+    placement = place_needles(
+        text,
+        haystack,
+        known.sought_in(text, haystack),
+        occupied,
+        absorb=True,
+        cross_occupied=True,
     )
     covered = Ranges((start, end) for start, end, _ in placement.matches)
     return [span for span in differing if not covered.overlaps(span.start, span.end)]

@@ -26,10 +26,7 @@ _ALSO_S_OR_I = (("\u017f", "s"), ("\u0131", "i"), ("\u0130", "i"))
 
 def lowered(text: str) -> str:
     """The text in lowercase, to look for words in as ``(?i)`` finds them."""
-    if not text.isascii():
-        for letter, plain in _ALSO_S_OR_I:
-            text = text.replace(letter, plain)
-    return text.lower()
+    return _lowered(text)[0]
 
 
 def may_hold(needed: Needed | None, text: str, lowercase: str, words: str = "") -> bool:
@@ -89,6 +86,14 @@ def read_once(read: Callable[[str], Iterable[T]]) -> Callable[[str], tuple[T, ..
         return found
 
     return once
+
+
+@read_once
+def _lowered(text: str) -> Iterable[str]:
+    if not text.isascii():
+        for letter, plain in _ALSO_S_OR_I:
+            text = text.replace(letter, plain)
+    yield text.lower()
 
 
 @read_once

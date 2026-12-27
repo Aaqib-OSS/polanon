@@ -10,6 +10,7 @@ import pytest
 
 from polanon import Anonymizer, default_guards
 from polanon.guards import international
+from polanon.guards._first_look import distinct_words, lowered, may_hold
 from polanon.guards._foreign_addresses import foreign_addresses
 from polanon.guards._labelled_numbers import labelled_numbers
 from polanon.guards.company_pl import CompanyGuard
@@ -345,8 +346,8 @@ def test_the_quick_look_before_a_rule_never_loses_a_match(text):
         if pattern.search(text) is None:
             continue
         needed = international._NEEDED.get(pattern)
-        words = international._NEEDED_WORDS.get(pattern)
-        found += needed is not None or words is not None
-        assert needed is None or needed.search(text)
-        assert words is None or any(word in text.lower() for word in words)
+        found += needed is not None
+        with_words = may_hold(needed, text, lowered(text), distinct_words(text))
+        assert with_words
+        assert may_hold(needed, text, lowered(text)) == with_words
     assert found

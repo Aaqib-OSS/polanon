@@ -28,7 +28,7 @@ import re
 from collections.abc import Callable
 
 from polanon.guards import _foreign_addresses, _streets_without_a_number
-from polanon.guards._first_look import lowered
+from polanon.guards._first_look import Needed, distinct_words, lowered, may_hold
 from polanon.guards.base import Guard, check_detect
 from polanon.types import Span
 
@@ -538,6 +538,38 @@ def _not_an_invoice_kind(match: re.Match[str]) -> bool:
 #: One rule: entity type, pattern, optional check of the match and the confidence of a match.
 Rule = tuple[str, re.Pattern[str], Check | None, float]
 
+#: What every match of a rule holds, asked first: most texts hold no foreign label, and a pattern
+#: that starts with one is tried at every character to learn that.
+_NEEDED: dict[re.Pattern[str], Needed] = {}
+
+
+def _where(needed: Needed, pattern: re.Pattern[str]) -> re.Pattern[str]:
+    """Return the pattern of a rule, tried only on texts that hold what every match of it does.
+
+    ``tests/test_performance_r47.py`` proves the words from the pattern and tries the shapes.
+    """
+    _NEEDED[pattern] = needed
+    return pattern
+
+
+#: A word the suffix or the name of each of `_STREETS` holds, or None where any capital will do.
+_STREET_WORDS: tuple[Needed | None, ...] = (
+    None,
+    (
+        *("straße", "strasse", "str.", "gasse", "weg", "platz", "allee", "gata", "vägen", "gränd"),
+        *("torget", "laan", "straat", "gracht", "plein", "kade", "vej", "gade", "veien", "damm"),
+        *("ufer", re.compile(r"ring[ \t]")),
+    ),
+    (
+        *("straße", "strasse", "str.", "gasse", "weg", "platz", "allee", "damm", "ufer"),
+        *("chaussee", "steig", "pfad", re.compile(r"ring[ \t]")),
+    ),
+    (
+        *("rue", "avenue", "boulevard", "chemin", "via", "piazza", "corso", "calle", "avenida"),
+        *("plaza", "paseo", "rua", "travessa", "largo"),
+    ),
+    ("rue", "avenue", "boulevard", "bd", "chemin", "place", "impasse", "allée", "quai", "route"),
+)
 RULES: list[Rule] = [
     # --- tax and company numbers ---
     (
@@ -556,17 +588,31 @@ RULES: list[Rule] = [
     # The German Steuernummer, which §14 UStG puts on every invoice: "12/345/67890".
     (
         "TAX_ID",
-        re.compile(
-            r"(?i:\b(?:Steuernummer|Steuer-?Nr|St\.?[ \t]*(?:-[ \t]*)?Nr)\.?)"
-            + _SEP
-            + r"(?P<value>\d{2,3}/\d{3,4}/\d{4,5}|\d{10,13})(?![\d/])"
+        _where(
+            ("steuer", re.compile(r"st\.?[ \t]*(?:-[ \t]*)?nr")),
+            re.compile(
+                r"(?i:\b(?:Steuernummer|Steuer-?Nr|St\.?[ \t]*(?:-[ \t]*)?Nr)\.?)"
+                + _SEP
+                + r"(?P<value>\d{2,3}/\d{3,4}/\d{4,5}|\d{10,13})(?![\d/])"
+            ),
         ),
         None,
         1.0,
     ),
     (
         "COMPANY_ID",
-        re.compile(_COMPANY_LABEL + _SEP + r"(?P<value>[A-Z]{0,2}\d+(?:[ .-]\d+)*)\b"),
+        _where(
+            (
+                *("company", "companies", "registered", "crn", "kvk", "siren", "siret", "cvr"),
+                *("y-tunnus", "nummer", "entreprise", "kbo"),
+                re.compile(r"org(?:ani[sz]ation)?\.?[ \t]*n(?:[ro]|umber)"),
+                re.compile(r"reg(?:istration)?\.?[ \t]+n"),
+                re.compile(r"(?:abn|acn|bce)(?!\w)"),
+                re.compile(r"i[čc]o(?!\w)"),
+                re.compile(r"ič(?!\w)"),
+            ),
+            re.compile(_COMPANY_LABEL + _SEP + r"(?P<value>[A-Z]{0,2}\d+(?:[ .-]\d+)*)\b"),
+        ),
         _has_digits(6, 14),
         1.0,
     ),
@@ -574,9 +620,12 @@ RULES: list[Rule] = [
     # add: "HRB 12345", "HRB 98765 B". A legal form after it is not one of those letters.
     (
         "COMPANY_ID",
-        re.compile(
-            r"\bHR[AB][ \t]*(?:Nr\.?[ \t]*)?"
-            r"(?P<value>\d{1,7}(?:[ \t](?!AG|SE|KG)[A-Z]{1,2}(?!\w))?)(?!\d)"
+        _where(
+            ("hra", "hrb"),
+            re.compile(
+                r"\bHR[AB][ \t]*(?:Nr\.?[ \t]*)?"
+                r"(?P<value>\d{1,7}(?:[ \t](?!AG|SE|KG)[A-Z]{1,2}(?!\w))?)(?!\d)"
+            ),
         ),
         None,
         1.0,
@@ -584,26 +633,38 @@ RULES: list[Rule] = [
     # --- bank accounts ---
     (
         "BANK_ACCOUNT",
-        re.compile(
-            r"(?i:\b(?:Bankgiro(?:nummer|nr|t)?|BG)(?:[ \t]*(?:-[ \t]*)?(?:nr|no))?\.?)"
-            + _SEP
-            + r"(?P<value>\d{3,4}-\d{4})\b"
+        _where(
+            ("bankgiro", re.compile(r"bg(?![a-mo-z])")),
+            re.compile(
+                r"(?i:\b(?:Bankgiro(?:nummer|nr|t)?|BG)(?:[ \t]*(?:-[ \t]*)?(?:nr|no))?\.?)"
+                + _SEP
+                + r"(?P<value>\d{3,4}-\d{4})\b"
+            ),
         ),
         None,
         1.0,
     ),
     (
         "BANK_ACCOUNT",
-        re.compile(
-            r"(?i:\b(?:Plusgiro(?:nummer|nr|t)?|Postgiro|PG)(?:[ \t]*(?:-[ \t]*)?(?:nr|no))?\.?)"
-            r"[ \t]*(?:[:.][ \t]*)?(?P<value>\d{1,2}(?:[ ]?\d{2}){0,3}-\d)\b"
+        _where(
+            ("plusgiro", "postgiro", re.compile(r"pg(?![a-mo-z])")),
+            re.compile(
+                r"(?i:\b(?:Plusgiro(?:nummer|nr|t)?|Postgiro|PG)"
+                r"(?:[ \t]*(?:-[ \t]*)?(?:nr|no))?\.?)"
+                r"[ \t]*(?:[:.][ \t]*)?(?P<value>\d{1,2}(?:[ ]?\d{2}){0,3}-\d)\b"
+            ),
         ),
         None,
         1.0,
     ),
     (
         "BANK_ACCOUNT",
-        re.compile(r"(?i:\bSort[ \t-]*Code)" + _SEP + r"(?P<value>\d{2}[- ]?\d{2}[- ]?\d{2})\b"),
+        _where(
+            ("sort",),
+            re.compile(
+                r"(?i:\bSort[ \t-]*Code)" + _SEP + r"(?P<value>\d{2}[- ]?\d{2}[- ]?\d{2})\b"
+            ),
+        ),
         None,
         1.0,
     ),
@@ -611,21 +672,34 @@ RULES: list[Rule] = [
         "BANK_ACCOUNT",
         # Up to 34 digits, the longest account an IBAN can carry: after an account label, a long
         # run of groups is the account, and refusing it left all of it in the clear.
-        re.compile(_ACCOUNT_LABEL + _SEP + r"(?P<value>\d+(?:[ .-]\d+)*)\b"),
+        _where(
+            ("acc", "a/c", "kontonummer", "kontonr", "compte", "conto", "rekeningnummer"),
+            re.compile(_ACCOUNT_LABEL + _SEP + r"(?P<value>\d+(?:[ .-]\d+)*)\b"),
+        ),
         _has_digits(6, 34),
         1.0,
     ),
     (
         "BANK_ACCOUNT",
-        re.compile(
-            r"(?i:\b(?:Routing|ABA|RTN)(?:[ \t]*(?:No|Number))?\.?)" + _SEP + r"(?P<value>\d{9})\b"
+        _where(
+            ("routing", "rtn", re.compile(r"aba(?![a-mo-z])")),
+            re.compile(
+                r"(?i:\b(?:Routing|ABA|RTN)(?:[ \t]*(?:No|Number))?\.?)"
+                + _SEP
+                + r"(?P<value>\d{9})\b"
+            ),
         ),
         _on_value(is_valid_aba_routing),
         1.0,
     ),
     (
         "BANK_ACCOUNT",
-        re.compile(r"(?i:\b(?:Postkonto|PC-Konto|CCP))" + _SEP + r"(?P<value>\d{2}-\d{1,6}-\d)\b"),
+        _where(
+            ("postkonto", "pc-konto", "ccp"),
+            re.compile(
+                r"(?i:\b(?:Postkonto|PC-Konto|CCP))" + _SEP + r"(?P<value>\d{2}-\d{1,6}-\d)\b"
+            ),
+        ),
         None,
         1.0,
     ),
@@ -635,10 +709,13 @@ RULES: list[Rule] = [
     # one of them: "+44 20 7946 0958/9" is a number with its alternative extension.
     (
         "PHONE",
-        re.compile(
-            r"(?<![\w+])(?P<value>(?:\(\+\d{1,3}\)|\+\d{1,3}|00\d{1,3}(?=[ \t(]))[ \t]?"
-            r"(?:\(0\)[ \t]?)?(?:\(?\d{1,4}\)?[ .-]?){1,5}\d{1,4})(?!\d)"
-            rf"(?![ \t]*(?:{_AMOUNT_UNIT})|[ .]?\d|,\d)"
+        _where(
+            re.compile(r"\+\d|00(?<![\w+]00)\d"),
+            re.compile(
+                r"(?<![\w+])(?P<value>(?:\(\+\d{1,3}\)|\+\d{1,3}|00\d{1,3}(?=[ \t(]))[ \t]?"
+                r"(?:\(0\)[ \t]?)?(?:\(?\d{1,4}\)?[ .-]?){1,5}\d{1,4})(?!\d)"
+                rf"(?![ \t]*(?:{_AMOUNT_UNIT})|[ .]?\d|,\d)"
+            ),
         ),
         _has_digits(8, 15),
         1.0,
@@ -651,17 +728,35 @@ RULES: list[Rule] = [
     ),
     (
         "PHONE",
-        re.compile(r"(?<![\w.,])(?P<value>0\d{2,4}[ ]\d{3,4}[ ]\d{3,4})(?!\w|[.,]\d)"),
+        _where(
+            re.compile(r"0\d{2,4}[ ]\d{3,4}[ ]\d{3}"),
+            re.compile(r"(?<![\w.,])(?P<value>0\d{2,4}[ ]\d{3,4}[ ]\d{3,4})(?!\w|[.,]\d)"),
+        ),
         _has_digits(10, 11),
         1.0,
     ),
     # --- addresses ---
-    *[("ADDRESS", re.compile(rf"(?P<value>{street})"), None, 1.0) for street in _STREETS],
-    ("ADDRESS", re.compile(rf"(?P<value>{_PO_BOX})"), None, 1.0),
+    *[
+        ("ADDRESS", pattern if words is None else _where(words, pattern), None, 1.0)
+        for street, words in zip(_STREETS, _STREET_WORDS, strict=True)
+        for pattern in (re.compile(rf"(?P<value>{street})"),)
+    ],
+    (
+        "ADDRESS",
+        _where(
+            ("box", "postfach", "postbus", "postboks", "apartado", "postale"),
+            re.compile(rf"(?P<value>{_PO_BOX})"),
+        ),
+        None,
+        1.0,
+    ),
     # --- postal codes ---
     (
         "POSTAL_CODE",
-        re.compile(r"(?P<value>\b[A-Z]{1,2}\d[A-Z\d]?[ ]\d[A-Z]{2}\b)"),
+        _where(
+            re.compile(r"\d[A-Z\d]?[ ]\d[A-Z]{2}"),
+            re.compile(r"(?P<value>\b[A-Z]{1,2}\d[A-Z\d]?[ ]\d[A-Z]{2}\b)"),
+        ),
         _on_value(is_valid_uk_postcode_inward),
         1.0,
     ),
@@ -670,10 +765,13 @@ RULES: list[Rule] = [
     # the space and the three characters already read).
     (
         "POSTAL_CODE",
-        re.compile(
-            r"(?<![#\w])(?P<value>[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]"
-            r"(?:[ ]|(?<=\b(?:AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)[ ]...))"
-            r"\d[ABCEGHJ-NPRSTV-Z]\d)\b"
+        _where(
+            re.compile(r"[A-Z]\d[A-Z]"),
+            re.compile(
+                r"(?<![#\w])(?P<value>[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]"
+                r"(?:[ ]|(?<=\b(?:AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)[ ]...))"
+                r"\d[ABCEGHJ-NPRSTV-Z]\d)\b"
+            ),
         ),
         None,
         1.0,
@@ -782,12 +880,12 @@ RULES: list[Rule] = [
 _FORM_AFTER_A_SPACE = {
     form: re.compile(rf"[ \t](?:{form})(?!\w)") for form in (_LEGAL_FORMS, _CAPS_LEGAL_FORMS)
 }
-_NEEDED: dict[re.Pattern[str], re.Pattern[str]] = {
-    pattern: needed
+_NEEDED.update(
+    (pattern, needed)
     for form, needed in _FORM_AFTER_A_SPACE.items()
     for _, pattern, _, _ in RULES
     if f"(?P<form>{form})" in pattern.pattern
-}
+)
 
 
 #: The same for the costliest of the other rules: each of these patterns stands in every match.
@@ -806,8 +904,8 @@ _NEEDED.update(
     if pattern.pattern.startswith(start)
 )
 #: And the pieces of words, in lowercase, one of which a label has to hold.
-_NEEDED_WORDS: dict[re.Pattern[str], tuple[str, ...]] = {
-    pattern: tuple(words.split())
+_NEEDED.update(
+    (pattern, tuple(words.split()))
     for label, words in (
         (
             _PERSON_LABEL,
@@ -822,7 +920,7 @@ _NEEDED_WORDS: dict[re.Pattern[str], tuple[str, ...]] = {
     )
     for _, pattern, _, _ in RULES
     if pattern.pattern.startswith(label)
-}
+)
 
 
 #: The rules for a postcode that its town follows: "CH-8001 Zürich", "114 55 Stockholm".
@@ -843,16 +941,12 @@ class InternationalGuard(Guard):
         check_detect(text, enabled)
         spans: list[Span] = []
         towns: set[tuple[int, int]] = set()
-        lowercase = lowered(text)
+        lowercase, words = lowered(text), distinct_words(text)
         for entity_type, pattern, check, score in RULES:
             before_a_town = pattern in _BEFORE_A_TOWN and "LOCATION" in enabled
             if entity_type not in enabled and not before_a_town:
                 continue
-            needed = _NEEDED.get(pattern)
-            if needed is not None and needed.search(text) is None:
-                continue
-            words = _NEEDED_WORDS.get(pattern)
-            if words is not None and not any(word in lowercase for word in words):
+            if not may_hold(_NEEDED.get(pattern), text, lowercase, words):
                 continue
             found = [match for match in pattern.finditer(text) if check is None or check(match)]
             if entity_type in enabled:

@@ -1164,6 +1164,8 @@ _ANY_BIRTH: tuple[str | re.Pattern[str], ...] = (
     re.compile(r"dob(?!\w)"),
     re.compile(r"data[\s_]+ur"),
 )
+#: "lat/lng:" before a pair of coordinates, in lowercase.
+_LATITUDE_AND_LONGITUDE = re.compile(r"lat\s*[/,]")
 PATTERNS: list[Rule] = [
     ("PESEL", _where(r"\d{11}", re.compile(r"(?<!\d)\d{11}(?!\d)")), is_valid_pesel),
     # In groups, as the birth date and the serial number, one digit per box, 3-3-3-2 or split
@@ -1205,7 +1207,7 @@ PATTERNS: list[Rule] = [
     # "KRS 0000123456", "KRS nr 123456", "wpisana do KRS pod numerem 0000123456", "KRS No. 123456".
     (
         "KRS",
-        LABELLED_KRS,
+        _where(("krs",), LABELLED_KRS),
         None,
     ),
     # A lowercase ID card is only taken written together, "abc412345": with a space, a short
@@ -1238,39 +1240,57 @@ PATTERNS: list[Rule] = [
     # B"), a remark in brackets ("(jeśli dotyczy)"), a colon, a dash or an opening bracket.
     (
         "DRIVING_LICENCE",
-        re.compile(
-            r"(?i:\b(?:praw(?:o|a|em)\s+jazdy|driv(?:ing|er'?s|er\u2019s)\s+licen[cs]e"
-            r"|kart(?:a|y|ę|ą|cie)\s+kierowcy)"
-            r"(?:\s+kat(?:\.|egorii)\s*[A-Z][A-Z0-9+]{0,4}(?:\s{0,3},\s{0,3}[A-Z][A-Z0-9+]{0,4}){0,16})?"
-            r"(?:\s+(?:nr|numer|no|number))?\.?)"
-            r"(?:\s*\([^()\n]{1,30}\))?\s*(?:[:#(\u2013\u2014-]\s*)?"
-            r"(?P<value>(?=[A-Za-z0-9/-]*\d)[A-Za-z0-9][A-Za-z0-9/-]{3,18}[A-Za-z0-9])(?![\w/-])"
+        _where(
+            ("jazdy", "driv", "kierowcy"),
+            re.compile(
+                r"(?i:\b(?:praw(?:o|a|em)\s+jazdy|driv(?:ing|er'?s|er\u2019s)\s+licen[cs]e"
+                r"|kart(?:a|y|ę|ą|cie)\s+kierowcy)"
+                r"(?:\s+kat(?:\.|egorii)\s*[A-Z][A-Z0-9+]{0,4}(?:\s{0,3},\s{0,3}[A-Z][A-Z0-9+]{0,4}){0,16})?"
+                r"(?:\s+(?:nr|numer|no|number))?\.?)"
+                r"(?:\s*\([^()\n]{1,30}\))?\s*(?:[:#(\u2013\u2014-]\s*)?"
+                r"(?P<value>(?=[A-Za-z0-9/-]*\d)[A-Za-z0-9][A-Za-z0-9/-]{3,18}[A-Za-z0-9])(?![\w/-])"
+            ),
         ),
         None,
     ),
     (
         "IBAN",
-        re.compile(
-            # Groups apart by a space, or by a hyphen as some banks and Word's dashes write them,
-            # or wrapped onto the next line, as a narrow column in a PDF or an e-mail does.
-            # A file's name glues an account to a word with "_". Polish ones hold digits alone, so
-            # one ends where they do, whatever is glued on: "PL57...678zł".
-            r"(?<![^\W_])(?i:PL)\d{2}(?:(?:[ -]|\r?\n)?\d{4}){6}(?!\d)"
-            r"|(?<![^\W_])(?i:[A-Z]{2}\d{2}(?:(?:[ -]|\r?\n)?[A-Z0-9]{4}){2,7}"
-            r"(?:(?:[ -]|\r?\n)?[A-Z0-9]{1,4})?)(?![^\W_])"
-            r"|(?<![^\W_])\d{2}(?:[ -]?\d{4}){6}(?!\d)"
+        _where(
+            r"\d\d(?:(?<=[^\W\d_]{2}\d\d)(?:[ -]|\r?\n)?[^\W_]{4}|(?:[ -]?\d{4}){6})",
+            re.compile(
+                # Groups apart by a space, or by a hyphen as some banks and Word's dashes write
+                # them, or wrapped onto the next line, as a narrow column in a PDF or an e-mail
+                # does. A file's name glues an account to a word with "_". Polish ones hold digits
+                # alone, so one ends where they do, whatever is glued on: "PL57...678zł".
+                r"(?<![^\W_])(?i:PL)\d{2}(?:(?:[ -]|\r?\n)?\d{4}){6}(?!\d)"
+                r"|(?<![^\W_])(?i:[A-Z]{2}\d{2}(?:(?:[ -]|\r?\n)?[A-Z0-9]{4}){2,7}"
+                r"(?:(?:[ -]|\r?\n)?[A-Z0-9]{1,4})?)(?![^\W_])"
+                r"|(?<![^\W_])\d{2}(?:[ -]?\d{4}){6}(?!\d)"
+            ),
         ),
         None,
     ),  # see _LOCATORS
     ("IBAN", _where(r"\d(?: \d){25}", re.compile(_boxed(26))), None),
-    # Every run of digit groups; the locator picks out what is shaped like a card inside it.
-    ("CREDIT_CARD", re.compile(r"(?<!\d)\d+(?:[ -]\d+)*"), None),
+    # Every run of digit groups with the twelve digits the shortest card has after its label; the
+    # locator picks out what is shaped like a card inside it. A table has a short number in every
+    # cell, and the locator took a tenth of its time to turn each down.
+    (
+        "CREDIT_CARD",
+        _where(
+            r"\d(?:[ -]?\d){11}",
+            re.compile(r"(?<!\d)(?=\d(?:[ -]?\d){11})\d+(?:[ -]\d+)*"),
+        ),
+        None,
+    ),
     # The lookbehind starts a match only where a run of address characters starts. Without it a
     # long run with no "@" — a hex dump, a base64 blob — was rescanned from every position.
     # Letters of any alphabet are allowed in the local part and in every domain label (#7).
     (
         "EMAIL",
-        re.compile(rf"(?<![{_EMAIL_LOCAL}])[{_EMAIL_LOCAL}]+@[\w.\-]+\.{_EMAIL_TLD}"),
+        _where(
+            ("@",),
+            re.compile(rf"(?<![{_EMAIL_LOCAL}])[{_EMAIL_LOCAL}]+@[\w.\-]+\.{_EMAIL_TLD}"),
+        ),
         None,
     ),
     # An address written to slip past harvesters: "jan.kowalski [at] example.com", "(małpa)",
@@ -1350,8 +1370,18 @@ PATTERNS: list[Rule] = [
         None,
     ),
     ("ADDRESS", ADDRESS_BEFORE_TOWN_PATTERN, None),
-    ("ADDRESS", ADDRESS_STREET_FIELD_PATTERN, None),
-    ("ADDRESS", ADDRESS_NUMBER_FIELD_PATTERN, None),
+    ("ADDRESS", _where(("ulica", "street"), ADDRESS_STREET_FIELD_PATTERN), None),
+    (
+        "ADDRESS",
+        _where(
+            (
+                *("domu", "budynku", "lokalu", "mieszkania"),
+                *("house", "building", "flat", "apartment"),
+            ),
+            ADDRESS_NUMBER_FIELD_PATTERN,
+        ),
+        None,
+    ),
     ("LOCATION", TOWN_AFTER_POSTCODE_PATTERN, None),
     (
         "LOCATION",
@@ -1372,9 +1402,12 @@ PATTERNS: list[Rule] = [
     # id, a session key or a hash far more often, and a European VIN carries no check digit.
     (
         "VIN",
-        re.compile(
-            r"(?i:\bVIN\b(?:\s+(?:auta|samochodu|pojazdu|nr|no|numer|number))*)\.?\s*(?:[:#-]\s*)?"
-            r"(?P<value>(?i:[A-HJ-NPR-Z0-9]{17}))\b"
+        _where(
+            ("vin",),
+            re.compile(
+                r"(?i:\bVIN\b(?:\s+(?:auta|samochodu|pojazdu|nr|no|numer|number))*)\.?\s*(?:[:#-]\s*)?"
+                r"(?P<value>(?i:[A-HJ-NPR-Z0-9]{17}))\b"
+            ),
         ),
         is_valid_vin,
     ),
@@ -1391,7 +1424,10 @@ PATTERNS: list[Rule] = [
     # shape is enough: a number copied with a wrong check digit still points at the property.
     (
         "LAND_REGISTER",
-        re.compile(rf"(?<![\w/])(?:{_LAND_REGISTER_VALUE})(?![\w/])"),
+        _where(
+            r"\d{8}\s?/\s?\d",
+            re.compile(rf"(?<![\w/])(?:{_LAND_REGISTER_VALUE})(?![\w/])"),
+        ),
         is_valid_land_register,
     ),
     (
@@ -1406,9 +1442,12 @@ PATTERNS: list[Rule] = [
     # wieczysta" and a number word make it one: "KW nr 1234" is also a cash voucher.
     (
         "LAND_REGISTER",
-        re.compile(
-            r"(?i:\bksi[ęe]g\w*\s+wieczyst\w*(?:\s+KW)?\s+(?:nr|numer\w*|o\s+numerze)\.?)"
-            r"\s*(?::\s*)?(?P<value>\d{3,8})(?![\w/]|[.,]\d)"
+        _where(
+            ("wieczyst",),
+            re.compile(
+                r"(?i:\bksi[ęe]g\w*\s+wieczyst\w*(?:\s+KW)?\s+(?:nr|numer\w*|o\s+numerze)\.?)"
+                r"\s*(?::\s*)?(?P<value>\d{3,8})(?![\w/]|[.,]\d)"
+            ),
         ),
         None,
     ),
@@ -1426,14 +1465,29 @@ PATTERNS: list[Rule] = [
     # A point to a hundred metres or closer is a house. See _locate_coordinates.
     ("COORDINATES", _where(r"\.\d{3}", COORDINATE_PAIR_PATTERN), None),
     ("COORDINATES", _where(r"[°º˚]", ARC_COORDINATE_PAIR_PATTERN), None),
-    ("COORDINATES", LABELLED_COORDINATES_PATTERN, None),
+    (
+        "COORDINATES",
+        _where(
+            ("gps", "rzędn", "rzedn", "koordynat", "lokalizacj", "coord", _LATITUDE_AND_LONGITUDE),
+            LABELLED_COORDINATES_PATTERN,
+        ),
+        None,
+    ),
     ("COORDINATES", _where(r"\d[.,]\d{3}", KEYED_COORDINATES_PATTERN), None),
     ("COORDINATES", MAP_LINK_COORDINATES_PATTERN, None),
     # A KSeF number carries a checksum, so it is found anywhere, a file's name included,
     # "UPO_5260000005-…-F9.xml"; after its name the shape is enough. The seller's NIP it starts
     # with is masked with the rest of it, as one value.
-    ("KSEF", re.compile(rf"(?<!\d){_KSEF_VALUE}(?![^\W_])"), is_valid_ksef),
-    ("KSEF", re.compile(rf"{_KSEF_LABEL}(?P<value>{_KSEF_VALUE})(?![^\W_])"), None),
+    (
+        "KSEF",
+        _where(r"\d{10}-20", re.compile(rf"(?<!\d){_KSEF_VALUE}(?![^\W_])")),
+        is_valid_ksef,
+    ),
+    (
+        "KSEF",
+        _where(("ksef",), re.compile(rf"{_KSEF_LABEL}(?P<value>{_KSEF_VALUE})(?![^\W_])")),
+        None,
+    ),
     # A case reference's full shape is found anywhere; after "znak sprawy" a part of it too.
     (
         "CASE_REFERENCE",

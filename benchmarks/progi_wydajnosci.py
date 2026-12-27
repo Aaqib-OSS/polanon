@@ -1,4 +1,4 @@
-"""Progi czasu i pamięci (A125): kod 1, gdy maskowanie zwolniło albo urosło wobec R55.
+"""Progi czasu i pamięci (A125): kod 1, gdy maskowanie zwolniło albo urosło wobec R64.
 
     python benchmarks/progi_wydajnosci.py [--ner]
 
@@ -10,7 +10,9 @@ Dwie pozycje bez spaCy pilnują A159: „tabela CSV” to maskowanie 3000 wiersz
 samo szukanie nazw kolumn, bo jego podwojenie ginęłoby w zapasie całego maskowania.
 Dwie kolejne pilnują A364: „krótkie teksty” to 100 zdań bez danych przy mapowaniu z 400 osób, a
 „rozmowa” to 100 wiadomości, z których każda dodaje osobę.
-Próg to wynik z R55, ze spaCy i dla tabel z R47 i R53, z zapasem: 20% dla czasu, 15% dla pamięci.
+Ostatnie dwie pilnują A430: „1600 osób” to te same 100 zdań przy mapowaniu z 1600 osób, a „kontrola
+wysyłki” to `leaked_tokens` na nich. Płacą za tekst, a nie za każdą osobę mapowania.
+Próg to wynik z R64 z zapasem: 20% dla czasu, 15% dla pamięci.
 Bez sieci, dane zmyślone.
 """
 
@@ -27,23 +29,25 @@ from collections.abc import Callable
 from niezmienniki_audytu import losowe_osoby
 from wydajnosc_audytu import ZDANIA, anonimizator, korpusy
 
-from polanon import Anonymizer, _matching
+from polanon import Anonymizer, _matching, leaked_tokens
 from polanon.guards._fields import fields
 
 #: Zmierzony wynik: czas w krotnościach pracy wzorcowej i szczyt pamięci w MB.
 WZORZEC: dict[bool, dict[str, tuple[float, float]]] = {
     False: {
-        "czat": (0.34, 0.1),
-        "email": (1.21, 0.1),
-        "umowa": (11.5, 1.1),
-        "500 PESEL": (3.54, 1.4),
-        "500 nazwisk": (8.42, 3.0),
-        "2000 nazwisk": (36.5, 11.7),
-        "proza bez danych": (7.61, 0.8),
-        "tabela CSV": (23.5, 3.9),
+        "czat": (0.33, 0.1),
+        "email": (1.11, 0.1),
+        "umowa": (10.6, 1.1),
+        "500 PESEL": (3.03, 1.4),
+        "500 nazwisk": (8.02, 3.0),
+        "2000 nazwisk": (34.7, 11.7),
+        "proza bez danych": (5.34, 0.8),
+        "tabela CSV": (19.1, 3.6),
         "czytanie tabel": (1.08, 2.8),
-        "krótkie teksty": (10.7, 2.7),
-        "rozmowa": (13.6, 0.7),
+        "krótkie teksty": (6.20, 2.6),
+        "rozmowa": (10.7, 0.7),
+        "1600 osób": (17.2, 10.5),
+        "kontrola wysyłki": (15.5, 4.9),
     },
     True: {
         "czat": (1.36, 3.3),
@@ -84,7 +88,7 @@ def tabela() -> str:
 
 
 def rozmowy(a: Anonymizer) -> dict[str, Callable[[str], object]]:
-    """Dwa zadania, w których płaci się za mapowanie, a nie za tekst."""
+    """Zadania, w których można zapłacić za mapowanie, a nie za tekst."""
     los = random.Random(364)  # noqa: S311
     znane = {f"<OSOBA_{i}>": o for i, o in enumerate(losowe_osoby(400, los), 1)}
     zdania = [f"{los.choice(ZDANIA)} ({i})" for i in range(100)]
@@ -92,9 +96,12 @@ def rozmowy(a: Anonymizer) -> dict[str, Callable[[str], object]]:
         {"role": "user", "content": f"{los.choice(ZDANIA)} Dzwonił {osoba}."}
         for osoba in losowe_osoby(100, los)
     ]
+    wielu = {f"<OSOBA_{i}>": o for i, o in enumerate(losowe_osoby(1600, los), 1)}
     return {
         "krótkie teksty": lambda _: [a.anonymize_sync(zdanie, znane) for zdanie in zdania],
         "rozmowa": lambda _: a.turn().mask_messages(wiadomosci),
+        "1600 osób": lambda _: [a.anonymize_sync(zdanie, wielu) for zdanie in zdania],
+        "kontrola wysyłki": lambda _: leaked_tokens(zdania, wielu),
     }
 
 
@@ -112,7 +119,7 @@ def main() -> int:
     if not ner:
         teksty["tabela CSV"] = teksty["czytanie tabel"] = tabela()
         zadania |= {"czytanie tabel": fields, **rozmowy(a)}
-        teksty |= dict.fromkeys(("krótkie teksty", "rozmowa"), "")
+        teksty |= {nazwa: "" for nazwa in zadania if nazwa not in teksty}
     for nazwa, tekst in teksty.items():
         if nazwa == "cv+zalacznik":  # umowa cztery razy; nic nowego nie mówi
             continue

@@ -374,11 +374,15 @@ Both old names work as before and raise a `DeprecationWarning`.
   for every value: 50 KB against 200 people took seconds.
 - **Tables are read faster,** and the rules for foreign companies run only where a text holds a legal
   form.
-- **A short message in a long conversation is masked some ten times faster with 400 people known:**
-  the values of a mapping are prepared once, not for each text. A list of names takes a fifth less
-  time, and a long text up to a quarter less memory with the rules alone. `leaked_tokens` takes 1.3 ms
-  for each text where 0.5.2 took 1.9, but some 70 ms for the first one with a new mapping of 400
-  people, where it took 4: it looks for the forms of their names too.
+- **A short message in a long conversation is masked over twenty times faster with 400 people
+  known:** 0.8 ms where 0.5.2 took 22, with the rules alone. The values of a mapping are prepared
+  once, not for each text, and a text is searched only for those whose first characters stand in it.
+  A long text takes up to a quarter less memory. `leaked_tokens` takes 0.4 ms for each text where
+  0.5.2 took 1.9, but some 70 ms for the first one with a new mapping of 400 people, where it took
+  4: it looks for the forms of their names too.
+- **The rules alone read a contract in a third less time than in 0.5.2, and prose without data in
+  half:** a rule runs only on a text that holds what every match of it does, such as a piece of its
+  label.
 - **A number cut in two is put together when the passages come out of order,** in `index_chunks` and
   `mask_chunks`: a PESEL, a NIP, a REGON, a KRS, a card and an account, not a phone number or a name.
 - **A label in bold or a value in backticks no longer hides what it names:** `**Hasło:** Zima2026!`,

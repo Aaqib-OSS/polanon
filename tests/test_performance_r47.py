@@ -123,7 +123,11 @@ def _proved(pattern, words):
     return all(_Proof(words).holds(text, whole=True) for text in left)
 
 
-LOOKS = {**recognizers_pl._LOOKED_FOR_FIRST, **secrets._LOOKED_FOR_FIRST}
+LOOKS = {
+    **recognizers_pl._LOOKED_FOR_FIRST,
+    **secrets._LOOKED_FOR_FIRST,
+    **international._NEEDED,
+}
 WORDS = [
     *((pattern, needed) for pattern, needed in LOOKS.items() if isinstance(needed, tuple)),
     *(
@@ -137,9 +141,11 @@ SHAPES = [
         (pattern, needed)
         for pattern, needed in LOOKS.items()
         # The fields of an extract are read in an extract alone: a condition, not a first look.
-        if isinstance(needed, re.Pattern) and needed is not recognizers_pl._FIELD_OF_AN_EXTRACT
+        if isinstance(needed, re.Pattern)
+        and needed is not recognizers_pl._FIELD_OF_AN_EXTRACT
+        # Opens with its look itself, which no example is made for: see test_performance_r64.py.
+        and f"(?={needed.pattern})" not in pattern.pattern
     ),
-    *international._NEEDED.items(),
     (company_pl._SUFFIX_RE, company_pl._SUFFIX_FORM),
 ]
 
@@ -187,10 +193,11 @@ def test_a124_most_rules_are_not_tried_on_a_text_without_data():
         *(rule[1] for rule in recognizers_pl.PATTERNS if rule[0] != "DATE"),
         *secrets._WHOLE_MATCH,
         *(rule[0] for rule in secrets._VALUE_RULES),
+        *(rule[1] for rule in international.RULES),
     ]
     tried = [p for p in rules if _first_look.may_hold(LOOKS.get(p), text, lowercase)]
-    assert len(rules) == 92
-    assert len(tried) <= 35  # 88 before
+    assert len(rules) == 126
+    assert len(tried) <= 36  # 123 before R47, 64 before R64
 
 
 # ---------- A220: one reading of the tables ----------

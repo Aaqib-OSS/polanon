@@ -235,7 +235,7 @@ def fold(text: str) -> str:
     folded = text.lower()
     if len(folded) != len(text):
         folded = "".join(char.lower()[0] for char in text)
-    return folded.translate(_FOLD_FIX)
+    return folded if folded.isascii() else folded.translate(_FOLD_FIX)
 
 
 def skeleton(text: str) -> str:
@@ -243,7 +243,8 @@ def skeleton(text: str) -> str:
 
     Character for character, so positions in the result are positions in `text`.
     """
-    return fold(text).translate(_LOOKALIKES)
+    folded = fold(text)
+    return folded if folded.isascii() else folded.translate(_LOOKALIKES)
 
 
 def squeeze(text: str) -> str:
@@ -575,12 +576,16 @@ def needles(values: Iterable[tuple[str, str]]) -> list[Needle]:
 
 @lru_cache(maxsize=_PREPARED)
 def _prepared_needles(values: tuple[tuple[str, str], ...]) -> tuple[Needle, ...]:
+    prepared = (_needle(value, payload) for value, payload in values)
+    return tuple(longest_first(needle for needle in prepared if needle is not None))
+
+
+def longest_first(prepared: Iterable[Needle]) -> list[Needle]:
+    """Return values in the order they are placed in, the first of each spelling: see `needles`."""
     found: dict[tuple[str, bool], Needle] = {}
-    for value, payload in values:
-        needle = _needle(value, payload)
-        if needle is not None:
-            found.setdefault((needle.written, needle.folds), needle)
-    return tuple(sorted(found.values(), key=lambda needle: (-len(needle.read), needle.folds)))
+    for needle in prepared:
+        found.setdefault((needle.written, needle.folds), needle)
+    return sorted(found.values(), key=lambda needle: (-len(needle.read), needle.folds))
 
 
 @lru_cache(maxsize=_KEYED_VALUES)
@@ -599,6 +604,72 @@ def _needle(value: str, payload: str) -> Needle | None:
     if entity_type in _GROUPED_TYPES:
         ungrouped = _GROUP_SEPARATOR.sub("", folded)
     return Needle(value.strip(), read, payload, folds(entity_type), folded, ungrouped)
+
+
+@dataclass(init=False)
+class NeedleIndex:
+    """The values of a conversation by their first characters, to tell which a text may hold.
+
+    A message is short and the people of a long conversation are many: looking for each of 1600 in
+    every message took most of its masking. Here the characters of the message are looked up
+    instead. A value it may hold is searched for as before, so one given in vain changes nothing.
+    One left out would be a leak: a key is what every way :func:`_find` finds a value begins with.
+
+    Never changed once made, so the texts of a call share it, in several threads too.
+    """
+
+    needles: tuple[Needle, ...]
+    #: The first characters of a value, as :func:`skeleton` reads them -> its places above.
+    _starts: dict[str, tuple[int, ...]]
+    #: The same for the identifiers with their groups taken out.
+    _ungrouped: dict[str, tuple[int, ...]]
+    #: How long the keys are: shorter than the rest for a value of fewer characters.
+    _sizes: set[int]
+
+    def __init__(
+        self, needles: Iterable[Needle] = (), grown_from: NeedleIndex | None = None
+    ) -> None:
+        """Hold `needles`, which are of different spellings, after those of `grown_from`."""
+        before = () if grown_from is None else grown_from.needles
+        self.needles = (*before, *needles)
+        self._starts, self._ungrouped, self._sizes = {}, {}, set()
+        if grown_from is not None:
+            self._starts |= grown_from._starts
+            self._ungrouped |= grown_from._ungrouped
+            self._sizes |= grown_from._sizes
+        starts: dict[str, list[int]] = {}
+        ungrouped: dict[str, list[int]] = {}
+        for place in range(len(before), len(self.needles)):
+            needle = self.needles[place]
+            for key in {skeleton(needle.written[:_KEY_CHARS]), needle.folded[:_KEY_CHARS]}:
+                starts.setdefault(key, []).append(place)
+            if needle.ungrouped:
+                ungrouped.setdefault(needle.ungrouped[:_KEY_CHARS], []).append(place)
+        for held, new in ((self._starts, starts), (self._ungrouped, ungrouped)):
+            for key, places in new.items():
+                held[key] = (*held.get(key, ()), *places)
+            self._sizes.update(map(len, new))
+
+    def may_stand_in(self, text: str, haystack: Haystack) -> list[Needle]:
+        """Return the values `text` may hold, in the order they were given."""
+        if len(self.needles) <= _FEW_VALUES and len(text) > _SHORT_TEXT:
+            return list(self.needles)  # searching for a few is cheaper than reading a long text
+        # Folded character for character, a value and the text it stands in fold alike.
+        places = self._standing_in(haystack.folded, self._starts)
+        if not haystack.as_written:
+            places |= self._standing_in(skeleton(text), self._starts)
+        if self._ungrouped:
+            places |= self._standing_in(haystack.ungrouped.text, self._ungrouped)
+        return [self.needles[place] for place in sorted(places)]
+
+    def _standing_in(self, text: str, keys: Mapping[str, tuple[int, ...]]) -> set[int]:
+        """Return the places of those of `keys` that stand in `text`."""
+        places: set[int] = set()
+        for size in self._sizes:
+            starts = range(len(text) - size + 1)
+            for key in {key for i in starts if (key := text[i : i + size]) in keys}:
+                places.update(keys[key])
+        return places
 
 
 def occurrences(haystack: str, wanted: list[str]) -> list[list[int]]:
@@ -882,7 +953,21 @@ def place_known_values(
     such as a guard's detection the caller can still merge with it. Without it, a range of
     `occupied` is a token that must stay whole, and an occurrence crossing it is left out.
     """
-    found = needles(values)
+    return place_needles(
+        text, haystack, needles(values), occupied, absorb=absorb, cross_occupied=cross_occupied
+    )
+
+
+def place_needles(
+    text: str,
+    haystack: Haystack,
+    found: list[Needle],
+    occupied: Iterable[tuple[int, int]],
+    *,
+    absorb: bool = False,
+    cross_occupied: bool = False,
+) -> Placement:
+    """Do what :func:`place_known_values` does, for values in the order of :func:`longest_first`."""
     where = _find(text, haystack, found)
     placer = _Placer(Ranges(occupied), text, absorb=absorb, cross_occupied=cross_occupied)
     for index, needle in enumerate(found):

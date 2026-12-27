@@ -21,7 +21,7 @@ from polanon import (
     leaked_tokens,
     ner_available,
 )
-from polanon.guards import _fields, _tables, international, ner
+from polanon.guards import _fields, _first_look, _tables, international, ner
 from polanon.guards.ner import NerGuard
 from polanon.guards.secrets import key_words
 from polanon.pipeline import tokens_of_whole_values_in
@@ -118,7 +118,9 @@ def test_a124_the_company_rules_run_only_beside_a_legal_form(monkeypatch):
         text = f"Invoice from\t{name}, paid."
         assert [text[s.start : s.end] for s in guard.detect(text, {"ORG"})], name
     text = "Strony Umowy podpisały Załącznik."
-    assert all(needed.search(text) is None for needed in international._NEEDED.values())
+    lowercase = _first_look.lowered(text)
+    needed = international._NEEDED.values()
+    assert not any(_first_look.may_hold(look, text, lowercase) for look in needed)
 
 
 # ---------- A122: memory of a long text ----------
