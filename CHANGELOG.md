@@ -42,7 +42,8 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
   - the copy of a DOCX has no embedded files, ActiveX controls, signatures, thumbnail or mail merge;
   - the copy of an .xlsm has no macros, form controls or ribbon, which a warning in the log says;
   - sheets, tables, columns and named cells are renamed when their names are masked, and the formulas
-    that use them follow; a number of eight digits or more in a formula's code is masked as a string;
+    that use them follow; a name a token made too long for Excel is cut, between tokens; a number of
+    eight digits or more in a formula's code is masked as a string;
   - a link to another workbook loses its path.
 
 - **The gateway limits what a client may take.** A request that does not come within 60 s gets a 408

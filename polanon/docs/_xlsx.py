@@ -476,13 +476,21 @@ def _rename(book: Book) -> None:
 
 def _unlike(name: str, taken: set[str], longest: int) -> str:
     """Return a name unlike the ones taken, in any letter case, and add it to them."""
-    if len(name) > longest:
-        name = "Arkusz"
-    unique, number = name, 2
+    unique, number = _shortened(name, longest), 2
     while unique.lower() in taken:
-        unique, number = f"{name}{number}", number + 1
+        unique, number = f"{_shortened(name, longest - len(str(number)))}{number}", number + 1
     taken.add(unique.lower())
     return unique
+
+
+def _shortened(name: str, longest: int) -> str:
+    """Cut a name tokens made longer than Excel reads, never inside a token: half of one is lost."""
+    if len(name) <= longest:
+        return name
+    cut = name[:longest]
+    if cut.rfind("<") > cut.rfind(">"):
+        cut = cut[: cut.rfind("<")]
+    return cut.rstrip(" '") or "Arkusz"
 
 
 #: The longest texts Excel reads in a rule for the values of a cell.
