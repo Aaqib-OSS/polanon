@@ -10,7 +10,7 @@ value has the shape of it is for the rules of the type to tell, so ``"city": nul
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from functools import lru_cache
 
 from polanon.guards import _markup, _tables
@@ -32,6 +32,23 @@ _OF_A_CUSTOMER = (
 )
 _OF_A_CONTRACT = r"(?:contract|umowy|umowa)ids?$|^id(?:contract|umowy)$"
 _IN_AN_ID = re.compile(f"{_OF_A_CUSTOMER}|{_OF_A_CONTRACT}")
+#: Who has such a number, as the last word of the key of an object or a list of them: in
+#: ``"billing_customer": {"id": 88120034}`` it stands under "id" alone. "client", "user", "member"
+#: and "account" are left out for the reason above, and so is "zamowienie_klienta", an order.
+_CUSTOMERS = frozenset(
+    _words("""
+    customer customers patient patients subscriber subscribers student students employee employees
+    klient klientka klienci pacjent pacjentka pacjenci abonent abonentka abonenci pracownik
+    pracownica pracownicy
+    """)
+)
+#: A piece of each of them, and the bracket an object opens with.
+_A_CUSTOMER = re.compile(
+    "customer|patient|subscriber|student|employee|klien|pacjen|abonen|pracowni"
+)
+_OBJECT = re.compile(r"[\[{]")
+#: The name of the field such an "id" is read as.
+_ID_OF_A_CUSTOMER = "customer_id"
 #: Polish names of such a number, after which one of four digits counts as well.
 _SAYS_NUMBER_IN_POLISH = re.compile(r"(?:nr|numer)[a-z]")
 
@@ -149,6 +166,17 @@ def kind_of(name: str) -> str | None:
     return None
 
 
+def names_a_customer(key: str) -> bool:
+    """Whether an object under this key is a customer, a patient, an employee, or a list of them."""
+    words = key_words(key) if len(key) <= _LONGEST_NAME else []
+    return bool(words) and words[-1] in _CUSTOMERS
+
+
+def field_in(key: str, *, of_a_customer: bool) -> str:
+    """The name to read a field of an object by: the "id" of a customer is a "customer_id"."""
+    return _ID_OF_A_CUSTOMER if of_a_customer and key_words(key) == ["id"] else key
+
+
 def may_count_rows(name: str) -> bool:
     """Whether a field of a customer or a contract may hold a row's number, "customer_id": 42.
 
@@ -180,21 +208,26 @@ _ANY_NAME = re.compile(
     r"|liczni|customer|client|member|patient|subscriber|student|employee|insured|claim|contract"
     r"|policy|agreement|lease|loan|kunden|mitglied|versicherten|personal|vertrag|policen|nino"
     r"|insurance|\bni[ _]?number|kennzeichen|immatric|kenteken|regist|wieczyst|kw|jazdy|driv"
-    r"|legitymac|pwz|wykonywania|szkody|roszczenia"
+    r"|legitymac|pwz|wykonywania|szkody|roszczenia|klienci|abonenci|pacjenci|pracownic"
 )
 
 
 @read_once
 def fields(text: str) -> Iterator[tuple[str, _tables.Named]]:
     """Yield the entity type and the place of every value of a text that stands under its name."""
-    if _ANY_NAME.search(distinct_words(text)) is None:
+    words = distinct_words(text)
+    if _ANY_NAME.search(words) is None:
         return
+    numbered: Iterable[tuple[int, int]] = ()
+    if _A_CUSTOMER.search(words) is not None and _OBJECT.search(text) is not None:
+        numbered = _tables.ids_in_objects(text, names_a_customer)
     # A table repeats its headings in every row, and a town or a department in many. What was asked
     # is remembered for this text alone, so no cell of it stays in memory.
     is_a_field = lru_cache(maxsize=None)(names_a_field)
     held_under = lru_cache(maxsize=None)(kind_of)
     for named in (
         *_tables.keyed(text),
+        *(_tables.Named(_ID_OF_A_CUSTOMER, *place) for place in numbered),
         *_tables.in_sql(text),
         *_tables.in_cells(text, is_a_field),
         *(one for one, _ in _markup.named(text, is_a_field, side_by_side=True)),

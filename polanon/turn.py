@@ -20,7 +20,13 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from polanon._json import json_container, json_written, restored_in
 from polanon._matching import CASED_TOKEN_RE, held_type
-from polanon.guards._fields import kind_of, may_count_rows, names_a_street
+from polanon.guards._fields import (
+    field_in,
+    kind_of,
+    may_count_rows,
+    names_a_customer,
+    names_a_street,
+)
 from polanon.guards.denylist import DenylistGuard
 from polanon.guards.recognizers_pl import is_valid_pesel, pesel_with_its_zeros
 from polanon.guards.secrets import credential_kind, key_words, says_about_a_value
@@ -791,6 +797,13 @@ def _label_of(key: Any) -> _Label | None:
     return None
 
 
+def _label_in(key: Any, holder: Any) -> _Label | None:
+    """The label of a key of the object under the key `holder`: a customer's "id" numbers them."""
+    if isinstance(key, str) and isinstance(holder, str):
+        key = field_in(key, of_a_customer=names_a_customer(holder))
+    return _label_of(key)
+
+
 def _only_holds(key: Any) -> bool:
     """Whether a key says nothing but that the value named above it is here."""
     return isinstance(key, str) and "".join(key_words(key)) in _VALUE_KEYS
@@ -804,13 +817,14 @@ class _Walk:
     default: Callable[[Any], Any] | None
     known: _KnownNumbers
 
-    def value(self, item: Any, label: _Label | None = None) -> Any:
+    def value(self, item: Any, label: _Label | None = None, holder: Any = None) -> Any:
         """Mask one value, read after the label its key gave it, and so each item of a list.
 
         A contact book an agent read held a birthday under the key "birthday", and the guards,
         shown the value alone, let the date go out: a date is no birth date without its label,
         and a password is a word like any other. An object goes through `default` first: a
-        database returns a birth date as a ``date``, which is a text only after that.
+        database returns a birth date as a ``date``, which is a text only after that. `holder` is
+        the key an object or a list of objects stands under.
         """
         if isinstance(item, str):
             return self._after(item, label) if label and label.texts else self.text(item)
@@ -820,13 +834,15 @@ class _Walk:
             return self._number(item, label)
         if isinstance(item, Mapping):
             return {
-                key: self.value(one, _label_of(key) or (label if _only_holds(key) else None))
+                key: self.value(
+                    one, _label_in(key, holder) or (label if _only_holds(key) else None), key
+                )
                 for key, one in item.items()
             }
         if isinstance(item, list):
-            return [self.value(one, label) for one in item]
+            return [self.value(one, label, holder) for one in item]
         if isinstance(item, tuple):
-            return tuple(self.value(one, label) for one in item)
+            return tuple(self.value(one, label, holder) for one in item)
         if self.default is None:
             raise TypeError(
                 f"cannot mask a {type(item).__name__}: convert it first, or pass default=str"
@@ -834,7 +850,7 @@ class _Walk:
         converted = self.default(item)
         if converted is item:
             raise TypeError(f"default returned the {type(item).__name__} it was given")
-        return self.value(converted, label)
+        return self.value(converted, label, holder)
 
     def _number(self, number: float, label: _Label | None) -> Any:
         """The token of a number that identifies somebody, or the number as it is.

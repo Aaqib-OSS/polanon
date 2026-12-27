@@ -55,6 +55,23 @@ _ASSIGNED = re.compile(
     r"|(?:={2,3}|!==?|<>)[ \t]{0,20}(?P<compared>\d{4,34})(?![\w-]|[.,/]\d)"
     r"|:[ \t]{0,20}(?:\"(?P<cdq>[^\"\n]{1,200})\"|'(?P<csq>[^'\n]{1,200})'))"
 )
+#: A key whose value is an object or a list, ``"customer": {``, ``customer: {``, ``'klient' => [``.
+_IS = r"\s{0,20}(?::|=>?)\s{0,20}"
+_OPENED = re.compile(
+    r"(?<![\w.-])(?P<quote>\\?[\"'`]|)(?P<key>[^\W\d][\w.-]{0,59}+)(?P=quote)" + _IS + r"(?=[\[{])"
+)
+#: What follows the quote that ends a text of an object. The guards read a text with its escapes
+#: undone, so any other quote is a part of it, ``"monitor 15" LCD"``; a guard called by itself
+#: gets them as they are, ``\"id\"``.
+_NO_END = r"(?!\s{0,20}(?:[,:=}\]\n]|\Z))"
+#: What an object is made of: such a key, its own ``"id"`` with a value, a text, whose brackets are
+#: none, and a bracket. A text without an end goes on to the end of its line.
+_OF_AN_OBJECT = re.compile(
+    _OPENED.pattern + r"|(?<![\w.-])(?P<mark>\\?[\"'`]|)(?i:_?id)(?P=mark)" + _IS + r"(?:\\?\""
+    r"(?P<dq>[^\"\\\n]{1,200})\\?\"|'(?P<sq>[^'\n]{1,200})'|(?P<number>\d{4,34})(?![\w.-]))"
+    rf"|\"(?:[^\"\n]|\"{_NO_END})*+\"?|(?<!\w)'(?:[^'\n]|'{_NO_END})*+'?"
+    r"|(?P<bracket>[\[\]{}])"
+)
 #: Spaces between the parts of a query, with the comments among them.
 _GAP = r"(?:\s|--[^\n]{0,200}\n|/\*[^*]{0,200}\*/){0,200}+"
 #: The columns of an INSERT, up to its first row: ``INSERT INTO k (imie, nazwisko) VALUES``. MySQL
@@ -172,6 +189,41 @@ def keyed(text: str) -> Iterator[Named]:
         for match in _ASSIGNED.finditer(text):
             groups = ("dq", "sq", "number", "bare", "compared", "cdq", "csq")
             yield _named(match, match["key"], groups)
+
+
+def ids_in_objects(text: str, is_an_owner: Callable[[str], bool]) -> Iterator[tuple[int, int]]:
+    """Yield the value of the ``id`` of each object, or list of objects, under the key of an owner.
+
+    ``{"customer": {"id": 88120034}}`` numbers the customer. The ``id`` of an object inside that
+    one, of its address or its orders, numbers something else.
+
+    Args:
+        text: the text to read.
+        is_an_owner: whether a key names somebody whose number an ``id`` is.
+    """
+    read_to = 0
+    for opened in _OPENED.finditer(text):
+        if opened.start() < read_to or not is_an_owner(opened["key"]):
+            continue
+        # Each open bracket, and whether what it holds is the owner's. A list hands it on.
+        brackets: list[tuple[str, bool]] = []
+        owned = True
+        for part in _OF_AN_OBJECT.finditer(text, opened.end()):
+            read_to = part.end()
+            if part["key"]:
+                owned = is_an_owner(part["key"])
+            elif part["bracket"] is None:
+                group = next((name for name in ("dq", "sq", "number") if part[name]), None)
+                if group is not None and brackets[-1][1]:
+                    yield part.span(group)
+            elif part["bracket"] in "[{":
+                brackets.append((part["bracket"], owned))
+                owned = part["bracket"] == "[" and owned
+            else:
+                brackets.pop()
+                if not brackets:
+                    break
+                owned = brackets[-1] == ("[", True)
 
 
 @read_once
