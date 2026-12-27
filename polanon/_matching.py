@@ -907,31 +907,13 @@ class Placement:
     crossing: list[tuple[int, int, str]]
 
 
-def known_value_matches(
-    text: str,
-    haystack: Haystack,
-    values: Iterable[tuple[str, str]],
-    occupied: Iterable[tuple[int, int]],
-    *,
-    absorb: bool = False,
-) -> list[tuple[int, int, str]]:
-    """Find every occurrence of a known value, as ``(start, end, payload)`` in `text`.
-
-    The matches of :func:`place_known_values`, for a caller that cannot resolve an overlap.
-    """
-    return place_known_values(text, haystack, values, occupied, absorb=absorb).matches
-
-
 def place_known_values(
     text: str,
     haystack: Haystack,
     values: Iterable[tuple[str, str]],
     occupied: Iterable[tuple[int, int]],
-    *,
-    absorb: bool = False,
-    cross_occupied: bool = False,
 ) -> Placement:
-    """Find every occurrence of a known value, and the ones that cross another range.
+    """Find every occurrence of a known value, and the ones that cross one placed before them.
 
     The entity filter is deliberately not applied here. A value the conversation already treats as
     sensitive keeps being masked after the enabled types are narrowed; otherwise a later turn that
@@ -944,18 +926,11 @@ def place_known_values(
 
     Longer values are placed first, each as written, then through the guards' reading, then with
     its groups taken out, so "Anna Wiśniewska" across a line break is not split by a shorter "Anna"
-    written exactly. Ranges in `occupied` are never cut into. With `absorb`, an occurrence of the
-    value itself may cover ranges of `occupied` whole, as "Jan" + line break + "Kowalski" covers a
-    guard's "Jan": the caller drops what it covers and masks the occurrence instead.
-
-    An occurrence that only partly overlaps an occurrence placed before it is returned in
-    `crossing`, and with `cross_occupied` so is one that partly overlaps a range of `occupied`,
-    such as a guard's detection the caller can still merge with it. Without it, a range of
-    `occupied` is a token that must stay whole, and an occurrence crossing it is left out.
+    written exactly. Ranges in `occupied` are tokens that must stay whole: an occurrence crossing
+    one is left out. One that only partly overlaps an occurrence placed before it is returned in
+    `crossing`.
     """
-    return place_needles(
-        text, haystack, needles(values), occupied, absorb=absorb, cross_occupied=cross_occupied
-    )
+    return place_needles(text, haystack, needles(values), occupied)
 
 
 def place_needles(
@@ -967,7 +942,14 @@ def place_needles(
     absorb: bool = False,
     cross_occupied: bool = False,
 ) -> Placement:
-    """Do what :func:`place_known_values` does, for values in the order of :func:`longest_first`."""
+    """Do what :func:`place_known_values` does, for values in the order of :func:`longest_first`.
+
+    With `absorb`, an occurrence of the value itself may cover ranges of `occupied` whole, as
+    "Jan" + line break + "Kowalski" covers a guard's "Jan": the caller drops what it covers and
+    masks the occurrence instead. With `cross_occupied`, an occurrence that partly overlaps a range
+    of `occupied` is returned in `crossing` too, for a range that is no token yet, such as a guard's
+    detection the caller can still merge with it.
+    """
     where = _find(text, haystack, found)
     placer = _Placer(Ranges(occupied), text, absorb=absorb, cross_occupied=cross_occupied)
     for index, needle in enumerate(found):
@@ -984,7 +966,7 @@ def payloads_placed(
 ) -> set[str]:
     """Return the payloads of the values that would be masked in `text`, each value on its own.
 
-    What :func:`known_value_matches` finds when it is given one value at a time, so a value inside
+    What :func:`place_known_values` matches when it is given one value at a time, so a value inside
     a longer one counts too. The text is searched once for all of them: once for each, a check of
     50 KB against 200 people took 2.6 s.
 

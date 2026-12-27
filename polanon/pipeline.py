@@ -943,7 +943,7 @@ def _mask_stage1(
     existing_mapping: dict[str, str],
     allowlist: Allowlist | None,
     haystack: Haystack,
-    pseudonyms: Pseudonyms | None = None,
+    pseudonyms: Pseudonyms | None,
     *,
     view: View | None,
     enabled: set[str],
@@ -1127,8 +1127,8 @@ def _run_stage1(
     guards: list[Guard],
     existing_mapping: dict[str, str],
     allowlist: Allowlist | None,
-    pseudonyms: Pseudonyms | None = None,
-    institutions: Institutions = "readable",
+    pseudonyms: Pseudonyms | None,
+    institutions: Institutions,
 ) -> _Masking:
     """Detect, merge, find every known value and substitute: all of stage 1, in one thread."""
     view = detection_view(text)
@@ -1152,7 +1152,7 @@ def _apply_findings(
     findings: list[JudgeFinding],
     enabled: set[str],
     allowlist: Allowlist | None,
-    institutions: Institutions = "readable",
+    institutions: Institutions,
 ) -> None:
     """Mask what the judge flagged on top of stage 1, by the rules stage 1 uses for known values.
 
@@ -1299,9 +1299,9 @@ def _anonymize_stage1(
     enabled: set[str],
     guards: list[Guard],
     existing_mapping: dict[str, str],
-    allowlist: Allowlist | None = None,
-    pseudonyms: Pseudonyms | None = None,
-    institutions: Institutions = "readable",
+    allowlist: Allowlist | None,
+    pseudonyms: Pseudonyms | None,
+    institutions: Institutions,
 ) -> AnonymizationResult:
     """Run stage 1 in the calling thread with no event loop, for ``Anonymizer.anonymize_sync``.
 
