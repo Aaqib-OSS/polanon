@@ -24,7 +24,7 @@ _CAP = rf"[{_UPPER}][\w'\u2019-]{{0,40}}"
 # ---------- Polish ----------
 
 _STREET = (
-    r"(?<![^\W_])(?i:ul|al|pl|os|ulic[aąęy]|ale(?:ja|je|i|ją|ję|jach)|plac(?:u|em)?|osiedl(?:e|a"
+    r"(?<![^\W_])(?i:ul|al|(?<!\w\.)pl|pl(?=\.)|os|ulic[aąęy]|ale(?:ja|je|i|ją|ję|jach)|plac(?:u|em)?|osiedl(?:e|a"
     r"|u))"
     rf"(?:\.\s?|\s)(?:(?:[Gg]en|[Kk]s|[Śś]w|[Pp]rof|[Dd]r|im|[{_UPPER}])\.\s)?"
     rf"(?:\d{{1,2}}\s)?{_CAP}(?:\s{_CAP}){{0,3}}"

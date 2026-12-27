@@ -196,7 +196,7 @@ def test_a124_most_rules_are_not_tried_on_a_text_without_data():
         *(rule[1] for rule in international.RULES),
     ]
     tried = [p for p in rules if _first_look.may_hold(LOOKS.get(p), text, lowercase)]
-    assert len(rules) == 126
+    assert len(rules) == 128
     assert len(tried) <= 36  # 123 before R47, 64 before R64
 
 

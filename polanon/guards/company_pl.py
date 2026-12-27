@@ -27,6 +27,7 @@ import re
 from collections.abc import Iterator
 from functools import lru_cache
 
+from polanon.guards import _tables
 from polanon.guards.base import Guard, check_detect
 from polanon.types import Span
 
@@ -89,6 +90,13 @@ _PREFIX_FORMS = "|".join(
         rf"Przedsiębiorstwo(?:{_GAP}\w+)?",
         _TRADE_ABBREVIATIONS,
         rf"Zakłady?(?:{_GAP}\w+)?",
+        # What a sole trader's sign says before the name: 'Firma Handlowo-Usługowa "KASZTAN"'.
+        rf"Firma{_GAP}(?:Handlow|Usługow|Produkcyjn|Budowlan|Transportow|Remontow|Wielobranżow"
+        r"|Rodzinn)[a-z]{1,2}(?:-[A-Z][^\W\d_]{3,14}){0,2}",
+        rf"Biuro{_GAP}(?:Rachunkowe|Projektowe|Nieruchomości|Podróży|Tłumaczeń)",
+        rf"Salon{_GAP}(?:Fryzjerski|Kosmetyczny|Optyczny|Urody)",
+        rf"Gabinet{_GAP}(?:Stomatologiczny|Lekarski|Kosmetyczny|Weterynaryjny|Fizjoterapii)",
+        rf"Warsztat{_GAP}(?:Samochodowy|Stolarski|Ślusarski)",
     )
 )
 
@@ -232,6 +240,15 @@ _BESIDE_NIP = (
     rf"|(?=NIP[ \t]*:)(?<=\w[ \t])))"
     rf"{_THEN_NIP}"
 )
+#: The same with the firm's address between them: "Salon Loczek, ul. Lipowa 3, 25-001 Karlino, NIP",
+#: "DREWMAX | ul. Lipowa 3 | 25-001 Karlino | NIP". The street or the postcode has to come next, so
+#: that "Radom, tel. ..., NIP" names no firm.
+_BEFORE_ITS_ADDRESS = (
+    rf"(?:(?<![\w-]){_PARTY}(?:[ \t]*:[ \t]*|[ \t]+)|(?m:^)[ \t]*(?!{_PARTY}\b))"
+    rf"(?!{_NO_FIRM})(?P<value>{_RUN}|{_QUOTED})[ \t]*[,;|/\u00b7\u2022\u2013-][ \t]*"
+    r"(?=(?i:ul|al|pl|os|plac|aleja)\b\.?[ \t]?[^\n]{0,80}?\d{2}-\d{3}[ \t]|\d{2}-\d{3}[ \t])"
+    rf"[^\n]{{0,160}}?(?<!\w){_THEN_NIP}"
+)
 _NIP_RE = re.compile(_THEN_NIP)
 #: How far before its NIP a name may start.
 _NAME_REACH = 300
@@ -239,12 +256,22 @@ _NAME_REACH = 300
 #: reads "Zielona Spiżarnia" as a place.
 BESIDE_NIP_SCORE = 0.87
 
+#: One word on that line names the firm where it is shouted or in quotes, "DREWMAX", unless it is a
+#: heading of the paper.
+_ONE_SHOUTED = (
+    rf"(?!(?:{_PARTY}|(?i:{_HEADINGS_AND_PREPOSITIONS}|orygina[łl]|kopia|duplikat|proforma|dane|adres"
+    rf"|kontakt|siedziba|dostawa|adresat|p[łl]atno[śs][ćc]|wz|pz|korekta|specyfikacja|uwagi?))\b)"
+    rf"(?:[{_UPPER}][{_UPPER}\d&-]{{3,30}}|{_QUOTED})"
+)
+
 #: A stamp or a letterhead: the firm's name on a line of its own, its owner and its address on the
 #: next ones, a Polish postcode among them, and the NIP that starts a line below. Two words at
 #: least, since one alone is as often a heading.
 _LETTERHEAD = (
     rf"(?m)^[ \t]*(?!{_PARTY}\b)(?!{_NO_FIRM})(?P<value>{_FIRST_WORD}(?:{_GAP}"
-    rf"(?:{_CONNECTOR}{_GAP})?{_INNER_WORD}){{1,7}})"
+    rf"(?:{_CONNECTOR}{_GAP})?{_INNER_WORD}){{1,7}}|{_ONE_SHOUTED})"
+    # Its owner may stand beside the sign: '"KASZTAN" Ewa Lis'.
+    rf"(?:(?<=[{_QUOTE_CHARS}])(?:{_GAP}{_WORD}){{1,3}})?"
     r"[ \t]*\r?\n(?=(?:[^\n]{0,80}\n){0,3}[^\n]{0,80}\d{2}-\d{3}[ \t])"
     r"(?:[^\n]{0,80}\n){1,4}?[ \t]*\Z"
 )
@@ -257,13 +284,40 @@ def _beside_nip_re() -> re.Pattern[str]:
 
 
 @lru_cache(maxsize=1)
+def _before_its_address_re() -> re.Pattern[str]:
+    return re.compile(_BEFORE_ITS_ADDRESS)
+
+
+@lru_cache(maxsize=1)
 def _letterhead_re() -> re.Pattern[str]:
     return re.compile(_LETTERHEAD)
 
 
 #: How many lines above its NIP a letterhead has at most, with the start of the NIP's own line.
 _LETTERHEAD_LINES = 5
+_COLUMN = re.compile(r"\S+(?:[ \t\u00a0]{1,2}\S+)*")
 _BLANK_LINE = re.compile(r"\n[ \t\r]*\n")
+
+#: The heading of a column of firms.
+_FIRMS_COLUMN = re.compile(
+    rf"(?:(?i:nazwa|dane)[ ])?(?:{_PARTY}|(?i:firm[ayę]?|kontrahent(?:a|ci)?|nabywc[ay]"
+    rf"|sprzedawc[ay]"
+    r"|dostawc[ay]|odbiorc[ay]|klienta?|podwykonawc[ay]|supplier|vendor|buyer|seller|company"
+    r"|customer|lieferant|kunde|fournisseur)(?:[ ](?:name|nazwa))?)"
+)
+_PARTY_FIELD = re.compile(r"(?i:nabywca|sprzedawca|odbiorca|dostawca|kontrahent|p[łl]atnik):?")
+#: Two capitalised words at least, that name no part of the reader's own firm.
+_FIRM_OF_A_FIELD = re.compile(
+    r"(?!(?:Dział|Magazyn|Biuro|Sekretariat|Kadry|Recepcja|Oddział|Zespół|Urząd|Sąd|Gmina)\b)"
+    rf"(?!{_NO_FIRM})(?!{_PARTY}\b){_FIRST_WORD}(?:{_GAP}(?:{_CONNECTOR}{_GAP})?{_INNER_WORD}){{1,7}}"
+)
+#: A number that makes a cell of the same row, or below in the same column, a firm.
+_OF_A_FIRM = re.compile(
+    r"(?<!\w)(?:(?:PL)?\d{3}-?\d{3}-?\d{2}-?\d{2}|(?:PL)?\d{3}-\d{2}-\d{2}-\d{3}|\d{9}|\d{14}"
+    r"|(?!PL)[A-Z]{2}[A-Z\d]?\d{7,11}[A-Z\d]{0,3})(?!\w)"
+)
+_NIP_WORDS = re.compile(r"(?i:\b(?:nip|regon|krs|vat|tax|ust-?id\w*|tva|p\.?iva)\b)")
+_CELL_OF_A_FIRM = re.compile(rf"(?=.{{3,80}}\Z)[{_UPPER}\d{_QUOTE_CHARS}].*[^\W\d_]{{2}}.*")
 
 #: Confidence: a legal form is certain, the extent of the name in front of it is a judgement call.
 COMPANY_SCORE = 0.95
@@ -291,7 +345,8 @@ class CompanyGuard(Guard):
             if not _names_no_firm(m["value"])
         ]
         spans = _coalesce(spans)
-        return spans + [span for span in _beside_a_nip(text) if not _overlaps(span, spans)]
+        beside = {*_beside_a_nip(text), *_in_columns(text)}
+        return spans + [span for span in sorted(beside) if not _overlaps(span, spans)]
 
 
 def _names_no_firm(value: str) -> bool:
@@ -313,6 +368,9 @@ def _beside_a_nip(text: str) -> Iterator[Span]:
         for match in _beside_nip_re().finditer(text, start, nip.end()):
             found = match.span("party" if match["party"] else "value")
             yield Span(*found, "ORG", BESIDE_NIP_SCORE, CompanyGuard.name)
+        line = max(text.rfind("\n", read, nip.start()) + 1, start)
+        for match in _before_its_address_re().finditer(text, line, nip.end()):
+            yield Span(*match.span("value"), "ORG", BESIDE_NIP_SCORE, CompanyGuard.name)
         yield from _above_its_address(text, read, nip.start())
         read = nip.end()
 
@@ -328,9 +386,46 @@ def _above_its_address(text: str, read: int, nip: int) -> Iterator[Span]:
     for line in lines:
         match = _letterhead_re().match(text, start, nip)
         if match is not None:
-            yield Span(*match.span("value"), "ORG", BESIDE_NIP_SCORE, CompanyGuard.name)
+            # The seller and the buyer in two columns: each is a firm of its own.
+            for column in _COLUMN.finditer(text, *match.span("value")):
+                yield Span(*column.span(), "ORG", BESIDE_NIP_SCORE, CompanyGuard.name)
             return
         start += len(line)
+
+
+def _in_columns(text: str) -> Iterator[Span]:
+    """Yield the firms of a table: under "Nabywca" with a NIP in the row or below in the column."""
+    if "\n" not in text or _OF_A_FIRM.search(text) is None or _NIP_WORDS.search(text) is None:
+        return
+    for rows, _, _ in _tables.tables(text):
+        for row in rows:  # "odbiorca" and its firm, a field in a row
+            if len(row) == 2 and _PARTY_FIELD.fullmatch(text, *row[0]) is not None:
+                firm = _FIRM_OF_A_FIELD.fullmatch(text, *row[1])
+                if firm is not None:
+                    yield Span(*row[1], "ORG", BESIDE_NIP_SCORE, CompanyGuard.name)
+        heading = [text[start:end].rstrip(": ") for start, end in rows[0]]
+        parties = [n for n, name in enumerate(heading) if _FIRMS_COLUMN.fullmatch(name)]
+        numbered = [n for n, name in enumerate(heading) if _NIP_WORDS.search(name)]
+        if not parties and numbered:  # "nazwa" is a firm's beside the number of one
+            parties = [n for n, name in enumerate(heading) if name.lower() in ("nazwa", "name")]
+        if len(rows) < 2 or not parties:
+            continue
+        found: list[tuple[int, int]] = []
+        if numbered:
+            for row in rows[1:]:
+                if any(n < len(row) and _OF_A_FIRM.search(text, *row[n]) for n in numbered):
+                    found += [row[n] for n in parties if n < len(row)]
+        else:  # the seller and the buyer side by side, each with its address below
+            for column in parties:
+                cells = [row[column] for row in rows[1:] if column < len(row)]
+                if any(
+                    _NIP_WORDS.search(text, *cell) and _OF_A_FIRM.search(text, *cell)
+                    for cell in cells[1:]
+                ):
+                    found.append(cells[0])
+        for start, end in found:
+            if _CELL_OF_A_FIRM.fullmatch(text, start, end) is not None:
+                yield Span(start, end, "ORG", BESIDE_NIP_SCORE, CompanyGuard.name)
 
 
 def _overlaps(span: Span, others: list[Span]) -> bool:

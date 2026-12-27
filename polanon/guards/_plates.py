@@ -19,7 +19,9 @@ _NO_AREA = (
     r"(?!(?:FV|FA|FS|FZ|FK|FP|PF|PA|KP|KW|WZ|PZ|RW|PW|ZK|ZD|ZW|ZO|RK|WB|NK|PLN|EUR|USD|GBP|CHF|CZK"
     r"|SEK|NOK|DKK|HUF|UAH|RON|KRS|NIP|VAT|ISO|IEC|DIN|PN|EN|RFC|SN|GPS|EAN|DMC|BDO|BMW|DAF|KIA"
     r"|OC|AC"
-    r"|NR|OWU|SKU|UE|EU|WE|PKD|TDI|LPG|CNG|KM|DO|OD|ZA|NA|PO(?= 20[0-3]\d\b))(?![A-Z]))"
+    r"|NR|OWU|SKU|UE|EU|WE|PKD|TDI|LPG|CNG|KM|DO|OD|ZA|NA|PO(?= 20[0-3]\d\b))(?![A-Z])"
+    # Letters on both sides are a plate of France, Italy or Slovakia: "FK 482 RT".
+    r"(?![ -]?\d{3}[ -]?[A-Z]{2}(?!\w)))"
 )
 #: The groups a Polish plate has after its district, two letters or three.
 _POLISH = (
@@ -44,6 +46,7 @@ _ANY = (
     r"|(?:[A-Z]{1,3}|\d{1,3})-(?:[A-Z]{2,3}|\d{2,3})-(?:[A-Z]{1,2}|\d{1,2})"  # 12-AB-34
     r"|\d{4}[ -]?[A-Z]{3}|[A-Z]{2} ?\d{2} ?\d{3}|[A-Z]{1,2}[ -]\d{1,5} ?[A-Z]{1,3}"  # 1234 ABC
     r"|[A-Z]{1,2}[ -]?\d{2,3}[ -]?[A-Z]{3}|\d{4} ?[A-Z]{2}-\d"
+    r"|R[ -]?\d{4}[ -]?[BCDFGHJ-NPR-TV-Z]{3}"  # a Spanish trailer
     r"|[A-Z]\d [A-Z][A-Z0-9]{2,4}"  # a Polish one of its owner's choice: K1 KISEL
 )
 _END = r"(?![\w/-]|[.,]\d)"
@@ -60,7 +63,7 @@ _LABEL = (
     r"|(?:licen[cs]e|number|registration)[ -]plates?(?:\s+(?:no\b\.?|number|is))?"
     r"|(?:plaque\s+(?:d['\u2019])?|num[ée]ro\s+d['\u2019])?immatricul(?:ation|[ée]e?)"
     r"|kenteken(?:nummer)?"
-    r"|\btarga|matr[íi]cula|nummerpl(?:ade|åt|ate)|registreringsnummer"
+    r"|\btarga|matr[íi]cula(?:\s+de(?:l|\s+la)\s+[^\W\d_]{3,15})?|nummerpl(?:ade|åt|ate)|registreringsnummer"
     r"|номер\w{0,3}(?:\s+(?:авто|знак)\w{0,6})?|(?:держ|гос)\w{0,8}\s?номер))"  # noqa: RUF001
 )
 #: Words that name other registers too, "registration no.", "RZ". Only a strict shape counts.
@@ -91,7 +94,8 @@ _OF_ANOTHER = (
 #: What joins the plates of a list: "TKI 4417A / TKI 1204P", "KR 4417A oraz KR 1204P".
 _JOINT = (
     r"\s?(?:,|;|/|\+|\b(?:i|oraz|and|und|et|a)\b)\s?"
-    r"(?:(?i:nr\.?\s*rej\.?|naczep\w|przyczep\w)\s*:?\s?)?"
+    r"(?:(?i:nr\.?\s*rej\.?|naczep\w|przyczep\w|(?:semir)?remolque|remorque|rimorchio|anhänger"
+    r"|trailer)\s*:?\s?)?"
 )
 
 #: What every match of the three patterns below holds, looked for in the words of a text.
@@ -135,6 +139,21 @@ _beside_a_car = cache(
 _next = cache(lambda: re.compile(rf"{_JOINT}(?={_NO_AREA}(?:{_ANY}){_END})"))
 
 
+#: An answer in a chat that opens with a plate: "[14:03] Ola: TKI 4K82J, TKI 72918". Asked for by
+#: name, a Polish one may be typed in any order of its letters and digits.
+_TYPED = rf"(?:{_STRICT}|[BCDEFGHKLNOPRSTUWZ][A-Z]{{1,2}} (?=[A-Z]*\d[A-Z]*\d)[A-Z\d]{{4,5}})"
+_ANSWER = cache(
+    lambda: re.compile(
+        r"(?m)^[ \t]*(?:\[[^\]\n]{1,20}\][ ]?)?(?:[^\W\d_]{1,20}(?:[ ][^\W\d_]{1,20})?:[ ])?"
+        rf"(?={_NO_AREA}{_TYPED}{_END})[^\n]*"
+    )
+)
+_IN_AN_ANSWER = cache(lambda: re.compile(rf"(?<![\w./-]){_NO_AREA}{_TYPED}{_END}"))
+_ASKED = cache(lambda: re.compile(rf"(?i:blach|tablic|rejestrac|nr\s*rej)|(?<!\w){_CAR}\b"))
+#: How many characters before the answer its question may start.
+_QUESTION = 200
+
+
 def is_a_plate(value: str) -> bool:
     """Whether the value of a field for a plate is one of any country."""
     return _foreign().fullmatch(value) is not None
@@ -145,6 +164,13 @@ def plates(text: str, enabled: set[str]) -> Iterator[Found]:
     if "PLATE" not in enabled:
         return
     words = distinct_words(text)
+    if "\n" in text and (may_hold(LABEL_WORDS, text, words) or may_hold(CAR_WORDS, text, words)):
+        for answer in _ANSWER().finditer(text):
+            # Two lines above at most: what was asked, and an answer before this one.
+            before = text[max(0, answer.start() - _QUESTION) : answer.start()].split("\n")[-3:]
+            if _ASKED().search("\n".join(before)) is not None:
+                for given in _IN_AN_ANSWER().finditer(text, *answer.span()):
+                    yield "PLATE", *given.span()
     for labels, needed in (
         (_labelled, LABEL_WORDS),
         (_loosely, LOOSE_WORDS),

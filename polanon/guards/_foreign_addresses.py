@@ -268,7 +268,7 @@ def _house_with_a_name() -> re.Pattern[str]:
         rf"(?<![\w'\u2019&-])(?P<street>(?:(?:{_UNIT}|{_CAP}(?:[ ]{_CAP}){{0,3}}),[ ]"
         rf"|{_NAMED_HOUSE},?[ ]*\r?\n[ ]*)?"
         rf"(?:{_CAP}[ ]){{1,3}}(?:{_STREET_WORD.pattern}|(?:(?:Industrial|Trading|Retail)[ ])?"
-        r"(?:Estate|Park)))[ ]*(?:,[ ]*(?:\r?\n[ ]*)?|\r?\n[ ]*)\Z"
+        r"(?:Estate|Park|Yard|Works)))[ ]*(?:,[ ]*(?:\r?\n[ ]*)?|\r?\n[ ]*)\Z"
     )
 
 

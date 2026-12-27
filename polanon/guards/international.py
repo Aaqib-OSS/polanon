@@ -25,9 +25,9 @@ of address or a label 0.9.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
-from polanon.guards import _foreign_addresses, _streets_without_a_number
+from polanon.guards import _foreign_addresses, _shortened_addresses, _streets_without_a_number
 from polanon.guards._first_look import Needed, distinct_words, lowered, may_hold
 from polanon.guards.base import Guard, check_detect
 from polanon.types import Span
@@ -158,7 +158,8 @@ _ACCOUNT_LABEL = (
 _PHONE_LABEL = (
     r"(?i:\b(?:(?:Telefon|Mobil|Ruf|Handy|Fax|Tel)(?:nummer|nr)|T[eé]l(?:ephone|efon)?|Phone|Fax"
     r"|Mobile?|Mob|Cell|Handy|Tfn|Puh|T[ée]l[ée]phone)(?:\.?[ \t-]*(?:No|Nr|Number))?\.?"
-    r"|\b[TFM]\.?(?=[ \t]*:))"
+    r"|\bTelefoon|\bTel[ée]fono|\bTelefone|\bCellulare|\bGSM|\bNatel"
+    r"|\b(?:Portable|M[óo]vil|Telem[óo]vel|[TFM])\.?(?=[ \t]*:))"
 )
 
 #: English street suffixes that follow the name of the street.
@@ -193,7 +194,8 @@ _LEGAL_FORMS = (
     rf"Inc\.?|Incorporated|Corp\.?|Corporation|Co\.|Ltd\.?|Limited{_NOT_AFTER_LIMITED}"
     r"|L\.?L\.?C\.?|LLP|PLC|plc|GmbH(?:[ \t]*&[ \t]*Co\.?[ \t]*KG)?|AG|KGaA|KG|OHG|e\.K\.|SE"
     r"|S\.?A\.?R\.?L\.?|SA|S\.à[ \t]?r\.l\.|SAS|S\.p\.A\.|S\.r\.l\.|S\.L\.|B\.V\.|BV|N\.V\.|NV|AB"
-    r"|ASA|A/S|ApS|Oyj?|Pty\.?[ \t]+Ltd\.?|s\.r\.o\.|a\.s\.|Kft\.|Zrt\.|d\.o\.o\."
+    r"|Lda\.?|Ltda\.?|S\.L\.U\.|ASA|A/S|ApS|Oyj?|Pty\.?[ \t]+Ltd\.?|s\.r\.o\.|a\.s\.|Kft\.|Zrt\."
+    r"|d\.o\.o\."
 )
 
 #: The mixed-case legal forms as a letterhead or a bank line prints them in capitals.
@@ -230,7 +232,7 @@ _PROSE_WORDS = _words("is are was were be been not no to by at in on it this tha
 
 #: Lowercase words that join the parts of one company name: "Bank of the West", "K & S",
 #: "Banco de Sabadell". Not "for": "Invoice for Acme Ltd" would take the document into the name.
-_ORG_CONNECTOR = r"&|and|und|et|och|og|of(?:[ \t]+the)?|de|du|des|del|la|van|von|der"
+_ORG_CONNECTOR = r"&|and|und|et|och|og|of(?:[ \t]+the)?|de|du|des|del|la|van|von|der|do|e|y"
 
 #: Words that open a Polish sentence but never begin a company name: "Dziękujemy Acme Ltd",
 #: "Wczoraj Siemens AG", "Firma Siemens AG". Polish capitalises them only because they come first,
@@ -340,6 +342,26 @@ _PERSON_LABEL = (
     r"name(?=[ \t]*:)|\bBeneficiary(?=[ \t]*:))"
 )
 
+#: The same of a form or a letter in other languages, before a first name and a surname.
+_FOREIGN_NAME_LABEL = (
+    r"(?i:\b(?:nombre(?:\s+y\s+apellidos)?|apellidos|jm[ée]no(?:\s+a\s+p[řr][íi]jmen[íi])?"
+    r"|p[řr][íi]jmen[íi]|meno|nom(?:\s+et\s+pr[ée]nom)?|pr[ée]nom|cognome(?:\s+e\s+nome)?"
+    r"|nome(?:\s+(?:e\s+cognome|completo))?|naam|navn|namn|nimi|nume(?:le)?|vardas"
+    r"|emergency(?:\s+contact)?|next\s+of\s+kin)[ \t]*:[ \t]*"
+    r"|\b(?:(?:my|his|her|their)\s+name\s+is|(?:queries|questions|enquiries)\s+to"
+    r"|je\s+m['\u2019]appelle|mein\s+name\s+ist|ich\s+hei(?:ß|ss)e|me\s+llamo|mi\s+chiamo)\s+)"
+)
+#: What follows the name of somebody whose birth date is given: ", née le", ", geboortedatum".
+_THEN_BORN = re.compile(
+    r",?[ ](?i:n[ée]e?[ ]le|nat[oa][ ](?:il|a)|nacid[oa][ ]el|nascid[oa][ ](?:a|em)|geboren"
+    r"|geb\.|geboortedatum|narozen|born[ ])"
+)
+#: One of these is in every match of the above.
+_BORN_WORDS = (
+    *("née le", "né le", "nee le", "ne le", "nato", "nata", "nacid", "nascid"),
+    *("geb", "narozen", "born"),
+)
+
 #: Closing formulas; the name signed under them follows on the next line, after a blank line as
 #: in a DIN 5008 letter, or after a comma on the same line. A bare "Thanks" or "Best" counts only
 #: when it opens a line and nothing but a comma follows it.
@@ -352,13 +374,45 @@ _SIGN_OFF = (
     r"|(?<![^\n])[ \t]*(?:Thanks|Best)(?=,|[ \t]*\r?\n))"
 )
 
+#: Who runs a firm, as its footer names them after a colon: "Gérant : ...", "Directors: ..., ...".
+_OFFICERS = re.compile(
+    r"(?<!\w)(?i:(?:managing[ ]|company[ ]|executive[ ])?directors?|proprietor"
+    r"|gesch[äa]ftsf[üu]hrer(?:in)?"
+    r"|gesch[äa]ftsf[üu]hrung|vorstand|vertreten[ ]durch|g[ée]rante?s?|pr[ée]sidente?"
+    r"|repr[ée]sentant[ ]l[ée]gal|titolare|legale[ ]rappresentante|amministratore(?:[ ]unico)?"
+    r"|administrador(?:a)?(?:[ ][úu]nico)?|gerente|jednatel|konatel|bestuurder|zaakvoerder"
+    r"|directeur"
+    r"|administrator|styrelseledamot|daglig[ ]leder)(?:[ ]?\([^()\n]{1,20}\))?[ \t]*:[ \t]*"
+    rf"(?={_PERSON_NAME.replace('?P<value>', '?:')})"
+)
+#: One of these is in every match of the above.
+_OFFICER_WORDS = (
+    *("director", "propriet", "gesch", "vorstand", "vertreten", "gérant", "gerant", "gerente"),
+    *("président", "president", "président", "presidént", "représ", "repres", "répres", "reprês"),
+    *("titolare", "rappresentante", "amministrator", "administrator", "administrador", "jednatel"),
+    *("konatel", "bestuurder", "zaakvoerder", "directeur", "styrelse", "daglig"),
+)
+_OFFICER = re.compile(_PERSON_NAME)
+_BEFORE_BORN = re.compile(rf"(?<![\w'\u2019.-]){_PERSON_NAME}")
+#: Before another of them, but not before the next field of the footer: ", Sitz Krautfeld".
+_AND_ANOTHER = re.compile(
+    r"[ ]?(?:[,/]|(?:and|und|et|e|y|i|en|a|og|och)(?=[ ]))[ ]{0,3}"
+    r"(?!(?i:sitz|amtsgericht|registergericht|handelsregister|firmenbuch|steuer|ust|bank|tel|fax"
+    r"|si[èe]ge|capital|sede|capitale|domicilio|registro|registered|registration|company|vat|office"
+    r"|siedziba|s[ąa]d|kapita[łl]|adres|address|zetel|s[íi]dlo)(?![^\W\d_]))"
+)
+
 # ---------- streets and postcodes ----------
 
 #: "27 Kingfisher Road", "350 5th Avenue", "20 W 34th Street".
 _STREET_EN = (
     rf"(?<![\w.,/-])\d{{1,5}}[A-Za-z]?[ \t]+(?:(?:{_CAP}|\d{{1,3}}(?:st|nd|rd|th))[ \t]+){{1,3}}"
     rf"(?:{_STREET_SUFFIX})\b\.?"
+    r"(?:,?[ ](?:Apt|Apartment|Suite|Ste|Unit)\.?[ ]?#?\d{1,4}[A-Za-z]?\b)?"
 )
+
+#: The stair and the flat after a house number: "Krautweg 7b/12", "Lindengasse 12/3/14".
+_FLAT = r"(?:[ ]?/[ ]?\d{1,3}(?:/\d{1,3})?(?![\w/]))?"
 
 #: The suffix glued to the street name, as German, Nordic and Dutch streets are written, with the
 #: adjective some of them carry in front and the hyphenated names of people: "Bahnhofstrasse 21",
@@ -368,6 +422,7 @@ _STREET_GLUED = (
     r"(?:straße|strasse|str\.|gasse|weg|platz|allee|gatan|vägen|gränd|torget|laan|straat"
     r"|gracht|plein|kade|vej|gade|veien|gata"
     r"|-(?:Straße|Strasse|Str\.|Gasse|Weg|Platz|Allee|Ring|Damm|Ufer))[ \t]+\d{1,4}[a-zA-Z]?\b"
+    + _FLAT
 )
 
 #: The German suffix written as a word of its own after an adjective: "Berliner Straße 12",
@@ -375,7 +430,7 @@ _STREET_GLUED = (
 _STREET_DE_SPLIT = (
     r"(?<![\w'\u2019-])[A-ZÄÖÜ][a-zäöüß]+(?:er|e|en)[ \t]+"
     r"(?:Straße|Strasse|Str\.|Allee|Gasse|Weg|Platz|Ring|Damm|Ufer|Chaussee|Steig|Pfad)"
-    r"[ \t]+\d{1,4}[a-zA-Z]?\b"
+    r"[ \t]+\d{1,4}[a-zA-Z]?\b" + _FLAT
 )
 
 _STREET_ROMANCE = (
@@ -853,6 +908,27 @@ RULES: list[Rule] = [
         _plausible_caps_company,
         0.95,
     ),
+    # A firm after the word for one in a form, whatever its name: "Bedrijf: ...", "Payee: ...".
+    (
+        "ORG",
+        _where(
+            (
+                *("bedrijf", "empresa", "azienda", "ditta", "social", "sociale", "payee"),
+                *("przedsiębiorcy", "przedsiebiorcy", "zaměstnavatel", "zamestnavatel"),
+                *("firmenname", "nazwa firmy", "company name"),
+            ),
+            re.compile(
+                r"(?i:\b(?:bedrijf|empresa|azienda|ditta|raz[óo]n[ ]social|ragione[ ]sociale"
+                r"|raison[ ]sociale|payee|firma[ ]przedsi[ęe]biorcy|zam[ěe]stnavatel|firmenname"
+                r"|nazwa[ ]firmy|company[ ]name))[ \t]*:[ \t]*(?!(?i:siehe|see|n/a|brak|nie"
+                r"|podaj)\b)"
+                rf"(?P<value>[{_UPPER}\d][^\n,;|:<>{{}}]{{1,70}}[^\s,;|:<>{{}}(])(?=[ \t]*(?:[,;"
+                rf"|(\r\n]|\Z))"
+            ),
+        ),
+        None,
+        0.95,  # it may hold its owner's name, whose own span would leave the rest in clear
+    ),
     (
         "PERSON",
         re.compile(rf"{_HONORIFIC}(?:[ \t]+{_HONORIFIC}){{0,5}}[ \t]+{_ADDRESSED_NAME}"),
@@ -862,6 +938,19 @@ RULES: list[Rule] = [
     (
         "PERSON",
         re.compile(rf"{_PERSON_LABEL}[ \t]*(?:[:-][ \t]*)?(?:\r?\n[ \t]*)?{_PERSON_NAME}"),
+        None,
+        0.9,
+    ),
+    (
+        "PERSON",
+        _where(
+            (
+                *("nombre", "apellidos", "jméno", "jmeno", "jmen", "meno", "nom", "naam", "navn"),
+                *("namn", "nimi", "nume", "vardas", "emergency", "next", "name", "queries"),
+                *("questions", "enquiries", "appelle", "ich", "llamo", "chiamo"),
+            ),
+            re.compile(rf"{_FOREIGN_NAME_LABEL}{_PERSON_NAME}"),
+        ),
         None,
         0.9,
     ),
@@ -931,6 +1020,28 @@ _BEFORE_A_TOWN = {
 }
 
 
+def _born(text: str) -> Iterator[tuple[int, int]]:
+    """Yield the names before the words that a birth date follows, read back from those words."""
+    if not may_hold(_BORN_WORDS, text, lowered(text)):
+        return
+    for born in _THEN_BORN.finditer(text):
+        for name in _BEFORE_BORN.finditer(text, max(0, born.start() - 80), born.start()):
+            if name.end("value") == born.start():
+                yield name.span("value")
+
+
+def _officers(text: str) -> Iterator[tuple[int, int]]:
+    """Yield everyone named after the word for who runs a firm, not the first alone."""
+    if ":" not in text or not may_hold(_OFFICER_WORDS, text, lowered(text)):
+        return
+    for label in _OFFICERS.finditer(text):
+        name = _OFFICER.match(text, label.end())
+        while name is not None:
+            yield name.span("value")
+            joint = _AND_ANOTHER.match(text, name.end())
+            name = None if joint is None else _OFFICER.match(text, joint.end())
+
+
 class InternationalGuard(Guard):
     """Finds foreign tax, company and bank numbers, phones, addresses, companies and names."""
 
@@ -960,11 +1071,17 @@ class InternationalGuard(Guard):
                 )
                 towns.update(place for place in places if place is not None)
         spans.extend(Span(start, end, "LOCATION", 1.0, self.name) for start, end in sorted(towns))
+        if "PERSON" in enabled:
+            spans.extend(
+                Span(start, end, "PERSON", 0.9, self.name)
+                for start, end in (*_officers(text), *_born(text))
+            )
         spans.extend(
             Span(start, end, entity_type, 1.0, self.name)
             for read in (
                 _foreign_addresses.foreign_addresses,
                 _streets_without_a_number.streets_without_a_number,
+                _shortened_addresses.shortened_addresses,
             )
             for entity_type, start, end in read(text)
             if entity_type in enabled

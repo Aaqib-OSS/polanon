@@ -15,8 +15,11 @@ from polanon.guards import (
     _fields,
     _hashes,
     _labelled_numbers,
+    _letters_abroad,
+    _papers_abroad,
     _personal_numbers,
     _plates,
+    _tables,
 )
 from polanon.guards._first_look import Needed, distinct_words, lowered, may_hold
 from polanon.guards.base import Guard, check_detect, not_found_yet
@@ -258,8 +261,9 @@ _MONTHS = (
 
 #: Street prefixes that introduce a Polish address. In prose the word is mostly in an oblique case,
 #: "przy ulicy Długiej 5", "na placu Wolności 2", which the nominative alone let through whole.
+#: "pl" after a dot and with none of its own is the end of a domain: "biuro@firma.pl", over "NIP".
 _STREET = (
-    r"(?:ul|al|pl|os|ulic[aąęy]|ale(?:ja|je|i|ją|ję|jach)|plac(?:u|em)?|osiedl(?:e|a|u|em)"
+    r"(?:ul|al|(?<!\w\.)pl|pl(?=\.)|os|ulic[aąęy]|ale(?:ja|je|i|ją|ję|jach)|plac(?:u|em)?|osiedl(?:e|a|u|em)"
     r"|rond(?:o|a|em|zie)|skwer(?:u|em|ze)?"
     # Streets the TERYT register files under other kinds: "Wybrzeże Kościuszkowskie 20",
     # "Nabrzeże Wieleckie 5", "Trakt Lubelski 120", "Pasaż Grunwaldzki 3", "bulw. Filadelfijski".
@@ -2277,6 +2281,8 @@ class RegexGuard(Guard):
                 _labelled_numbers.labelled_numbers,
                 _personal_numbers.personal_numbers,
                 _claims_and_papers.claims_and_papers,
+                _papers_abroad.papers_abroad,
+                _letters_abroad.letters_abroad,
                 _plates.plates,
             )
             for entity_type, start, end in read(text, enabled)
@@ -2301,6 +2307,7 @@ class RegexGuard(Guard):
             Span(start, end, entity_type, 1.0, self.name)
             for entity_type, start, end in (
                 *_values_of_fields(text),
+                *_codes_beside_towns(text),
                 *_numbers_in_loose_groups(text),
             )
             if entity_type in enabled
@@ -2349,7 +2356,8 @@ _FIELD_VALUES: dict[str, re.Pattern[str]] = {
         r"[A-Z0-9]{1,16}(?:[/.-][A-Z0-9]{1,16}){0,5})(?![\w/.-])"
     ),
     "POSTAL_CODE": re.compile(
-        r"((?:[A-Z]{2} )?\d{5}(?:-\d{4})?|\d{2}-\d{3}|\d{4}(?:[ ]?[A-Z]{2})?|\d{3} \d{2}"
+        r"((?:[A-Z]{2} )?\d{5}(?:-\d{4})?|\d{2}-\d{3}|\d{4}-\d{3}|\d{4}(?:[ ]?[A-Z]{2})?"
+        r"|\d{3} \d{2}"
         r"|[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}|[A-Z]\d[A-Z] ?\d[A-Z]\d)(?![\w-])"
     ),
 }
@@ -2372,6 +2380,9 @@ def _values_of_fields(text: str) -> Iterator[tuple[str, int, int]]:
                 _STREET_FIELD_VALUE.match(value) if street else _ADDRESS_FIELD_VALUE.match(value)
             )
             group: str | int = 0 if street else "value"
+            if street and _WHOLE_STREET.fullmatch(value) is not None:
+                yield kind, start, end  # "Via dei Mille 7/B", with all that follows the number
+                continue
         else:
             pattern = _FIELD_VALUES.get(kind)
             match = None if pattern is None else pattern.match(value)
@@ -2387,6 +2398,32 @@ def _values_of_fields(text: str) -> Iterator[tuple[str, int, int]]:
         ):
             continue
         yield kind, start + match.start(group), start + match.end(group)
+
+
+#: The whole value of a field for a street, in any country's order, when it has a house number.
+_WHOLE_STREET = re.compile(
+    r"(?=[^\d\n]{0,50}\d)(?=.{0,20}[^\W\d_]{3})(?:[^\W\d_]|\d{1,4}[A-Za-z]?,? )"
+    r"[\w .,/'\u2019\u00ba\u00aa-]{2,60}(?<=[\w.\u00ba])"
+)
+#: The heading of a column of postcodes that says "code" alone, which a town's column explains.
+_CODE_COLUMN = frozenset({"kod", "code", "cap", "cp", "psc", "psč", "npa"})
+
+
+def _codes_beside_towns(text: str) -> Iterator[tuple[str, int, int]]:
+    """Yield the postcodes of a table under "kod", where another column of it is the town's."""
+    if not any(word in distinct_words(text) for word in _CODE_COLUMN):
+        return
+    for rows, _, _ in _tables.tables(text):
+        heading = [text[start:end] for start, end in rows[0]]
+        columns = [n for n, name in enumerate(heading) if name.lower() in _CODE_COLUMN]
+        if not columns or not any(_fields.kind_of(name) == "LOCATION" for name in heading):
+            continue
+        for row in rows[1:]:
+            for column in columns:
+                if column < len(row) and len(row) == len(heading):
+                    start, end = row[column]
+                    if _FIELD_VALUES["POSTAL_CODE"].fullmatch(text, start, end) is not None:
+                        yield "POSTAL_CODE", start, end
 
 
 def _is_no_banks_card(value: str) -> bool:
