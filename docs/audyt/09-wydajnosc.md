@@ -108,6 +108,8 @@ Pilnują tego zaostrzone wzorce i dwie nowe pozycje w `progi_wydajnosci.py`: „
 
 **Po R75** ([75-ulepszenia-jakosc.md](75-ulepszenia-jakosc.md)): ok. 40 nowych rodzajów zapisu kosztuje na samych regułach 3-10% czasu pojedynczego tekstu (umowa 225 -> 234 ms, proza 131 -> 141 ms, tabela CSV 419 -> 449 ms), a listy nazwisk są o 2-6% szybsze. Pamięć bez zmian.
 
+**Po R77** ([77-domkniecie-0.6.md](77-domkniecie-0.6.md)): nowe reguły kosztują 0,8-1,5% czasu zwykłego tekstu, pamięć bez zmian; tekst z 500 formularzami 85 -> 120 ms, bo maskuje 1000 numerów więcej. `progi_wydajnosci.py`: 16 z 16.
+
 Pamięć tekstów kosztuje do ok. 25 MB na proces maskujący. Pilnują tego trzy nowe pozycje w `progi_wydajnosci.py`.
 
 ## 1. Najważniejsze

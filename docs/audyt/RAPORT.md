@@ -1,12 +1,12 @@
 # Raport audytu polanon 0.5.2
 
-Stan po R76, 27 grudnia 2026 (R64-R70 i R74-R76 powstały po R89; R74-R76 nie mają jeszcze niezależnej weryfikacji). Gałąź `audyt/0.5.2`; `main` = `v0.5.2` (`014bdbc`), nietknięty. Wszystkie dane w próbach są zmyślone.
+Stan po R77, 27 grudnia 2026 (R64-R70 i R74-R77 powstały po R89; R74-R77 nie mają jeszcze niezależnej weryfikacji). Wersja w kodzie: `0.6.0`, bez tagu i bez publikacji. Gałąź `audyt/0.5.2`; `main` = `v0.5.2` (`014bdbc`), nietknięty. Wszystkie dane w próbach są zmyślone.
 
 **[Podsumowanie dla właściciela](#podsumowanie-dla-właściciela) wystarczy, żeby podjąć decyzje.** Części 1-24 to archiwum: każda opisuje stan po swojej partii, a jej listy otwartych pozycji są nieaktualne.
 
 ## Podsumowanie dla właściciela
 
-- **Gałąź nadaje się na pull request, ale jeszcze nie na wydanie.** Najpierw potrzebne są zielone CI na GitHubie, gdzie gałąź nie była ani razu, oraz naprawa A427.
+- **Wydanie 0.6.0 jest przygotowane lokalnie w [R77](77-domkniecie-0.6.md), A427 naprawione.** Przed tagiem potrzebne są zielone CI na GitHubie, gdzie gałąź nie była ani razu, i ustawienia z A453.
 - **Ulepszenia z R64-R69 są niezależnie potwierdzone w R70.** Długie rozmowy są maskowane 5 razy szybciej, papiery firmowe i zagraniczne wyraźnie lepiej, żaden pomiar jakości nie spadł.
 - **Skuteczność na obcym tekście: 77% danych ukrytych w całości ze spaCy (213 z 278) i 69% na samych regułach (193).** W 0.5.2 było to 56% i 43%. To ślepa próba z [R75](75-ulepszenia-jakosc.md) na listach, czatach i raportach, reguły zamrożone przed jej otwarciem; na trudniejszych papierach z R70 było 75% i 65%. **Co czwarta dana wychodzi więc jawnie albo w części także ze spaCy.**
 - **Znanych otwartych błędów wagi A nie ma.** Naprawiono 29. To nie znaczy, że żadnego nie ma: ostatni, A356, wyszedł dopiero w R54.
@@ -19,22 +19,21 @@ Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md). Naprawione w części, toler
 
 | | A | B | C | Razem |
 |---|---|---|---|---|
-| Wszystkie | 29 | 152 | 303 | 484 |
-| Zamknięte | 29 | 146 | 237 | 412 |
-| **Otwarte** | **0** | **6** | **66** | **72** |
+| Wszystkie | 29 | 153 | 304 | 486 |
+| Zamknięte | 29 | 148 | 237 | 414 |
+| **Otwarte** | **0** | **5** | **67** | **72** |
 
 ### Otwarte, waga B
 
 | ID | Co wychodzi źle | Co zrobić |
 |---|---|---|
-| **A427** | numery w linii formularza bez cudzysłowu jawne: „klient: 77310-452”, „Nr karty: 771034”; nazwiska w takich liniach ukryte od R75 | reguła i pomiar nadmiaru, **przed wydaniem** |
+| A486 | nazwisko spoza list jawne na samych regułach po „Osoba kontaktowa:”, „Osoba:”, `customer:`, `person:`, `employee:` w linii bez cudzysłowu | reguła i pomiar nadmiaru; właściciel decyduje, czy przed 0.6.0 |
 | A480 | wartości z pliku JSON wracają w odpowiedzi pisanej zdaniami z sekwencjami ucieczki (`\u017baneta`); opisane, z obejściem | decyzja właściciela, przy 0.6 |
 | A453 | kto może wypchnąć tag `v*`, może ominąć sprawdzenia wydania | ustawienia GitHuba, właściciel |
 | A457 | `institutions="masked"` bez modelu chroni mniej niż ustawienie domyślne; opisane w dokumentacji | decyzja właściciela, przy 0.6 |
 | A426 | nazwisko spoza list jawne pod samym `name` | decyzja właściciela; pomiar R88 mówi przeciw |
-| A287 | testy nie pilnują części warunków w `leaks.py`, `turn.py`, `keyfile.py` i w regułach z R88; kod działa dobrze | testy; R61 dodała część |
 
-Przecieki z tej tabeli (A426, A427) są też w wydanej 0.5.2.
+Przecieki z tej tabeli (A426, A486) są też w wydanej 0.5.2.
 
 ### Co domknięto, partia po partii
 
@@ -58,7 +57,7 @@ Sha każdej pozycji jest w [ZNALEZISKA.md](ZNALEZISKA.md). Pozycja domykana w dw
 | Naprawy W | [R88](88-naprawy-w.md); [R89](89-weryfikacja17.md) | `ad06de5`..`943921b` i commit R89 | 2 (0/2/0) | numery bez „nr” (`ad06de5`, `b3db0fe`), nazwisko pod `osoba`, `pracownik`, `klient` (`b3db0fe`) |
 | Ulepszenia V | [R64](64-ulepszenia-wydajnosc.md)-[R69](69-ulepszenia-higiena.md); [R70](70-weryfikacja13.md) | `1e140d8`..`601d1e2` i commity R70 | 28 (0/3/25) | rozmowy z wieloma osobami 5 razy szybsze, papiery firmowe i zagraniczne, pominięte testy widoczne w CI, te same ustawienia w Haystacku |
 
-Runda R63 tylko dokończyła przerwaną R40. Numerów R77-R87 nie ma. [R74](74-ulepszenia-wydajnosc.md) przyspieszyła czat i zmniejszyła pamięć długich tekstów: 7 pozycji wagi C, otwarta jedna (A475). [R75](75-ulepszenia-jakosc.md) dodała typ numerów handlowych, wyłączony domyślnie, i pięć zbiorów z listami i dokumentami handlu; zamknięte 3 pozycje wagi B i 14 wagi C, nowe otwarte A478 i A479. [R76](76-ulepszenia-dokumentacja.md) dodała dwa przykłady i podpowiedzi przy literówkach; zamknięte A447 i cztery nowe wagi C, nowe otwarte A480 (B).
+Runda R63 tylko dokończyła przerwaną R40. Numerów R78-R87 nie ma. [R74](74-ulepszenia-wydajnosc.md) przyspieszyła czat i zmniejszyła pamięć długich tekstów: 7 pozycji wagi C, otwarta jedna (A475). [R75](75-ulepszenia-jakosc.md) dodała typ numerów handlowych, wyłączony domyślnie, i pięć zbiorów z listami i dokumentami handlu; zamknięte 3 pozycje wagi B i 14 wagi C, nowe otwarte A478 i A479. [R76](76-ulepszenia-dokumentacja.md) dodała dwa przykłady i podpowiedzi przy literówkach; zamknięte A447 i cztery nowe wagi C, nowe otwarte A480 (B). [R77](77-domkniecie-0.6.md) zamknęła A427 i A287, przygotowała 0.6.0 i dopisała otwarte A485 (C) i A486 (B).
 
 ### Jakość i wydajność, 0.5.2 i dziś
 
@@ -87,7 +86,7 @@ R65 kosztowała 1-8% czasu reguł, co z nadwyżką pokryła R64. R88 zmierzyła 
 
 ### Świadome zerwania zgodności
 
-Pełna lista jest w `CHANGELOG.md`, `[Unreleased]`. Publiczne nazwy i sygnatury z 0.5.2 zostają; pilnuje tego migawka w testach.
+Pełna lista jest w `CHANGELOG.md`, `[0.6.0]`. Publiczne nazwy i sygnatury z 0.5.2 zostają; pilnuje tego migawka w testach.
 
 | Obszar | Co przestaje działać tak samo |
 |---|---|
@@ -100,11 +99,11 @@ Pełna lista jest w `CHANGELOG.md`, `[Unreleased]`. Publiczne nazwy i sygnatury 
 | Haystack | potoku zapisanego teraz 0.5.2 nie wczyta; w drugą stronę działa |
 | Wynik | więcej typów danych jest maskowanych; liczba-identyfikator w danych narzędzia staje się tekstem |
 
-**Propozycja: `0.6.0`.** `CONTRIBUTING.md` każe podnieść drugi numer, gdy coś działającego przestaje działać tak samo. Numeru nie podniesiono.
+**Numer `0.6.0`,** podniesiony w R77: `CONTRIBUTING.md` każe podnieść drugi numer, gdy coś działającego przestaje działać tak samo.
 
 ### Decyzje właściciela
 
-1. **Zakres 0.6.0:** czy czekać na A427. Zalecam tak, bo „Klient: Imię Nazwisko” to zwykły zapis w mailu i formularzu. **A426:** czy maskować nazwisko pod samym `name`. Zalecam nie: R88 naliczyła 7 zbędnych masek na 6 trafień.
+1. **Zakres 0.6.0:** czy czekać na A486. **A426:** czy maskować nazwisko pod samym `name`. Zalecam nie: R77 naliczyła 6 dodatkowych zbędnych masek na 5 trafień.
 2. **A413:** czy Haystack ma domyślnie używać spaCy. Dziś nie, więc maskuje słabiej niż reszta biblioteki; zmiana łamie instalacje bez modelu.
 3. **A404:** `tokenizers>=0.21`. Zalecam tak: starsze wersje trzymają słowa z tekstów w pamięci.
 4. **A401:** dopisać Pythona 3.14 do CI. **A369:** osobny typ na faktury i zamówienia, domyślnie wyłączony.
@@ -115,16 +114,16 @@ Pełna lista jest w `CHANGELOG.md`, `[Unreleased]`. Publiczne nazwy i sygnatury 
 ### Kolejność
 
 1. Pull request i zielone CI. Pierwszy raz ruszą Windows, ARM, obraz Dockera i najstarsze pakiety.
-2. A427 z pomiarem nadmiaru, przy okazji A428, i testy do A287.
+2. Decyzje A426, A457, A480 i A486; warianty w [R77](77-domkniecie-0.6.md).
 3. Ręczne otwarcie w Wordzie i Excelu kilku zamaskowanych plików z tabelami.
 4. Kolejna ślepa próba po tych naprawach. Ta z R70 stanie się wtedy testem regresji.
 5. Wydanie 0.6.0 z ostrzeżeniem: **kopie DOCX z tabelami zrobione wersją 0.5.2 lub starszą trzeba zamaskować ponownie** (A356).
 
-### Co zostaje, waga C (75)
+### Co zostaje, waga C (76)
 
 | Grupa | Pozycje | Dlaczego zostaje |
 |---|---|---|
-| Jawne, rzadkie zapisy (32) | A257, A262, A264, A265, A299, A301, A306, A307, A317, A318, A328, A350, A355, A362, A370-A372, A374, A378, A379, A381-A383, A385, A416, A419, A429, A439-A441, A467, A468 | każda reguła może dodać zbędne maski, więc wymaga osobnego pomiaru |
+| Jawne, rzadkie zapisy (33) | A257, A262, A264, A265, A299, A301, A306, A307, A317, A318, A328, A350, A355, A362, A370-A372, A374, A378, A379, A381-A383, A385, A416, A419, A429, A439-A441, A467, A468, A485 | każda reguła może dodać zbędne maski, więc wymaga osobnego pomiaru |
 | Zbędne maski i zły typ (16) | A253, A254, A266, A292, A300, A303, A304, A319, A327, A373, A375, A380, A386, A428, A437, A438 | nic nie wycieka; A253, A254, A373 i A428 to regresy tej gałęzi |
 | Indeks, model, czas (7) | A37, A258, A259, A320, A321, A422, A424 | A422 zmieniłoby tokeny istniejących indeksów; reszta to koszt albo brak testu |
 | API, CI, narzędzia (19) | A237, A251, A274, A284, A336, A346, A347, A354, A368, A390, A401, A402, A404, A412, A413, A421, A423, A458, A461 | część czeka na decyzje wyżej |
