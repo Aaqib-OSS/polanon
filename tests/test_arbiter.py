@@ -15,6 +15,7 @@ from polanon import (
     Pseudonyms,
     arbiter_available,
     default_guards,
+    ner_available,
 )
 from polanon._detection import detect
 from polanon._view import detection_view
@@ -26,6 +27,12 @@ from polanon.policy import ENTITY_TYPES
 from polanon.types import ADDED_SOURCE
 
 ALL = set(ENTITY_TYPES)
+
+
+@pytest.fixture(autouse=True)
+def _model_for_the_slow_ones(request):
+    if request.node.get_closest_marker("slow") and not ner_available():
+        pytest.skip("pl_core_news_md is not installed")
 
 
 class FastPDN:

@@ -264,7 +264,9 @@ def test_a221_the_tokenizer_of_fastpdn_is_told_to_keep_no_words(tmp_path, monkey
     monkeypatch.setattr(tokenizers, "Tokenizer", Loader)
     _fastpdn.FastPDN(tmp_path)
     assert sizes == [0]
-    assert hasattr(model, "_resize_cache")  # and the real one has it
+    # And the real one has it, from the release the module names on.
+    if tuple(map(int, tokenizers.__version__.split(".")[:2])) >= (0, 21):
+        assert hasattr(model, "_resize_cache")
 
 
 # ---------- A218: a labelled phone cut in passages that come out of order ----------
