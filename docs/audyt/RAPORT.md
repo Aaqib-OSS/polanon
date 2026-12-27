@@ -1,9 +1,9 @@
 # Raport końcowy audytu polanon 0.5.2
 
-Stan na 26 grudnia 2026: `main` = `v0.5.2` (`014bdbc`), gałąź `audyt/0.5.2`. Wszystkie dane w próbach są zmyślone.
+Stan na 27 grudnia 2026: `main` = `v0.5.2` (`014bdbc`), gałąź `audyt/0.5.2`. Wszystkie dane w próbach są zmyślone.
 
 **Części 1-11 opisują stan po R13.** Rundy R14-R17 dopisuje [część 12](#12-druga-partia-r14-r16), R18-R23
-[część 13](#13-trzecia-partia-r18-r23), R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35), R29-R34 [część 15](#15-piąta-partia-r29-r34), R36-R40 [część 16](#16-szósta-partia-r36-r40), R41 i R42 [część 17](#17-siódma-partia-r41-i-r42), R43 [część 18](#18-ósma-partia-r43), R44 [część 19](#19-dziewiąta-partia-r44), R45 i R46 [część 20](#20-dziesiąta-partia-r45-i-r46), R47-R52 [część 21](#21-jedenasta-partia-r47-r52), a R53 i R54 [część 22](#22-dwunasta-partia-r53-i-r54): **to w niej jest hierarchia A/B/C na dziś**. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
+[część 13](#13-trzecia-partia-r18-r23), R24-R28 i R35 [część 14](#14-czwarta-partia-r24-r28-i-r35), R29-R34 [część 15](#15-piąta-partia-r29-r34), R36-R40 [część 16](#16-szósta-partia-r36-r40), R41 i R42 [część 17](#17-siódma-partia-r41-i-r42), R43 [część 18](#18-ósma-partia-r43), R44 [część 19](#19-dziewiąta-partia-r44), R45 i R46 [część 20](#20-dziesiąta-partia-r45-i-r46), R47-R52 [część 21](#21-jedenasta-partia-r47-r52), R53 i R54 [część 22](#22-dwunasta-partia-r53-i-r54), a R55, R56 i R71-R73 [część 23](#23-trzynasta-partia-r55-r56-i-r71-r73): **to w niej jest hierarchia A/B/C na dziś**. Gdzie się różnią, obowiązuje część późniejsza: zmienia liczby, listę otwartych pozycji i kolejność wydań.
 
 ## 1. Streszczenie
 
@@ -895,3 +895,59 @@ Z list wagi C w części 21 wypadają A229, A230 i A231. Dochodzą:
 ### Poprzeczka
 
 Kod `7469e6d`: kod wyjścia 0, 8163 testy przeszły, 1 pominięty (`tesseract`), pokrycie 99%. `main` = `v0.5.2`, wersji nie podniesiono, niczego nie wypchnięto.
+
+## 23. Trzynasta partia (R55, R56 i R71-R73)
+
+Stan na dziś, po niezależnej weryfikacji napraw R71 i R72: [73-weryfikacja14.md](73-weryfikacja14.md). **Ta część zastępuje listy otwartych pozycji i kolejność z części 21 i 22.**
+
+### Hierarchia na dziś `[policzone]`
+
+Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md). Naprawione w części, tolerowane i odrzucone liczą się jako zamknięte.
+
+| | A | B | C | Razem |
+|---|---|---|---|---|
+| Wszystkie | 29 | 134 | 223 | 386 |
+| Otwarte | **0** | **1** | **59** | 60 |
+
+- **A: żadnej znanej.** To nie znaczy „nie ma”: ostatnią, A356, znalazła dopiero R54.
+- **B: jedna, A287.** Testy nie pilnują części warunków w `turn.py` i `keyfile.py`. To brak testów, a nie przeciek.
+- W wykrywaniu nie ma otwartej znanej B. R73 znalazła jedną (A384) i ją naprawiła.
+
+### Co domknięte
+
+| Runda | Pozycje i sha |
+|---|---|
+| [R55](55-ulepszenia-wydajnosc.md) wydajność | A363, A364, A365, A366: `40e6a60` |
+| [R56](56-ulepszenia-wykrywanie.md) wykrywanie | A376, A361 poza „NINO KOWALSKI”: `d20c1d6` |
+| [R71](71-naprawy-u.md) naprawy U | A255: `1075bdc`, `e3ec7d3`; A260, A377: `4378832`; test do A108: `5cc11d7` |
+| [R72](72-naprawy-v.md) naprawy V | A360: `02aaf00`, `4eb867b`; A236: `cff6bef` |
+| [R73](73-weryfikacja14.md) weryfikacja | A384: `288127c` |
+
+### Co zostaje, waga C
+
+- **Jawne, rzadkie zapisy (24):** A257, A262-A265, A299, A301, A306, A307, A317, A318, A326, A328, A350, A355, A362, A370, A371, A372, A374, A379, A381, A382, A383, a także A378 i A385, które obejmują też nadmiar albo brak na liście.
+- **Zbędne maski i zły typ:** A253, A254, A266, A292, A300, A303, A304, A319, A327, A373, A375, A380, A386.
+- **Indeks, model i czas:** A37, A258, A259, A320, A321, A367.
+- **API, CI i narzędzia:** A237, A250-A252, A274, A284, A333, A336, A346, A347, A351, A354, A368.
+- **Z zasady jawne:** A369, numery faktur i zamówień.
+
+### Decyzje właściciela
+
+1. **A360, koszt:** numer, który baza nadała wierszowi klienta, wygląda jak numer klienta. Od pięciu cyfr jest maskowany, a narzędzie agenta dostaje go z powrotem jako tekst. Kto tego nie chce, wyłącza `CUSTOMER_NUMBER`.
+2. **A369:** czy dodać osobny typ na numery faktur i zamówień, domyślnie wyłączony.
+3. **A274:** `enabled_entities` cytuje wpis w wyjątku, gdy na liście nie ma żadnego typu. Ostrzeżenie z A236 już nie cytuje.
+
+### Kolejność
+
+1. **Pull request z tej gałęzi** i zielone CI. Na GitHubie nie było uruchomione ani razu; Windows i obrazu Dockera nikt nie sprawdził.
+2. **Przed `0.6.0`:** testy do A287 i ręcznie otwarte w Wordzie i Excelu kopie plików z tabelami.
+3. **`0.6.x`:** ślepa próba zapisów z R71 i R72. Zbiory `labels` i `objects` pisał autor reguł, a próby R73 powstały po przeczytaniu kodu, więc 100% nic nie mówi o obcym tekście. Ostatni ślepy wynik (R56): 117 ze 172 danych na regułach, 146 ze spaCy.
+4. **W opisie wydania:** kopie DOCX z tabelami zrobione wersją 0.5.2 lub starszą trzeba zamaskować ponownie (A356).
+
+### Czego nie sprawdzono w tej partii
+
+CI na GitHubie, Windows, Docker, Python 3.11 i 3.13, Word i Excel, prawdziwi dostawcy, `tesseract`, FastPDN, zbiory zewnętrzne. Pełnej próby mutantów po R71 i R72 nie było, tylko zmienione pliki.
+
+### Poprzeczka
+
+Kod `288127c`: kod wyjścia 0, 8531 testów przeszło, 1 pominięty (`tesseract`), pokrycie 99%. `main` = `v0.5.2`, wersji nie podniesiono, niczego nie wypchnięto.
