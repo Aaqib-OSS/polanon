@@ -125,6 +125,7 @@ def identifiers():
         "objects",
         "bare",
         "people",
+        "paperwork",
     ],
 )
 def test_the_sets_hold_every_document_of_the_folder_once(folder):
@@ -255,6 +256,28 @@ def test_names_no_list_knows_are_masked_under_a_field_for_somebody(identifiers):
     assert sum(score.gold for score in totals.values()) == 23
     assert extra == 0
     assert identifiers["people_plain"][1] <= 1
+
+
+def test_letterheads_footers_tables_and_foreign_papers_are_masked(identifiers):
+    """63 of 196 before R65."""
+    totals, extra, _ = identifiers["paperwork"]
+    assert {name: score for name, score in totals.items() if score.right_type != score.gold} == {}
+    assert sum(score.gold for score in totals.values()) == 196
+    assert extra == 0
+
+
+def test_the_paperwork_of_another_author_is_masked_as_far_as_it_was(identifiers):
+    """259 before R65 and 270 with rules written before the document was read; the rest came from
+    reading it. The extra spans are first names and signatures its author did not write down."""
+    totals, extra, _ = identifiers["paperwork_blind"]
+    assert sum(score.gold for score in totals.values()) == 322
+    assert sum(score.masked for score in totals.values()) == 322
+    assert extra <= 11
+
+
+def test_text_that_only_reads_like_paperwork_is_left_alone(identifiers):
+    _, extra, _ = identifiers["paperwork_plain"]
+    assert extra <= 5
 
 
 @needs_model

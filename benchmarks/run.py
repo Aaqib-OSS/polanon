@@ -31,6 +31,9 @@ same for papers of identity, addresses abroad and the paperwork of companies. ``
 professions, cards, meters and contracts, and what other countries number people and companies by.
 ``papers``, ``papers_blind``, by another author, and ``papers_plain`` hold claims, plates, licences,
 student cards, land registers and streets without a number, beside versions and invoices.
+``paperwork``, ``paperwork_blind``, by another author, and ``paperwork_plain`` hold what a firm that
+hires and delivers abroad has: personal numbers and permits of other countries, papers of a car,
+shortened foreign addresses, letterheads, stamps, footers and the parties of an invoice in a table.
 ``labels`` holds numbers after a label in a sentence and tables with rows longer or shorter than
 their headings, and ``labels_plain`` what only reads like them.
 ``keys`` holds customers and contracts under the names of their fields, and ``keys_plain`` what a
@@ -103,6 +106,15 @@ SETS: dict[str, tuple[str, Callable[[str], bool]]] = {
     "papers": ("papers", lambda name: not name.startswith("slepy_") and name not in _PLAIN),
     "papers_blind": ("papers", lambda name: name.startswith("slepy_") and name not in _PLAIN),
     "papers_plain": ("papers", lambda name: name in _PLAIN),
+    "paperwork": (
+        "paperwork",
+        lambda name: not name.startswith("slepy_") and name not in _PLAIN,
+    ),
+    "paperwork_blind": (
+        "paperwork",
+        lambda name: name.startswith("slepy_") and name not in _PLAIN,
+    ),
+    "paperwork_plain": ("paperwork", lambda name: name in _PLAIN),
     "labels": ("labels", lambda name: name not in _PLAIN),
     "labels_plain": ("labels", lambda name: name in _PLAIN),
     "keys": ("keys", lambda name: name not in _PLAIN),
@@ -130,6 +142,8 @@ _PLAIN = frozenset(
         "pisma_niczyje.txt",
         "bez_nr_nic.txt",
         "osoby_nic.txt",
+        "firmowe_niczyje.txt",
+        "slepy_firmowe_nic.txt",
     }
 )
 
