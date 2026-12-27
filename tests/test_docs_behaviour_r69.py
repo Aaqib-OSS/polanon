@@ -2,6 +2,7 @@
 
 import sys
 import types
+import zipfile
 
 import pytest
 
@@ -205,6 +206,19 @@ def test_the_result_of_a_formula_in_a_cell_of_dates_is_read_as_the_cell_shows_it
     cell = load_workbook(str(tmp_path / "a.xlsx")).active["A1"]
     cell.number_format = "yyyy-mm-dd"
     assert _result_text(cell, Result("n", result), Labels(escapes=True)) == shown
+
+
+def test_only_a_workbook_s_own_part_says_it_is_strict(tmp_path):
+    path = tmp_path / "a.zip"
+    strict = b'<a xmlns="http://purl.oclc.org/ooxml/spreadsheetml/main"/>'
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("customXml/item1.xml", strict)
+        archive.writestr("xl/media/obraz.png", strict)
+    extract_module.refuse_strict_workbook(path)
+    with zipfile.ZipFile(path, "a") as archive:
+        archive.writestr("xl/workbook.xml", strict)
+    with pytest.raises(ValueError, match="namespace"):
+        extract_module.refuse_strict_workbook(path)
 
 
 @pytest.mark.parametrize(("letters", "kept"), [(255, True), (256, False)])

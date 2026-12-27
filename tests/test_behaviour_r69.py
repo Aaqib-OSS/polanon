@@ -4,12 +4,15 @@ The gaps come from the coverage report and from benchmarks/mutanty_audytu.py, wi
 docs/audyt/69 names.
 """
 
+import sys
+
 import pytest
 
 import polanon.__main__ as cli
 from polanon import Anonymizer, default_guards
 from polanon.allowlist import _case_forms
 from polanon.guards._fields import full_names
+from polanon.guards._first_look import lowered
 from polanon.guards._shortened_addresses import shortened_addresses
 from polanon.guards._streets_without_a_number import streets_without_a_number
 from polanon.guards.company_pl import _in_columns
@@ -29,6 +32,13 @@ def _masked(text):
 # --- the rules ---
 
 
+def test_no_letter_changes_the_length_of_a_text_read_in_lowercase():
+    """Rules look for words in lowercase and cut the text where they stood."""
+    every = "".join(map(chr, range(sys.maxunicode + 1)))
+    assert len(lowered(every)) == len(every)
+    assert lowered("\u0130I\u0131\u017f") == "iiis"
+
+
 @pytest.mark.parametrize(
     ("text", "found"),
     [
@@ -38,7 +48,7 @@ def _masked(text):
     ],
 )
 def test_a_letter_that_is_two_in_lowercase_moves_no_street(text, found):
-    """ "İ" is two characters in lowercase, and the places of what follows were read there."""
+    """ "İ" is two characters for :meth:`str.lower`, and would move the places of what follows."""
     for before in ("", "İİİ, "):
         whole = before + text
         assert {whole[a:b] for _, a, b in streets_without_a_number(whole)} == found
@@ -226,15 +236,14 @@ def test_an_account_number_ends_where_its_country_s_do():
 
 
 def test_a_name_of_three_letters_in_o_allows_no_other_word():
-    """ "Django" allows "Djanga"; what is left of "Eko" is too short to tell its cases by."""
-    assert "djanga" in _case_forms("django")
-    assert "eka" not in _case_forms("eko")
+    """ "Django" allows "Djangu"; what is left of "Ato" is too short to tell its cases by."""
+    assert "djangu" in _case_forms("django")
+    assert _case_forms("ato").isdisjoint({"ata", "atu", "atem", "atowi"})
 
 
 def test_a_row_shorter_than_its_table_does_not_stop_the_firms_above_it():
-    text = (
-        "Sprzedawca\tNabywca\nŻółwikpol\tKwadracik\nNIP 526-000-12-46\tNIP 526-000-12-46\nRazem\n"
-    )
+    firms = "| Sprzedawca | Nabywca |\n|---|---|\n| Żółwikpol | Kwadracik |\n"
+    text = firms + "| Razem |\n| NIP 526-000-12-46 | NIP 526-000-12-46 |\n"
     assert [text[s.start : s.end] for s in _in_columns(text)] == ["Żółwikpol", "Kwadracik"]
 
 

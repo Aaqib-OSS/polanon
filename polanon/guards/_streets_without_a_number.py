@@ -324,10 +324,6 @@ def _around(
     text: str, patterns: tuple[re.Pattern[str], ...], anchors: tuple[tuple[str, ...], ...]
 ) -> Iterator[re.Match[str]]:
     lowercase = lowered(text)
-    if len(lowercase) != len(text):  # a letter that is two in lowercase moves what follows it
-        for pattern in patterns:
-            yield from pattern.finditer(text)
-        return
     words = distinct_words(text)
     windows = {
         names: tuple(
