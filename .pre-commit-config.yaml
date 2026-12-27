@@ -6,6 +6,8 @@ repos:
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
+        # The space ends the "-- " that opens a signature in mail: a sample is masked as written.
+        exclude: ^benchmarks/samples/
       - id: end-of-file-fixer
       - id: check-yaml
       - id: check-toml
