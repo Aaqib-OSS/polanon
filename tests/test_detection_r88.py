@@ -69,6 +69,15 @@ def test_a417_and_under_its_field_in_a_text_and_in_a_turn(text):
     assert leaked_tokens(out, turn.mapping) == []
 
 
+def test_a417_a_field_for_the_number_itself_still_takes_five_digits_in_a_turn():
+    data = {"nr_umowy": 55173, "contract_id": 55174, "umowa": 55175}
+    assert MaskedTurn(RULES_ONLY).mask_data(data) == {
+        "nr_umowy": "<NR_UMOWY_1>",
+        "contract_id": "<NR_UMOWY_2>",
+        "umowa": 55175,
+    }
+
+
 NO_NUMBERS = [
     "Klient 2026 roku i klient 2019.",
     "Klient SQL-2019, klient HTTP/2, klient TLS-1.3 i klient SQL-20191",
