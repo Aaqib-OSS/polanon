@@ -96,6 +96,18 @@ Pilnują tego zaostrzone wzorce i dwie nowe pozycje w `progi_wydajnosci.py`: „
 
 **Po R70** ([70-weryfikacja13.md](70-weryfikacja13.md)): niezależny pomiar R64 i R65 razem, reguły: umowa 251 → 234 ms, 2000 nazwisk 743 → 630 ms, tabela CSV 403 → 279 ms, 60 zdań przy 1600 osobach 371 → 75 ms, czat bez zmian. Pamięć jak przed R64. `progi_wydajnosci.py`: 13 z 13, ze spaCy 7 z 7.
 
+**Po R74** ([74-ulepszenia-wydajnosc.md](74-ulepszenia-wydajnosc.md)): reguły pamiętają, co znalazły w tekście, więc historia czatu nie jest czytana od nowa. Wynik maskowania identyczny.
+
+| | Po R70 | Po R74 |
+|---|---|---|
+| następne wywołanie w czacie, 60 wiadomości: reguły / ze spaCy | 1,80 / 1,99 s | 0,58 / 0,62 s |
+| 100 zdań o znanej osobie przy 1600 osobach | 974 ms | 496 ms |
+| umowa: reguły / ze spaCy | 242 / 919 ms | 219 / 900 ms |
+| 2000 nazwisk / tabela CSV, reguły | 637 / 434 ms | 585 / 395 ms |
+| szczyt `tracemalloc`, 200 KB: zwykłe / z twardymi spacjami | 4,5 / 20,1 MiB | 4,4 / 6,4 MiB |
+
+Pamięć tekstów kosztuje do ok. 25 MB na proces maskujący. Pilnują tego trzy nowe pozycje w `progi_wydajnosci.py`.
+
 ## 1. Najważniejsze
 
 1. **400 znaków zawiesza maskowanie (A119).** Wzorzec współrzędnych po etykiecie „GPS” cofa się wykładniczo: każde

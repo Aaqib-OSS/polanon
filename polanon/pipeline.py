@@ -19,7 +19,7 @@ from bisect import bisect_right
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import Any
+from typing import Any, TypeVar
 
 from polanon._canonical import canonical
 from polanon._detection import detect
@@ -133,17 +133,10 @@ class _TokenAllocator:
         pseudonyms: Pseudonyms | None = None,
     ) -> None:
         self._mapping: dict[str, str] = dict(existing_mapping)
-        #: A key of a value -> its token. A surname's token is never one of them: the person a
-        #: surname belongs to is worked out anew each time, see :meth:`_surname`.
-        self._by_value: dict[tuple[str, str], str] = {}
-        self._counters: dict[str, int] = {}
-        #: The canonical form of a person -> the tokens of the forms masked so far.
-        self._people: dict[str, list[str]] = {}
-        #: Every person's token and kept form, in the order they became known.
-        self._persons: list[tuple[str, str]] = []
+        self._held = _Held()
         #: The people the text being masked names, before all of them have tokens.
         self._expected: list[str] = []
-        #: A key of a surname's form -> the people of `_persons`, by place, and of `_expected`
+        #: A key of a surname's form -> the people of `_held.persons`, by place, and of `_expected`
         #: whose surname gives it. Filled in at the first surname written alone, see `_surname`.
         self._by_surname: dict[tuple[str, str], list[int]] = {}
         self._indexed = 0
@@ -164,33 +157,7 @@ class _TokenAllocator:
         if self._has_read_the_mapping:
             return
         self._has_read_the_mapping = True
-        # A store may give the mapping back in another order, and the oldest token of a person is
-        # the one with the lowest number in any.
-        for token, value in sorted(self._mapping.items(), key=lambda entry: _number(entry[0])):
-            match = TOKEN_RE.fullmatch(token)
-            if match is None:
-                holder = surname_holder(token)
-                if holder is not None:
-                    # The number stays the person's, whatever the mapping lost.
-                    self._reserve(TOKEN_RE.fullmatch(holder))
-                continue
-            self._reserve(match)
-            if value != token:
-                entity_type = LABEL_TO_ENTITY.get(match["label"], match["label"])
-                for key in token_keys(value, entity_type):
-                    self._by_value.setdefault(key, token)
-                self._know_person(token, value, entity_type)
-
-    def _reserve(self, match: re.Match[str] | None) -> None:
-        """Advance the counter for token numbers of at most six digits.
-
-        Longer numbers are not reserved in the counter; numbered allocation still never reuses
-        a token already present in the mapping.
-        """
-        # Long input numbers may be identifiers, and int() rejects very long digit strings.
-        if match is not None and len(match.group("n")) <= _COUNTED_DIGITS:
-            label, number = match.group("label"), int(match.group("n"))
-            self._counters[label] = max(self._counters.get(label, 0), number)
+        self._held = _held_by(self._mapping)
 
     def allocate(self, value: str, entity_type: str) -> str:
         """Return the token for `value`, creating one if this value has not been seen yet.
@@ -201,7 +168,7 @@ class _TokenAllocator:
         self._read_the_mapping()
         keys = token_keys(value, entity_type)
         for key in keys:
-            known = self._by_value.get(key)
+            known = self._held.by_value.get(key)
             if known is not None:
                 return self._older(known, value, entity_type)
         surname = self._surname(value, entity_type, keys)
@@ -216,33 +183,22 @@ class _TokenAllocator:
             token = self._pseudonyms.allocate(value, entity_type, self._taken)
         else:
             label = ENTITY_TYPES.get(entity_type, entity_type)
-            number = self._counters.get(label, 0) + 1
+            number = self._held.counters.get(label, 0) + 1
             token = token_for(entity_type, number)
             while token in self._mapping:
                 number += 1
                 token = token_for(entity_type, number)
-            self._counters[label] = number
+            self._held.counters[label] = number
         for key in keys:
-            self._by_value.setdefault(key, token)
+            self._held.by_value.setdefault(key, token)
         if self._mapping.get(token) == token:
             # The value's own stable token, written in the text before: it now stands for it.
             self._mapping[token] = value
         # Another spelling of the value may hold the token already: the first one written stays.
         self._mapping.setdefault(token, value)
-        self._know_person(token, self._mapping[token], entity_type)
-        return token
-
-    def _know_person(self, token: str, value: str, entity_type: str) -> None:
-        """Remember a person's token by the canonical form of its value, for the other cases.
-
-        The person is remembered with the form the mapping keeps, too, for its surname written
-        alone; :func:`~polanon._inflection.surname_cases` declines it once per process.
-        """
         if self._pseudonyms is None and entity_type == "PERSON":
-            tokens = self._people.setdefault(canonical(value, entity_type), [])
-            if token not in tokens:
-                tokens.append(token)
-                self._persons.append((token, value))
+            self._held.know_person(token, self._mapping[token])
+        return token
 
     def expect(self, values: Iterable[str]) -> None:
         """Note the people a text names, in reading order, before their tokens are handed out.
@@ -288,13 +244,14 @@ class _TokenAllocator:
         Looked up by the forms: trying every person on every surname made a list of 2000 people
         and their surnames take seconds.
         """
-        for place in range(self._indexed, len(self._persons)):
-            for key in surname_cases(self._persons[place][1]):
+        persons = self._held.persons
+        for place in range(self._indexed, len(persons)):
+            for key in surname_cases(persons[place][1]):
                 self._by_surname.setdefault(key, []).append(place)
-        self._indexed = len(self._persons)
+        self._indexed = len(persons)
         holders: dict[str, list[str | None]] = {}
         for place in sorted({place for key in keys for place in self._by_surname.get(key, ())}):
-            token, value = self._persons[place]
+            token, value = persons[place]
             forms = surname_cases(value)
             holders[token] = list(
                 dict.fromkeys(case for key in keys for case in forms.get(key, ()))
@@ -314,7 +271,7 @@ class _TokenAllocator:
     def _known_token(self, name: str) -> str | None:
         """Return the token of the person `name` if the conversation knows them, or None."""
         for key in token_keys(name, "PERSON"):
-            known = self._by_value.get(key)
+            known = self._held.by_value.get(key)
             if known is not None:
                 return _base(known)
         declined = self._declined(name, "PERSON")
@@ -329,7 +286,7 @@ class _TokenAllocator:
         """
         if self._pseudonyms is not None or entity_type != "PERSON":
             return known
-        tokens = self._people.get(canonical(value, entity_type), [])
+        tokens = self._held.people.get(canonical(value, entity_type), ())
         if known not in tokens:
             return known
         return self._declined(value, entity_type, tokens[: tokens.index(known)]) or known
@@ -347,7 +304,7 @@ class _TokenAllocator:
         if self._pseudonyms is not None or entity_type != "PERSON":
             return None
         if tokens is None:
-            tokens = self._people.get(canonical(value, entity_type), ())
+            tokens = self._held.people.get(canonical(value, entity_type), ())
         for token in tokens:
             kept = self._mapping[token]
             for case_name in CASE_NAMES:
@@ -359,6 +316,106 @@ class _TokenAllocator:
     def mapping(self) -> dict[str, str]:
         """Full token -> original mapping, including entries inherited from the conversation."""
         return self._mapping
+
+
+@dataclass
+class _Held:
+    """What the tokens of a conversation tell a new one: see :class:`_TokenAllocator`."""
+
+    #: A key of a value -> its token. A surname's token is never one of them: the person a
+    #: surname belongs to is worked out anew each time, see :meth:`_TokenAllocator._surname`.
+    by_value: dict[tuple[str, str], str] = field(default_factory=dict)
+    #: A label -> the highest number given with it.
+    counters: dict[str, int] = field(default_factory=dict)
+    #: The canonical form of a person -> the tokens of the forms masked so far.
+    people: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    #: Every person's token and kept form, in the order they became known.
+    persons: list[tuple[str, str]] = field(default_factory=list)
+
+    def copy(self) -> _Held:
+        """Return the same, to add the tokens of one text to."""
+        return _Held(
+            self.by_value.copy(), self.counters.copy(), self.people.copy(), self.persons.copy()
+        )
+
+    def read(self, entries: Iterable[tuple[str, str]]) -> None:
+        """Add the entries of a mapping, which stand after those read before.
+
+        The outcome is the one of reading them all at once in the order of their numbers. A store
+        may give the mapping back in another order, and the oldest token of a person, or of a
+        value two tokens hold, is the one with the lowest number in any.
+        """
+        met: set[str] = set()
+        for token, value in sorted(entries, key=lambda entry: _number(entry[0])):
+            match = TOKEN_RE.fullmatch(token)
+            if match is None:
+                holder = surname_holder(token)
+                if holder is not None:
+                    # The number stays the person's, whatever the mapping lost.
+                    self._reserve(TOKEN_RE.fullmatch(holder))
+                continue
+            self._reserve(match)
+            if value == token:
+                continue
+            entity_type = LABEL_TO_ENTITY.get(match["label"], match["label"])
+            for key in token_keys(value, entity_type):
+                older = self.by_value.setdefault(key, token)
+                if older is not token and _number(token) < _number(older):
+                    self.by_value[key] = token
+            if entity_type == "PERSON":
+                self.know_person(token, value)
+                met.add(canonical(value, entity_type))
+        # Sorting keeps the order of equals, so of two equal numbers the one read first is first.
+        self.persons.sort(key=lambda person: _number(person[0]))
+        for name in met:
+            self.people[name] = tuple(sorted(self.people[name], key=_number))
+
+    def _reserve(self, match: re.Match[str] | None) -> None:
+        """Advance the counter for token numbers of at most six digits.
+
+        Longer numbers are not reserved in the counter; numbered allocation still never reuses
+        a token already present in the mapping.
+        """
+        # Long input numbers may be identifiers, and int() rejects very long digit strings.
+        if match is not None and len(match.group("n")) <= _COUNTED_DIGITS:
+            label, number = match.group("label"), int(match.group("n"))
+            self.counters[label] = max(self.counters.get(label, 0), number)
+
+    def know_person(self, token: str, value: str) -> None:
+        """Remember a person's token by the canonical form of its value, for the other cases.
+
+        The person is remembered with the form the mapping keeps, too, for its surname written
+        alone; :func:`~polanon._inflection.surname_cases` declines it once per process.
+        """
+        name = canonical(value, "PERSON")
+        tokens = self.people.get(name, ())
+        if token not in tokens:
+            self.people[name] = (*tokens, token)
+            self.persons.append((token, value))
+
+
+#: The entries of the latest mappings, and what their tokens tell; the newest is first.
+_latest_held: list[tuple[tuple[tuple[str, str], ...], _Held]] = []
+
+
+def _held_by(mapping: Mapping[str, str]) -> _Held:
+    """Return what the tokens of a mapping tell, for the caller to add to.
+
+    Read once for a mapping, and for one that grew only what is new, as :func:`_known_from` does
+    with the values. Every text of a call reads one of the two.
+    """
+    global _latest_held
+    entries = tuple(mapping.items())
+    if not entries:
+        return _Held()
+    before = _latest_held
+    grown = _grown_from(entries, before)
+    if grown is not None and len(grown[0]) == len(entries):
+        return grown[1].copy()
+    held = _Held() if grown is None else grown[1].copy()
+    held.read(entries[0 if grown is None else len(grown[0]) :])
+    _latest_held = [(entries, held), *[one for one in before if one is not grown][: _PREPARED - 1]]
+    return held.copy()
 
 
 #: The order a surname's cases are written in when one form is several: the surname as the kept
@@ -901,6 +958,21 @@ class _Known:
 _latest: list[tuple[tuple[tuple[str, str], ...], _Known]] = []
 
 
+_Prepared = TypeVar("_Prepared")
+
+
+def _grown_from(
+    entries: tuple[tuple[str, str], ...],
+    prepared: list[tuple[tuple[tuple[str, str], ...], _Prepared]],
+) -> tuple[tuple[tuple[str, str], ...], _Prepared] | None:
+    """Return the longest of the mappings prepared before that `entries` begin with, or None."""
+    return max(
+        (one for one in prepared if entries[: len(one[0])] == one[0]),
+        key=lambda one: len(one[0]),
+        default=None,
+    )
+
+
 def _known_from(mapping: Mapping[str, str]) -> _Known:
     """Return the known values of a mapping, for the caller to add to.
 
@@ -912,11 +984,7 @@ def _known_from(mapping: Mapping[str, str]) -> _Known:
     if not entries:
         return _Known()
     before = _latest
-    grown = max(
-        (held for held in before if entries[: len(held[0])] == held[0]),
-        key=lambda held: len(held[0]),
-        default=None,
-    )
+    grown = _grown_from(entries, before)
     if grown is not None and len(grown[0]) == len(entries):
         return grown[1].copy()
     known = _Known() if grown is None else grown[1].copy()
@@ -932,8 +1000,9 @@ def _known_from(mapping: Mapping[str, str]) -> _Known:
 
 def forget() -> None:
     """Drop the values prepared for the latest mappings."""
-    global _latest
+    global _latest, _latest_held
     _latest = []
+    _latest_held = []
     _values_with_parts.cache_clear()
 
 

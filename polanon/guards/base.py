@@ -8,6 +8,7 @@ from bisect import bisect_right
 from collections.abc import Container
 from itertools import accumulate
 
+from polanon._remembered import RulesMemory
 from polanon.types import Span, check_text
 
 
@@ -19,6 +20,9 @@ class Guard(ABC):
     #: An Anonymizer enables them by default and accepts them in `enabled`. A custom type becomes
     #: the label of its tokens, so it is spelled in uppercase letters and underscores.
     entity_types: frozenset[str] = frozenset()
+    #: What this guard found in the latest texts. Set by ``default_guards`` for the guards of rules
+    #: alone: they read nothing but the text, which cannot be told of a guard of your own.
+    _memory: RulesMemory | None = None
 
     @abstractmethod
     def detect(self, text: str, enabled: set[str]) -> list[Span]:

@@ -34,9 +34,10 @@ import importlib.util
 import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from polanon._detection import custom_type_problem, entity_types, guard_list
+from polanon._remembered import HasCacheTexts, RulesMemory
 from polanon.allowlist import WELL_KNOWN_NAMES, Allowlist, allowlist_of
 from polanon.guards.base import Guard
 from polanon.guards.company_pl import CompanyGuard
@@ -172,6 +173,9 @@ def _masked_by_default(guards: Iterable[Guard]) -> frozenset[str]:
     return DEFAULT_ENABLED.union(*(guard.entity_types for guard in guards))
 
 
+#: The guards that read nothing but the text and the entity types.
+_RULES = (RegexGuard, SecretsGuard, CompanyGuard, PersonNameGuard, InternationalGuard)
+
 _ARBITER_INSTALL = (
     'pip install "polanon[arbiter]", python -m spacy download pl_core_news_md, then export '
     "FastPDN once with python -m polanon.fastpdn; or call default_guards() without arbiter=True"
@@ -226,8 +230,9 @@ def default_guards(
             default.
         cache_texts: how many texts the spaCy guard, or the arbiter, remembers what it found in, by
             a keyed digest and never as written, so a chat's history is not read again with every
-            call. 0 remembers nothing: for a service whose users share one Anonymizer, where the
-            time a text takes tells whether another sent the same one. The rules remember nothing.
+            call. The rules beside it remember as many. 0 remembers nothing: for a service whose
+            users share one Anonymizer, where the time a text takes tells whether another sent the
+            same one. Without the language model nothing is remembered, whatever the number.
 
     Raises:
         TypeError: when `denylist` is no list of texts, such as None, or a single string, which
@@ -282,7 +287,19 @@ def default_guards(
                     ml_filter=ml_filter,
                 )
             )
+        _remember_rules(guards, cast("HasCacheTexts", guards[-1]))
     return guards
+
+
+def _remember_rules(guards: list[Guard], limit: HasCacheTexts) -> None:
+    """Let the built-in guards of rules remember what they find in as many texts as `limit` says.
+
+    The denylist is left out: its terms are its own, and looking for them costs next to nothing.
+    """
+    memory = RulesMemory(limit)
+    for guard in guards:
+        if type(guard) in _RULES:
+            guard._memory = memory
 
 
 def _check_arbiter(*, with_ner: bool, spacy_model: str | Path, mode: Mode, ml_filter: bool) -> None:

@@ -182,7 +182,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--forget-texts",
         action="store_true",
-        help="read every text anew instead of remembering what the spaCy model found in it, so how "
+        help="read every text anew instead of remembering what was found in it, so how "
         "long an answer takes tells nobody whether the text was sent before: for clients who share "
         "one key and one address, such as the users of one chat server. A long chat is masked "
         "more slowly",

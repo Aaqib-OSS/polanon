@@ -23,7 +23,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from functools import cache, lru_cache
 
 from polanon._matching import fold as lowercase
@@ -72,6 +72,8 @@ def canonical(value: str, entity_type: str) -> str:
 def forget() -> None:
     """Drop the canonical forms worked out for the latest values, and the values with them."""
     _worked_out.cache_clear()
+    _first_name.cache_clear()
+    _surname.cache_clear()
 
 
 @lru_cache(maxsize=_CANONICAL_VALUES)
@@ -179,13 +181,20 @@ def _agreeing(first: str, last: str) -> set[tuple[str, str]]:
     }
 
 
-def _first_name(word: str) -> dict[Tag, set[str]]:
+#: How many words stay read as a first name and as a surname: a name is read for its canonical
+#: form, for the form to show and for its cases, and a list of people repeats their first names.
+_READ_WORDS = 16
+
+
+@lru_cache(maxsize=_READ_WORDS)
+def _first_name(word: str) -> Mapping[Tag, set[str]]:
     """Return the readings of a word as a first name, each with the nominative it comes from."""
     readings = [_FIRST_NAMES().get(names.fold(part), ()) for part in word.split("-")]
     return _joined(word, readings)
 
 
-def _surname(word: str) -> dict[Tag, set[str]]:
+@lru_cache(maxsize=_READ_WORDS)
+def _surname(word: str) -> Mapping[Tag, set[str]]:
     """Return the readings of a word as a surname, each with its nominative, as the guard reads it.
 
     A double surname reads in the cases its parts agree on: "Nowaka-Kowalskiego" is

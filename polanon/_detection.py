@@ -14,6 +14,7 @@ from typing import SupportsFloat, SupportsIndex, cast
 
 from polanon._json import encodable
 from polanon._quotes import without_quotes
+from polanon._remembered import RulesMemory
 from polanon._view import View
 from polanon.guards._first_look import shared_reading
 from polanon.guards.base import Guard
@@ -45,10 +46,7 @@ def detect(text: str, view: View | None, enabled: set[str], guards: list[Guard])
     # Half of an emoji a tool cut is no text spaCy takes: its error refused the whole call.
     seen = encodable(text if view is None else view.text)
     with shared_reading(seen):
-        found = [
-            [span for span in _spans_of(guard, seen, enabled) if _usable(span, guard, len(seen))]
-            for guard in guards
-        ]
+        found = _found_by(guards, seen, enabled)
     detected: list[Span] = []
     for index, (guard, spans) in enumerate(zip(guards, found, strict=True)):
         review = getattr(guard, "_review", None)
@@ -62,6 +60,25 @@ def detect(text: str, view: View | None, enabled: set[str], guards: list[Guard])
         spans = without_quotes(spans, seen)
         detected.extend(spans if view is None else [view.to_original(span) for span in spans])
     return detected
+
+
+def _found_by(guards: list[Guard], text: str, enabled: set[str]) -> list[list[Span]]:
+    """Return what each guard finds, from its memory where it has one and read the text before."""
+    found: list[list[Span]] = []
+    key = None
+    asked: RulesMemory | None = None
+    for guard in guards:
+        memory: RulesMemory | None = getattr(guard, "_memory", None)  # any object with a detect()
+        if memory is not asked:
+            asked, key = memory, None if memory is None else memory.key(text, enabled)
+        spans = None if memory is None or key is None else memory.found(key, guard.name)
+        if spans is None:
+            read = _spans_of(guard, text, enabled)
+            spans = [span for span in read if _usable(span, guard, len(text))]
+            if memory is not None and key is not None:
+                memory.keep(key, guard.name, spans)
+        found.append(spans)
+    return found
 
 
 def _spans_of(guard: Guard, text: str, enabled: set[str]) -> list[Span]:

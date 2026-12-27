@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from array import array
+from collections.abc import Iterable
 from dataclasses import dataclass
 from html import unescape
 
@@ -163,8 +165,9 @@ class View:
     """The text as the guards read it, and the original range behind each of its characters."""
 
     text: str
-    starts: list[int]
-    ends: list[int]
+    #: Arrays of machine numbers: as lists of Python's own, the two took 70 bytes a character.
+    starts: array[int]
+    ends: array[int]
 
     def to_original(self, span: Span) -> Span:
         """Translate a span over the view into the same characters of the original text."""
@@ -175,6 +178,10 @@ class View:
             span.score,
             span.source,
         )
+
+
+def _positions(numbers: Iterable[int] = ()) -> array[int]:
+    return array("I", numbers)
 
 
 def detection_view(text: str) -> View | None:
@@ -215,10 +222,10 @@ def detection_view(text: str) -> View | None:
     if special is None:
         if text == written:
             return None
-        return View(text, list(range(len(text))), list(range(1, len(text) + 1)))
+        return View(text, _positions(range(len(text))), _positions(range(1, len(text) + 1)))
     chars: list[str] = []
-    starts: list[int] = []
-    ends: list[int] = []
+    starts = _positions()
+    ends = _positions()
     index = 0
     length = len(text)
     while index < length:

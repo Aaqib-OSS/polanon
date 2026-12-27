@@ -174,7 +174,7 @@ class _Masker:
             arbiter: read with FastPDN too; it needs ``with_ner=True`` and what
                 :func:`~polanon.default_guards` says.
             fastpdn_dir: where FastPDN was exported, for the arbiter.
-            cache_texts: how many texts the language model's guard remembers what it found in, 0
+            cache_texts: how many texts the guards remember what they found in, 0
                 for none; see :func:`~polanon.default_guards`.
 
         Raises:

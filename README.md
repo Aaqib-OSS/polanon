@@ -923,7 +923,7 @@ What it does with a call:
   less than it was started to. So does the spaCy model: without it the gateway starts only with
   `--rules-only`, which leaves places and many names in the clear. `/health` answers
   `"language_model": false` then.
-- What the spaCy model found in a text is remembered for the client that sent it, told by its key,
+- What was found in a text is remembered for the client that sent it, told by its key,
   its address and its page, so the time an answer takes does not tell one client what another one
   sent. Clients who share a key and an address, such as the users of one chat server, are one client
   to the gateway: `--forget-texts` reads every text anew for them, which makes a long chat slower.

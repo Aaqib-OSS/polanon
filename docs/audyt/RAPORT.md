@@ -1,6 +1,6 @@
 # Raport audytu polanon 0.5.2
 
-Stan po R70, 27 grudnia 2026 (R64-R70 powstały po R89). Kod biblioteki: `601d1e2`. Gałąź `audyt/0.5.2`; `main` = `v0.5.2` (`014bdbc`), nietknięty. Wszystkie dane w próbach są zmyślone.
+Stan po R74, 27 grudnia 2026 (R64-R70 i R74 powstały po R89; R74 nie ma jeszcze niezależnej weryfikacji). Gałąź `audyt/0.5.2`; `main` = `v0.5.2` (`014bdbc`), nietknięty. Wszystkie dane w próbach są zmyślone.
 
 **[Podsumowanie dla właściciela](#podsumowanie-dla-właściciela) wystarczy, żeby podjąć decyzje.** Części 1-24 to archiwum: każda opisuje stan po swojej partii, a jej listy otwartych pozycji są nieaktualne.
 
@@ -19,9 +19,9 @@ Według statusów w [ZNALEZISKA.md](ZNALEZISKA.md). Naprawione w części, toler
 
 | | A | B | C | Razem |
 |---|---|---|---|---|
-| Wszystkie | 29 | 151 | 288 | 468 |
-| Zamknięte | 29 | 143 | 212 | 384 |
-| **Otwarte** | **0** | **8** | **76** | **84** |
+| Wszystkie | 29 | 151 | 295 | 475 |
+| Zamknięte | 29 | 143 | 218 | 390 |
+| **Otwarte** | **0** | **8** | **77** | **85** |
 
 ### Otwarte, waga B
 
@@ -60,7 +60,7 @@ Sha każdej pozycji jest w [ZNALEZISKA.md](ZNALEZISKA.md). Pozycja domykana w dw
 | Naprawy W | [R88](88-naprawy-w.md); [R89](89-weryfikacja17.md) | `ad06de5`..`943921b` i commit R89 | 2 (0/2/0) | numery bez „nr” (`ad06de5`, `b3db0fe`), nazwisko pod `osoba`, `pracownik`, `klient` (`b3db0fe`) |
 | Ulepszenia V | [R64](64-ulepszenia-wydajnosc.md)-[R69](69-ulepszenia-higiena.md); [R70](70-weryfikacja13.md) | `1e140d8`..`601d1e2` i commity R70 | 28 (0/3/25) | rozmowy z wieloma osobami 5 razy szybsze, papiery firmowe i zagraniczne, pominięte testy widoczne w CI, te same ustawienia w Haystacku |
 
-Runda R63 tylko dokończyła przerwaną R40. Numerów R74-R87 nie ma.
+Runda R63 tylko dokończyła przerwaną R40. Numerów R75-R87 nie ma. [R74](74-ulepszenia-wydajnosc.md) przyspieszyła czat i zmniejszyła pamięć długich tekstów: 7 pozycji wagi C, otwarta jedna (A475).
 
 ### Jakość i wydajność, 0.5.2 i dziś
 
@@ -76,6 +76,7 @@ Runda R63 tylko dokończyła przerwaną R40. Numerów R74-R87 nie ma.
 | Umowa 50 KB, same reguły | 319 ms | **234 ms** | R70 |
 | Umowa 50 KB, ze spaCy | 1001 ms | **909 ms** | [R52](52-weryfikacja9.md), [R64](64-ulepszenia-wydajnosc.md); nie powtórzono |
 | 60 zdań przy 1600 osobach w rozmowie | 371 ms przed R64 | **75 ms** | R70 |
+| Następne wywołanie w czacie z 60 wiadomościami, ze spaCy | 3,3 s | **0,65 s** | [R74](74-ulepszenia-wydajnosc.md) |
 | 2000 nazwisk | 967 ms | **630 ms** | R70 |
 | Tabela CSV, 3000 wierszy | 496 ms | **279 ms** | R70 |
 | `import polanon` | **176-230 ms** | 307-338 ms | [09](09-wydajnosc.md), R64, A320 |

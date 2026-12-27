@@ -88,12 +88,17 @@ _GROUPED_TYPES = frozenset(
     }
 )
 
-#: Up to this many values are searched for one by one, each in a single regex pass; beyond it,
-#: every value is found in one pass over the text.
-_FEW_VALUES = 128
+#: Up to this many values are searched for one by one; beyond it, every value is found in one pass
+#: over the text. The pass looks at each character in Python, which takes as long as 330 searches in
+#: C, in a text of 5,000 characters as of 200,000.
+_FEW_VALUES = 320
 #: In a text this short they are searched for one by one however many they are. The tables the one
-#: pass needs take ten times longer to build, and each message that names somebody new needs others.
-_SHORT_TEXT = 300
+#: pass needs take longer to build, and each message that names somebody new needs others.
+_SHORT_TEXT = 1_500
+#: Up to this many values are all looked for in a text longer than :data:`_FEW_CHARACTERS`, without
+#: asking first which of them it may hold.
+_FEW_KNOWN = 128
+_FEW_CHARACTERS = 300
 
 #: The one-pass search looks up the first characters of a value at every position, then a longer
 #: prefix where those match. Values that share a first name are told apart by the longer prefix,
@@ -652,7 +657,7 @@ class NeedleIndex:
 
     def may_stand_in(self, text: str, haystack: Haystack) -> list[Needle]:
         """Return the values `text` may hold, in the order they were given."""
-        if len(self.needles) <= _FEW_VALUES and len(text) > _SHORT_TEXT:
+        if len(self.needles) <= _FEW_KNOWN and len(text) > _FEW_CHARACTERS:
             return list(self.needles)  # searching for a few is cheaper than reading a long text
         # Folded character for character, a value and the text it stands in fold alike.
         places = self._standing_in(haystack.folded, self._starts)
@@ -766,9 +771,12 @@ def _scan(haystack: str, tables: _Tables, found: list[list[int]]) -> None:
 
 
 def _each(haystack: str, needle: str) -> list[int]:
-    if needle not in haystack:  # nearly always, and no pattern is needed to tell
-        return []
-    return [match.start() for match in re.finditer(re.escape(needle), haystack)]
+    found: list[int] = []
+    at = haystack.find(needle)
+    while at >= 0:
+        found.append(at)
+        at = haystack.find(needle, at + len(needle))
+    return found
 
 
 @dataclass(frozen=True)

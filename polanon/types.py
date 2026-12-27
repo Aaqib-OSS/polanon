@@ -8,7 +8,7 @@ import re
 import sys
 import warnings
 from bisect import bisect_right, insort
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from operator import attrgetter
@@ -413,14 +413,39 @@ def merge_spans(spans: list[Span], text: str | None = None) -> list[Span]:
         if not hasattr(span, "entity_type"):
             raise TypeError(f"merge_spans takes a list of Span, not of {type(span).__name__}")
     kept: list[Span] = []
-    ranked = sorted(
-        _join_same_type(_without_parts_of_secrets(spans)),
-        key=lambda item: (-item[1].score, -item[1].length, item[1].start, item[0]),
-    )
-    for _, candidate in ranked:
-        for piece in _uncovered_parts(candidate, kept, text):
-            insort(kept, piece)
+    for group in _groups(_join_same_type(_without_parts_of_secrets(spans))):
+        if len(group) == 1:
+            alone = group[0][1]  # as nearly every detection does
+            kept.append(alone if type(alone) is Span else _uncovered_parts(alone, [], text)[0])
+            continue
+        settled: list[Span] = []
+        group.sort(key=lambda item: (-item[1].score, -item[1].length, item[1].start, item[0]))
+        for _, candidate in group:
+            for piece in _uncovered_parts(candidate, settled, text):
+                insort(settled, piece)
+        kept += settled
     return _with_initials_joined(kept, text)
+
+
+def _groups(ordered: list[tuple[int, Span]]) -> Iterator[list[tuple[int, Span]]]:
+    """Part detections into groups that overlap within and not between, in order of position.
+
+    Only those of one group can cut each other, so each is settled by itself. An empty detection
+    covers nothing and is left out.
+    """
+    group: list[tuple[int, Span]] = []
+    reached = 0
+    for item in sorted(ordered, key=lambda item: item[1].start):
+        span = item[1]
+        if span.start >= span.end:
+            continue
+        if group and span.start >= reached:
+            yield group
+            group = []
+        group.append(item)
+        reached = max(reached, span.end)
+    if group:
+        yield group
 
 
 def _with_initials_joined(spans: list[Span], text: str | None) -> list[Span]:

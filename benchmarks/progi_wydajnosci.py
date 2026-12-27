@@ -1,4 +1,4 @@
-"""Progi czasu i pamięci (A125): kod 1, gdy maskowanie zwolniło albo urosło wobec R64.
+"""Progi czasu i pamięci (A125): kod 1, gdy maskowanie zwolniło albo urosło wobec wzorca.
 
     python benchmarks/progi_wydajnosci.py [--ner]
 
@@ -12,7 +12,10 @@ Dwie kolejne pilnują A364: „krótkie teksty” to 100 zdań bez danych przy m
 „rozmowa” to 100 wiadomości, z których każda dodaje osobę.
 Ostatnie dwie pilnują A430: „1600 osób” to te same 100 zdań przy mapowaniu z 1600 osób, a „kontrola
 wysyłki” to `leaked_tokens` na nich. Płacą za tekst, a nie za każdą osobę mapowania.
-Próg to wynik z R64 z zapasem: 20% dla czasu, 15% dla pamięci.
+Trzy dalsze są z R74: „historia czatu” to drugie maskowanie 60 wiadomości, które reguły już czytały
+(A469), „umowa, twarde spacje” pilnuje pamięci pozycji w tekście czytanym inaczej, niż go zapisano
+(A470), a „tokeny rozmowy” to 100 krótkich zdań z osobą przy 1600 osobach (A471).
+Próg to wynik z R64 albo R74 z zapasem: 20% dla czasu, 15% dla pamięci.
 Bez sieci, dane zmyślone.
 """
 
@@ -27,9 +30,10 @@ import tracemalloc
 from collections.abc import Callable
 
 from niezmienniki_audytu import losowe_osoby
-from wydajnosc_audytu import ZDANIA, anonimizator, korpusy
+from wydajnosc_audytu import ZDANIA, anonimizator, dokument, korpusy
 
-from polanon import Anonymizer, _matching, leaked_tokens
+from polanon import Anonymizer, _matching, _remember_rules, default_guards, leaked_tokens
+from polanon._remembered import TextsKept
 from polanon.guards._fields import fields
 
 #: Zmierzony wynik: czas w krotnościach pracy wzorcowej i szczyt pamięci w MB.
@@ -38,16 +42,19 @@ WZORZEC: dict[bool, dict[str, tuple[float, float]]] = {
         "czat": (0.33, 0.1),
         "email": (1.11, 0.1),
         "umowa": (10.6, 1.1),
-        "500 PESEL": (3.03, 1.4),
-        "500 nazwisk": (8.02, 3.0),
-        "2000 nazwisk": (34.7, 11.7),
+        "500 PESEL": (2.98, 1.3),
+        "500 nazwisk": (6.90, 2.9),
+        "2000 nazwisk": (28.8, 11.1),
         "proza bez danych": (5.34, 0.8),
         "tabela CSV": (19.1, 3.6),
         "czytanie tabel": (1.08, 2.8),
-        "krótkie teksty": (6.20, 2.6),
-        "rozmowa": (10.7, 0.7),
-        "1600 osób": (17.2, 10.5),
-        "kontrola wysyłki": (15.5, 4.9),
+        "historia czatu": (7.20, 1.9),
+        "umowa, twarde spacje": (10.6, 1.6),
+        "tokeny rozmowy": (20.7, 12.5),
+        "krótkie teksty": (5.90, 2.6),
+        "rozmowa": (9.40, 0.7),
+        "1600 osób": (14.8, 10.3),
+        "kontrola wysyłki": (12.9, 4.9),
     },
     True: {
         "czat": (1.36, 3.3),
@@ -96,8 +103,19 @@ def rozmowy(a: Anonymizer) -> dict[str, Callable[[str], object]]:
         {"role": "user", "content": f"{los.choice(ZDANIA)} Dzwonił {osoba}."}
         for osoba in losowe_osoby(100, los)
     ]
+    twarde = korpusy()["umowa"].replace("tel. ", "tel.\u00a0")
     wielu = {f"<OSOBA_{i}>": o for i, o in enumerate(losowe_osoby(1600, los), 1)}
+    pamietliwy = Anonymizer(default_guards(with_ner=False))
+    _remember_rules(pamietliwy.guards, TextsKept(20_000))  # jak w bramce z --rules-only
+    historia = [dokument(1_500, los, 2, 8) for _ in range(60)]
+    for tekst in historia:
+        pamietliwy.anonymize_sync(tekst)
+    ostatni = list(wielu.items())[-1][1]
+    o_osobie = [f"{los.choice(ZDANIA)} Dzwonił {ostatni} ({i})." for i in range(100)]
     return {
+        "historia czatu": lambda _: [pamietliwy.anonymize_sync(tekst) for tekst in historia],
+        "umowa, twarde spacje": lambda _: a.anonymize_sync(twarde),
+        "tokeny rozmowy": lambda _: [a.anonymize_sync(zdanie, wielu) for zdanie in o_osobie],
         "krótkie teksty": lambda _: [a.anonymize_sync(zdanie, znane) for zdanie in zdania],
         "rozmowa": lambda _: a.turn().mask_messages(wiadomosci),
         "1600 osób": lambda _: [a.anonymize_sync(zdanie, wielu) for zdanie in zdania],

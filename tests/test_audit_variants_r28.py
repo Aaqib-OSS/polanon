@@ -96,8 +96,8 @@ def test_a203_every_character_keeps_its_place():
     view = detection_view(text)
     assert view is not None
     assert len(view.text) == len(text)
-    assert view.starts == list(range(len(text)))
-    assert view.ends == list(range(1, len(text) + 1))
+    assert list(view.starts) == list(range(len(text)))
+    assert list(view.ends) == list(range(1, len(text) + 1))
 
 
 @pytest.mark.parametrize("piece", ["**a", "**a:**", "*", "_", "`", ": `a", "**a b: ", "to *"])

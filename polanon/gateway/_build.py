@@ -18,9 +18,11 @@ from polanon import (
     Anonymizer,
     Pseudonyms,
     _masked_by_default,
+    _remember_rules,
     default_guards,
     ner_available,
 )
+from polanon._remembered import TextsKept
 from polanon.allowlist import NAME_TYPES, PROTECTED_SOURCES
 from polanon.guards.base import Guard
 from polanon.guards.ner import CACHE_TEXTS
@@ -79,6 +81,8 @@ def anonymizer(args: argparse.Namespace, env: Mapping[str, str]) -> tuple[Anonym
             mode=mode,
             cache_texts=_remembered(args),
         )
+        if not with_ner:
+            _remember_rules(guards, TextsKept(_remembered(args)))
     if args.forget_texts:
         detection += ", every text read anew"
     anonymizer = Anonymizer(

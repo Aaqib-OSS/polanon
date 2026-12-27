@@ -156,6 +156,7 @@ def forget() -> None:
     surname_forms.cache_clear()
     surname_cases.cache_clear()
     _declined.cache_clear()
+    _name.cache_clear()
 
 
 class _Name(NamedTuple):
@@ -171,6 +172,13 @@ class _Name(NamedTuple):
     plain: bool
 
 
+#: How many names stay read: a person's is asked for one case after another.
+_READ_NAMES = 8
+#: How many words stay declined, for the same reason.
+_LATEST = 64
+
+
+@lru_cache(maxsize=_READ_NAMES)
 def _name(value: str) -> _Name | None:
     """Read a person's `value` for declining, or None when the rules cannot read it for sure."""
     words = reading(value).split(" ")
@@ -246,10 +254,6 @@ def _by_tag(readings: set[tuple[Tag, str]]) -> dict[Tag, set[str]]:
     for tag, lemma in readings:
         table.setdefault(tag, set()).add(lemma)
     return table
-
-
-#: How many names stay declined: a person's is asked for one case after another.
-_LATEST = 64
 
 
 @lru_cache(maxsize=_LATEST)

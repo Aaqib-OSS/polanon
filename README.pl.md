@@ -946,7 +946,7 @@ Co robi z jednym wywołaniem:
   zamiast maskować mniej, niż miała. Tak samo jest z modelem spaCy: bez niego bramka startuje tylko
   z `--rules-only`, które zostawia jawne miejsca i wiele nazwisk. `/health` odpowiada wtedy
   `"language_model": false`.
-- To, co model spaCy znalazł w tekście, bramka pamięta dla klienta, który go wysłał, rozpoznanego po
+- To, co znalazła w tekście, bramka pamięta dla klienta, który go wysłał, rozpoznanego po
   kluczu, adresie i stronie, więc czas odpowiedzi nie zdradza jednemu klientowi, co wysłał inny.
   Klienci ze wspólnym kluczem i adresem, na przykład użytkownicy jednego serwera czatu, są dla bramki
   jednym klientem: `--forget-texts` czyta dla nich każdy tekst od nowa, co spowalnia długą rozmowę.

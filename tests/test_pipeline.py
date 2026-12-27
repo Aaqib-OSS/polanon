@@ -912,8 +912,9 @@ def test_the_search_for_known_values_is_prepared_once_per_set_of_values():
     from polanon import _matching
 
     _matching.forget()
-    values = {f"<OSOBA_{n}>": f"Osobowa{n} Testowa" for n in range(1, 151)}
-    more = " Prosi o kontakt w sprawie faktury, która do dziś nie została opłacona." * 5
+    # So many, and so long a text, that they are searched for in one pass and not one by one.
+    values = {f"<OSOBA_{n}>": f"Osobowa{n} Testowa" for n in range(1, 401)}
+    more = " Prosi o kontakt w sprawie faktury, która do dziś nie została opłacona." * 25
     texts = [f"Wpis {n}: Osobowa{n} Testowa dzwoniła.{more}" for n in range(1, 41)]
     masked = [mask_known_values(text, values) for text in texts]
     assert masked[0] == f"Wpis 1: <OSOBA_1> dzwoniła.{more}"

@@ -1163,7 +1163,7 @@ class NerGuard(Guard):
                 filter kept of it, so a text sent again, as a chat's history is, is not read or
                 reviewed again; 0 reads and reviews every text every time. A text is remembered
                 by its HMAC-SHA256 under a key of this process, never as written. A text read
-                before is masked about twice as fast, so where people who must not learn what
+                before is masked many times faster, so where people who must not learn what
                 others sent can time one guard, as in a service of your own, pass 0; the gateway
                 keeps its clients apart itself.
             mode: "normal" leaves out what the Polish model reads as a name in English prose,
@@ -1196,6 +1196,8 @@ class NerGuard(Guard):
         self.mode = mode
         self.ml_filter = ml_filter
         self._nlp: Any | None = None
+        #: The pipeline last asked about, and whether the ML filter was fitted on its model.
+        self._fitted: tuple[Any, bool] | None = None
         self._found: OrderedDict[tuple[str, frozenset[str]], tuple[Span, ...]] = OrderedDict()
         #: What the model read in every word of the texts it read lately, for the ML filter.
         self._words: OrderedDict[str, tuple[tuple[int, int, Any], ...]] = OrderedDict()
@@ -1299,14 +1301,18 @@ class NerGuard(Guard):
         Another model's vectors are another space, and the small model has none, so with any
         other model the hand-written filters decide alone, as with `ml_filter=False`.
         """
+        if not self.ml_filter or self.mode != "normal":
+            return False
         pipeline = self._get_pipeline()
-        meta = getattr(pipeline, "meta", None) or {}
-        return (
-            self.ml_filter
-            and self.mode == "normal"
-            and getattr(pipeline, "lang", "pl") == "pl"
-            and meta.get("name", _ML_FILTER_MODEL) == _ML_FILTER_MODEL
-        )
+        if self._fitted is None or self._fitted[0] is not pipeline:
+            # spaCy puts the description of a model together anew each time it is asked for.
+            meta = getattr(pipeline, "meta", None) or {}
+            fitted = (
+                getattr(pipeline, "lang", "pl") == "pl"
+                and meta.get("name", _ML_FILTER_MODEL) == _ML_FILTER_MODEL
+            )
+            self._fitted = (pipeline, fitted)
+        return self._fitted[1]
 
     def _read(self, text: str, wanted: frozenset[str] | set[str], digest: str = "") -> list[Span]:
         """Run the model over `text` and keep what reads as a name."""

@@ -118,16 +118,17 @@ tokens reach the provider, and puts the originals back into the answer, also whi
 - **What `Anonymizer` passes on from your own guard.** `anonymize` and `anonymize_sync` let the error
   of a custom guard through as it is, with whatever it quotes; `MaskedTurn`, `mask_file` and the
   index refuse with an error of their own.
-- **What the memory of the process holds.** With spaCy, a guard remembers what it found in the last
-  20,000 texts, each under an HMAC-SHA256 with a key drawn when the process starts, so a digest alone
+- **What the memory of the process holds.** With spaCy, the model's guard and the rules remember what
+  they found in the last 20,000 texts, places in the text and types, each text under an HMAC-SHA256 with a key drawn when the process starts, so a digest alone
   names no text. This stays by design after the call, as a chat's history comes back with every
-  call: `cache_texts=0`, or the gateway's `--forget-texts`, turns it off. Whoever reads the memory
+  call: `cache_texts=0`, or the gateway's `--forget-texts`, turns it off. The rules alone remember
+  nothing in the library, and in the gateway, `--rules-only`, as much. Whoever reads the memory
   of the process finds the key beside the digests and can test guesses. A call being
   masked is there as written. spaCy forgets the words of a text once it is read, or once every thread
   reading beside it is done; before spaCy 3.8 it keeps every word, as written, until the process
   ends. The arbiter's tokenizer keeps none, where the `tokenizers` package lets its cache be turned
   off. Freed memory is not overwritten, so a dump may hold pieces of it for a while.
-- **How long masking takes.** A text a guard has read before is masked about twice as fast. In a
+- **How long masking takes.** A text read before is masked some fifteen times faster. In a
   service of your own whose users share one `Anonymizer`, the time tells one user whether another
   sent a text they can guess word for word. Pass `default_guards(cache_texts=0)` there. The gateway
   keeps its clients apart itself, as far as "The gateway" below says.
@@ -424,13 +425,13 @@ calls, the keys or the logs. What it protects:
 - **What it keeps.** Nothing on disk: each call is masked and restored with a mapping that lives as
   long as the call. The log holds the path without its parameters, the status, the time and counts
   of masked types; a path the gateway does not serve is logged as the client wrote it. What the
-  spaCy model found is remembered as "What the memory of the process holds" above says. With
+  guards found is remembered as "What the memory of the process holds" above says. With
   `--workers` a call goes to one of the gateway's own processes and comes back masked, with its
   mapping, through a pipe on the same machine; the process forgets the mapping once the call is
   masked, and builds its own `Pseudonyms` from `POLANON_KEY` in the environment it inherits, so
   the key is never pickled or sent to it.
 
-- **What one client learns of the others.** A text read before is masked sooner, so what the model
+- **What one client learns of the others.** A text read before is masked sooner, so what the guards
   found in one is remembered for the client that sent it, told by its key, its address and the page
   it calls from. Those who share all three, such as the users of one chat server or of a proxy, are
   one client: start the gateway with `--forget-texts` for them.

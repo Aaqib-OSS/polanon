@@ -419,6 +419,14 @@ Both old names work as before and raise a `DeprecationWarning`.
   for every value: 50 KB against 200 people took seconds.
 - **Tables are read faster,** and the rules for foreign companies run only where a text holds a legal
   form.
+- **A chat's history is masked five times faster when it comes again with the next call.** The
+  rules now remember what they found in a text, as the spaCy model's guard did, by a keyed digest and
+  never as written: a call of 60 messages with one new takes 0.7 s where 0.5.2 took 3.3. The gateway remembers with `--rules-only`
+  too. **A text read before is now masked some fifteen times faster than a new one, not three to five, so the
+  time tells more to whoever shares an `Anonymizer`:** `cache_texts=0` and `--forget-texts` turn both
+  memories off.
+- **A long text with a no-break space or an escape in it takes a third of the memory:** 200 KB took
+  21 MB with the rules alone, and takes 6.4.
 - **A short message in a long conversation is masked over twenty times faster with 400 people
   known:** 0.8 ms where 0.5.2 took 22, with the rules alone. The values of a mapping are prepared
   once, not for each text, and a text is searched only for those whose first characters stand in it.
