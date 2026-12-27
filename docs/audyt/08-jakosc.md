@@ -37,6 +37,8 @@ R40 ([40-weryfikacja6.md](40-weryfikacja6.md)) powtórzyła je i mutanty: w `pol
 
 **Stan po R69** ([69-ulepszenia-higiena.md](69-ulepszenia-higiena.md)): 9313 testów (było 9199), bez testu 88 instrukcji z 15 912 zamiast 140, bez `docs` i Haystacka 48 zamiast 70 (99%). Mutanty przed → po: ziarno 69 17 → 4 ze 140, ziarno 70 16 → 9 ze 126, `--only docs` (69) 8 → 6 z 75; świeża próba (ziarno 71) 6 z 54, czyli nowe miejsca dalej mają luki. `run.py` i `run_agent.py` na regułach bez zmian.
 
+**Stan po R70** ([70-weryfikacja13.md](70-weryfikacja13.md)): liczby z R65 i R69 potwierdzone, nic nie spadło; 9322 testy, pokrycie 99%. Nowa ślepa próba, 481 danych: reguły 269 → 313, ze spaCy 324 → 359 (`main`: 207 i 271). Mutanty celowane w R64-R69: 60 z 69 złapanych, sześć z dziewięciu ocalałych dostało testy; losowej próby nie dokończono.
+
 ## 1. Najważniejsze
 
 1. **Pokrycie 98% zawyża obraz: ok. 16% zepsutych warunków nie zauważa żaden test, w `polanon/docs` ok. 31% (A108).**

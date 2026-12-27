@@ -94,6 +94,8 @@ RSS ze spaCy bez zmian (411 MB). Rozmowy pilnują dwie nowe pozycje w `progi_wyd
 
 Pilnują tego zaostrzone wzorce i dwie nowe pozycje w `progi_wydajnosci.py`: „1600 osób” i „kontrola wysyłki”.
 
+**Po R70** ([70-weryfikacja13.md](70-weryfikacja13.md)): niezależny pomiar R64 i R65 razem, reguły: umowa 251 → 234 ms, 2000 nazwisk 743 → 630 ms, tabela CSV 403 → 279 ms, 60 zdań przy 1600 osobach 371 → 75 ms, czat bez zmian. Pamięć jak przed R64. `progi_wydajnosci.py`: 13 z 13, ze spaCy 7 z 7.
+
 ## 1. Najważniejsze
 
 1. **400 znaków zawiesza maskowanie (A119).** Wzorzec współrzędnych po etykiecie „GPS” cofa się wykładniczo: każde

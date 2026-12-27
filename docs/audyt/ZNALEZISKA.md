@@ -25,6 +25,7 @@ Weryfikacja ulepszeń R47-R51: [52-weryfikacja9.md](52-weryfikacja9.md).
 Weryfikacja napraw R53: [54-weryfikacja10.md](54-weryfikacja10.md).
 Weryfikacja ulepszeń R55-R59: [60-weryfikacja11.md](60-weryfikacja11.md).
 Higiena testów: [61-ulepszenia-higiena.md](61-ulepszenia-higiena.md). Weryfikacja R61 i podsumowanie: [62-weryfikacja12.md](62-weryfikacja12.md).
+Weryfikacja ulepszeń R64-R69: [70-weryfikacja13.md](70-weryfikacja13.md).
 Naprawy partii W, numery bez „nr” i nazwisko pod słowem-osobą: [88-naprawy-w.md](88-naprawy-w.md).
 
 Waga: **A** - wyciek danych, błędne odtworzenie albo awaria w zwykłym użyciu; **B** - realny problem
@@ -861,3 +862,15 @@ Szczegóły: [69-ulepszenia-higiena.md](69-ulepszenia-higiena.md). Testy: `tests
 A459 | Formuła do zakresu arkuszy innego pliku, `[1]Kowalski:Nowak!B2`, dostawała po maskowaniu apostrof po `[1]`: `[1]'<OSOBA_1>:Nowak'!B2`, czyli zapis niezgodny ze składnią Excela. Dane nie wychodziły | C | polanon/docs/_formulas.py (`_NAMES`) | [odtworzone] | `test_a_renamed_sheet_is_quoted_whole_with_the_workbook_and_the_range_it_is_in` | **naprawione w R69**
 A460 | Test firmy, którą zna tylko FastPDN, nie dochodził do reguły, której pilnuje: przykład odrzucał wcześniejszy filtr, więc test przechodził także bez niej | C | tests/test_arbiter.py | [odtworzone] | pokrycie linii `continue` w `ArbiterGuard._read_text` | **naprawione w R69**
 A461 | `mutanty_audytu.py` nie rozstrzyga mutantów w liniach, które wykonuje ponad 1000 testów: 120 s nie starcza, więc najważniejsze linie rdzenia wypadają z próby (9 z 266 w R69) | C | benchmarks/mutanty_audytu.py (`_run`) | [odtworzone] | wiersze `timeout` w wyniku, ziarna 69 i 70 | otwarte: zaczynać od kilkudziesięciu najszybszych testów, resztę puszczać tylko dla ocalałych
+
+## R70 - weryfikacja ulepszeń R64-R69
+
+Szczegóły: [70-weryfikacja13.md](70-weryfikacja13.md). Testy: `tests/test_verification_r70.py`. Próby: `benchmarks/weryfikacja13_audytu.py`, ślepa próba `benchmarks/slepa_r70`. A430-A435, A443, A444, A449-A452, A414, A454-A456 i A459 potwierdzone.
+
+A462 | Test naprawy A434 przechodził także na kodzie sprzed niej: „NIP 525 000 77 38” pod adresem e-mail był maskowany dobrze, a psuł się „NIP 5250007738” | C | tests/test_detection_r65.py | [odtworzone] | ten test z kodem `ad6e305` | **naprawione w R70**: cztery przykłady, po jednym mutancie na każdą z dwóch reguł
+A463 | Cztery inne warunki z R64-R65 nie miały testu, w tym klucz „jak zapisano” w indeksie znanych wartości: bez niego część haseł ze znakami `**` albo `%40` nie byłaby szukana w długiej rozmowie. Kod działa dobrze | C | polanon/_matching.py (`NeedleIndex`), polanon/guards/_shortened_addresses.py, company_pl.py | [odtworzone] | mutanty z raportu, część 3 | **naprawione w R70**: testy
+A464 | Tabela z obcym nagłówkiem jest czytana tylko w części: pod „P. IVA”, „Partita IVA”, „NIF”, „CAP”, „C.P.”, „Comune” i „Población” numery podatkowe, kody i miasta jawne, także ze spaCy; „P. IVA 02741830963” w zdaniu maskowane. Na `main` tak samo | B | polanon/guards/_fields.py, _tables.py | [odtworzone] | „Ragione sociale;P. IVA;Comune;CAP” nad „Tessitura Valgrana S.p.A.;02741830963;Cuneo;12100” | otwarte: nagłówki do słownika pól i pomiar nadmiaru, bo „CAP” i „NIF” znaczą też co innego
+A465 | Data urodzenia z nazwą miesiąca po niemiecku jawna: „Geburtsdatum: 17. Oktober 1977”, „geboren am 17. Oktober 1977”; cyframi maskowana. Jawne też „nar. 14. 6. 1982” i „Syntynyt 3.4.1980”. Na `main` tak samo | B | polanon/guards/_letters_abroad.py (`_BORN`) | [odtworzone] | te teksty | otwarte: dopisać etykiety, wzorzec daty już je czyta
+A466 | „Ford Transit, rej. ZKO 47HE” jawne przy samych regułach: „rej.” bez „nr” nie jest etykietą tablicy; „nr rej.”, „rejestracja” i „naczepa” działają. Na `main` tak samo | B | polanon/guards/_plates.py (`_LABEL`) | [odtworzone] | ten tekst | otwarte: tylko z polskim kształtem tablicy, bo „rej.” bywa też rejestrem i rejonem
+A467 | Numery z rzadką etykietą albo bez niej jawne: KRS w „wpisana pod numerem 0009281947”, „Vergi No 4817203659”, „karta kierowcy PL 1048273650000100”, „J40/4417/2019” przed „CUI”; „naklejka wizy POL017284639” ukryta w części jako telefon | C | polanon/guards/_papers_abroad.py | [odtworzone] | te teksty | otwarte
+A468 | „Ulica i numer: Zakopiańska Boczna 112c” jawne: pole formularza nazywa ulicę, a wartość nie ma „ul.” | C | polanon/guards/recognizers_pl.py | [odtworzone] | ten tekst | otwarte, razem z A427
