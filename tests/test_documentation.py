@@ -645,3 +645,12 @@ def test_a_judge_that_fails_says_what_to_check_and_not_its_address(failure, advi
     assert advice in str(caught.value)
     assert "klucz-testowy" not in str(caught.value)
     assert "host.test" not in str(caught.value)
+
+
+@pytest.mark.parametrize("name", ["README.md", "README.pl.md"])
+def test_a_link_of_the_readme_works_on_pypi_too(name):
+    """PyPI shows README.md with no repository around it, so a relative link leads nowhere there."""
+    page = (ROOT / name).read_text(encoding="utf-8")
+    links = re.findall(r"\]\(([^)\s]+)\)", page) + re.findall(r'(?:src|href)="([^"]+)"', page)
+    assert len(links) > 50
+    assert [link for link in links if not link.startswith(("https://", "#", "mailto:"))] == []

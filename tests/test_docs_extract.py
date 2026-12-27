@@ -750,9 +750,10 @@ def test_a_real_scan_is_read_by_tesseract(tmp_path):
     """Runs only where tesseract and its Polish data are installed; nothing stands in for it."""
     from PIL import Image, ImageDraw
 
-    image = Image.new("L", (900, 120), 255)
-    ImageDraw.Draw(image).text((10, 40), "PESEL 50810112354", fill=0, font_size=48)
+    # Drawn small and enlarged: Pillow takes the size of its own font only from 10.1 on.
+    image = Image.new("L", (160, 24), 255)
+    ImageDraw.Draw(image).text((10, 6), "PESEL 50810112354", fill=0)
     path = tmp_path / "skan.png"
-    image.save(path)
+    image.resize((800, 120), Image.Resampling.BICUBIC).save(path)
 
     assert "50810112354" in extract_text(path).replace(" ", "")

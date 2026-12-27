@@ -667,6 +667,10 @@ Both old names work as before and raise a `DeprecationWarning`.
 - **Two Haystack documents that mask to one text are both stored.** "Dzwonił Jan Kowalski." and
   "Dzwonił Jana Kowalskiego." got one `id`, as did two `id`s that named one person, and a writer kept
   one document. In one batch, one of them now gets a keyed fingerprint for its `id`.
+- **`polanon[ocr]` asks for pytesseract 0.3.9 or newer.** It allowed 0.3.0. Releases before 0.3.7
+  cannot list tesseract's languages, so scans were refused as if OCR were not installed, and those
+  before 0.3.9 do not import on Python 3.12 and newer without setuptools.
+- The README's link to `deploy/open-webui` works on PyPI too.
 
 ## [0.5.2] - 2026-12-20
 

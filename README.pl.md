@@ -861,7 +861,7 @@ z wersją pomniejszą, `0.5`, i `latest`.
 |---|---|
 | Hermes Agent | `base_url` modelu albo nazwanego dostawcy w `config.yaml` |
 | n8n | Base URL w poświadczeniach OpenAI |
-| Open WebUI | adres połączenia z API OpenAI; zespół, który już go używa, uruchomi oba naraz z [deploy/open-webui](deploy/open-webui/), a ten, który dopiero wybiera czat, ma [PolGate](#kto-korzysta-z-polanon) |
+| Open WebUI | adres połączenia z API OpenAI; zespół, który już go używa, uruchomi oba naraz z [deploy/open-webui](https://github.com/boromat/polanon/tree/main/deploy/open-webui), a ten, który dopiero wybiera czat, ma [PolGate](#kto-korzysta-z-polanon) |
 | LibreChat | `baseURL` własnego endpointu w `librechat.yaml` |
 | aplikacja na SDK Anthropic, Claude Code | `base_url` albo `ANTHROPIC_BASE_URL` jako `http://127.0.0.1:8787` |
 | Obsidian z Copilotem albo AI Providers | Base URL dostawcy we wtyczce, a bramka uruchomiona z `--cors-origin app://obsidian.md`: [Obsidian](#obsidian) |
