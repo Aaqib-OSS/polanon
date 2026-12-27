@@ -175,6 +175,43 @@ def test_a_stored_list_that_names_no_type_is_refused_and_an_empty_one_is_not(sto
         enabled_entities(stored)
 
 
+@pytest.mark.parametrize(
+    ("stored", "said"),
+    [
+        ("pesel, emial, IBAN", ["name 2 of 3", "Did you mean EMAIL?"]),
+        ("PERSONS;pesel", ["name 1 of 2", "Did you mean PERSON?"]),
+        ("pesel, OSOBY", ["name 2 of 2", "Did you mean OSOBA?"]),
+    ],
+)
+def test_a236_a_misspelt_type_in_a_stored_list_is_a_warning_with_the_one_meant(
+    caplog, stored, said
+):
+    """The e-mails went out in clear, and nobody who filled the field in was told."""
+    from polanon.policy import enabled_entities
+
+    with caplog.at_level("WARNING", logger="polanon.policy"):
+        assert "PESEL" in enabled_entities(stored)
+    (record,) = caplog.records
+    assert all(part in record.getMessage() for part in said)
+
+
+def test_a236_the_warning_does_not_quote_what_was_typed(caplog):
+    from polanon.policy import enabled_entities
+
+    assert enabled_entities("PESEL, Szczepan Wichrowski") == {"PESEL"}
+    (record,) = caplog.records
+    assert "Wichrowski" not in record.getMessage()
+    assert "Did you mean" not in record.getMessage()
+
+
+@pytest.mark.parametrize("stored", ["pesel, OSOBA; GPS", "", " , ", "PESEL,,IBAN,"])
+def test_a236_a_list_of_real_types_is_read_without_a_warning(caplog, stored):
+    from polanon.policy import enabled_entities
+
+    enabled_entities(stored)
+    assert caplog.records == []
+
+
 def test_a_type_is_named_as_itself_or_as_its_tokens_label_in_any_case():
     from polanon.policy import entity_type_named
 

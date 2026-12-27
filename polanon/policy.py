@@ -6,9 +6,12 @@ Tokens are Polish-labelled on purpose: people read them in previews of what a mo
 
 from __future__ import annotations
 
+import difflib
+import logging
 import re
-from contextlib import suppress
 from typing import Literal
+
+logger = logging.getLogger(__name__)
 
 #: Canonical entity type -> token label used in ``<LABEL_n>``.
 ENTITY_TYPES: dict[str, str] = {
@@ -123,7 +126,9 @@ def enabled_entities(policy_csv: str) -> set[str]:
 
     A type is read as :func:`entity_type_named` reads it: in any letter case, or by the label of
     its tokens. Names that are not entity types are dropped, so the result can go straight to
-    ``Anonymizer(enabled=...)``.
+    ``Anonymizer(enabled=...)``. Each dropped name is a warning in the log of ``polanon.policy``, by
+    its place in the list and with the type that was probably meant: after "emial" e-mails go out in
+    clear. The name itself is not logged, as nobody knows what was typed into the field.
 
     Raises:
         TypeError: for anything but a text, such as a list or a setting that is not there.
@@ -137,15 +142,33 @@ def enabled_entities(policy_csv: str) -> set[str]:
         )
     names = [name.strip() for name in re.split("[,;]", policy_csv) if name.strip()]
     found: set[str] = set()
-    for name in names:
-        with suppress(ValueError):
+    dropped: list[tuple[int, str]] = []
+    for place, name in enumerate(names, start=1):
+        try:
             found.add(entity_type_named(name))
+        except ValueError:
+            dropped.append((place, name))
     if names and not found:
         raise ValueError(
             f"no entity type in {policy_csv!r}, so nothing would be masked; the types, with their "
             f"tokens' labels, are {_TYPE_NAMES}"
         )
+    for place, name in dropped:
+        logger.warning(
+            "enabled_entities: name %d of %d is no entity type and was dropped, so nothing is "
+            "masked for it.%s",
+            place,
+            len(names),
+            _meant(name),
+        )
     return found
+
+
+def _meant(name: str) -> str:
+    """Ask whether a type close to a misspelt name was meant; empty when none is close."""
+    known = [*ENTITY_TYPES, *LABEL_TO_ENTITY]
+    close = difflib.get_close_matches(name.upper(), known, n=1, cutoff=0.75)
+    return f" Did you mean {close[0]}?" if close else ""
 
 
 #: Every entity type with the label of its tokens where the two differ, as a message lists them.
