@@ -76,6 +76,8 @@ RSS ze spaCy bez zmian (411 MB). Rozmowy pilnują dwie nowe pozycje w `progi_wyd
 
 **Po R71** ([71-naprawy-u.md](71-naprawy-u.md)): czas reguł w granicy szumu (umowa 244 -> 246 ms, czat 6,95 -> 7,01 ms), pamięć bez zmian, `import polanon` 332 -> 311 ms, `progi_wydajnosci.py` kod 0.
 
+**Po R72** ([72-naprawy-v.md](72-naprawy-v.md)): czas reguł na starych korpusach w granicy szumu (umowa 239 -> 240 ms, czat 6,4 -> 6,5 ms), pamięć bez zmian; JSON z 500 obiektami klientów 111 -> 143 ms, bo maskuje 500 wartości więcej; `progi_wydajnosci.py` kod 0.
+
 ## 1. Najważniejsze
 
 1. **400 znaków zawiesza maskowanie (A119).** Wzorzec współrzędnych po etykiecie „GPS” cofa się wykładniczo: każde

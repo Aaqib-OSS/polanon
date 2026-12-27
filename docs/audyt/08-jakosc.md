@@ -23,6 +23,8 @@ R40 ([40-weryfikacja6.md](40-weryfikacja6.md)) powtórzyła je i mutanty: w `pol
 
 **Stan po R71** ([71-naprawy-u.md](71-naprawy-u.md)): wszystkie stare zbiory `run.py` i `run_agent.py` bez zmian, z modelem i bez; nowy zbiór `labels` 10 → 52 z 52; `weryfikacja5`: inne niż ok 37 → 27; 8452 testy, pokrycie 99%. Mutanty tylko w czterech zmienionych plikach: 20 ze 108 przeżyło, żaden w nowych warunkach.
 
+**Stan po R72** ([72-naprawy-v.md](72-naprawy-v.md)): wszystkie stare zbiory `run.py`, `run_agent.py` i `proby_audytu.py` bez zmian, z modelem i bez; nowy zbiór `objects` 0 → 20 z 20, `objects_plain` 0 nadmiarowych; 8528 testów, pokrycie 99%. Mutanty tylko w czterech zmienionych plikach: 42 ze 144 przeżyły, w nowych liniach 2 z 11, oba bez wpływu na wynik poza kluczem o długości dokładnie 60 znaków.
+
 ## 1. Najważniejsze
 
 1. **Pokrycie 98% zawyża obraz: ok. 16% zepsutych warunków nie zauważa żaden test, w `polanon/docs` ok. 31% (A108).**
