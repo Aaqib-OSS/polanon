@@ -14,8 +14,10 @@ import ast
 import functools
 import importlib.util
 import json
+import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import NamedTuple
 
@@ -52,8 +54,33 @@ ALLOWED_EXTERNAL = {
     ("gateway/_server.py", "uvicorn"),
 }
 
+#: Packages no extra names: numpy comes with spaCy and with onnxruntime, and the two that export
+#: FastPDN are for that one run, which says what to install.
+UNDECLARED = {
+    ("guards/_span_features.py", "numpy"),
+    ("guards/_fastpdn.py", "numpy"),
+    ("fastpdn.py", "torch"),
+    ("fastpdn.py", "transformers"),
+}
+
+#: The packages the extras for users name; `dev` is what a contributor has and a user does not.
+DECLARED = {
+    re.match(r"[\w.-]+", requirement)[0].lower()
+    for extra, requirements in tomllib.loads(
+        (Path(__file__).parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+    )["project"]["optional-dependencies"].items()
+    if extra != "dev"
+    for requirement in requirements
+}
+
+#: Where a package is installed under another name than it is imported by.
+INSTALLED_AS = {"docx": "python-docx", "PIL": "pillow", "haystack": "haystack-ai"}
+
 #: An import whose name is worked out when it runs, so nobody can say here what it brings.
 UNREADABLE = "<a name worked out at run time>"
+
+#: The functions that import a module by its name.
+BY_NAME = {"import_module", "__import__"}
 
 
 class Imported(NamedTuple):
@@ -81,6 +108,7 @@ def _imports(file: str, source: str) -> tuple[Imported, ...]:
     nor does a block under `if TYPE_CHECKING`.
     """
     found: list[Imported] = []
+    callers: set[ast.AST] = set()
     here = _module(file).split(".")
     package = here if file.endswith("__init__.py") else here[:-1]
 
@@ -102,15 +130,27 @@ def _imports(file: str, source: str) -> tuple[Imported, ...]:
             for alias in node.names:
                 if f"{base}.{alias.name}" in FILES:
                     add(f"{base}.{alias.name}", node, on_import)
+                if alias.name in BY_NAME and alias.asname:
+                    add(UNREADABLE, node, on_import)
         elif isinstance(node, ast.Call):
             called = getattr(node.func, "attr", getattr(node.func, "id", ""))
-            if called in {"import_module", "__import__"}:
+            if called in BY_NAME:
+                callers.add(node.func)
                 name = node.args[0] if node.args else None
                 if isinstance(name, ast.Constant) and isinstance(name.value, str):
                     bare = name.value.lstrip(".")
                     add(absolute(bare, len(name.value) - len(bare)), node, on_import)
                 else:
                     add(UNREADABLE, node, on_import)
+            elif isinstance(node.func, ast.Name) and called in {"exec", "eval"}:
+                add(UNREADABLE, node, on_import)
+        elif (
+            isinstance(node, ast.Name | ast.Attribute)
+            and node not in callers
+            and getattr(node, "attr", getattr(node, "id", "")) in BY_NAME
+        ):
+            # `load = importlib.import_module`: the calls of `load` would not be seen.
+            add(UNREADABLE, node, on_import)
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
             body = node.body if isinstance(node.body, list) else [node.body]
             for child in ast.iter_child_nodes(node):
@@ -200,7 +240,30 @@ def integrations_in_the_core(sources: dict[str, str]) -> list[str]:
     ]
 
 
-CHECKS = (hub_or_framework, packages_on_import, packages_reached, integrations_in_the_core)
+def packages_no_extra_brings(sources: dict[str, str]) -> list[str]:
+    """Third-party packages, also those inside functions, that no `pip install polanon[...]` gets.
+
+    The jobs that install every extra have them by way of another package, so there they work.
+    """
+    return [
+        f"{file}:{i.line} imports {i.module}, which no extra declares"
+        for file, source in sources.items()
+        for i in _imports(file, source)
+        for root in [i.module.split(".")[0]]
+        if i.module != UNREADABLE
+        and _external(root)
+        and INSTALLED_AS.get(root, root).lower() not in DECLARED
+        and (file, root) not in UNDECLARED
+    ]
+
+
+CHECKS = (
+    hub_or_framework,
+    packages_on_import,
+    packages_reached,
+    packages_no_extra_brings,
+    integrations_in_the_core,
+)
 
 
 @pytest.mark.parametrize("check", CHECKS, ids=lambda check: check.__name__)
@@ -229,6 +292,12 @@ def test_the_library_keeps_to_its_layer(check):
         "def _f(name):\n    return __import__(name)",
         "class _C:\n    import httpx",
         "if True:\n    from .judge import ollama as _judge",
+        # A package that only another package's dependencies bring, and imports under another name.
+        "def _f():\n    import pandas",
+        "def _f():\n    import numpy",
+        'from importlib import import_module as _load\n_load("httpx")',
+        'import importlib\n_load = importlib.import_module\n_load("httpx")',
+        'def _f():\n    exec("import httpx")',
     ],
 )
 def test_a115_an_import_that_breaks_a_layer_is_seen(line):
