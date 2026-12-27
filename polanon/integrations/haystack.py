@@ -55,7 +55,7 @@ from polanon.guards.secrets import key_words, says_about_a_value
 from polanon.index import _index
 from polanon.leaks import digits_of
 from polanon.policy import TOKEN_PATTERN, Mode, check_mode
-from polanon.turn import _Label, _label_of, _only_holds, _with_known_values
+from polanon.turn import _Label, _label_in, _only_holds, _with_known_values
 from polanon.types import Span, check_texts
 
 #: The environment variable the key is read from unless a component is given another Secret.
@@ -511,6 +511,7 @@ def _rebuilt(
     leaf: _Leaf,
     identifier: Callable[[str], str],
     label: _Label | None = None,
+    holder: Any = None,
     *,
     top: bool = False,
 ) -> Any:
@@ -518,7 +519,8 @@ def _rebuilt(
 
     Identifiers of documents go through `identifier` instead. The keys of a nested mapping are
     text, and so are the members of a set; the keys of ``meta`` itself are the names of its fields.
-    A value is read under the label its key gives it, as :class:`~polanon.MaskedTurn` reads it.
+    A value is read under the label its key gives it, as :class:`~polanon.MaskedTurn` reads it, and
+    `holder`, the key an object or a list of objects stands under.
     """
     if isinstance(value, str) and _is_identifier(value):
         return identifier(value)
@@ -526,15 +528,16 @@ def _rebuilt(
     if isinstance(value, Mapping):
         rebuilt: dict[Any, Any] = {}
         for key, item in value.items():
-            under = _field_label(key) or (label if _only_holds(key) else None)
+            field = key
+            under = _field_label(key, holder) or (label if _only_holds(key) else None)
             if not top and isinstance(key, str):
                 key = identifier(key) if _is_identifier(key) else leaf(key, None)
             elif not top and not isinstance(key, tuple | frozenset):
                 key = leaf(key, None)
-            rebuilt[key] = _rebuilt(item, leaf, identifier, under)
+            rebuilt[key] = _rebuilt(item, leaf, identifier, under, field)
         return rebuilt
     if isinstance(value, list | tuple | set | frozenset):
-        items = [_rebuilt(item, leaf, identifier, label) for item in value]
+        items = [_rebuilt(item, leaf, identifier, label, holder) for item in value]
         if isinstance(value, list):
             return items
         return tuple(items) if isinstance(value, tuple) else type(value)(items)
@@ -582,7 +585,7 @@ _SURNAME_KEYS = re.compile(r"nazwisk|surname|lastname|familyname|fullname|nachna
 _FIRST_NAME_KEYS = re.compile(r"^imi(?:e|ona)|firstname|givenname|vorname")
 
 
-def _field_label(key: Any) -> _Label | None:
+def _field_label(key: Any, holder: Any = None) -> _Label | None:
     """The label the value of a field is read after, or None for a field that says nothing."""
     if not isinstance(key, str):
         return None
@@ -594,7 +597,7 @@ def _field_label(key: Any) -> _Label | None:
             return _SURNAME
         if _FIRST_NAME_KEYS.search(name):
             return _FIRST_NAME
-    return _label_of(key)
+    return _label_in(key, holder)
 
 
 class _SurnameFields(Guard):

@@ -819,3 +819,15 @@ def test_a174_what_is_no_text_stays(mappings):
     meta = _meta_after(mappings, {"obraz": picture, "strony": {1: "b"}})
     assert meta["obraz"] == picture
     assert meta["strony"] == {1: "b"}
+
+
+def test_a360_the_id_of_a_customer_in_meta_is_masked_and_an_order_s_is_not(mappings, documents):
+    meta = {
+        "customer": {"id": 88120034},
+        "customers": [{"id": 88120035}],
+        "order": {"id": 71120034},
+    }
+    index(mappings, documents, docs=[Document(content="Pismo.", meta=meta)])
+    (stored,) = documents.filter_documents()
+    assert "8812003" not in json.dumps(stored.meta)
+    assert stored.meta["order"] == {"id": 71120034}
