@@ -155,8 +155,8 @@ Samo `mask(text)` czyta tekst także modelem spaCy, a gdy nie jest on zainstalow
 Detektory powstają raz i zostają na czas życia procesu. Z następnym tekstem rozmowy przekaż
 `result.mapping` jako drugi argument. Do każdego innego ustawienia zbuduj `Anonymizer`: bez
 detektorów `Anonymizer()` bierze `default_guards()`. Do adnotacji typów `polanon` eksportuje `Mode`,
-`Institutions` i `UnknownBlocks`, czyli wartości, które przyjmują `mode`, `institutions`
-i `unknown_blocks`.
+`Institutions`, `UnknownBlocks` i `JudgeFallback`, czyli wartości, które przyjmują `mode`,
+`institutions`, `unknown_blocks` i `judge_fallback`.
 
 ## Po co kolejna biblioteka do danych osobowych
 
@@ -194,7 +194,7 @@ pocztowe.
 | Polskie imiona i nazwiska w każdym przypadku gramatycznym | Dla imion z listy i zgodnych z nimi nazwisk, bez modelu językowego; resztę dokłada spaCy | Z polskim modelem spaCy i zmapowaną etykietą `persName` | Nie są wykrywane | Nie są wykrywane; jego README sugeruje dodanie modelu NER |
 | Czego potrzebuje rdzeń | Niczego poza biblioteką standardową | spaCy, numpy, pydantic i kilku innych pakietów; modelu językowego tylko do imion i nazwisk oraz miejsc | pii-core i typer | Niczego poza biblioteką standardową |
 | Na polskich danych, na których żadne nie było strojone ([OpenPII, KPWr](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#on-data-polanon-was-never-tuned-on)) | 72% z 5255 wartości zamaskowanych w całości z `pl_core_news_md`, 299 fałszywych alarmów; z [arbitrem](#więcej-nazw-arbiter) 77% przy 256; z arbitrem i [jej sędzią](#druga-opinia-sędzia) 95% przy 256; 90% osób w prawdziwych tekstach, 98% z arbitrem i sędzią | 66%, 2640 fałszywych alarmów; 90% osób (presidio-analyzer 2.2.366, ten sam model) | Nie mierzono | Nie mierzono |
-| Na własnych [przykładowych dokumentach](https://github.com/boromat/polanon/blob/main/benchmarks/README.md) biblioteki polanon, na których była strojona | 99% zamaskowanych w całości z `pl_core_news_md`, 93% przy samych regułach | 67% z tym samym modelem | Nie mierzono | Nie mierzono |
+| Na własnych [przykładowych dokumentach](https://github.com/boromat/polanon/blob/main/benchmarks/README.md) biblioteki polanon, na których była strojona | 99% zamaskowanych w całości z `pl_core_news_md`, 96% przy samych regułach | 67% z tym samym modelem | Nie mierzono | Nie mierzono |
 | Licencja | MIT | MIT | Apache-2.0 | MIT |
 
 Porównanie na podstawie własnej dokumentacji i kodu źródłowego każdego z projektów, stan na
@@ -287,7 +287,8 @@ polanon --skip GPS --skip KW --file pismo.txt  # współrzędne GPS i księgi wi
 
 Tekst podany jako argument służy do wypróbowania polecenia: inni użytkownicy komputera widzą
 argumenty na liście procesów, a powłoka zapisuje je w swojej historii. Prawdziwe dane podawaj przez
-`--file` albo potokiem.
+`--file` albo potokiem. Nazwa pliku podana bez `--file` jest odrzucana: zamaskowana zostałaby ona,
+a nie to, co jest w pliku.
 
 `--restore` wstawia oryginały z powrotem do zamaskowanego tekstu, na przykład odpowiedzi modelu,
 z mapowaniem zapisanym przez `--mapping`, także osobę w innym przypadku; token, którego mapowanie
@@ -485,6 +486,7 @@ z atrapami płatnych usług:
 | Odpowiedź przywracana w trakcie strumieniowania | [`streaming_offline.py`](https://github.com/boromat/polanon/blob/main/examples/streaming_offline.py) | nic |
 | Odmowa wysłania, gdy maskowanie zawiedzie, i sprawdzenie odpowiedzi przed pokazaniem | [`refusal_offline.py`](https://github.com/boromat/polanon/blob/main/examples/refusal_offline.py) | nic |
 | Pliki jednej sprawy z jednym mapowaniem | [`documents_offline.py`](https://github.com/boromat/polanon/blob/main/examples/documents_offline.py) | nic |
+| Umowa w Wordzie i harmonogram w Excelu z jednym mapowaniem | [`office_offline.py`](https://github.com/boromat/polanon/blob/main/examples/office_offline.py) | `polanon[docs]` |
 | Indeks wyszukiwania, w którym są same tokeny | [`rag_offline.py`](https://github.com/boromat/polanon/blob/main/examples/rag_offline.py) | nic |
 | Ten sam indeks w potoku Haystacka 3 | [`haystack_rag.py`](https://github.com/boromat/polanon/blob/main/examples/haystack_rag.py) | `polanon[haystack]` |
 | Rozmowa z Claude'em, której historia zawiera wyłącznie zamaskowany tekst | [`anthropic_chat.py`](https://github.com/boromat/polanon/blob/main/examples/anthropic_chat.py) | `anthropic` i klucz |
@@ -1216,7 +1218,7 @@ zamiast „ś” jest czytane jako nazwisko, podobnie jak zapisane w HTML-u z `&
 `&nbsp;`. JSON w atrybucie strony, `{&quot;nazwisko&quot;:&quot;Lis&quot;}`, jest czytany jak JSON.
 Mapowanie przechowuje każdą wartość w postaci, w jakiej została zapisana za pierwszym razem.
 
-Na oznaczonych przykładowych dokumentach z repozytorium same reguły maskują w całości 93% wartości,
+Na oznaczonych przykładowych dokumentach z repozytorium same reguły maskują w całości 96% wartości,
 a reguły z `pl_core_news_md` 99%, przy czym nic nie zostaje zamaskowane tylko w części. Trzynaście
 krótkich dokumentów to test regresji, a nie benchmark badawczy:
 [notatki z benchmarku](https://github.com/boromat/polanon/blob/main/benchmarks/README.md) opisują,

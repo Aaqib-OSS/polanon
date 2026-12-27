@@ -114,6 +114,19 @@ only for a change that breaks something, as CONTRIBUTING.md describes.
 - **An argument of a wrong type is a `TypeError` that names it, from every public call,** where some
   said `'NoneType' object has no attribute 'replace'`. A few raised `AttributeError` before: a list of
   guards in `MaskedTurn`, None as `spacy_model`, `entity_type_named` and `masked_name`.
+- **`polanon umowa.txt`, a file named without `--file`, is refused with status 2.** The command masked
+  the name of the file, printed it and ended with 0, so `polanon umowa.txt > masked.txt` looked done.
+  To mask those very words, pass them on standard input.
+- An empty `--file` is named, "umowa.txt holds no text", where the advice was to use `--file`. A
+  `--port` that is none is refused before the gateway starts, where 99999 ended in a traceback.
+
+### Left as it was, on purpose
+
+- The numbers of invoices and orders go out readable: they number a company's papers, and a model
+  asked about an invoice needs them.
+- A mapping the wrong way round, `{"Jan Kowalski": "<OSOBA_1>"}`, gets a warning and no error, and a
+  judge whose `review` is a plain `def` counts as one that failed, as before. Both were taken by
+  0.5.2, and an error would stop a program that runs.
 
 ### Deprecated
 
@@ -150,6 +163,12 @@ Both old names work as before and raise a `DeprecationWarning`.
   streaming and of Haystack run as they are copied, and the tests run every example there is.
 - `examples/refusal_offline.py`: a call refused when a detector fails, and an answer held back when
   the model invents a person or an address.
+- `examples/office_offline.py`: a Word contract and an Excel schedule masked with one mapping, and
+  searched for leaked values before a model would read them. It needs `polanon[docs]`.
+- `JudgeFallback` is named with the other type hints in the READMEs and `docs/EXTENSION_API.md`.
+- A `UserWarning`, on the line that passed it, for a mapping that restores nothing: the wrong way
+  round, or with tokens without their brackets. A judge with a plain `def review` is told to write
+  `async def`, in the log or in the `JudgeError`.
 - **An error says what it is about.** `MaskingUnavailableError` names the guard that failed, and
   `filename` the file; a note on the error, which a traceback shows, counts the file or the message
   among those given. `polanon --file a --file b --out DIR` names the file it could not mask.
@@ -256,6 +275,8 @@ Both old names work as before and raise a `DeprecationWarning`.
   was: the number left in clear would tell what the token hides, and `leaked_tokens` reports it.
 - **The READMEs' example of a detector puts your guard first.** After the built-in ones it lost its
   own type once they read a number after "Nr pracownika": `<NR_KLIENTA_1>`, not `<EMPLOYEE_ID_1>`.
+- The READMEs give what the rules alone mask in the sample documents as 96%, 182 of 190 values, not
+  93%. The tests compare it with the benchmark.
 - The READMEs give the lead over Presidio on OpenPII as six points, not five: 3,765 values masked whole
   against 3,456, of 5,255.
 - **Two changes of earlier releases were missing from this file.** Since 0.5.0 the gateway answers JSON

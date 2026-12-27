@@ -553,6 +553,7 @@ OUTCOMES = {
     "documents_offline.py": (None, "to 1230,50 zł. Odpowiedź proszę wysłać na jan.kowalski@"),
     "haystack_openai.py": ("haystack", "Gotowe: "),
     "haystack_rag.py": ("haystack", "Pełnomocnikiem jest Anna Nowak."),
+    "office_offline.py": ("docx", "Jan Kowalski (PESEL 50810112354) ma do zapłaty 2 raty"),
     "openai_chat.py": ("openai", "Gotowe: jan.kowalski@example.com, Jana Kowalskiego, "),
     "refusal_offline.py": (None, "refused: masking the text failed with ConnectionError"),
     "rag_offline.py": (None, "Pełnomocnikiem Jan Kowalski jest Anna Nowak, tel. 600 100 200."),
@@ -566,12 +567,13 @@ def test_an_example_script_runs(script, folder, monkeypatch, request, capsys):
     package, shown = OUTCOMES[script]
     if package:
         pytest.importorskip(package)
+    if package and package != "docx":
         provider = request.getfixturevalue("provider")
     monkeypatch.setattr(sys, "path", [str(ROOT / "examples"), *sys.path])
     monkeypatch.setattr(sys, "argv", [script])
     runpy.run_path(str(ROOT / "examples" / script), run_name="__main__")
     assert shown in capsys.readouterr().out
-    if package and script != "haystack_rag.py":
+    if package and script not in ("haystack_rag.py", "office_offline.py"):
         sent = "".join(provider.bodies)
         assert TOKEN.search(sent)
         for value in ("Kowalsk", "50810112354", "Nowak", "Kot Sp"):

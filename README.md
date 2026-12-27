@@ -153,7 +153,8 @@ where it is not installed, rather than mask less without a word; `with_ner=False
 alone. The guards are built once and kept for the process. Pass `result.mapping` as the second
 argument with the next text of a conversation. For any other setting build an `Anonymizer`:
 without guards, `Anonymizer()` takes `default_guards()`. For type hints, `polanon` exports `Mode`,
-`Institutions` and `UnknownBlocks`, the values `mode`, `institutions` and `unknown_blocks` take.
+`Institutions`, `UnknownBlocks` and `JudgeFallback`, the values `mode`, `institutions`,
+`unknown_blocks` and `judge_fallback` take.
 
 ## Why another PII library
 
@@ -188,7 +189,7 @@ Plusgiro and sort codes, international phone numbers, street addresses and postc
 | Polish names in every grammatical case | For listed first names and the surnames that agree with them, without a language model; spaCy adds the rest | With a Polish spaCy model and its `persName` label mapped | Not detected | Not detected; its README suggests adding an NER model |
 | What the core needs | Nothing beyond the standard library | spaCy, numpy, pydantic and a few more; a language model only for names and places | pii-core and typer | Nothing beyond the standard library |
 | On Polish data neither was tuned on ([OpenPII, KPWr](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#on-data-polanon-was-never-tuned-on)) | 72% of 5,255 values masked whole with `pl_core_news_md`, 299 false alarms; 77% and 256 with the [arbiter](#more-names-the-arbiter); 95% and 256 with the arbiter and [its judge](#a-second-opinion-the-judge); 90% of people in real text, 98% with both | 66%, 2,640 false alarms; 90% of people (presidio-analyzer 2.2.366, same model) | Not measured | Not measured |
-| On polanon's own [sample documents](https://github.com/boromat/polanon/blob/main/benchmarks/README.md), tuned on | 99% fully masked with `pl_core_news_md`, 93% with rules alone | 67% with the same model | Not measured | Not measured |
+| On polanon's own [sample documents](https://github.com/boromat/polanon/blob/main/benchmarks/README.md), tuned on | 99% fully masked with `pl_core_news_md`, 96% with rules alone | 67% with the same model | Not measured | Not measured |
 | License | MIT | MIT | Apache-2.0 | MIT |
 
 Compared from each project's own documentation and source on 3 November 2026; measured on 17
@@ -278,7 +279,8 @@ polanon --skip GPS --skip KW --file pismo.txt  # GPS coordinates and land regist
 
 Text given as an argument is for trying the command out: other users of the machine see arguments
 in the list of processes, and the shell keeps them in its history. Give real data with `--file` or
-through a pipe.
+through a pipe. The name of a file given without `--file` is refused: its name would be masked, not
+what is in it.
 
 `--restore` puts the originals back into masked text, such as the model's answer, with the mapping
 `--mapping` wrote, a person named in another case included; a token the mapping does not hold
@@ -471,6 +473,7 @@ them, with stand-ins for the paid services:
 | An answer restored while it streams | [`streaming_offline.py`](https://github.com/boromat/polanon/blob/main/examples/streaming_offline.py) | nothing |
 | A call refused when the masking fails, an answer checked before it is shown | [`refusal_offline.py`](https://github.com/boromat/polanon/blob/main/examples/refusal_offline.py) | nothing |
 | The files of one case, with one mapping | [`documents_offline.py`](https://github.com/boromat/polanon/blob/main/examples/documents_offline.py) | nothing |
+| A Word contract and an Excel schedule, with one mapping | [`office_offline.py`](https://github.com/boromat/polanon/blob/main/examples/office_offline.py) | `polanon[docs]` |
 | A search index that holds tokens only | [`rag_offline.py`](https://github.com/boromat/polanon/blob/main/examples/rag_offline.py) | nothing |
 | The same index in a Haystack 3 pipeline | [`haystack_rag.py`](https://github.com/boromat/polanon/blob/main/examples/haystack_rag.py) | `polanon[haystack]` |
 | A conversation with Claude whose history holds masked text only | [`anthropic_chat.py`](https://github.com/boromat/polanon/blob/main/examples/anthropic_chat.py) | `anthropic` and a key |
@@ -1188,7 +1191,7 @@ and logs: a name after `\n`, or with `\u015b` for "ś", is read as the name, and
 `{&quot;nazwisko&quot;:&quot;Lis&quot;}`, is read as JSON. The mapping keeps
 each value as it was first written.
 
-On the annotated sample documents in the repository, the rules alone fully mask 93% of the
+On the annotated sample documents in the repository, the rules alone fully mask 96% of the
 values and the rules with `pl_core_news_md` mask 99%, with nothing left half-masked. Thirteen short
 documents are a regression check, not a research benchmark: see the
 [benchmark notes](https://github.com/boromat/polanon/blob/main/benchmarks/README.md) for what is

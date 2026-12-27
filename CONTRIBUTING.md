@@ -21,7 +21,7 @@ says why). Install what you touch:
 | `polanon/gateway/` | `pip install -e ".[gateway]"` |
 | `polanon/integrations/haystack.py`, the Haystack examples | `pip install -e ".[haystack]"` |
 | `polanon/guards/arbiter.py`, `polanon/guards/_fastpdn.py` | `pip install -e ".[arbiter]"` |
-| `examples/` | `pip install anthropic openai` |
+| `examples/` | `pip install -e ".[docs]" anthropic openai` |
 
 Or everything at once, as CI tests the wheel:
 

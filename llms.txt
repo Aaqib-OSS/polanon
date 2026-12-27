@@ -159,6 +159,7 @@ Names for `enabled=` and `--skip`, with the token's label where it differs; all 
 - [A stream, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/streaming_offline.py): what the reader is shown for each fragment
 - [Refusing, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/refusal_offline.py): sends nothing when a detector fails, looks for leaked values before the call, and holds back an answer with invented tokens or new personal data
 - [Files, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/documents_offline.py): two files of one case with one mapping
+- [Word and Excel, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/office_offline.py): a DOCX and an XLSX file with one mapping, searched for leaked values before a model reads them; needs `polanon[docs]`
 - [A search index, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/rag_offline.py): stable tokens and a mapping store, without a framework
 - [Anthropic SDK](https://raw.githubusercontent.com/boromat/polanon/main/examples/anthropic_chat.py): a conversation whose history keeps masked text only, restored as it streams
 - [OpenAI-compatible API](https://raw.githubusercontent.com/boromat/polanon/main/examples/openai_chat.py): the same for OpenAI, OpenRouter, Azure, vLLM or a local Ollama

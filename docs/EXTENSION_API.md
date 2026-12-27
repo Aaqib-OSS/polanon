@@ -500,8 +500,8 @@ Umowę podpisał Jan Kowalski.
   values, `default` a function for objects that are not JSON, in `mask_data` and `leaked_tokens`
   alike. `sweep` says `restored_text`, since it wants the answer once it is restored. A method of
   `Anonymizer` and the function of the same name take the same arguments. The tests hold them to it.
-- For annotations: `Mode`, `Institutions` and `UnknownBlocks` are the values of `mode=`,
-  `institutions=` and `unknown_blocks=`; `TextFormat`, in `polanon.docs`, that of `text_format=`;
+- For annotations: `Mode`, `Institutions`, `UnknownBlocks` and `JudgeFallback` are the values of
+  `mode=`, `institutions=`, `unknown_blocks=` and `judge_fallback=`; `TextFormat`, in `polanon.docs`, that of `text_format=`;
   `MappingStore` is the protocol a store of your own follows, `Guard` and `Judge` the classes to
   subclass. The package has a `py.typed`, so mypy and pyright read these types.
 - `Anonymizer()` has the guards of `default_guards()`. A guard of your own needs the list:
@@ -523,8 +523,10 @@ Umowę podpisał Jan Kowalski.
 | a class or one guard in place of a list of guards | `TypeError` when the `Anonymizer` is built |
 | a judge's class in place of a judge | `TypeError` when the `Anonymizer` is built |
 | `review` that returns something else than findings | `TypeError` naming the judge, whatever `judge_fallback` says |
+| `review` written as a plain `def` | the judge counts as failed: `JudgeError` with `"block"`, else a warning in the log; both say to write `async def` |
 | a dict or a class in place of a mapping store | `TypeError` from `index_chunks`, `mask_query` and `stored_mapping` |
 | a whole result in place of `result.mapping` | `TypeError` that says so, from every call that takes a mapping |
+| a mapping the wrong way round, `{"Jan Kowalski": "<OSOBA_1>"}`, or with tokens without their brackets | a `UserWarning`, on the line that passed it: it restores nothing |
 | None, a text or a function for a switch: `with_ner`, `arbiter`, `ml_filter`, `plain_input`, `lookup`, `as_held`, `originals` | `TypeError` naming the switch: None counted as off, and the text "false" as on |
 | an object that is not JSON-like in `mask_data` or `leaked_tokens` | `TypeError`, unless `default=` turns it into one |
 | a type no guard has, or an unknown `institutions`, in `sweep` | `ValueError`: nothing would be looked for, and the answer would look clean |

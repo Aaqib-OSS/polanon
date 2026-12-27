@@ -28,6 +28,7 @@ from polanon import (
     Guard,
     InMemoryMappingStore,
     Judge,
+    JudgeError,
     JudgeFinding,
     MaskingUnavailableError,
     MockJudge,
@@ -45,6 +46,10 @@ from polanon.gateway import __main__ as gateway
 from polanon.policy import enabled_entities
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "benchmarks"))
+
+import run as bench  # noqa: E402
+
 TEXT = "Jan Kowalski, PESEL 50810112354"
 SECTIONS = {
     "README.md": {
@@ -439,6 +444,105 @@ def test_the_lead_over_presidio_is_the_one_the_table_gives():
     words = {5: ("five", "pięciu"), 6: ("six", "sześciu"), 7: ("seven", "siedmiu")}[points]
     assert f"narrows to {words[0]} points" in " ".join(read("README.md").split())
     assert f"maleje tam do {words[1]} punktów" in " ".join(read("README.pl.md").split())
+
+
+@READMES
+def test_the_share_the_rules_mask_is_the_one_the_benchmark_gives(name):
+    """The README still said 93% when the benchmark printed 96%."""
+    totals, _, _ = bench.run(bench.guards_for(with_ner=False, spacy_model=""))
+    masked = sum(score.masked for score in totals.values())
+    share = round(masked / sum(score.gold for score in totals.values()) * 100)
+    page = " ".join(read(name).split())
+    if name == "README.md":
+        assert f"{share}% with rules alone" in page
+        assert f"the rules alone fully mask {share}% of the values" in page
+    else:
+        assert f"{share}% przy samych regułach" in page
+        assert f"same reguły maskują w całości {share}% wartości" in page
+    assert f"/ 190 ({share}%)" in read("benchmarks/README.md")
+
+
+@READMES
+def test_the_readme_names_every_type_hint_for_an_argument(name):
+    page = " ".join(read(name).split())
+    for hint in ("Mode", "Institutions", "UnknownBlocks", "JudgeFallback"):
+        assert hasattr(polanon, hint)
+        assert f"`{hint}`" in page
+
+
+def test_the_model_of_the_office_example_sees_tokens_only():
+    pytest.importorskip("docx")
+    pytest.importorskip("openpyxl")
+    received, reader = example("office_offline.py").split("What the reader gets:")
+    for value in ("Kowalsk", "50810112354", "Nowak", "example.com"):
+        assert value not in received
+    # One person in both files: the full name in the contract, the surname alone in the workbook.
+    assert "Umowę zawarto z: <OSOBA_1>, PESEL <PESEL_1>." in received
+    assert "<OSOBA_1:nazwisko>\t<PESEL_1>\t600\t600" in received
+    assert "Jan Kowalski (PESEL 50810112354)" in reader
+
+
+@pytest.mark.parametrize(
+    ("mapping", "advice"),
+    [
+        ({"Jan Kowalski": "<OSOBA_1>"}, "the wrong way round"),
+        ({"Lis": "<OSOBA_1:nazwisko:celownik>"}, "the wrong way round"),
+        ({"OSOBA_1": "Jan Kowalski"}, "missing the brackets"),
+    ],
+)
+def test_a_mapping_that_restores_nothing_gets_a_warning_on_the_callers_line(mapping, advice):
+    anonymizer = rules()
+    calls = (
+        lambda: polanon.restore("<OSOBA_1>", mapping),
+        lambda: anonymizer.anonymize_sync("Dzień dobry", mapping),
+        lambda: asyncio.run(anonymizer.anonymize("Dzień dobry", mapping)),
+        lambda: anonymizer.turn(mapping=mapping),
+        lambda: Anonymizer.stream_restorer(mapping),
+        lambda: leaked_tokens("Dzień dobry", mapping),
+    )
+    for call in calls:
+        with pytest.warns(UserWarning, match=advice) as told:
+            call()
+        assert {Path(warning.filename).name for warning in told} == {Path(__file__).name}
+        for warning in told:
+            assert "Kowalski" not in str(warning.message)
+            assert "Lis" not in str(warning.message)
+
+
+def test_a_mapping_that_works_gets_no_warning(recwarn):
+    for mapping in (
+        {},
+        {"<OSOBA_1>": "Jan Kowalski"},
+        {"<OSOBA_1>": "<OSOBA_1>"},  # a placeholder of the user's own stands for itself
+        {"<OSOBA_1:nazwisko>": "Kowalski"},
+        {"klucz": "wartość"},  # nothing tells what was meant
+    ):
+        polanon.restore("Dzień dobry <OSOBA_1>", mapping)
+        polanon.mask("Dzień dobry", mapping, with_ner=False)
+    assert not [str(warning.message) for warning in recwarn]
+
+
+@pytest.mark.parametrize("fallback", ["send_stage1", "block"])
+def test_a_judge_with_a_plain_review_says_to_write_it_as_async(fallback, caplog):
+    class Plain(Judge):
+        name = "plain"
+
+        def review(self, masked_text):
+            return [JudgeFinding("PESEL", "OTHER", masked_text)]
+
+    judged = rules(judge=Plain(), judge_fallback=fallback)
+    if fallback == "block":
+        with pytest.raises(JudgeError, match="write it as async def review") as raised:
+            asyncio.run(judged.anonymize(TEXT))
+        told = str(raised.value)
+    else:
+        masked = asyncio.run(judged.anonymize(TEXT))
+        assert masked.judge_failed
+        assert masked.anonymized == "<OSOBA_1>, PESEL <PESEL_1>"
+        told = caplog.text
+    assert "'plain' failed" in told
+    assert "async def review" in told
+    assert "<PESEL_1>" not in told
 
 
 #: What a test that needs a package skips without, where the package is not named in an extra.
