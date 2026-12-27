@@ -1184,7 +1184,8 @@ imiona razem z nazwiskami oraz nazwy firm rozpoznawane po formie prawnej („Sp.
 albo po adresie i NIP-ie pod nimi, jak na pieczęci. Numer
 faktury i zamówienia zostaje czytelny, tak samo identyfikator z programu, `"request_id"`,
 `"client_id"`; numer klienta i umowy jest maskowany, `"customer_id": 88120034`, a numer klienta także
-jako `id` jego własnego obiektu, `"customer": {"id": 88120034}`. Wartość raz znaleziona
+jako `id` jego własnego obiektu, `"customer": {"id": 88120034}`. Bez „nr” taki numer jest maskowany,
+gdy zdradza go kształt: „klient 88140-227”, „polisa na życie TZ/0044918/B”. Wartość raz znaleziona
 jest maskowana wszędzie, gdzie tekst ją powtarza, także gdy znaczy tam co innego: po „umowa nr
 12/2024” również „12/2024” w „raport 12/2024”. Gdy zamaskowana zostanie osoba albo link do profilu, wszędzie w tym samym tekście
 maskowane jest też samo nazwisko albo sama nazwa użytkownika: „Kowalski” po „Jan Kowalski”, także
@@ -1210,7 +1211,10 @@ nagłówkiem kolumny w pliku CSV. Tak samo w XML-u i HTML-u (`<nazwisko>Lis</naz
 `<td>KRS</td><td>0000123456</td>`), także gdy znacznik się nie zamyka albo tylko jego `id` mówi,
 co w nim jest, oraz pod nazwą kolumny w SQL-u (`INSERT INTO k (nazwisko) VALUES ('Lis')`), a gdy
 `INSERT` nie wymienia kolumn, są one brane z `CREATE TABLE` w tym samym tekście. Czytane są też
-wiersze `COPY k (nazwisko) FROM stdin`, jak zapisuje je `pg_dump`.
+wiersze `COPY k (nazwisko) FROM stdin`, jak zapisuje je `pg_dump`. Imię z nazwiskiem, także spoza
+list, jest maskowane pod `osoba`, `pracownik`, `klient`, `customer` albo `employee` oraz jako `name` w
+`"customer": {"name": ...}`. Firma w takim polu może zostać wzięta za osobę, a każde inne `name`
+zostaje czytelne: tak nazywają się też narzędzia, pliki i produkty.
 
 Tekst skopiowany z PDF-ów, Worda albo macOS jest czytany tak, jak przeczytałby go człowiek: litery
 zapisane jako litera bazowa plus znak diakrytyczny, spacje niełamiące i półpauzy wewnątrz liczb oraz

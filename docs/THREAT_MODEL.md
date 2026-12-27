@@ -88,7 +88,19 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   of access as often, it goes out. So does the `id` of a customer in YAML and XML,
   `<customer id="88120034">`, or one level deeper, `"customer": {"data": {"id": 88120034}}`, their
   `"number"`, one of fewer than five digits alone, a UUID and a mixed value like `cus_Nffr...`: add
-  those to a denylist or write a guard.
+  those to a denylist or write a guard. Without "nr" a number is read by its shape. After "klient",
+  "pacjent" or "abonent" in the singular it is one with a dash, "88140-227", with letters,
+  "PC-20933", or of seven to nine digits; after "polisa" and in brackets after "umowa" one of parts,
+  "TZ/0044918/B". Under `klient`, `polisa` and `umowa` as a key or a heading it needs letters or a
+  sign and five digits, or seven digits. "klient 88140", "polisa 12000" and `"klient": 88140` go out,
+  as a count, an amount and a row look the same.
+- **A name no list knows under a field called `name`.** "Sędzimir Ogórkowicz" is masked under
+  `nazwisko`, and as two or three capitalised words under `osoba`, `pracownik`, `klient`, `pacjent`,
+  `uczeń`, `person`, `customer`, `employee` and the like, and under the `name` of an object that is a
+  customer or an employee, `"customer": {"name": ...}`. Under any other `name` or `Name` it goes out,
+  since tools, files, tasks and products are called so, and so does one word under `osoba`. The other
+  side of it: a firm or a remark under these fields, `"klient": "Agrożubr Maszyny"`, may be masked as a
+  person, and a name with a word on the lists that tell remarks from names, "Corwin Price", may not be.
 - **A password that looks like a word, where the sentence does not say so.** "Hasło do konta brzmi:
   zimowysen" is masked, since the sentence names what the password opens and ends with it. The same
   word goes out after "to" or "is" without a colon, in the middle of a sentence, or as several words

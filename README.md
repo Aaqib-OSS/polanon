@@ -1157,7 +1157,8 @@ after them ("Nabywca: Zielona Spiżarnia, NIP ...") or on the address and the NI
 stamp. The number of an invoice or an order stays
 readable, and so does an identifier of a program, `"request_id"`, `"client_id"`; a customer's and a
 contract's are masked, `"customer_id": 88120034`, a customer's also as the `id` of their own object,
-`"customer": {"id": 88120034}`. A value found once is masked wherever the text
+`"customer": {"id": 88120034}`. Without "nr" such a number is masked where its shape tells it, "klient
+88140-227", "polisa na życie TZ/0044918/B". A value found once is masked wherever the text
 repeats it, also where it means something else: after "umowa nr 12/2024" the "12/2024" of "raport
 12/2024" too. Once a person or a
 profile link is masked, the surname or the handle alone is masked wherever it appears in the same
@@ -1183,7 +1184,10 @@ the heading of its column in a CSV file. So it is in XML and HTML (`<nazwisko>Li
 `<td>KRS</td><td>0000123456</td>`), also when the tag never closes or only its `id` says what it
 holds, and under its column in SQL (`INSERT INTO k (nazwisko) VALUES ('Lis')`), with the columns
 taken from the `CREATE TABLE` in the same text when the `INSERT` names none, and in the rows of a
-`COPY k (nazwisko) FROM stdin`, as `pg_dump` writes them.
+`COPY k (nazwisko) FROM stdin`, as `pg_dump` writes them. A first name with a surname, on no list
+either, is masked under `osoba`, `pracownik`, `klient`, `customer` or `employee`, and as the `name` in
+`"customer": {"name": ...}`. A firm there may be taken for a person, and any other `name` stays
+readable: tools, files and products are called so.
 
 Text copied from PDFs, Word or macOS is read as a person would read it: letters written as a base
 letter plus an accent, no-break spaces and en dashes inside numbers, and invisible zero-width

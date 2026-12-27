@@ -227,6 +227,15 @@ Both old names work as before and raise a `DeprecationWarning`.
   and of a patient's, a subscriber's, a student's and an employee's, in JSON, in code, in a turn and in
   Haystack's `meta`. A row's number from a database looks the same and is masked from five digits on.
   The `id` of an order, of `"client"` and `"user"`, and of an object inside the customer's stay.
+- **The number of a customer, a policy or a contract without "nr", where its shape tells it:** "klient
+  88140-227", "numer klienta: 7 041 883 26", "polisy na życie TZ/0044918/B", "umowę najmu
+  (NAJ/2022/0319)", "nr zgłoszenia szkody (nasz: 0071-AC-662190)", under `klient`, `polisa`, `umowa` and
+  "Nr karty", and the `id` of a `"kunde"` and a `"mitarbeiter"`. "o numerze kartoteki PC-20817" went out
+  because "kartoteki" was read as the number.
+- **A name on no list under a field for somebody,** `osoba`, `pracownik`, `klient`, `pacjent`, `uczeń`,
+  `customer`, `employee`, in JSON, in a column and in a turn, and as the `name` inside
+  `"customer": {...}`. It takes two or three capitalised words, so a firm there, "Agrożubr Maszyny", may
+  be masked as a person. Any other `name` stays.
 - A street with its number in words, "One Market Plaza, Suite 300", and a house with a name and no
   postcode, "Rose Cottage, Mill Lane", or on lines of their own.
 - A postcode under `zip`, `plz` or `kod_pocztowy`, a street under `strasse`, a town under `ort`; the
