@@ -1147,7 +1147,7 @@ student and professional cards, prescriptions, disability certificates, diplomas
 licences, a doctor's PWZ, a telephone's IMEI, foreign passports and IDs `<NR_DOKUMENTU_1>`, the numbers of library and
 loyalty cards, employees and meters `<NR_KLIENTA_1>`, the personal tax and insurance numbers of the
 US, Canada, the UK, Ireland, Germany, France, Spain, Italy, the Netherlands, Belgium, Switzerland,
-Sweden, Denmark and Czechia, addresses in much of Europe, the United States and Canada
+Sweden, Denmark, Czechia, Finland, Portugal, Romania, Bulgaria, Croatia, Greece, Hungary and Ukraine, addresses in much of Europe, the United States and Canada
 with their towns, read from the postcode, a street whose number is a word or that has none ("ul. Lipowa dwanaście",
 "Dorfstraße, 17291 Prenzlau"), the seat of a company ("z siedzibą w ..."), KSeF invoice numbers checked by their
 checksum, GPS coordinates of a point to a hundred metres or closer, in a map's link too, birth

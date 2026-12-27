@@ -224,6 +224,28 @@ scoring a few invented numbers in it were changed, because one stood inside anot
 invoices and orders were taken out of the values. Of the 38 it still misses without a model, 31 are names
 of people and towns in sentences.
 
+## Company paperwork and papers from abroad
+
+[`samples/paperwork/`](samples/paperwork/) holds four: letterheads, footers, stamps and invoice tables,
+personal, tax and register numbers of other countries, and foreign addresses with shortened streets,
+floors and boxes. Two of the four hold nothing to mask.
+
+| Set | Configuration | Before: masked, partial, extra | Now: masked, partial, extra |
+|---|---|---:|---:|
+| `paperwork`, 1 document, 196 values | no model | 63, 8, 0 | **196, 0, 0** |
+| | `pl_core_news_md` | 89, 16, 20 | **196, 0, 21** |
+| `paperwork_blind`, 1 document, 322 values | no model | 259, 12, 12 | **322, 0, 11** |
+| | `pl_core_news_md` | 271, 21, 44 | **322, 0, 44** |
+| `paperwork_plain`, 2 documents, nothing to mask | no model | 0, 0, 4 | 0, 0, 5 |
+| | `pl_core_news_md` | 0, 0, 32 | 0, 0, 33 |
+
+`paperwork` was written with the rules, so its 100% says nothing about other texts. `paperwork_blind` was
+written by another language model that did not see the rules. Rules frozen before it was read masked
+**270** of the 322 values without a model and **279** with it, and that is the blind result. The rest came
+from reading what was missed, so the set is a regression check now. A few annotations and one invented
+number were corrected, and every version is scored on the corrected set. The 11 extra spans are first
+names and signatures its author did not write down.
+
 ## Numbers in a sentence and uneven tables
 
 [`samples/labels/`](samples/labels/) holds three: numbers after "ma numer", "(nr ...)" and "kod klienta:",

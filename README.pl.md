@@ -1174,7 +1174,7 @@ orzeczeń o niepełnosprawności, dyplomów, uprawnień zawodowych, IMEI telefon
 zagranicznych paszportów i dowodów `<NR_DOKUMENTU_1>`, numery kart bibliotecznych i lojalnościowych,
 pracowników i liczników `<NR_KLIENTA_1>`, osobiste numery podatkowe i ubezpieczenia z USA, Kanady,
 Wielkiej Brytanii, Irlandii, Niemiec, Francji, Hiszpanii, Włoch, Holandii, Belgii, Szwajcarii,
-Szwecji, Danii i Czech, adresy w dużej części Europy, Stanach Zjednoczonych i Kanadzie
+Szwecji, Danii, Czech, Finlandii, Portugalii, Rumunii, Bułgarii, Chorwacji, Grecji, Węgier i Ukrainy, adresy w dużej części Europy, Stanach Zjednoczonych i Kanadzie
 razem z miastem, czytane od kodu pocztowego, ulicę z numerem zapisanym słownie albo bez numeru („ul. Lipowa dwanaście”,
 „Dorfstraße, 17291 Prenzlau”), siedzibę firmy („z siedzibą w ...”), numery faktur w KSeF sprawdzane sumą
 kontrolną, współrzędne GPS punktu z dokładnością do stu metrów lub lepszą, także w linku do mapy,

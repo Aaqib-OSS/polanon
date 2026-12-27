@@ -80,6 +80,8 @@ RSS ze spaCy bez zmian (411 MB). Rozmowy pilnują dwie nowe pozycje w `progi_wyd
 
 **Po R88** ([88-naprawy-w.md](88-naprawy-w.md)): teksty bez nowych trafień w granicach -1% do +3%, pamięć bez zmian; tabela z 500 osobami pod `osoba` 94 → 167 ms i JSON z 500 klientami z `name` 224 → 272 ms, bo te osoby są teraz maskowane (pod `nazwisko` ta sama tabela: 156 ms). `progi_wydajnosci.py`: kod 0, ze spaCy i bez.
 
+**Po R65** ([65-ulepszenia-jakosc.md](65-ulepszenia-jakosc.md)): reguły wolniejsze o 1-8% za nowe zapisy danych (czat 6,10 -> 6,56 ms, umowa 217 -> 226 ms), progi bez zmian i zielone.
+
 **Po R64** ([64-ulepszenia-wydajnosc.md](64-ulepszenia-wydajnosc.md)): reguły szybsze o 10-23%, wynik maskowania identyczny, szczyt pamięci bez zmian (proza 0,9 -> 1,0 MB). Pozycja o `check_mapping` w R55 była złudzeniem profilera.
 
 | | Przed R64 | Po R64 |

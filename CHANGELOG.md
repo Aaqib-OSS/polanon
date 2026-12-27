@@ -260,6 +260,10 @@ Both old names work as before and raise a `DeprecationWarning`.
   pharmacist's PWZ as `DOCUMENT_NUMBER`; driving licences and land registers in groups, in the old form
   and in lists; contracts after a date, "umowa z dnia 3 maja 2026 r. nr ...". Under their keys too,
   `nr_szkody`, `nr_legitymacji`, `nr_pwz`, `kennzeichen`.
+- **Letterheads, footers and papers from abroad:** firms beside their address and NIP or in a column of
+  a table, everyone listed after "Geschäftsführer:", personal and register numbers of more countries,
+  visas and permits, foreign birth dates ("née le", "nato il"), and addresses with a shortened street, a
+  floor or a box. In "nr 12, 28995 Olmeda" the house number stays readable. The rules take 1-8% longer.
 - **Numbers of customers and contracts as a sentence says them:** "Moja umowa ma numer ...",
   "Klient (nr ...)", "kod klienta: ...", "customer code: ...", a contract for telecommunications,
   energy or building works, every number of "umowy nr ... oraz ...", and digits in uneven groups,
@@ -287,6 +291,7 @@ Both old names work as before and raise a `DeprecationWarning`.
 
 ### Fixed
 
+- The word "NIP" on the line under an e-mail ending in ".pl" was masked as the name of a square.
 - **A table in a DOCX is read by its headings.** The cells of a row went to the guards one under
   another, so a masked copy kept a surname, a street, a town, a KRS or a customer's number in clear
   under its heading, also with the language model on, while the same table in XLSX and CSV was masked.
