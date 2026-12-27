@@ -124,6 +124,7 @@ def identifiers():
         "keys",
         "objects",
         "bare",
+        "forms",
         "people",
         "paperwork",
         "letters",
@@ -250,6 +251,15 @@ def test_numbers_without_nr_are_masked_and_versions_dates_and_rows_are_not(ident
     assert sum(score.gold for score in totals.values()) == 28
     assert extra == 0
     assert identifiers["bare_plain"][1] == 0
+
+
+def test_numbers_on_a_line_of_a_form_are_masked_and_what_else_stands_there_is_not(identifiers):
+    """None of the 20 before R77."""
+    totals, extra, _ = identifiers["forms"]
+    assert {name: score for name, score in totals.items() if score.right_type != score.gold} == {}
+    assert sum(score.gold for score in totals.values()) == 20
+    assert extra == 0
+    assert identifiers["forms_plain"][1] == 0
 
 
 def test_names_no_list_knows_are_masked_under_a_field_for_somebody(identifiers):

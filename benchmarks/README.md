@@ -195,7 +195,16 @@ for a few lines, so they are a regression check.
 | `people`, 23 values, no model | 7, 0, 0 | **23, 0, 0** |
 | `people_plain`, nothing to mask, no model | 0, 0, 0 | 0, 0, 1 |
 
-The extra one is a firm, "Zefirtech Montage". Had every `name` counted, `people_plain` would have 7
+[`samples/forms/`](samples/forms/) holds the same numbers on a line of a form without quotes,
+"klient: 77310-452" and "Nr karty: 771034", and the dates, amounts, ranges, versions and counts that
+stand after the same words. The author of the rule wrote both, so they are a regression check too.
+
+| Set | Before: masked, partial, extra | Now: masked, partial, extra |
+|---|---:|---:|
+| `forms`, 20 values, no model | 0, 0, 0 | **20, 0, 0** |
+| `forms_plain`, nothing to mask, no model | 0, 0, 0 | 0, 0, 0 |
+
+The extra one in `people_plain` is a firm, "Zefirtech Montage". Had every `name` counted, `people_plain` would have 7
 extra, and 20 without the lists of words that are no part of a name.
 
 ## Claims, cards, plates and streets without a number

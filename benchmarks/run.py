@@ -40,9 +40,10 @@ their headings, and ``labels_plain`` what only reads like them.
 program numbers. ``objects`` holds the ``id`` of a customer inside the customer's own object, and
 ``objects_plain`` the ids of orders, users, tasks and whatever else an object holds.
 ``bare`` holds the numbers of customers, policies, contracts and claims written without "nr", and
-``bare_plain`` versions, amounts, dates and keys that read like them. ``people`` holds names no list
-knows under a field that says they are somebody's, ``osoba`` or ``klient``, and ``people_plain`` the
-firms, programs, files and remarks such a field, or ``name``, holds as well.
+``bare_plain`` versions, amounts, dates and keys that read like them. ``forms`` holds numbers on a
+line of a form, "klient: 77310-452", and ``forms_plain`` what else stands there. ``people`` holds
+names no list knows under a field that says they are somebody's, ``osoba`` or ``klient``, and
+``people_plain`` the firms, programs, files and remarks such a field, or ``name``, holds as well.
 ``letters``, ``letters_blind``, by another author, and ``letters_plain`` hold letters, chats and
 reports: papers named inside a sentence, plates in lowercase, addresses as people say them, foreign
 headings, references of letters and who signs. ``trade`` and ``trade_blind`` hold the numbers of
@@ -127,6 +128,8 @@ SETS: dict[str, tuple[str, Callable[[str], bool]]] = {
     "objects_plain": ("objects", lambda name: name in _PLAIN),
     "bare": ("bare", lambda name: name not in _PLAIN),
     "bare_plain": ("bare", lambda name: name in _PLAIN),
+    "forms": ("forms", lambda name: name not in _PLAIN),
+    "forms_plain": ("forms", lambda name: name in _PLAIN),
     "people": ("people", lambda name: name not in _PLAIN),
     "people_plain": ("people", lambda name: name in _PLAIN),
     "letters": ("letters", lambda name: not name.startswith("slepy_") and name not in _PLAIN),
@@ -144,6 +147,7 @@ ALSO_ASKED_FOR = {
 _PLAIN = frozenset(
     {
         "zwykly_tekst.txt",
+        "formularz_nic.txt",
         "plain_text.txt",
         "blind_plain.txt",
         "zwykle.txt",
