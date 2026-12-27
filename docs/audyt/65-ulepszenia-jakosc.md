@@ -91,7 +91,13 @@ Same reguły, czas procesora, stary i nowy kod na przemian w osobnych procesach,
 - `progi_wydajnosci.py`: kod 0, wszystkie 13 pozycji w progu, próg bez zmian. Szczyt pamięci: proza 0,8 -> 0,9 MB i czytanie tabel 2,8 -> 2,9 MB wobec wzorca z R64, umowa 1,1 MB jak dotąd.
 - Czasu ze spaCy i czasu importu nie zmierzono.
 
-## 5. Otwarte
+## 5. Poprzeczka
+
+- `ruff check .`, `ruff format --check .`, `mypy polanon`: czysto.
+- Wszystkie pliki `tests/test_*.py` przeszły, ale w kilku porcjach po kolei, z powodu limitu czasu i pamięci sesji. Pokrycie samej ostatniej porcji to 93%, więc pełne nie jest niższe.
+- **Nie uruchomiono** skryptu `poprzeczka.sh` jako całości (w nim haków `pre-commit`), mutantów ani `proby_audytu.py`.
+
+## 6. Otwarte
 
 - Obce nazwiska i miasta w zdaniach bez etykiety: tu rządzi model, nie reguły.
 - `Masarykova 27, 60200 Brno` i `Am Alten Hafen 6 | 28195 Bremen` bez kraju obok (reszta A263).
