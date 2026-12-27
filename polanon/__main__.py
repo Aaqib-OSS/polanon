@@ -120,11 +120,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Anonymize text from the command line, a file or standard input, or restore masked text.
 
     Returns:
-        0 on success, 2 when there was no text or it could not be read or decoded, the mapping, the
-        key file or the report could not be written, the mapping could not be read, the key file
-        of --key could not be read or opened, there was no password for --key or --save-key, or a
-        file could not be masked, 3 when --ner is given without spaCy, --key or --save-key without
-        the cryptography package, or a file needs the docs extra or OCR that is not installed.
+        0 on success, 2 when there was no text, it could not be read or decoded, or it was the name
+        of a file given without --file, the mapping, the key file or the report could not be
+        written, the mapping could not be read, the key file of --key could not be read or opened,
+        there was no password for --key or --save-key, or a file could not be masked, 3 when --ner
+        is given without spaCy, --key or --save-key without the cryptography package, or a file
+        needs the docs extra or OCR that is not installed.
     """
     parser = argparse.ArgumentParser(prog="polanon", description=DESCRIPTION)
     parser.add_argument("--version", action="version", version=f"polanon {__version__}")
@@ -230,6 +231,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     files: list[str] = args.file or []
     if files and args.text:
         parser.error("--file cannot be combined with text arguments")
+    if args.text and args.out is None and all(map(os.path.isfile, args.text)):
+        # Its name would be masked in its place, and look like an answer.
+        parser.error(
+            f"{args.text[0]} is a file, given as the text itself: name it with --file "
+            f"{args.text[0]}. To {'restore' if args.restore else 'mask'} those very words, pass "
+            "them on standard input"
+        )
     if args.paranoid and not args.ner:
         parser.error("--paranoid needs --ner: it sets what the spaCy model may leave out")
     if args.restore and args.mapping is None and args.key is None:
@@ -283,11 +291,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     except UnsupportedFileError as exc:
         return _file_problem(exc, "read")
     if not text.strip():
-        print(
-            f"nothing to {'restore' if args.restore else 'mask'}: pass text as arguments, with "
-            "--file or on standard input",
-            file=sys.stderr,
+        advice = (
+            "pass text as arguments, with --file or on standard input"
+            if source is None
+            else f"{source} holds no text"
         )
+        print(f"nothing to {'restore' if args.restore else 'mask'}: {advice}", file=sys.stderr)
         return 2
     if args.restore:
         return _restore(text, args)

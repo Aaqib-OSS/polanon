@@ -500,3 +500,14 @@ def test_the_headers_to_pass_on_reach_the_gateway(capsys):
     status, _ = run([*UPSTREAM, "--pass-header", "Cookie"])
     assert status == BAD_SETTING
     assert "'Cookie' cannot be passed on" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("port", ["99999", "-1", "x", "80.5"])
+def test_a_port_that_is_none_is_refused_before_anything_starts(port, capsys):
+    """99999 ended in a traceback of asyncio, after the banner had said the gateway was on."""
+    with pytest.raises(SystemExit) as exit_info:
+        run([f"--port={port}"])
+    assert exit_info.value.code == BAD_SETTING
+    captured = capsys.readouterr()
+    assert "is no port: give a number from 1 to 65535" in captured.err
+    assert "polanon gateway on" not in captured.err

@@ -145,7 +145,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--host", default="127.0.0.1", help="address to listen on (default: 127.0.0.1)"
     )
-    parser.add_argument("--port", type=int, default=8787, help="port to listen on (default: 8787)")
+    parser.add_argument(
+        "--port", type=_port, default=8787, help="port to listen on (default: 8787)"
+    )
     parser.add_argument(
         "--rules-only",
         action="store_true",
@@ -318,6 +320,13 @@ def _unsupported(args: argparse.Namespace) -> Literal["refuse", "drop", "pass"]:
     if args.drop_unsupported:
         return "drop"
     return "pass" if args.pass_unsupported else "refuse"
+
+
+def _port(value: str) -> int:
+    """The port --port names, or what one is, as argparse reports it; 0 takes any free one."""
+    if value.isdecimal() and int(value) <= 65535:
+        return int(value)
+    raise argparse.ArgumentTypeError(f"{value!r} is no port: give a number from 1 to 65535")
 
 
 def _entity_type(name: str) -> str:

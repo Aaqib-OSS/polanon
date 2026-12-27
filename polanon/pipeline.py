@@ -12,6 +12,7 @@ and every occurrence of a known value is masked — not only the one a guard hap
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 import re
 from bisect import bisect_right
@@ -1228,20 +1229,25 @@ async def anonymize(
     )
     if judge is None:
         return masking.result()
+    advice = ""
     try:
-        findings = await judge.review(masking.masked)
+        review: Any = judge.review(masking.masked)
+        if not inspect.isawaitable(review):
+            advice = ", since its review() is a plain def: write it as async def review"
+        findings = await review
     except Exception as exc:
         # The fallback is a promise about what a failing judge does, so it has to hold for a judge
         # that breaks its contract and raises something other than JudgeError, too.
         if JudgeFallback(judge_fallback) is JudgeFallback.BLOCK:
             if isinstance(exc, JudgeError):
                 raise
-            raise JudgeError(f"judge {judge.name!r} failed: {type(exc).__name__}") from None
+            what = type(exc).__name__ + advice
+            raise JudgeError(f"judge {judge.name!r} failed: {what}") from None
         # The judge's own words may quote what it was sent, so its name and the type are logged.
         logger.warning(
             "judge %r failed with %s: the text goes on masked by stage 1 alone",
             judge.name,
-            type(exc).__name__,
+            type(exc).__name__ + advice,
         )
         masking.judge_failed = True
     else:

@@ -4,6 +4,9 @@ Keep this module stable: every other module depends on it.
 """
 
 import os
+import re
+import sys
+import warnings
 from bisect import bisect_right, insort
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -11,6 +14,10 @@ from enum import StrEnum
 from operator import attrgetter
 from pathlib import Path
 from types import MappingProxyType
+
+#: What a token looks like, near enough to tell a mapping the wrong way round from a right one. The
+#: exact pattern is in polanon.policy, which this module does not import.
+_TOKEN_SHAPED = re.compile(r"<[A-Z][A-Z_]*_\d+(?::\w+)*>")
 
 
 class JudgeFallback(StrEnum):
@@ -220,6 +227,9 @@ def check_mapping(mapping: object, *, required: bool = False) -> None:
     a value. A mapping of the caller's own kind may fetch each value it is asked for, so only one
     that holds them all, a dict, is read through.
 
+    A dict the wrong way round restores nothing and says nothing, so it gets a warning; not an
+    error, since it was taken before.
+
     Args:
         mapping: what the caller passed as one.
         required: whether None, which starts a conversation, is refused as well.
@@ -251,6 +261,27 @@ def check_mapping(mapping: object, *, required: bool = False) -> None:
                     "a mapping holds text tokens and text values only, "
                     f"not a {what} of type {type(wrong).__name__}"
                 )
+        # The first one tells: a mapping is written by the library, or by hand.
+        if mapping and next(iter(mapping))[:1] != "<":
+            _warn_of_no_token(*next(iter(mapping.items())))
+
+
+def _warn_of_no_token(token: str, value: str) -> None:
+    """Warn that a mapping's first key is no token, where it is plain what went wrong with it."""
+    if _TOKEN_SHAPED.fullmatch(value):
+        slip = "the wrong way round: it gives the value for each token, {token: value}"
+    elif _TOKEN_SHAPED.fullmatch(f"<{token}>"):
+        slip = "missing the brackets of its tokens, which are a part of them, as in <OSOBA_1>"
+    else:
+        return
+    # The line of the caller's own code, however deep in the library the mapping was checked.
+    level, frame = 1, sys._getframe()
+    inside = ("polanon", "asyncio")  # asyncio.run(anonymizer.anonymize(...)) has its frames between
+    while frame.f_back and frame.f_globals.get("__name__", "").split(".")[0] in inside:
+        level, frame = level + 1, frame.f_back
+    warnings.warn(
+        f"the mapping is {slip}. As it is, it restores nothing", UserWarning, stacklevel=level
+    )
 
 
 def check_texts(name: str, texts: object, *, one: str) -> list[str]:
