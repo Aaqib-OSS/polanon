@@ -441,7 +441,14 @@ def test_the_lead_over_presidio_is_the_one_the_table_gives():
     page = read("benchmarks/README.md")
     ours, theirs = LEAD.search(page).groups()
     points = round((int(ours.replace(",", "")) - int(theirs.replace(",", ""))) / 5255 * 100)
-    words = {5: ("five", "pięciu"), 6: ("six", "sześciu"), 7: ("seven", "siedmiu")}[points]
+    words = {
+        5: ("five", "pięciu"),
+        6: ("six", "sześciu"),
+        7: ("seven", "siedmiu"),
+        8: ("eight", "ośmiu"),
+        9: ("nine", "dziewięciu"),
+        10: ("ten", "dziesięciu"),
+    }[points]
     assert f"narrows to {words[0]} points" in " ".join(read("README.md").split())
     assert f"maleje tam do {words[1]} punktów" in " ".join(read("README.pl.md").split())
 

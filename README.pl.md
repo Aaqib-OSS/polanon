@@ -210,18 +210,18 @@ pocztowe.
 | Polskie identyfikatory z sumą kontrolną | PESEL, NIP, REGON, dowód osobisty, IBAN, karty płatnicze | PESEL; IBAN i karty płatnicze w wersji ogólnej | PESEL, NIP, REGON, IBAN, karty płatnicze; dowód osobisty i paszport tylko według wzorca | Brak; IBAN i karty płatnicze w wersji ogólnej |
 | Polskie imiona i nazwiska w każdym przypadku gramatycznym | Dla imion z listy i zgodnych z nimi nazwisk, bez modelu językowego; resztę dokłada spaCy | Z polskim modelem spaCy i zmapowaną etykietą `persName` | Nie są wykrywane | Nie są wykrywane; jego README sugeruje dodanie modelu NER |
 | Czego potrzebuje rdzeń | Niczego poza biblioteką standardową | spaCy, numpy, pydantic i kilku innych pakietów; modelu językowego tylko do imion i nazwisk oraz miejsc | pii-core i typer | Niczego poza biblioteką standardową |
-| Na polskich danych, na których żadne nie było strojone ([OpenPII, KPWr](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#on-data-polanon-was-never-tuned-on)) | 72% z 5255 wartości zamaskowanych w całości z `pl_core_news_md`, 299 fałszywych alarmów; z [arbitrem](#więcej-nazw-arbiter) 77% przy 256; z arbitrem i [jej sędzią](#druga-opinia-sędzia) 95% przy 256; 90% osób w prawdziwych tekstach, 98% z arbitrem i sędzią | 66%, 2640 fałszywych alarmów; 90% osób (presidio-analyzer 2.2.366, ten sam model) | Nie mierzono | Nie mierzono |
+| Na polskich danych, na których żadne nie było strojone ([OpenPII, KPWr](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#on-data-polanon-was-never-tuned-on)) | 75% z 5255 wartości zamaskowanych w całości z `pl_core_news_md`, 342 fałszywe alarmy; z [arbitrem](#więcej-nazw-arbiter) 79% przy 301; z arbitrem i [jej sędzią](#druga-opinia-sędzia) 95% przy 302; 90% osób w prawdziwych tekstach, 98% z arbitrem i sędzią | 66%, 2640 fałszywych alarmów; 90% osób (presidio-analyzer 2.2.366, ten sam model) | Nie mierzono | Nie mierzono |
 | Na własnych [przykładowych dokumentach](https://github.com/boromat/polanon/blob/main/benchmarks/README.md) biblioteki polanon, na których była strojona | 99% zamaskowanych w całości z `pl_core_news_md`, 96% przy samych regułach | 67% z tym samym modelem | Nie mierzono | Nie mierzono |
 | Licencja | MIT | MIT | Apache-2.0 | MIT |
 
 Porównanie na podstawie własnej dokumentacji i kodu źródłowego każdego z projektów, stan na
-3 listopada 2026 r.; pomiary z 17 listopada 2026 r., powtórzone 20 grudnia 2026 r. dla polanonu
-0.5.2, z jego sędzią. Uruchomiono tylko Presidio, skryptami z `benchmarks/`.
+3 listopada 2026 r.; pomiary z 17 listopada 2026 r., powtórzone 28 grudnia 2026 r. dla polanonu
+0.6.0, z jego sędzią. Uruchomiono tylko Presidio, skryptami z `benchmarks/`.
 Trzynaście własnych dokumentów biblioteki polanon nie jest neutralnym terenem:
 napisał je jej autor i dostrajał na nich reguły, a Presidio dostał tylko polski model, także do
 trzech faktur z zagranicy. Neutralne są polskie wiersze OpenPII od ai4privacy i KPWr od CLARIN-PL:
-na mierzonych częściach polanon nigdy nie był strojony, a różnica maleje tam do sześciu punktów
-i osiem razy mniej fałszywych alarmów, z remisem na osobach, gdzie pracuje ten sam model spaCy.
+na mierzonych częściach polanon nigdy nie był strojony, a różnica maleje tam do dziewięciu punktów
+i ponad siedmiu razy mniej fałszywych alarmów, z remisem na osobach, gdzie pracuje ten sam model spaCy.
 Presidio wygrywa na losowych kodach bez etykiety, które czyta wzorcami o niskiej pewności,
 oznaczającymi też kody produktów i numery zamówień. Własny sędzia polanon, model czytający
 zamaskowany tekst na twoim komputerze, rozpoznaje takie kody po kontekście: z arbitrem i sędzią
@@ -1587,11 +1587,11 @@ nie jest polska, czyli angielski tekst, kod albo JSON, rozstrzyga się tak jak u
 
 | Benchmark | Strażnik spaCy | Arbiter |
 |---|---:|---:|
-| OpenPII, część testowa: wartości zamaskowane w całości, z 5 255 | 3 765 | **4 032** |
-| to samo: fragmenty poza wartościami | 299 | **256** |
+| OpenPII, część testowa: wartości zamaskowane w całości, z 5 255 | 3 923 | **4 144** |
+| to samo: fragmenty poza wartościami | 342 | **301** |
 | OpenPII, część odłożona do samego końca, zmierzona raz, na 0.4.5: wartości w całości | 4 916 | **5 229** |
 | to samo: fragmenty poza wartościami | 401 | **346** |
-| KPWr, część testowa: osoby, miasta, ulice i firmy w całości, z 1 557 | 1 393 | 1 502 |
+| KPWr, część testowa: osoby, miasta, ulice i firmy w całości, z 1 557 | 1 392 | 1 502 |
 | 13 dokumentów z `benchmarks/samples/`: ze 190 wartości, i fragmenty nad niczym | 189, 6 | 188, 6 w 0.5.2, później nie mierzono |
 | Wywołania agenta: z 284 wystąpień przepuszczone, i użycia tokenów nad niczym | 2, 6 | 2, 6 |
 

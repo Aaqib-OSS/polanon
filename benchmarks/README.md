@@ -415,49 +415,49 @@ On the 1,000 OpenPII texts never read, with 5,255 values:
 
 | Configuration | Masked whole | Spans outside the values |
 |---|---:|---:|
-| polanon, guards only, no model | 2,796 (53%) | 105 |
-| polanon, guards + `pl_core_news_md` | **3,765 (72%)** | **299** |
-| the same with its ML filter off | 3,765 (72%) | 425 |
-| the same, `mode="paranoid"` | 3,812 (73%) | 858 |
-| guards + the [arbiter](#the-arbiter) | 4,032 (77%) | 256 |
-| guards + `pl_core_news_md` + polanon's [judge](#a-judge-of-what-is-left) | 4,851 (92%) | 287 |
-| guards + the arbiter + the judge | 4,969 (95%) | 256 |
+| polanon, guards only, no model | 3,045 (58%) | 153 |
+| polanon, guards + `pl_core_news_md` | **3,923 (75%)** | **342** |
+| the same with its ML filter off | 3,923 (75%) | 462 |
+| the same, `mode="paranoid"` | 3,963 (75%) | 899 |
+| guards + the [arbiter](#the-arbiter) | 4,144 (79%) | 301 |
+| guards + `pl_core_news_md` + polanon's [judge](#a-judge-of-what-is-left) | 4,881 (93%) | 333 |
+| guards + the arbiter + the judge | 4,992 (95%) | 302 |
 | Presidio 2.2.366, set up for Polish with the same model | 3,456 (66%) | 2,640 |
 
 | Value | Annotated | polanon, with the model | the same with the judge | Presidio |
 |---|---:|---:|---:|---:|
-| People | 1,558 | 79% | 92% | 70% |
-| Streets with their house numbers | 701 | 64% | 82% | 33% |
+| People | 1,558 | 83% | 93% | 70% |
+| Streets with their house numbers | 701 | 69% | 84% | 33% |
 | E-mail addresses | 554 | 99% | 99% | 99% |
-| Cities | 503 | 84% | 86% | 81% |
+| Cities | 503 | 85% | 87% | 81% |
 | Phone numbers | 437 | 60% | 83% | 34% |
 | Postcodes | 300 | 98% | 99% | 0% |
-| Driving licences | 189 | 51% | 100% | 89% |
-| Passports | 145 | 98% | 100% | 100% |
+| Driving licences | 189 | 52% | 100% | 89% |
+| Passports | 145 | 99% | 100% | 100% |
 | PESEL, NIP, ID card and payment card numbers that pass their checksum | 74 | 100% | 100% | 85% |
-| The same that fail it | 794 | 30% | 100% | 82% |
+| The same that fail it | 794 | 37% | 100% | 82% |
 
 Most of OpenPII's numbers are random digits. A real PESEL, NIP, ID card or card number always
 passes its checksum, so the two are counted apart: polanon masks every valid one, and one that
 fails only after its label, where a typo is likely. Presidio reads random codes without a label
 too, which wins it the driving licences, with patterns of low score that also take product codes
 and order numbers. A span outside the values is not always an error: dates and ages are left out
-of the values, so a masked date of birth counts there for both. Presidio's spans are scored as
+of the values, so a masked date of birth counts there for both. 0.6.0 masks more of them: with the
+model it has 45 spans outside the values in places where 0.5.2 had none, 43 of them dates of
+birth, and it masks 159 values 0.5.2 left and leaves none 0.5.2 masked. Presidio's spans are scored as
 polanon's are, after the step that since 0.5.1 leaves the quotation marks around a name out of
 it. One of its spans was a closing mark and the line break after it, read as a place, so it has
 2,640 spans outside the values and not the 2,641 of before.
 
 polanon's judge, the model that reads the masked text after the guards, takes those codes from
-their context instead. With it polanon masks every driving licence and 793 of the 794 numbers
-that fail their checksum, and no more spans fall outside the values than without it. That costs
-time: 257 seconds for the 1,000 texts on an RTX 4070 Ti, against 15 without the judge and 22 for
-Presidio, and about 1.3 s a text on six CPU cores. The judge's rows do not repeat to the digit
-and move by a few values between runs and machines: measured once more for 0.5.2, on a CPU, the
-row without the arbiter gave 4,851 and 290, and the row with it 4,969 and 255. One value of each
-is the house number 0.5.2 masks after a street in a form's field, which the judge did not find
-either: on that text 0.5.1 with the judge masked one of the two address values, three times of
-three, and 0.5.2 both. The rest is that movement, and on KPWr, where the guards mask what they
-masked, the same run gave 1,494 and 1,523. The judge learned from the other parts of OpenPII and
+their context instead. With it polanon masks every driving licence and 792 of the 794 numbers
+that fail their checksum, and about as many spans fall outside the values as without it. That
+costs time: about 250 seconds for the 1,000 texts on an RTX 4070 Ti, against 15 without the judge
+and 22 for Presidio, and about 1.3 s a text on six CPU cores. The judge's rows do not repeat to
+the digit and move by a few values between runs and machines: 0.5.2, measured twice, gave 4,851
+values with 287 and with 290 spans outside them in the row without the arbiter, and 4,969 with
+256 and with 255 in the row with it. For 0.6.0 they were measured once, on the GPU, and on KPWr
+the same run gave 1,494 and 1,523. The judge learned from the other parts of OpenPII and
 KPWr, never these, but OpenPII's texts all come from one generator, so its gain there flatters.
 On pl-pii-bench, which nothing here learned from, the judge names 78.1% of what 0.5.0's guards
 leave, 548 of 702 leaks, with 4.5 false alarms per 100 texts; with 0.4.8's guards it named 77.5%,
@@ -465,12 +465,12 @@ the number the comparisons of judges below were made on.
 
 On KPWr only recall counts, since it names much more than these four kinds. Rules alone find 46%
 of the people; with the same spaCy model both find 90% of 949, and of the 1,557 values polanon
-masks 1,393 (89.5%) and Presidio 1,384 (88.9%), ahead on streets, 66 of 95 against 56, and
-behind on companies, 63 of 76 against 65. With the judge polanon masks 1,495 (96.0%), 911 of the
+masks 1,392 (89.4%) and Presidio 1,384 (88.9%), ahead on streets, 66 of 95 against 56, and
+behind on companies, 63 of 76 against 65. With the judge polanon masks 1,494 (96.0%), 910 of the
 949 people; with the arbiter and the judge, 1,523 (97.8%).
 
 Of the 50,512 streets in TERYT, written with a house number in a form, before a postcode and in a
-sentence, the rules mask 95.3% whole in all three, 98.0% of those with "ul.".
+sentence, the rules mask 95.6% whole in all three, 98.3% of those with "ul.".
 
 ## The ML filter
 
@@ -496,8 +496,8 @@ above never use, and measured on data nothing else read:
 |---|---:|---:|
 | OpenPII held out, 1,290 texts: the hand-written filters alone | 4,878 | 539 |
 | the same with the ML filter | 4,878 | **400** |
-| OpenPII test part above: the hand-written filters alone | 3,765 | 425 |
-| the same with the ML filter | 3,765 | **299** |
+| OpenPII test part above: the hand-written filters alone | 3,923 | 462 |
+| the same with the ML filter | 3,923 | **342** |
 
 On KPWr's test part and its held-out documents it masks the same values whole, and on the sample
 documents it changes nothing. On the agent's calls it drops one token, "Przewodniczącego", the
@@ -558,10 +558,10 @@ for that. On the final part, measured once, with 0.4.5:
 | KPWr, 316 sentences with values: the spaCy guard | 380 | 188 |
 | the same with the arbiter | 430 | 188 |
 
-On OpenPII's test part it masks 4,032 values whole instead of 3,765, with 256 spans outside the
-values instead of 299: 1,439 of 1,558 people instead of 1,231, 480 of 701 streets instead of
-452, 455 of 503 cities instead of 424. On KPWr's test part, 1,502 of 1,557 instead of 1,393: 920
-people instead of 856, 89 streets of 95 instead of 66. (0.4.5 masked 5 and 1 more whole: what is
+On OpenPII's test part it masks 4,144 values whole instead of 3,923, with 301 spans outside the
+values instead of 342: 1,471 of 1,558 people instead of 1,300, 501 of 701 streets instead of
+481, 456 of 503 cities instead of 426. On KPWr's test part, 1,502 of 1,557 instead of 1,392: 920
+people instead of 855, 89 streets of 95 instead of 66. (0.4.5 masked 5 and 1 more whole: what is
 only added no longer takes the type or the place of what the spaCy guard masks.) FastPDN learned KPWr's train part, so the
 KPWr numbers flatter it. On the 13 documents and on the agent's calls it changes nothing: their
 names the spaCy guard already masks, and the agent's English, code and JSON are decided as the

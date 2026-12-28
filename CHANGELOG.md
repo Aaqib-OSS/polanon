@@ -17,6 +17,12 @@ the heading of their column names went out in clear in it. The stable tokens are
 but a value only this version finds has none in an older index, and one that has another type now,
 "Klient 600100200", has another token: index the documents again to search for those.
 
+On the 1,000 texts of OpenPII that polanon was never tuned on, with the spaCy model, 3,923 of 5,255
+values are masked whole where 0.5.2 masked 3,765, and none 0.5.2 masked is left; with the arbiter
+4,144 where it masked 4,032, with the arbiter and the judge 4,992. More spans fall outside the
+annotated values, 342 where there were 299: 43 of the new ones are dates of birth, which the
+benchmark does not annotate. On KPWr the numbers stay, 1,392 and 1,502 of 1,557.
+
 
 ### Changed
 
