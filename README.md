@@ -914,7 +914,9 @@ What it does with a call:
 - An image, a file or audio cannot be masked, so the call is refused; `--drop-unsupported` leaves
   such content out and sends the rest, and `--pass-unsupported` sends the file to the provider as
   it is, unmasked, with its address and name, for an operator who wants the model to see it. Text
-  in the same block, such as a document given as text or the results of a search, is masked.
+  in the same block, such as a document given as text or the results of a search, is masked. A
+  file whose name or address holds a value masked in the same call, `Kowalski_umowa.pdf` beside
+  "Jan Kowalski" in the text, is not sent: the last check below refuses the call.
 - Before anything leaves, the payload is searched once more for every original value, and the call
   is refused if one is still there. Names from code the masking leaves as they are, such as field
   names, ids and tools' names, are not searched.

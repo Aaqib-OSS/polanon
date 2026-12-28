@@ -141,6 +141,11 @@ _NOT_RETURNED = _CONNECTION | {"content-length", "content-encoding", "set-cookie
 _MODELS = re.compile(r"/models(?:/(?!\.{1,2}(?:/|\Z))[A-Za-z0-9._:@~+-]+)*")
 #: The status the log gives a stream whose client went away, as nginx does; nobody receives it.
 _CLIENT_GONE = 499
+#: Seconds between two looks for a client's leaving when something other than that is answered.
+_REPLAYED_BODY_PAUSE = 0.05
+#: The most lines an event may have for the next "data:" line to be read as a new event's,
+#: when a server left out the blank line between the two.
+_LINES_OF_AN_UNSEPARATED_EVENT = 16
 #: A key shorter than this is no secret but a word a local model's client has to send.
 _SHORTEST_KEY = 8
 #: A key this long with a digit in it was drawn at random, unlike the "sk-no-key-required" of a
@@ -1256,9 +1261,14 @@ def _header(scope: Scope, name: str) -> str | None:
 
 
 async def _disconnected(receive: Receive) -> None:
-    """Return once the client is gone; the request's body has been read."""
+    """Return once the client is gone; the request's body has been read.
+
+    A server waits here until the client leaves. A middleware that hands the body out again
+    answers at once, every time: the pause keeps such a loop from taking the event loop from
+    the call it watches.
+    """
     while (await receive())["type"] != "http.disconnect":
-        pass
+        await asyncio.sleep(_REPLAYED_BODY_PAUSE)
 
 
 def _local_name(host: str) -> bool:
@@ -1514,8 +1524,11 @@ class _ChatEvents:
             return [f"{line}\n".encode()]
         if not line:
             return [*self._event(), b"\n"]
-        # Some servers leave out the blank line between two events.
-        data = "\n".join(self._data(self._waiting)) if line.startswith("data:") else ""
+        # Some servers leave out the blank line between two events. An event of many lines is
+        # not looked at for that: joining and parsing all of it at each line took a minute for
+        # 20,000 lines, with every other stream waiting.
+        short = len(self._waiting) <= _LINES_OF_AN_UNSEPARATED_EVENT
+        data = "\n".join(self._data(self._waiting)) if short and line.startswith("data:") else ""
         ended = data == "[DONE]" or (data and _parsed(data) is not None)
         out = [*self._event(), b"\n"] if ended else []
         self._waiting.append(line)

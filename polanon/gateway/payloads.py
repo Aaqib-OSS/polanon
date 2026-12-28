@@ -59,7 +59,7 @@ _SCHEMA_MAPS = frozenset(
 _SETTINGS = frozenset({
     "anthropic_beta", "anthropic_version", "api_base", "api_key", "audio", "background", "betas",
     "cache_control", "container", "conversation", "dimensions",
-    "encoding_format", "frequency_penalty", "function_call", "guided_decoding_backend",
+    "encoding_format", "frequency_penalty", "function_call", "grammar", "guided_decoding_backend",
     "guided_grammar", "guided_regex", "include", "inference_geo", "input_type", "keep_alive",
     "logit_bias", "logprobs", "max_completion_tokens", "max_output_tokens", "max_tokens",
     "max_tool_calls", "mcp_servers", "min_p", "modalities", "model", "models", "n",
@@ -1053,6 +1053,8 @@ def _answer_format(value: Any, text: _Text, settings: Collection[str] = ()) -> A
             out[field] = _schema(item, text)
         elif field in settings or (field in _TOOL_SETTINGS and not isinstance(item, Mapping)):
             out[field] = item
+        elif field == "grammar" and isinstance(item, str):
+            out[field] = item  # GBNF, as llama.cpp reads it: a token in it is no rule
         else:
             out[field] = _answer_format(item, text, settings)
     return out

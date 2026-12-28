@@ -937,7 +937,9 @@ Co robi z jednym wywołaniem:
   `--drop-unsupported` pomija taką treść i wysyła resztę, a `--pass-unsupported` wysyła plik do
   dostawcy taki, jaki jest, bez maskowania, razem z jego adresem i nazwą, gdy chcesz, żeby model go
   widział. Tekst w tym samym bloku, na przykład dokument podany jako tekst albo wyniki
-  wyszukiwania, jest maskowany.
+  wyszukiwania, jest maskowany. Plik, którego nazwa albo adres zawiera wartość zamaskowaną w tym
+  samym wywołaniu, na przykład `Kowalski_umowa.pdf` obok „Jan Kowalski” w tekście, nie zostanie
+  wysłany: wywołanie odrzuci ostatnie sprawdzenie opisane niżej.
 - Zanim cokolwiek wyjdzie, przeszukuje całe zapytanie jeszcze raz pod kątem każdej oryginalnej
   wartości i odmawia wysyłki, jeśli któraś wciąż tam jest. Nie przeszukuje nazw z kodu, których
   maskowanie nie rusza, takich jak nazwy pól, identyfikatory i nazwy narzędzi.

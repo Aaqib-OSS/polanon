@@ -304,6 +304,66 @@ def test_a50_the_server_writes_no_access_log():
     assert server_config(app, "127.0.0.1", 0).access_log is False
 
 
+def test_the_server_reads_its_limits_through_a_middleware():
+    """A wrapper that records calls has no configuration: 0.6.0 would not start behind one."""
+    pytest.importorskip("uvicorn")
+    from polanon.gateway._server import server_config
+
+    class Middleware:
+        def __init__(self, app):
+            self.app = app
+
+        async def __call__(self, scope, receive, send):
+            await self.app(scope, receive, send)
+
+    app = Gateway(ANONYMIZER, GatewayConfig(request_timeout=7.0, max_calls=3))
+    protocol = server_config(Middleware(Middleware(app)), "127.0.0.1", 0).http
+    assert (protocol.seconds, protocol.most) == (7.0, 12)
+    bare = server_config(lambda scope, receive, send: None, "127.0.0.1", 0).http
+    assert (bare.seconds, bare.most) == (60.0, 400)
+
+
+async def test_a_body_handed_out_again_does_not_take_the_event_loop():
+    """A middleware that replays the body answers receive() at once, forever."""
+    from polanon.gateway.app import _disconnected
+
+    asked = 0
+
+    async def receive():
+        nonlocal asked
+        asked += 1
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    watching = asyncio.create_task(_disconnected(receive))
+    await asyncio.sleep(0.3)  # reached only when the watcher lets other tasks run
+    watching.cancel()
+    await asyncio.gather(watching, return_exceptions=True)
+    assert 1 <= asked < 50
+
+
+def test_an_event_of_many_lines_is_read_in_linear_time():
+    """Every "data:" line joined and parsed all the lines before it: 20,000 took a minute."""
+    from polanon.gateway.app import _ChatEvents
+
+    events = _ChatEvents({})
+    started = time.perf_counter()
+    for _ in range(20_000):
+        assert events.line('data: {"a":') == []
+    assert time.perf_counter() - started < 5
+
+
+def test_an_event_without_its_blank_line_still_ends_at_the_next_one():
+    from polanon.gateway.app import _ChatEvents
+
+    events = _ChatEvents({})
+    first = 'data: {"id": "s1", "choices": [{"index": 0, "delta": {"content": "a"}}]}'
+    assert events.line(first) == []
+    out = b"".join(events.line(first.replace('"a"', '"b"')))
+    assert out.startswith(b"data: ")
+    assert b'"a"' in out
+    assert b'"b"' not in out
+
+
 async def test_a56_the_parameters_an_api_reads_go_on_and_are_not_logged(caplog):
     caplog.set_level(logging.INFO)
     upstream = "https://provider.test/v1?key=operator-key&api-version=1"

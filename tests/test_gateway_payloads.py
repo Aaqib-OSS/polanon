@@ -1147,7 +1147,6 @@ CALL = {"id": "1", "type": "function", "function": {"name": "f", "arguments": "{
         {"response_format": {"type": "json_object", "schema": PROSE_SCHEMA}},
         {"response_format": {"type": "json_schema", "about": HELD, "json_schema": {"name": "x"}}},
         {"response_format": {"type": "structural_tag", "structures": [{"begin": HELD}]}},
-        {"response_format": {"type": "grammar", "grammar": HELD}},
         {
             "messages": [
                 {"role": "user", "content": [{"type": "text", "text": "ok", "title": HELD}]}
@@ -1273,6 +1272,30 @@ def test_a_pattern_for_the_answer_passes_and_the_last_check_reads_it(field):
     masked = mask_chat_request(one, chat(user(HELD), **{field: r"\d{3}|jan.testowy@example.com"}))
     assert masked[field] == r"\d{3}|jan.testowy@example.com"
     assert leaked_tokens(masked, one.mapping) == ["<EMAIL_1>"]
+
+
+GRAMMAR = 'root ::= "tak" | "nie"'
+
+
+def test_a_grammar_for_the_answer_passes_as_it_came():
+    """llama.cpp's GBNF: masked as data, "::" was read as an address and the grammar broken.
+
+    As with a pattern, a value of the conversation in it stops the call at the last check.
+    """
+    one = turn()
+    answer_format = {"type": "grammar", "grammar": GRAMMAR}
+    masked = mask_chat_request(
+        one, chat(user(HELD), grammar=GRAMMAR, response_format=answer_format)
+    )
+    assert masked["grammar"] == GRAMMAR
+    assert masked["response_format"] == answer_format
+    for held in (
+        {"grammar": 'root ::= "jan.testowy@example.com"'},
+        {"response_format": {"type": "grammar", "grammar": 'root ::= "jan.testowy@example.com"'}},
+    ):
+        assert leaked_tokens(mask_chat_request(one, chat(user(HELD), **held)), one.mapping) == [
+            "<EMAIL_1>"
+        ]
 
 
 @pytest.mark.parametrize("size", [1, 3, 7, 100])

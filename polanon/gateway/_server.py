@@ -19,6 +19,8 @@ from uvicorn.protocols.http.h11_impl import H11Protocol
 
 #: Connections held for each call served at once: clients keep some open between calls.
 _CONNECTIONS_PER_CALL = 4
+#: How many middlewares around the gateway its limits are looked for through.
+_WRAPPERS = 8
 
 
 class LimitedProtocol(H11Protocol):
@@ -81,12 +83,30 @@ class LimitedProtocol(H11Protocol):
             self.transport.close()
 
 
+def _limits(app: Any) -> tuple[float, int]:
+    """The gateway's time for a request and its calls at once, read through any middleware.
+
+    An ASGI middleware wraps the gateway and has no configuration of its own; most keep what
+    they wrap as ``app``. One that keeps it elsewhere is served with the limits a gateway has
+    when none are set.
+    """
+    seen = app
+    for _ in range(_WRAPPERS):
+        config = getattr(seen, "config", None)
+        seconds = getattr(config, "request_timeout", None)
+        calls = getattr(config, "max_calls", None)
+        if isinstance(seconds, int | float) and isinstance(calls, int):
+            return float(seconds), calls
+        seen = getattr(seen, "app", None)
+        if seen is None:
+            break
+    return LimitedProtocol.seconds, LimitedProtocol.most // _CONNECTIONS_PER_CALL
+
+
 def server_config(app: Any, host: str, port: int, **settings: Any) -> uvicorn.Config:
     """How uvicorn serves the gateway `app`, with the limits of its configuration."""
-    limits = {
-        "seconds": app.config.request_timeout,
-        "most": app.config.max_calls * _CONNECTIONS_PER_CALL,
-    }
+    seconds, calls = _limits(app)
+    limits = {"seconds": seconds, "most": calls * _CONNECTIONS_PER_CALL}
     protocol = type("GatewayProtocol", (LimitedProtocol,), limits)
     given = {"access_log": False, "server_header": False, "proxy_headers": False, **settings}
     return uvicorn.Config(app, host=host, port=port, http=protocol, **given)
