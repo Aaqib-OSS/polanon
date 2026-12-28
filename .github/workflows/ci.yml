@@ -224,11 +224,14 @@ jobs:
 
       # The model made for spaCy 3.7 finds some other names than the one for 3.8, which the rest of
       # the suite and the benchmarks expect. These files hold how polanon works with spaCy.
+      # pip takes the model by its address: `spacy download` of 3.7 reads its arguments with the
+      # typer of that time, which today's click makes take the model's name for its version.
       - name: Test with the model of the oldest spaCy
-        run: >-
-          python -m spacy download pl_core_news_md && pytest -p no:cacheprovider
-          tests/test_ner_guard.py tests/test_ml_filter.py tests/test_arbiter.py
-          tests/test_span_features.py tests/test_fastpdn.py
+        run: |
+          model="pl_core_news_md-$(python -c 'import spacy; print(".".join(spacy.__version__.split(".")[:2]))').0"
+          pip install "https://github.com/explosion/spacy-models/releases/download/$model/$model-py3-none-any.whl"
+          pytest -p no:cacheprovider tests/test_ner_guard.py tests/test_ml_filter.py \
+            tests/test_arbiter.py tests/test_span_features.py tests/test_fastpdn.py
 
   # The only place the packages are built. Every job below tests these files, and the release
   # publishes them, so what users install is what was tested. The tools that build them are pinned by

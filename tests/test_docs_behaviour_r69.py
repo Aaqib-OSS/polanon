@@ -119,6 +119,7 @@ def _openpyxl_s(name, **members):
 
 
 def test_a_text_kept_in_a_slot_is_found_and_written_back():
+    pytest.importorskip("openpyxl")
     node = _openpyxl_s("Invented", __slots__=("empty", "note"))
     node.note = "Jan Kowalski"
     places = Places(lambda code, write: iter(()))
@@ -138,6 +139,8 @@ def test_a_text_in_a_tuple_stops_the_copy_since_it_cannot_be_written():
 
 
 def test_a_place_that_takes_no_token_stops_the_copy():
+    pytest.importorskip("openpyxl")
+
     def only_short(self, value):
         raise ValueError(value)
 

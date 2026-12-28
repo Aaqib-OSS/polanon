@@ -215,6 +215,8 @@ def _masked_book(tmp_path, anonymizer, fill):
 def test_a_date_a_formula_writes_is_masked_beside_a_birth_date_and_a_wrong_one_is_kept(
     tmp_path, anonymizer
 ):
+    pytest.importorskip("openpyxl")
+
     def fill(book):
         for row in (
             ["Data urodzenia", "Uwagi"],
@@ -229,6 +231,8 @@ def test_a_date_a_formula_writes_is_masked_beside_a_birth_date_and_a_wrong_one_i
 
 
 def test_a_comment_loses_its_author_and_a_link_to_a_person_is_masked(tmp_path, anonymizer):
+    pytest.importorskip("openpyxl")
+
     def fill(book):
         from openpyxl.comments import Comment
 
@@ -246,6 +250,8 @@ def test_a_comment_loses_its_author_and_a_link_to_a_person_is_masked(tmp_path, a
 def test_a_property_that_says_yes_or_no_is_kept_and_a_number_under_its_name_is_masked(
     tmp_path, anonymizer
 ):
+    pytest.importorskip("openpyxl")
+
     def fill(book):
         from openpyxl.packaging.custom import BoolProperty, IntProperty, StringProperty
 
@@ -265,6 +271,8 @@ def test_a_property_that_says_yes_or_no_is_kept_and_a_number_under_its_name_is_m
 
 
 def test_a_sheet_that_is_a_chart_alone_does_not_stop_the_copy(tmp_path, anonymizer, caplog):
+    pytest.importorskip("openpyxl")
+
     def fill(book):
         from openpyxl.chart import BarChart, Reference
 

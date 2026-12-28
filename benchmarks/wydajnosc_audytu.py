@@ -1,7 +1,8 @@
 """Pomiary wydajności z rundy R09 audytu: czas, pamięć, etapy, skalowanie i wyrażenia regularne.
 
 Wszystkie dane są zmyślone i powstają ze stałego ziarna: PESEL-e mają daty z XXIII wieku, a konta
-nieistniejący numer banku. Korpusy trafiają do /tmp/korpusy. Bez sieci i bez zmian w bibliotece:
+nieistniejący numer banku. Korpusy trafiają do katalogu tymczasowego systemu, /tmp/korpusy. Bez
+sieci i bez zmian w bibliotece:
 etapy mierzą nakładki zakładane na funkcje na czas pomiaru.
 
     python benchmarks/wydajnosc_audytu.py korpusy             # zapisz korpusy i ich rozmiary
@@ -38,6 +39,7 @@ import signal
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 import tracemalloc
 from collections import defaultdict
@@ -62,7 +64,7 @@ from polanon import Anonymizer, _detection, _matching, default_guards, pipeline 
 from polanon.guards import international  # noqa: E402
 from polanon.guards.recognizers_pl import PATTERNS  # noqa: E402
 
-KATALOG = Path("/tmp/korpusy")  # noqa: S108
+KATALOG = Path(tempfile.gettempdir()) / "korpusy"  # /tmp/korpusy poza Windows
 WYBRANE: set[str] = set()
 ZDANIA = """Dziękujemy za przesłanie dokumentów w tej sprawie.
 Termin odpowiedzi upływa z końcem przyszłego tygodnia.
