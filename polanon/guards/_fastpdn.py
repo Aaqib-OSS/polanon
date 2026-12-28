@@ -214,6 +214,11 @@ class FastPDN:
             max_length=int(config["max_length"]), stride=int(config["stride"])
         )
         tokenizer.enable_padding(pad_id=int(config["pad_id"]), pad_token=str(config["pad_token"]))
+        # A BPE model remembers how it cut up to 10,000 words, for as long as the process runs: the
+        # surnames of every text. spaCy's words are forgotten after each, so these are not kept.
+        resize = getattr(tokenizer.model, "_resize_cache", None)
+        if resize is not None:  # tokenizers before 0.21 has no way to turn it off
+            resize(0)
         self._tokenizer = tokenizer
         options = onnxruntime.SessionOptions()
         if threads:
