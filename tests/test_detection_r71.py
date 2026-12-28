@@ -5,6 +5,7 @@ Every rule stands beside the text it must leave alone. All the data is invented.
 
 import json
 import re
+import sys
 import time
 
 import pytest
@@ -170,13 +171,16 @@ def test_a384_an_insurance_number_is_read_under_its_key_with_no_other_field(text
 
 @pytest.mark.parametrize("piece", ["umowa o usług ", "12 ", "12345 ", "Klient A", "44712, "])
 def test_a255_the_rules_are_read_in_linear_time(piece):
+    # The clock of a process ticks every 16 ms on Windows, so a short run read as no time at all.
+    clock = time.perf_counter if sys.platform == "win32" else time.process_time
+
     def seconds(times):
         text = "umowa nr " + piece * times
         runs = []
         for _ in range(3):
-            started = time.process_time()
+            started = clock()
             RegexGuard().detect(text, {"CONTRACT_NUMBER", "CUSTOMER_NUMBER"})
-            runs.append(time.process_time() - started)
+            runs.append(clock() - started)
         return min(runs)
 
     assert seconds(8_000) < 16 * seconds(1_000) + 0.05

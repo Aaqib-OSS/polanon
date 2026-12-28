@@ -48,10 +48,13 @@ def _restored(text: str, mapping: dict[str, str]) -> str:
 
 def test_a165_a_pesel_without_its_zero_is_masked_in_a_text_file(tmp_path, anonymizer):
     source = tmp_path / "lista.txt"
-    source.write_text("Lp\tPESEL\n1\t2270803624\n\nDopisz: 2270803624, zamówienie nr 2210500004\n")
+    # Bytes, so that Windows writes no CR: the file is read as it is, and compared as it is.
+    source.write_bytes(
+        "Lp\tPESEL\n1\t2270803624\n\nDopisz: 2270803624, zamówienie nr 2210500004\n".encode()
+    )
     result = mask_file(source, tmp_path / "kopia.txt", anonymizer)
-    assert "2270803624" not in (tmp_path / "kopia.txt").read_text()
-    assert _restored(result.anonymized, result.mapping) == source.read_text()
+    assert "2270803624" not in (tmp_path / "kopia.txt").read_bytes().decode()
+    assert _restored(result.anonymized, result.mapping) == source.read_bytes().decode()
 
 
 def test_a165_a_pesel_without_its_zero_is_masked_in_a_docx(tmp_path, anonymizer):
@@ -1362,18 +1365,17 @@ def test_a_table_names_its_columns_as_the_masked_headings_do(tmp_path, anonymize
 
 def test_a_number_masked_in_a_json_file_becomes_a_string(tmp_path, anonymizer):
     source, target = tmp_path / "klient.json", tmp_path / "kopia.json"
-    source.write_text(
-        f'{{"pesel": {PESEL}, "tel" : [601234567],\n "kwota": -12.5e3, "ok": true}}\n',
-        encoding="utf-8",
-    )
+    # Bytes, so that Windows writes no CR: the file is read as it is, and compared as it is.
+    text = f'{{"pesel": {PESEL}, "tel" : [601234567],\n "kwota": -12.5e3, "ok": true}}\n'
+    source.write_bytes(text.encode())
     result = mask_file(source, target, anonymizer)
-    written = target.read_text(encoding="utf-8")
+    written = target.read_bytes().decode()
     assert json.loads(written)["pesel"] == "<PESEL_1>"
     assert json.loads(written)["kwota"] == -12500
-    assert written == source.read_text(encoding="utf-8").replace(PESEL, '"<PESEL_1>"').replace(
+    assert written == text.replace(PESEL, '"<PESEL_1>"').replace(
         "601234567", '"<TELEFON_1>"' if "<TELEFON_1>" in result.mapping else "601234567"
     )
-    assert result.original == source.read_text(encoding="utf-8")
+    assert result.original == text
     # Without a value there is nothing to quote, and what is no valid JSON is masked as text.
     for text in ("{}", f'{{"pesel": {PESEL}', "[" * 100_000):
         source.write_text(text, encoding="utf-8")

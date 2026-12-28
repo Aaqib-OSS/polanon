@@ -34,7 +34,6 @@ import pkgutil
 import pstats
 import random
 import re
-import resource
 import signal
 import statistics
 import subprocess
@@ -46,6 +45,11 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
+
+try:  # Windows nie ma tego modułu; testy biorą stąd tylko korpusy i pomiar czasu
+    import resource
+except ImportError:  # pragma: no cover - tylko Windows
+    resource = None  # type: ignore[assignment]
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -192,7 +196,7 @@ def pamiec(ner: bool) -> None:
         a.anonymize_sync(tekst)
         zostaje, szczyt = tracemalloc.get_traced_memory()
         tracemalloc.stop()
-        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 if resource else 0.0
         print(
             f"{nazwa}: szczyt {szczyt / 1e6:.1f} MB, zostaje {zostaje / 1e6:.1f} MB, "
             f"RSS dotąd {rss:.0f} MB",

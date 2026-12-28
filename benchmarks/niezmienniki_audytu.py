@@ -22,7 +22,6 @@ import asyncio
 import json
 import random
 import re
-import resource
 import statistics
 import sys
 import time
@@ -32,6 +31,11 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
+
+try:  # Windows nie ma tego modułu; testy biorą stąd tylko losowe osoby
+    import resource
+except ImportError:  # pragma: no cover - tylko Windows
+    resource = None  # type: ignore[assignment]
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "benchmarks")]
@@ -412,7 +416,7 @@ def koszt(ner: bool, rozmiary: tuple[int, ...]) -> None:
             zostaje, szczyt = tracemalloc.get_traced_memory()
             tracemalloc.stop()
             opis += f", tracemalloc szczyt {szczyt / 1e6:.2f} MB, zostaje {zostaje / 1e6:.2f} MB"
-        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 if resource else 0.0
         print("ner" if ner else "reguły", opis + f", RSS szczyt {rss:.0f} MB", flush=True)
 
 
