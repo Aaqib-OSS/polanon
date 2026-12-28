@@ -183,6 +183,9 @@ benchmark does not annotate. On KPWr the numbers stay, 1,392 and 1,502 of 1,557.
   field filled with "All" or "Placeholder" are left alone.
 - A number after a word that also names a paper, "Case #12345" or "Policy #12345", is masked as a
   case's or a contract's number whatever the text is about.
+- More rules take more time where no model runs: `import polanon` takes about 0.7 s where 0.5.2
+  took 0.4, the first text masked some 100 ms where it took 6, and a new text of 90 KB 0.8 s with
+  the rules alone where it took 0.5. With the spaCy model the time is the model's, as before.
 
 ### Left as it was, on purpose
 
