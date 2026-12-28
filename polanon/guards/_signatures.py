@@ -39,7 +39,9 @@ _NO_NAME = (
     r"|stowarzyszeni\w|hurtowni\w|gmin\w|miast\w|policj\w|komend\w|komisariat\w{0,2}|prokuratur\w"
     r"|ministerstw\w|kancelari\w|agencj\w|nowe?\w{0,2}|brak|nieznan\w|krajow\w{1,3}|rejonow\w{1,2}"
     r"|okr[ęe]gow\w{1,2}|rejestrow\w{1,2}|s[ąa]dow\w{1,2}|mened[żz]er\w{0,2}|international|europe\w{0,2}"
-    r"|warehouse|account\w{0,3}|project|product\w{0,3}|ext|extension|tel|fax|imi[ęe]|nazwisko|klub\w{0,3}|zdr[óo]j|autobus\w{0,2}|miejsk\w{1,3}|zak[łl]ad\w{0,2}|human|resources|head|chief|officer|mrs?|ms|dr)(?![\w'\u2019])"
+    r"|warehouse|account\w{0,3}|project|product\w{0,3}|ext|extension|tel|fax|imi[ęe]|nazwisko|klub\w{0,3}|zdr[óo]j|autobus\w{0,2}|miejsk\w{1,3}|zak[łl]ad\w{0,2}|human|resources|head|chief|officer|mrs?|ms|dr"
+    r"|inspektor\w{0,2}|administrator\w{0,2}|tw[óo]j|twoj[ae]|wasz\w{0,2}|nasz\w{0,2}|bank\w{0,3}"
+    r"|system\w{0,2}|danych|ochron\w|techniczn\w{1,2}|infolini\w|formularz\w{0,2})(?![\w'\u2019])"
 )
 _PART = rf"[{_UPPER}]{_LOWER}+"
 _WORD = (
@@ -245,7 +247,47 @@ _SOMEBODY = (
 def _somebody() -> re.Pattern[str]:
     # Three words at most: four are a list of jobs, "Pielęgniarka Brukarz Dekarz Trener".
     name = _NAME.replace("{1,3}|", "{1,2}|")
-    return re.compile(rf"(?<!\w){_SOMEBODY}(?:[ ]?:)?[ ]{name}(?![\w'\u2019]|[ ][{_UPPER}])")
+    return re.compile(
+        rf"(?<!\w)(?P<who>{_SOMEBODY})(?:[ ]?:)?[ ]{name}(?![\w'\u2019]|[ ][{_UPPER}])"
+    )
+
+
+#: A word for somebody in a case their name does not share with what they are of: the nominative,
+#: and for a man the instrumental and the dative, "jest obywatelem Unii Europejskiej". After the
+#: genitive, "klienta Jana Kowalskiego", the name has the endings of "Banku Spółdzielczego".
+_NAMED = re.compile(
+    r"(?i)notariusz(?:ka|em|owi)?|likwidator(?:ka|em|owi)?|syndyk(?:iem|owi)?|kieruj[ąa]c[ya]"
+    r"|kierowca|po[łl]o[żz]na|piel[ęe]gniarka|redaktor(?:ka|em)?|[śs]wiad(?:ek|kiem)|pozwan[ya]"
+    r"|pow[óo]d(?:ka)?|wnioskodawc(?:a|zyni)|poszkodowan[ya]|lokator(?:ka|em)?|najemc(?:a|zyni)"
+    r"|prezes(?:em)?[ ]zarz[ąa]du|pe[łl]nomocnik(?:iem)?|obywatel(?:ka|em)?|pacjent(?:ka|em)?"
+    r"|klient(?:ka|em)?|pracowni(?:k|kiem|ca)|w[łl]a[śs]ciciel(?:ka|em)?|ucze[ńn]|uczennica"
+)
+#: The endings of what they are of, where a name in the nominative has none: "Stanów
+#: Zjednoczonych", "Banku Spółdzielczego", "Unii Europejskiej". "Andrzej" and "Maciej" are names.
+_OF_WHAT = re.compile(
+    r"(?i)\w{2,}(?:ów|ych|ich|ego|(?<!rz)(?<!ci)(?<![żz])(?<!gi)(?<!si)(?<!fi)ej)"
+)
+_OF_WHAT_FIRST = re.compile(r"(?i)\w{2,}(?:u|ii|ji)")
+
+
+def _is_of_something(who: str, value: str) -> bool:
+    """Whether a word for somebody is followed by what they are of, and not by who they are.
+
+    "obywatel Unii Europejskiej", "pracownik Lasów Państwowych" and "klient Banku Spółdzielczego"
+    were masked as people. After the word in the nominative a name stands in the nominative too,
+    and these do not. After a first name the lists know it is somebody's: "pełnomocnik Jana
+    Kowalskiego".
+    """
+    if _NAMED.fullmatch(who) is None:
+        return False
+    from polanon.guards.names_pl import NAME_FORMS, fold  # it imports this module
+
+    words = value.split(" ")
+    if fold(words[0]) in NAME_FORMS:
+        return False
+    return _OF_WHAT_FIRST.fullmatch(words[0]) is not None or any(
+        _OF_WHAT.fullmatch(word) is not None for word in words
+    )
 
 
 _SOMEBODY_WORDS = (
@@ -303,8 +345,14 @@ _GREETED = re.compile(
     r"|support|recruiter|hiring|kollegen?|kolleginnen|kunden?|kundin|alle|allen|freunde|zusammen|leute|tous|toutes"
     r"|monsieur|madame|messieurs|coll[èe]gues?|client\w*|amis?|collega\w*|klant\w*|mensen|allemaal|iedereen|tutti|tutte"
     r"|cliente|todos|todas|equipo|amigos?|wszystkim|wszyscy|pa[ńn]stwo|pani|pan|zesp[óo][łl]|ekipo|kole\w+|alla"
-    r"|world|python|claude|chatgpt|gpt|siri|alexa|kitty|assistant|bot|admin\w*|manager|mr|mrs|ms|dr|miss|herr|frau)(?!\w))"
-    rf"(?P<value>{_PART}(?:-{_PART})?)[ ]?[,:!][ \t]*$"
+    r"|world|python|claude|chatgpt|gpt|siri|alexa|kitty|assistant|bot|admin\w*|manager|mr|mrs|ms|dr|miss|herr|frau"
+    r"|users?|members?|applicants?|students?|readers?|partners?|candidates?|guests?|tenants?|developers?"
+    r"|investors?|subscribers?|visitors?|parents?|guys|diary|welt|monde|mundo|mondo|wereld"
+    r"|panie|panowie|klien\w+|u[żz]ytkowni\w+|kochan\w+|czytelni\w+|subskryben\w+|kandyda\w+|pracowni\w+"
+    r"|mieszka[ńn]c\w+|rodzic\w+|uczni\w+|studen\w+|s[ąa]siedz\w+|s[ąa]siad\w+|go[śs]ci\w*|przyjaci\w+"
+    r"|kontrahen\w+|partner\w+|wsp[óo]lni\w+|cz[łl]onk\w+|akcjonariusz\w+|autor\w+|mecenas\w*|profesor\w*"
+    r"|doktor\w*|prezes\w*|dyrektor\w*|[śs]wiecie)(?!\w))"
+    rf"(?!{_NO_NAME})(?P<value>{_PART}(?:-{_PART})?)[ ]?[,:!][ \t]*$"
 )
 
 
@@ -317,6 +365,8 @@ def signatures(text: str) -> Iterator[Found]:
         (_SIGNED_WORDS, _SIGNED, 15),
     ):
         for match in near(needed, pattern, text, before):
+            if pattern is _somebody() and _is_of_something(match["who"], match["value"]):
+                continue
             yield "PERSON", *match.span("value")
     for match in _GREETED.finditer(text):
         yield "PERSON", *match.span("value")

@@ -167,6 +167,17 @@ but a value only this version finds has none in an older index, and one that has
   `fastpdn_dir` of a wrong type and `threads` that are no int when they are built. They failed on the
   first text. Every number is taken as before.
 
+### Known limits of the new rules
+
+- The rules that read a name from the words beside it, a closing formula, a greeting, "klient" or
+  "Owner:", and the fields named `city`, `street` or `last_name`, take two capitalised words for a
+  name where an English text has a product or a team: "Owner: Platform Engineering", "Hello
+  Docker!". A title or a crowd after a greeting ("Szanowny Panie,", "Dear User,"), what somebody is
+  of ("obywatel Unii Europejskiej", "klient Banku Spółdzielczego"), an office under a letter and a
+  field filled with "All" or "Placeholder" are left alone.
+- A number after a word that also names a paper, "Case #12345" or "Policy #12345", is masked as a
+  case's or a contract's number whatever the text is about.
+
 ### Left as it was, on purpose
 
 - `institutions="masked"` hides a court's or an office's name where the language model or a guard

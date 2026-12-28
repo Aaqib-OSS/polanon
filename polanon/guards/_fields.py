@@ -296,6 +296,9 @@ _NOT_A_SURNAME = frozenset(
     optional pan pani podaj pokaz pole prosze przyklad required rozwin string str szukaj tak test
     text true undefined unknown usun uzupelnij varchar wpisz wroc wstecz wybierz wyczysc wymagane
     zamknij zapisz zmien
+    all alle any anonim anonymous default deleted demo guest hidden inna inne inny mandatory ogolem
+    online other placeholder pozostale pozostali razem redacted remote sample ukryte usunieto
+    wszystkie wszyscy zanonimizowano
     """)
 )
 
