@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
-from polanon._json import json_container, json_written, restored_in
+from polanon._json import as_read, json_container, json_written, restored_in
 from polanon._matching import CASED_TOKEN_RE, held_type
 from polanon.guards._fields import (
     field_in,
@@ -374,7 +374,11 @@ class MaskedTurn:
         """
         check_text(text)
         check_flag("as_held", as_held)
-        return restored_in(text, lambda part: restored(part, self._mapping, as_held=as_held))
+        return restored_in(
+            text,
+            lambda part: restored(part, self._mapping, as_held=as_held),
+            lambda part: restored(part, self._mapping, escape=as_read, as_held=as_held),
+        )
 
     def restore_data(self, value: Any, *, as_held: bool = False) -> Any:
         """Restore every string inside a JSON-like value, such as the arguments of a tool call.

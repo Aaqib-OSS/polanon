@@ -119,15 +119,43 @@ def json_strings(text: str, change: Callable[[str], str]) -> str:
 _FENCED = re.compile(r"(?ms)^([ \t]*```[^\n`]*\n)(.*?)(?=^[ \t]*```)")
 
 
-def restored_in(text: str, plain: Callable[[str], str]) -> str:
+def as_read(value: str) -> str:
+    r"""Return a value a JSON text wrote, ``Zak\u0142ad \"Wichura\"``, as the string it stands for.
+
+    A value masked out of a text that is JSON is held as that text wrote it, escapes and all, so
+    that the text comes back as it was. Put into a string that is then written as JSON, it would be
+    escaped a second time, and the answer held ``\\u0141ukasz`` with its backslash. A value with no
+    backslash, or one that is no content of a JSON string, such as ``C:\Users``, is returned as it
+    is.
+    """
+    if "\\" not in value:
+        return value
+    try:
+        read = json.loads(f'"{value}"')
+    except ValueError:
+        return value
+    return read if isinstance(read, str) else value
+
+
+def restored_in(
+    text: str, plain: Callable[[str], str], read: Callable[[str], str] | None = None
+) -> str:
     """Return a text with its values put back by `plain`, and the JSON in it still JSON.
 
     A text that is a JSON object or array has them put back into its strings, escaped, and so does
     a fenced block of a longer text that holds one.
+
+    Args:
+        text: an answer, or any text with tokens.
+        plain: puts the values back into a text as it stands.
+        read: puts them back into what a string of the JSON holds, which is escaped afterwards:
+            each value through :func:`as_read`, or one a JSON text wrote is escaped twice.
+            Without it `plain` is used there too.
     """
+    inside = plain if read is None else read
 
     def held(value: str) -> str:
-        return restored_in(value, plain)
+        return restored_in(value, inside)
 
     def container(value: str) -> bool:
         try:

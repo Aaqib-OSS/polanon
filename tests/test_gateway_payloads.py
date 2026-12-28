@@ -257,6 +257,21 @@ def test_the_text_of_a_tool_definition_is_masked_and_its_shape_kept():
     assert json.loads(restored["function"]["arguments"]) == {"employee": "Jan Kowalski"}
 
 
+def test_a_value_masked_out_of_json_text_is_not_escaped_twice_in_an_answer():
+    record = json.dumps({"klient": "Łukasz Wiśniewski", "firma": 'Zakład "Wichura" sp. z o.o.'})
+    one = Anonymizer(default_guards(with_ner=False)).turn()
+    [sent] = one.mask_messages([{"role": "user", "content": record}])
+    assert json.loads(sent["content"]) == {"klient": "<OSOBA_1>", "firma": "<FIRMA_1>"}
+    written = '{"osoba": "<OSOBA_1>", "firma": "<FIRMA_1>"}'
+    call = {"name": "save", "arguments": written}
+    message = {"role": "assistant", "content": written, "tool_calls": [{"function": call}]}
+    restored = restore_chat_response(one, {"choices": [{"message": message}]})
+    restored = restored["choices"][0]["message"]
+    expected = {"osoba": "Łukasz Wiśniewski", "firma": 'Zakład "Wichura" sp. z o.o.'}
+    assert json.loads(restored["content"]) == expected
+    assert json.loads(restored["tool_calls"][0]["function"]["arguments"]) == expected
+
+
 def test_a_value_found_in_a_tool_definition_is_masked_in_the_messages_and_back():
     """Only "pana Zielińskiego" reads as a person; "od Zielińskiego" alone does not.
 

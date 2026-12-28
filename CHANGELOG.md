@@ -628,7 +628,10 @@ Both old names work as before and raise a `DeprecationWarning`.
   and JSON nested thousands of levels deep raised `RecursionError`, now `MaskingUnavailableError`.
 - **A value with a quotation mark no longer breaks the JSON it is restored into.** `turn.restore` and
   `turn.restore_data` escape it in a text that is JSON, also in a JSON text inside another, and
-  `stream_restorer` of a turn and of `Anonymizer` takes `escape`.
+  `stream_restorer` of a turn and of `Anonymizer` takes `escape`. A value masked out of a text that
+  is JSON is held as the text wrote it, `\u0141ukasz` or `\"Wichura\"`, and is read before it is
+  escaped, in the gateway's tool arguments as well. The JSON restored holds the same values; a
+  string a value went back into may be written another way, `Ł` for `\u0141`.
 - **`sweep` no longer reports the conversation's own data:** "Panie Janie", "J. Kowalski", a phone
   without its +48, an account without its PL, a birth date written another way.
 - **A token the model bent is reported.** `<osoba_1>`, `<OSOBA 1>`, `&lt;OSOBA_1&gt;` or `OSOBA_1` stayed

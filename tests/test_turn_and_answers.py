@@ -221,6 +221,53 @@ def test_a66_an_argument_that_is_json_itself_stays_json_at_any_depth():
     assert json.loads(json.loads(body)["a"]) == {"firma": COMPANY}
 
 
+RECORD = {"klient": "Łukasz Wiśniewski", "firma": COMPANY}
+
+
+@pytest.mark.parametrize("ascii_only", [True, False])
+@pytest.mark.parametrize("role", ["user", "tool"])
+def test_a_value_masked_out_of_json_is_not_escaped_twice_in_a_json_answer(ascii_only, role):
+    """Masked out of a text, a value is held as the JSON wrote it: ``\\u0141ukasz``, ``\\"``.
+
+    Escaped once more on its way into an answer that is JSON, it came back with the backslashes
+    in it. 0.5.2 put it back as it was held, which was right here and broke the JSON for a value
+    from a tool's result.
+    """
+    masked = RULES.turn()
+    message = {"role": role, "content": json.dumps(RECORD, ensure_ascii=ascii_only)}
+    if role == "tool":
+        message["tool_call_id"] = "call_1"
+    [sent] = masked.mask_messages([message])
+    assert json.loads(sent["content"]) == {"klient": "<OSOBA_1>", "firma": "<FIRMA_1>"}
+    answer = '{"osoba": "<OSOBA_1>", "firma": "<FIRMA_1>"}'
+    expected = {"osoba": RECORD["klient"], "firma": COMPANY}
+    assert json.loads(masked.restore(answer)) == expected
+    assert json.loads(masked.restore(f"Proszę:\n```json\n{answer}\n```\n").split("```")[1][4:]) == (
+        expected
+    )
+    [arguments] = masked.restore_data({"arguments": answer}).values()
+    assert json.loads(arguments) == expected
+    assert json.loads(masked.restore(sent["content"])) == RECORD
+
+
+@pytest.mark.parametrize(
+    ("held", "read"),
+    [
+        ("Jan Kowalski", "Jan Kowalski"),
+        (r"\u0141ukasz Wi\u015bniewski", "Łukasz Wiśniewski"),
+        (r"Zak\u0142ad \"Wichura\"", 'Zakład "Wichura"'),
+        (r"Tajne\/Haslo", "Tajne/Haslo"),
+        (r"C:\Users\jan", r"C:\Users\jan"),
+        ('Zakład "Wichura"', 'Zakład "Wichura"'),
+        ("dwie\nlinie \\", "dwie\nlinie \\"),
+    ],
+)
+def test_a_value_is_read_as_json_only_when_it_is_the_content_of_a_json_string(held, read):
+    from polanon._json import as_read
+
+    assert as_read(held) == read
+
+
 def test_a66_other_text_is_restored_as_before():
     assert turn().restore("[<FIRMA_1>] {<OSOBA_1>}") == f"[{COMPANY}] {{Jan Wichrowski}}"
     assert turn().restore("[" * 100_000 + "<OSOBA_1>").endswith("Jan Wichrowski")
