@@ -1829,6 +1829,14 @@ _COUNTED_AFTER = re.compile(
 )
 
 
+#: A word that calls right after a number: "Order: 600100200 (call me)". Before it,
+#: `_PHONE_WORDS_BEFORE` says the same: "Kontakt w sprawie zamówienia: 600100200".
+_CALLED_AFTER = re.compile(
+    r"(?i)[^\w\n]{0,3}(?:call|phone|tel|telefon\w*|sms|whatsapp|kom[óo]rk\w*|(?:za|od)?dzwo[nń]\w*)"
+    r"(?![^\W\d_])"
+)
+
+
 def _locate_phone(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     """Return a phone number unless its unit makes it an amount or a count.
 
@@ -1841,8 +1849,11 @@ def _locate_phone(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
         and not _follows(_PHONE_WORDS_BEFORE, text, match)
     ):
         return []
-    if re.fullmatch(r"\d{9}", match.group()) and _everyday_numbers.follows_an_invoice(
-        text, match.start()
+    if (
+        re.fullmatch(r"\d{9}", match.group())
+        and _everyday_numbers.follows_an_invoice(text, match.start())
+        and not _follows(_PHONE_WORDS_BEFORE, text, match)
+        and not _CALLED_AFTER.match(text, match.end())
     ):
         return []  # "Zamówienie 100200300 wysłano."
     return [match.span()]

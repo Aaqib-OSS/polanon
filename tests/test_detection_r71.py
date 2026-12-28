@@ -186,6 +186,39 @@ def test_a255_the_rules_are_read_in_linear_time(piece):
     assert seconds(8_000) < 16 * seconds(1_000) + 0.05
 
 
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("UPDATE t SET nazwisko = 'A", "b' WHERE id = 1;"),
+        ("last_name = 'Kowalski", "'"),
+        ("Z poważaniem", "Jan Kowalski"),
+        ("", ""),
+    ],
+)
+@pytest.mark.parametrize("blank", [" ", "\t", "\u00a0"])
+def test_a_long_run_of_blanks_is_read_in_linear_time(before, after, blank):
+    """Two rules tried the whole run from each of its characters: 20 000 spaces took 37 seconds."""
+    clock = time.perf_counter if sys.platform == "win32" else time.process_time
+
+    def seconds(times):
+        text = before + blank * times + after
+        runs = []
+        for _ in range(3):
+            started = clock()
+            RULES_ONLY.anonymize_sync(text)
+            runs.append(clock() - started)
+        return min(runs)
+
+    assert seconds(16_000) < 16 * seconds(2_000) + 0.05
+
+
+def test_a_title_after_a_surname_in_its_field_is_still_left_out():
+    assert masked("UPDATE t SET nazwisko = 'Żółw  jun.' WHERE id = 1;") == (
+        "UPDATE t SET nazwisko = '<OSOBA_1>  jun.' WHERE id = 1;"
+    )
+    assert masked('{"nazwisko": "Żółw, dr"}') == '{"nazwisko": "<OSOBA_1>, dr"}'
+
+
 # ---------- A260 and A377: rows that are not as long as their headings ----------
 
 HEADINGS = "imie;nazwisko;miasto"

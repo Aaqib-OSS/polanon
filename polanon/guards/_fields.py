@@ -334,8 +334,11 @@ _SURNAME_FIELD = re.compile(
     rf"(?:[ \t]*:|[ \t]+to(?=[ \t]))[ \t]*(?P<under>\r?\n[ \t]*)?(?P<value>{_FULL_NAME})"
 )
 #: What may stand after a surname in its field and is no part of it: "Żółw, jun.", "Żółw, dr".
+#: White space is read from where it begins: tried from each of 20 000 spaces of a value, the rule
+#: took half a minute.
 _AFTER_A_SURNAME = re.compile(
-    r"(?i)(?:\s?,\s?|\s+|\s?\()(?:(?:jun|jr|junior|sen|sr|senior|m[łl]|st|dr|hab|prof|mgr|in[żz]|lek"
+    r"(?i)(?:\s?,\s?|(?<!\s)\s+|\s?\()"
+    r"(?:(?:jun|jr|junior|sen|sr|senior|m[łl]|st|dr|hab|prof|mgr|in[żz]|lek"
     r"|med|phd|md|mba|esq|ii|iii|iv)\b\.?[ ]?){1,4}\)?$|\s?,$"
 )
 _WORD = re.compile(r"\S+")

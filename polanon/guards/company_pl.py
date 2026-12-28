@@ -204,8 +204,10 @@ _SA_MID_SENTENCE_RE = re.compile(
     rf"(?<=[a-ząćęłńóśźż0-9,:;][ \t])(?!{_CITING_WORDS}){_START}(?P<value>{_WORD}{_GAP}SA){_END}"
 )
 
-#: What both rules need, and most texts do not hold: they try a name at every capital.
-_SA_WORD = re.compile(rf"{_GAP}SA{_END}")
+#: What both rules need, and most texts do not hold: they try a name at every capital. One
+#: character of the gap is enough to tell: the whole of it, tried from each of 200 000 spaces, took
+#: half a minute.
+_SA_WORD = re.compile(rf"(?<=[ \t\u00a0])SA{_END}")
 
 #: The parties of an invoice or a contract, whose name follows. "Firma" is one of them.
 _PARTY = (

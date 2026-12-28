@@ -174,7 +174,10 @@ but a value only this version finds has none in an older index, and one that has
   would mask too; the documentation says so now. Masking them would part the questions from an index
   masked before.
 - The numbers of invoices and orders go out readable: they number a company's papers, and a model
-  asked about an invoice needs them.
+  asked about an invoice needs them. That now holds for nine digits together right after the word,
+  "Zamówienie 601234567 wysłano", which 0.5.2 masked as a phone or, one in ten, as a REGON. Where
+  the line speaks of calling, "Kontakt w sprawie zamówienia: 600100200", the number is a phone as
+  before.
 - A mapping the wrong way round, `{"Jan Kowalski": "<OSOBA_1>"}`, gets a warning and no error, and a
   judge whose `review` is a plain `def` counts as one that failed, as before. Both were taken by
   0.5.2, and an error would stop a program that runs.

@@ -117,6 +117,20 @@ def test_a_number_that_names_nobody_stays(text):
     assert masked(text) == text
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Kontakt w sprawie zamówienia: 600100200",
+        "Proszę dzwonić w sprawie faktury 600100200.",
+        "Order: 600100200 (call me)",
+        "Zamówienie: 600100200 - tel.",
+    ],
+)
+def test_a_phone_after_the_word_for_an_order_is_still_a_phone(text):
+    """Nine digits after "zamówienie" number the order, unless the line says they are called."""
+    assert masked(text) == text.replace("600100200", "<TELEFON_1>")
+
+
 def test_a_nip_beside_a_foreign_licence_is_still_a_nip():
     """ "NIP 8172039461" has the letters and the digits of a British licence, not its end."""
     text = "Driving licence below. NIP 8172039461."
