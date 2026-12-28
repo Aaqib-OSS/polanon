@@ -5,7 +5,7 @@ All notable changes to this project are recorded here. The format follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html); until 1.0, the second number goes up
 only for a change that breaks something, as CONTRIBUTING.md describes.
 
-## [0.6.0] - 2026-12-27
+## [0.6.0] - 2026-12-28
 
 The second number goes up because some calls, options and files 0.5.2 took are refused now, and some
 settings do something else: "Changed" lists each. No public name is gone, and two have a better one.
