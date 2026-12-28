@@ -413,6 +413,30 @@ def test_an_anthropic_history_is_masked_where_it_carries_data():
     assert json.loads(block["content"]) == {"client": "<OSOBA_1>", "pesel": "<PESEL_1>"}
 
 
+def test_a_signed_block_that_is_kept_is_kept_as_it_is():
+    """The provider signs a model's reasoning, and refuses a block whose text was changed.
+
+    The model wrote it from masked text. 0.5.2 kept it whole; the masking of a kept block's text,
+    new in 0.6.0, wrote tokens into it.
+    """
+    thinking = {
+        "type": "thinking",
+        "thinking": "Biuro przy ul. Lipowej 5 w Krakowie, kontakt: biuro@example.com.",
+        "signature": "c2ln",
+    }
+    redacted = {"type": "redacted_thinking", "data": "EmwKAhgBEgy3va3pzix"}
+    document = {"type": "document", "source": {"type": "text", "data": "Pisze Jan Kowalski."}}
+    messages = [
+        {"role": "user", "content": [{"type": "text", "text": "Gdzie jest biuro?"}, document]},
+        {"role": "assistant", "content": [thinking, redacted, {"type": "text", "text": "Już."}]},
+    ]
+    kept = anonymizer.turn(unknown_blocks="keep").mask_messages(messages)
+    assert kept[1]["content"][:2] == [thinking, redacted]
+    assert kept[0]["content"][1]["source"]["data"] == "Pisze <OSOBA_1>."
+    dropped = anonymizer.turn(unknown_blocks="drop").mask_messages(messages)
+    assert [block["type"] for block in dropped[1]["content"]] == ["text"]
+
+
 def test_a_block_that_cannot_be_masked_is_refused_unless_it_may_be_left_out():
     with pytest.raises(MaskingUnavailableError, match="'thinking' block") as error:
         anonymizer.turn().mask_messages(ANTHROPIC)

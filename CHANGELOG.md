@@ -68,7 +68,9 @@ but a value only this version finds has none in an older index, and one that has
   Parameters in `--upstream` go with every call.
 - **`--pass-unsupported` and `unknown_blocks="keep"` mask the text beside a file.** A document given
   as text, the results of a search, the output of an MCP call and the input of a custom tool went
-  out in clear with the images the option is for. Files, their addresses and names pass as before.
+  out in clear with the images the option is for. Files, their addresses and names pass as before,
+  and so does a model's signed reasoning, a `thinking` block, which the provider refuses once its
+  text is changed.
 - **A stream the provider breaks off ends with an error event,** not as a whole answer would.
 - **`--upstream` has to be an http or https address** when the gateway starts. A password with `/` or
   `#` in it as they are stopped it with an error that quoted a part of the password.

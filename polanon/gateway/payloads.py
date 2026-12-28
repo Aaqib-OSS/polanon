@@ -19,6 +19,7 @@ from polanon._json import as_read, json_container, json_written, restored_in
 from polanon.leaks import leaked_tokens as leaked_tokens
 from polanon.pipeline import mask_known_values
 from polanon.stream_restore import StreamRestorer, restored
+from polanon.turn import SEALED_BLOCKS as _SEALED_BLOCKS
 from polanon.turn import MaskedTurn, masked_strings, settled, without_emptied
 from polanon.types import MaskingUnavailableError
 
@@ -381,10 +382,6 @@ def restore_responses_response(turn: MaskedTurn, body: Any) -> Any:
     """
     return _restored(body, turn.mapping)
 
-
-#: Content blocks of Anthropic's Messages API the provider signs: the model wrote them from masked
-#: text, and a changed one fails its signature, so they pass as they are both ways.
-_SEALED_BLOCKS = frozenset({"thinking", "redacted_thinking"})
 
 #: The text of a ``content_block_delta``, by the delta's type.
 _DELTA_TEXT = {"text_delta": "text", "input_json_delta": "partial_json"}

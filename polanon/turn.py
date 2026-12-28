@@ -190,7 +190,9 @@ class MaskedTurn:
             unknown_blocks: what :meth:`mask_messages` does with a block it cannot mask:
                 ``"raise"`` refuses, ``"drop"`` leaves the block out, ``"keep"`` sends it with
                 its files as they are, unmasked: an image, a PDF, their addresses and names. What
-                the block holds as text, such as a document given as text, is masked.
+                the block holds as text, such as a document given as text, is masked. A model's
+                signed reasoning, a ``thinking`` block, is sent as it is: changed, the provider
+                refuses it.
             plain_input: every text the turn masks is plain, as somebody wrote it or a record
                 holds it, and none is text a turn masked: an application that keeps a
                 conversation with its real values, the model's answers restored, and starts a turn
@@ -576,6 +578,8 @@ class MaskedTurn:
                 f"{what} cannot be masked; pass unknown_blocks='drop' to leave such blocks out"
             )
         if self._unknown_blocks == "keep" and isinstance(value, Mapping):
+            if value.get("type") in SEALED_BLOCKS:
+                return dict(value)
             return self.mask_around_files(value)
         return None
 
@@ -603,6 +607,10 @@ class MaskedTurn:
             return _json_text(item, self.mask, self._known_numbers)
         return self.mask_data({key: item})[key]
 
+
+#: Content blocks of Anthropic's Messages API the provider signs: the model wrote them from masked
+#: text, and a changed one fails its signature, so one that is kept is kept as it is.
+SEALED_BLOCKS = frozenset({"thinking", "redacted_thinking"})
 
 #: Fields in which a provider such as OpenRouter or DeepSeek returns a model's reasoning as text,
 #: next to the answer. A client that keeps the answer sends them back with the history.
