@@ -656,7 +656,8 @@ come back in the form it wrote first.
 splitter that counts characters cut a value in two, `index_chunks` and `mask_chunks` put the
 passages together again before they mask them, and each piece gets the value's token: by the text
 two passages share, 16 characters or more, and, without that much, where at least two passages in a
-row have one length and the value is recognised across the cut. Two passages of different lengths cut
+row have one length and the value is recognised across the cut; a name or an address only when the
+document also has it whole, since the rows of a table have one length too. Two passages of different lengths cut
 through a value, with less in common, are masked apart, and a piece may stay. Give the passages in
 their order. In another one, a PESEL, a NIP, a REGON, a KRS, a card or an account cut in two is still
 put together, among passages cut to one length; a name or a phone number is not.

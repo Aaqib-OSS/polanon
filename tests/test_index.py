@@ -916,6 +916,54 @@ def test_only_passages_a_value_was_cut_between_are_read_as_one():
     assert masked.texts[0].startswith("Numer sprawy 000, klient na liście, PESEL <PESEL_")
 
 
+ROWS = [
+    ["klient nr 100; Jan Kowalski", "klient nr 101; Ewa Kamińska", "klient nr 102; Iga Majewska"],
+    [
+        "Jan Kowalski - wspólnik spółki",
+        "Ewa Kamińska - wspólnik spółki",
+        "Iga Majewska - wspólnik spółki",
+    ],
+    ["Umowę podpisał Jan Kowalski", "Ewa Kamińska odebrała towar", "Iga Majewska zgłosiła szkodę"],
+]
+
+
+@pytest.mark.parametrize("rows", ROWS)
+def test_rows_of_one_length_are_not_read_as_one_text(rows):
+    """Joined, a name that ended a row and the word that began the next were one name.
+
+    "Jan Kowalskiklient" went to the mapping and under the stable token, the next row began
+    with the token, and a name in the row after it could stay in clear.
+    """
+    names = [" ".join(re.findall(r"[A-ZŁ]\w+", row)[-2:]) for row in rows]
+    store = InMemoryMappingStore()
+    masked = stable(store).index_chunks(rows, store)
+    tokens = [Pseudonyms(KEY).token(name, "PERSON") for name in names]
+    for row, text, mapping, name, token in zip(
+        rows, masked.texts, masked.mappings, names, tokens, strict=True
+    ):
+        assert text == row.replace(name, token)
+        assert mapping == {token: name}
+    assert all(original in " ".join(names) for original in originals(store))
+    plain = Anonymizer(default_guards(with_ner=False)).mask_chunks(rows)
+    assert sorted(plain.mapping.values()) == sorted(names)
+
+
+def test_a_name_a_splitter_cut_is_put_together_where_the_document_has_it_whole():
+    """What tells a cut name from two words of two rows: the name stands whole elsewhere."""
+    rules = Anonymizer(default_guards(with_ner=False))
+    twice = "Wniosek składa Jan Kowalski. Potem Jan Kowalski podpisał umowę przy świadkach."
+    chunks = [twice[start : start + 24] for start in range(0, len(twice), 24)]
+    assert chunks[:2] == ["Wniosek składa Jan Kowal", "ski. Potem Jan Kowalski "]
+    masked = rules.mask_chunks(chunks)
+    assert masked.texts[:2] == ["Wniosek składa <OSOBA_1>", "<OSOBA_1>. Potem <OSOBA_1> "]
+    assert masked.mapping == {"<OSOBA_1>": "Jan Kowalski"}
+    # Named once, the pieces stay apart, as they did before 0.6.0: nothing tells them from rows.
+    once = "Wniosek składa Jan Kowalski. Potem jego wspólnik podpisał umowę przy świadkach."
+    apart = rules.mask_chunks([once[start : start + 24] for start in range(0, len(once), 24)])
+    assert apart.texts[:2] == ["Wniosek składa <OSOBA_1>", "ski. Potem jego wspólnik"]
+    assert apart.mapping == {"<OSOBA_1>": "Jan Kowal"}
+
+
 @pytest.mark.parametrize(
     ("before", "after", "shared"),
     [("abcab", "abd", 2), ("aaaa", "aaaab", 4), ("xyz", "abc", 0), ("", "a", 0), ("ab", "ab", 2)],

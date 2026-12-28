@@ -290,8 +290,10 @@ is what lets a masked question find the masked passages, and it changes the risk
 - **Passages cut through a value.** A splitter that counts characters leaves "440514" at the end of
   one passage and "01359" at the start of the next, and no rule knows either. Passages that share 16
   characters or more, or that were cut to one length, are read together, so both pieces get the
-  token of the PESEL. Two passages of different lengths with less in common are not: cut at sentences
-  or paragraphs, or mask the whole document first.
+  token of the PESEL. Two passages of different lengths with less in common are not, and neither
+  are the pieces of a name or an address that the document does not hold whole elsewhere, since
+  rows of a table have one length too: cut at sentences or paragraphs, or mask the whole document
+  first.
 - **Names the store already holds.** The store keeps the surname of every indexed person whose
   first name the rules know, and a question or a passage is looked up in it for every run of up to
   four words that could be a name. That masks a surname written alone, which no rule would, and it

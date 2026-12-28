@@ -784,8 +784,10 @@ Both old names work as before and raise a `DeprecationWarning`.
 - **A value a splitter cut in two is masked in both passages.** Cut every 500 characters, a document
   left the end of a PESEL or of a surname, "2529245" or "owska", in the index. `index_chunks` and
   `mask_chunks` now lay passages that overlap over each other, and join those of one length where a
-  value is recognised across the cut. Each piece gets the token of the whole value. Passages cut
-  without an overlap take about twice as long to mask.
+  value is recognised across the cut. Each piece gets the token of the whole value. A name or an
+  address is put together so only where the document has it whole in another place: rows of a table
+  have one length too, and the name that ends one and the word that begins the next are no name.
+  Passages cut without an overlap take about twice as long to mask.
 - **The Haystack masker reads a value of `meta` under the name of its field.** `{"nazwisko":
   "Wichrowski"}` and `{"data_urodzenia": "1985-03-12"}` went to the document store in clear, and so
   did a `Path`. They are masked, and so are a number and a date whose field says that they identify

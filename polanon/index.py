@@ -414,6 +414,10 @@ _SHORTEST_CUT = 16
 _AROUND_A_CUT = 80
 #: How close to a cut a masked value lies for joining the passages to change how it is read.
 _BY_A_CUT = 3
+#: Values that are words, which joining two passages makes out of any two: a name that ends one row
+#: of a table and the word that begins the next. A number, an e-mail address or a link has a shape
+#: two pieces put together by chance do not have.
+_WORDS = frozenset({"PERSON", "LOCATION", "ORG", "ADDRESS", "OTHER"})
 
 
 #: How many digits the two pieces of a number cut in two have together: a NIP, a KRS or a REGON, a
@@ -568,7 +572,7 @@ def _joined(anonymizer: Anonymizer, texts: list[str], apart: Sequence[str]) -> _
         glued = dict.fromkeys(unsure, (shortest, ""))
     else:
         cuts = [(texts[index], texts[index + 1]) for index in unsure]
-        found = _cuts_through_values(anonymizer, cuts, shortest) if unsure else {}
+        found = _cuts_through_values(anonymizer, cuts, shortest, texts) if unsure else {}
         glued = {unsure[at]: way for at, way in found.items()}
     pieces: list[str] = list(texts[:1])
     passages = [(0, len(text)) for text in texts[:1]]
@@ -625,7 +629,10 @@ def _overlap(before: str, after: str) -> int:
 
 
 def _cuts_through_values(
-    anonymizer: Anonymizer, cuts: Sequence[tuple[str, str]], overlap: int
+    anonymizer: Anonymizer,
+    cuts: Sequence[tuple[str, str]],
+    overlap: int,
+    passages: Sequence[str] = (),
 ) -> dict[int, tuple[int, str]]:
     """Return, for each cut that runs through a value, what the passages share and are joined by.
 
@@ -634,6 +641,12 @@ def _cuts_through_values(
     The text around every cut is masked as it stands, in two passages, and joined. A way of joining
     counts when a value lies across the cut in it and it masks all that the two passages did beside
     the cut, so it never lets out what was masked without it.
+
+    A name or an address across a cut counts only when one of `passages` holds it whole. Rows of a
+    table are of one length as well, and joined, the name that ends a row and the word that begins
+    the next read as one name, "Jan Kowalskiklient": that went to the mapping and under the stable
+    token, and a name in the row after it could stay in clear. A document a splitter cut names its
+    people more than once; where it does not, the two pieces stay apart, as before 0.6.0.
     """
     around = [(before[-_AROUND_A_CUT:], after[:_AROUND_A_CUT]) for before, after in cuts]
     apart = _masked_around(anonymizer, around, (0, _PASSAGE_BREAK))
@@ -642,36 +655,51 @@ def _cuts_through_values(
     for way in ways:
         joined = _masked_around(anonymizer, around, way)
         for index, ((_, before), (crossing, after)) in enumerate(zip(apart, joined, strict=True)):
-            if crossing and before <= after:
+            if (
+                crossing
+                and before <= after
+                and all(_stands(*value, passages) for value in crossing)
+            ):
                 found.setdefault(index, way)
     return found
 
 
+def _stands(kind: str, value: str, passages: Sequence[str]) -> bool:
+    """Whether a value found across a cut is one: not a word, or whole in one of the passages."""
+    if kind not in _WORDS:
+        return True
+    whole = re.compile(rf"(?<!\w){re.escape(value)}(?!\w)")
+    return any(whole.search(passage) for passage in passages)
+
+
 def _masked_around(
     anonymizer: Anonymizer, around: Sequence[tuple[str, str]], way: tuple[int, str]
-) -> list[tuple[bool, set[int]]]:
+) -> list[tuple[list[tuple[str, str]], set[int]]]:
     """Mask the text around each cut, joined one way, all of them as one text.
 
     Returns:
-        For each cut, whether a value lies across it, and which characters of the two sides are
-        masked, counted from the start of the first side. With the passages apart, only the values
-        that reach the cut count: joining changes how those are read, and no others.
+        For each cut, the values that lie across it, each as its type and its text, and which
+        characters of the two sides are masked, counted from the start of the first side. With the
+        passages apart, only the values that reach the cut count: joining changes how those are
+        read, and no others.
     """
     shared, between = way
     joined = [left + between + right[shared:] for left, right in around]
+    whole = _PASSAGE_BREAK.join(joined)
     spans = sorted(
-        (span.start, span.end) for span in _mask(anonymizer, _PASSAGE_BREAK.join(joined), {}).spans
+        (span.start, span.end, span.entity_type) for span in _mask(anonymizer, whole, {}).spans
     )
-    starts, ends = [start for start, _ in spans], [end for _, end in spans]
+    starts, ends = [start for start, _, _ in spans], [end for _, end, _ in spans]
     found = []
     base = 0
     for text, (left, right) in zip(joined, around, strict=True):
         cut = base + len(left)
-        crossing = False
+        crossing: list[tuple[str, str]] = []
         masked: set[int] = set()
         within = slice(bisect_right(ends, base), bisect_left(starts, base + len(text)))
-        for start, end in spans[within]:
-            crossing |= start < cut and end > cut + len(between)
+        for start, end, kind in spans[within]:
+            if start < cut and end > cut + len(between):
+                crossing.append((kind, whole[start:end]))
             if between == _PASSAGE_BREAK and (
                 end < cut - _BY_A_CUT or start > cut + len(between) + _BY_A_CUT
             ):

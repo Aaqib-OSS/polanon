@@ -674,7 +674,8 @@ Kowalski”, i „Jana Kowalskiego”, obie formy wracają w tej, którą zapisa
 splitter liczący znaki przeciął wartość, `index_chunks` i `mask_chunks` składają ustępy z powrotem
 przed maskowaniem i każdy kawałek dostaje token całej wartości: po tekście wspólnym dla dwóch ustępów,
 od 16 znaków, a gdy jest krótszy, tam, gdzie co najmniej dwa ustępy z rzędu mają tę samą długość, a
-wartość jest rozpoznawana w poprzek cięcia. Dwa ustępy różnej długości, przecięte w środku wartości i z
+wartość jest rozpoznawana w poprzek cięcia; nazwisko albo adres tylko wtedy, gdy dokument ma je
+także w całości, bo tę samą długość mają też wiersze tabeli. Dwa ustępy różnej długości, przecięte w środku wartości i z
 krótszą częścią wspólną, są maskowane osobno i kawałek może zostać. Podawaj ustępy po kolei. W innej
 kolejności przecięty PESEL, NIP, REGON, KRS, numer karty albo rachunku też zostanie złożony, o ile
 ustępy cięto na równą długość, a nazwisko i telefon już nie.
