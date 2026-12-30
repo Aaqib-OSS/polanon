@@ -413,8 +413,50 @@ LABEL_STOPWORDS = frozenset(
         # The label of a land register's number: "Numer KW: AB1C/00012345/4" went out as "Numer
         # <FIRMA_1>: <KW_1>", a company where the text said what the number was.
         *_REGISTER_LABELS.split(),
+        # The fields of a form and the head of a message, which the model read as a company or a
+        # person before the colon: "Subject: ...", "Miasto: Gdańsk", "Tax ID: ...".
+        *[
+            "subject",
+            "sex",
+            "gender",
+            "płeć",
+            "plec",
+            "dob",
+            "id",
+            "identity",
+            "cc",
+            "bcc",
+            "miasto",
+            "miejscowość",
+            "lokalizacja",
+        ],
+        *["participant", "employee", "contact", "registration", "rejestracja", "inquiry"],
+        # How a letter opens, and the titles before a name: "Szanowny" went out as a company and
+        # "Sz." as a person.
+        *["szanowny", "szanowna", "szanowni", "dear", "sz", "mecenas", "super"],
+        # What a form writes for a person's sex: "83-letni Mężczyzna" is nobody's name.
+        *[
+            "mężczyzna",
+            "kobieta",
+            "niebinarna",
+            "niebinarny",
+            "transpłciowy",
+            "transpłciowa",
+            "female",
+            "male",
+        ],
     }
 )
+
+#: The hyphens a word processor writes for the one on the keyboard: "E\u2011mail" is "e-mail".
+_HYPHENS = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2013", "-"))
+
+#: An English month with its day, which the Polish model reads as a man called August.
+_ENGLISH_MONTH = re.compile(
+    r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
+    r"(?:[ /]\d{1,2})?"
+)
+_DAY_AFTER = re.compile(r"[ /]\d{1,2}(?!\d)")
 
 
 #: Short English words Polish has no word for: the evidence that a line is English. Words the two
@@ -893,17 +935,28 @@ def _is_only_labels(fragment: str) -> bool:
 
     The name of the land register, "księga wieczysta" in any of its cases, is such words too.
     The dash of a form is no word: of "KW - AB1C/00012345/4" the model read "KW -" as a company.
+    A hyphen a word processor wrote is the keyboard's, so "E\u2011mail" is the label "e-mail".
     """
-    words = _LABEL_BREAKS.split(_REGISTER_NAME.sub(" ", fragment))
+    words = _LABEL_BREAKS.split(_REGISTER_NAME.sub(" ", fragment.translate(_HYPHENS)))
     labels = [word.strip(".:,()").lower() for word in words if any(map(str.isalnum, word))]
     return all(word in LABEL_STOPWORDS for word in labels)
+
+
+def _is_a_month_with_its_day(text: str, start: int, end: int) -> bool:
+    """Return whether a span is an English month written with a day: "August 22", "August/46"."""
+    if _ENGLISH_MONTH.fullmatch(text, start, end) is None:
+        return False
+    return text[end - 1].isdigit() or _DAY_AFTER.match(text, end) is not None
 
 
 def _names_nobody(text: str, start: int, end: int, entity_type: str) -> bool:
     """Return whether a span is a well-known country or the scholar a theorem is called after.
 
-    Or the couple at a wedding, "Pani Młoda", or any employer, "Zakład Pracy".
+    Or the couple at a wedding, "Pani Młoda", or any employer, "Zakład Pracy", or a month of a
+    date written in English, "August 22".
     """
+    if _is_a_month_with_its_day(text, start, end):
+        return True
     words = unquoted(text[start:end]).lower().split()
     if words == ["zakład", "pracy"] or names_a_wedding_couple(text, start, end):
         return True

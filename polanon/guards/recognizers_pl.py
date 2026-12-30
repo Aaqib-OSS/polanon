@@ -11,6 +11,7 @@ from itertools import takewhile
 
 from polanon.guards import (
     _beside_names,
+    _called_numbers,
     _claims_and_papers,
     _everyday_numbers,
     _fields,
@@ -2305,6 +2306,7 @@ class RegexGuard(Guard):
                 _plates.plates,
                 _everyday_numbers.everyday_numbers,
                 _trade_papers.trade_papers,
+                _called_numbers.called_numbers,
             )
             for entity_type, start, end in read(text, enabled)
         ]

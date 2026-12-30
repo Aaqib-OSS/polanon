@@ -448,6 +448,8 @@ def test_the_lead_over_presidio_is_the_one_the_table_gives():
         8: ("eight", "ośmiu"),
         9: ("nine", "dziewięciu"),
         10: ("ten", "dziesięciu"),
+        11: ("eleven", "jedenastu"),
+        12: ("twelve", "dwunastu"),
     }[points]
     assert f"narrows to {words[0]} points" in " ".join(read("README.md").split())
     assert f"maleje tam do {words[1]} punktów" in " ".join(read("README.pl.md").split())

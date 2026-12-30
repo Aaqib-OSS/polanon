@@ -206,21 +206,21 @@ Plusgiro and sort codes, international phone numbers, street addresses and postc
 | Polish identifiers with a checksum | PESEL, NIP, REGON, ID card, IBAN, payment cards | PESEL; IBAN and payment cards in general | PESEL, NIP, REGON, IBAN, payment cards; ID card and passport by pattern only | None; IBAN and payment cards in general |
 | Polish names in every grammatical case | For listed first names and the surnames that agree with them, without a language model; spaCy adds the rest | With a Polish spaCy model and its `persName` label mapped | Not detected | Not detected; its README suggests adding an NER model |
 | What the core needs | Nothing beyond the standard library | spaCy, numpy, pydantic and a few more; a language model only for names and places | pii-core and typer | Nothing beyond the standard library |
-| On Polish data neither was tuned on ([OpenPII, KPWr](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#on-data-polanon-was-never-tuned-on)) | 75% of 5,255 values masked whole with `pl_core_news_md`, 342 false alarms; 79% and 301 with the [arbiter](#more-names-the-arbiter); 95% and 302 with the arbiter and [its judge](#a-second-opinion-the-judge); 90% of people in real text, 98% with both | 66%, 2,640 false alarms; 90% of people (presidio-analyzer 2.2.366, same model) | Not measured | Not measured |
+| On Polish data neither was tuned on ([OpenPII, KPWr](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#on-data-polanon-was-never-tuned-on)) | 77% of 5,255 values masked whole with `pl_core_news_md`, 282 false alarms; 81% and 260 with the [arbiter](#more-names-the-arbiter); 96% and 274 with the arbiter and [its judge](#a-second-opinion-the-judge); 90% of people in real text, 98% with both | 66%, 2,640 false alarms; 90% of people (presidio-analyzer 2.2.366, same model) | Not measured | Not measured |
 | On polanon's own [sample documents](https://github.com/boromat/polanon/blob/main/benchmarks/README.md), tuned on | 99% fully masked with `pl_core_news_md`, 96% with rules alone | 67% with the same model | Not measured | Not measured |
 | License | MIT | MIT | Apache-2.0 | MIT |
 
 Compared from each project's own documentation and source on 3 November 2026; measured on 17
-November 2026, and again on 28 December 2026 for polanon 0.6.0, with its judge.
+November 2026, and again on 30 December 2026 for polanon after 0.6.0, with its judge.
 Only Presidio was run, with the scripts in `benchmarks/`. polanon's own thirteen
 documents are not neutral ground: its author wrote them and tuned its rules on them, and Presidio
 had only the Polish model, also for the three invoices from abroad. The Polish rows of ai4privacy's
 OpenPII and CLARIN-PL's KPWr are: polanon was never tuned on the parts measured, and on them the
-gap narrows to nine points and over seven times fewer false alarms, with a tie on people, where the same
+gap narrows to eleven points and over nine times fewer false alarms, with a tie on people, where the same
 spaCy model does the work. Presidio wins on random codes written without a label, which it reads
 with low-score patterns that also mark product codes and order numbers. polanon's own judge, a model
 that reads the masked text on your machine, takes such codes from their context instead: with the
-arbiter and the judge, polanon masks 95% of those values with 256 false alarms and 98% of the
+arbiter and the judge, polanon masks 96% of those values with 274 false alarms and 98% of the
 people, at about 1.3 s a text more on six CPU cores. Each has its place:
 Presidio for many languages, structured data and its Azure integration; pii-veil for Polish
 identifiers under Apache-2.0 when names do not matter; piimask for language-neutral identifiers
@@ -1553,8 +1553,8 @@ code or JSON, is decided as the spaCy guard decides it.
 
 | Benchmark | spaCy guard | Arbiter |
 |---|---:|---:|
-| OpenPII test part: values masked whole, of 5,255 | 3,923 | **4,144** |
-| the same: spans outside the values | 342 | **301** |
+| OpenPII test part: values masked whole, of 5,255 | 4,048 | **4,269** |
+| the same: spans outside the values | 282 | **260** |
 | OpenPII, a part held out until it was done, measured once, with 0.4.5: values masked whole | 4,916 | **5,229** |
 | the same: spans outside the values | 401 | **346** |
 | KPWr test part: people, cities, streets and companies masked whole, of 1,557 | 1,392 | 1,502 |
