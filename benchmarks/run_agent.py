@@ -159,6 +159,18 @@ def _related(value: str, marked: list[Marked]) -> bool:
     )
 
 
+def _as_written(token: str, value: str) -> list[str]:
+    """Return the value of a token and, for a person, the forms the text may hold it in.
+
+    A person first named in another case is kept in the nominative, which the text may not hold
+    at all: "Jan Kowalski" is the value of the token that masked "Janowi Kowalskiemu".
+    """
+    if not token.startswith("<OSOBA_"):
+        return [value]
+    forms = (inflected(value, "PERSON", name) for name in CASE_NAMES)
+    return [value, *(form for form in forms if form is not None)]
+
+
 def _forms(template: str, tokens: dict[str, str]) -> tuple[str, str, str]:
     """Return what the model writes, what a reader should get back, and the values as written."""
 
@@ -348,7 +360,7 @@ def score_call(
             continue
         score.tokens += 1
         score.uses += used[name]
-        if not _related(value, marked):
+        if not any(_related(form, marked) for form in _as_written(name, value)):
             score.for_nothing[f"{name.split('_')[0].lstrip('<')} {value}"] += used[name]
     if answer is not None:
         score.restore = score_restore(turn, answer, responses_api=responses_api)

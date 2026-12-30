@@ -82,13 +82,16 @@ def _scenes(language: str) -> list[list[Line]]:
         ),
         (True, [("    ", "c"), ('109010140000071219812874."', "s"), (")", "c")]),
         (True, [(">>> ", "p"), ("masked.anonymized", "c")]),
-        (False, _tokens("'Zwrot dla <OSOBA_1>, PESEL <PESEL_1>, na konto <IBAN_1>.'", "s")),
+        (
+            False,
+            _tokens("'Zwrot dla <OSOBA_1:dopełniacz>, PESEL <PESEL_1>, na konto <IBAN_1>.'", "s"),
+        ),
         (
             True,
             [
                 (">>> ", "p"),
                 ("answer = ", "c"),
-                ('"Zwrot dla <OSOBA_1> zatwierdzony."', "s"),
+                ('"Zwrot dla <OSOBA_1:dopełniacz> zatwierdzony."', "s"),
                 ("  # " + ("what the model replied" if en else "tak odpowiedział model"), "m"),
             ],
         ),
@@ -175,7 +178,9 @@ def _scenes(language: str) -> list[list[Line]]:
         (
             False,
             _tokens(
-                "Odpisz <OSOBA_1>, PESEL <PESEL_1>, tel. <TELEFON_1>, że korekta jest gotowa.", "w"
+                "Odpisz <OSOBA_1:celownik>, PESEL <PESEL_1>, tel. <TELEFON_1>, "
+                "że korekta jest gotowa.",
+                "w",
             ),
         ),
         (

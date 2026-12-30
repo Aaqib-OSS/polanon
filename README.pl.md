@@ -51,15 +51,16 @@ result = anonymizer.anonymize_sync(
     "konto PL61109010140000071219812874, mail jan.kowalski@example.com."
 )
 print(result.anonymized)
-# Proszę o korektę faktury dla <OSOBA_1>, PESEL <PESEL_1>, konto <IBAN_1>, mail <EMAIL_1>.
+# Proszę o korektę faktury dla <OSOBA_1:dopełniacz>, PESEL <PESEL_1>, konto <IBAN_1>, mail <EMAIL_1>.
 
-answer = "Korekta dla <OSOBA_1> (PESEL <PESEL_1>) jest gotowa."  # tak odpowiedział model
+answer = "Korekta dla <OSOBA_1:dopełniacz> jest gotowa. Klient: <OSOBA_1>"  # tak odpowiedział model
 print(Anonymizer.restore(answer, result.mapping))
-# Korekta dla Jana Kowalskiego (PESEL 50810112354) jest gotowa.
+# Korekta dla Jana Kowalskiego jest gotowa. Klient: Jan Kowalski
 ```
 
-Model widzi wyłącznie `<OSOBA_1>`. Mapowanie, które zamienia ten token z powrotem na imię
-i nazwisko, nigdy nie opuszcza twojego procesu. `anonymize_sync` działa w skryptach, widokach Django
+Model widzi wyłącznie `<OSOBA_1>`: z przypadkiem po dwukropku tam, gdzie tekst odmienił imię
+i nazwisko, a sam token tam, gdzie stoją w mianowniku. Mapowanie, które zamienia ten token
+z powrotem na imię i nazwisko, nigdy nie opuszcza twojego procesu. `anonymize_sync` działa w skryptach, widokach Django
 i Flaska, zadaniach Celery i notatnikach; w kodzie asynchronicznym `await anonymizer.anonymize(...)`
 wykonuje tę samą pracę w wątku roboczym.
 
@@ -1331,9 +1332,16 @@ second.anonymized  # "Ten sam PESEL <PESEL_1>"
 mapping = second.mapping  # wszystko do tej pory, na kolejną turę rozmowy
 ```
 
-**Token przywraca formę, którą zastąpił, chyba że model poda przypadek.** Maskowanie działa na
-tekście w takiej postaci, w jakiej jest zapisany, więc imię i nazwisko zamaskowane w dopełniaczu
-wraca w dopełniaczu. Model może dopisać po dwukropku przypadek, którego wymaga jego zdanie, a imię
+**Sam token osoby to imię i nazwisko w mianowniku, a przypadek po dwukropku je odmienia.** Osoba,
+którą tekst najpierw wymienia w innym przypadku, „faktura dla Jana Kowalskiego”, idzie jako
+`<OSOBA_1:dopełniacz>`, a mapowanie trzyma „Jan Kowalski”. Zamaskowany tekst nadal wraca litera
+w literę, a model, który wpisze `<OSOBA_1>` w pole, na listę albo pod pismem, dostaje tam „Jan
+Kowalski”, a nie „Jana Kowalskiego”. Imię albo nazwisko z jednego słowa, zapisane wielkimi albo
+małymi literami i takie, które daje tylko wołacz („Dario Nowak” to może być Daria w wołaczu albo
+mężczyzna o imieniu Dario), zostają w mapowaniu tak, jak zapisał je tekst, podobnie jak każda
+wartość, która nie jest osobą, i sam ich token przywraca tę formę; tak samo działa mapowanie
+zrobione przez wersję 0.6 albo starszą. Model może dopisać po dwukropku przypadek, którego wymaga
+jego zdanie, a imię
 i nazwisko wróci odmienione: `Szanowny Panie <OSOBA_1:wołacz>` daje „Szanowny Panie Janie
 Kowalski” tam, gdzie tekst mówił „Jana Kowalskiego”. Prosi o to `token_instructions("pl")`,
 a rozumie to każde przywracanie, także strumień i bramka. Odmieniane są imiona i nazwiska z jednego

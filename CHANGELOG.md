@@ -5,6 +5,22 @@ All notable changes to this project are recorded here. The format follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html); until 1.0, the second number goes up
 only for a change that breaks something, as CONTRIBUTING.md describes.
 
+## [Unreleased]
+
+### Changed
+
+- **A person first named in another case is kept in the nominative, and the token alone gives it
+  back.** "Umowa najmu zawarta z Piotrem Wiśniewskim" went out as "zawarta z `<OSOBA_1>`" and the
+  mapping kept "Piotrem Wiśniewskim", so a model that wrote the token alone in a field, in a list or
+  under a letter, `{"najemca": "<OSOBA_1>"}`, got the instrumental there. The name goes out as
+  `<OSOBA_1:narzędnik>` now and the mapping keeps "Piotr Wiśniewski": the masked text restores letter
+  for letter as before, and `<OSOBA_1>` alone is the nominative. This changes masked text and the
+  values of a mapping for a first name with a surname that the rules decline for sure. A name of one
+  word, one in capitals or in lowercase and one that only the vocative gives are kept as the text
+  wrote them, and a mapping an older version made restores as it did. The note of
+  `token_instructions()` asks for the nominative in fields, lists and signatures as well as in tool
+  arguments.
+
 ## [0.6.0] - 2026-12-28
 
 The second number goes up because some calls, options and files 0.5.2 took are refused now, and some

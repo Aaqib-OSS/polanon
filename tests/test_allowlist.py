@@ -138,7 +138,7 @@ async def test_a_platform_the_model_flags_goes_out_as_written():
         existing_mapping={},
         allowlist=PLATFORMS,
     )
-    assert result.anonymized == "Zrób post na Facebooku o <OSOBA_1>, PESEL <PESEL_1>."
+    assert result.anonymized == "Zrób post na Facebooku o <OSOBA_1:miejscownik>, PESEL <PESEL_1>."
 
 
 async def test_without_an_allowlist_the_platform_is_masked():

@@ -11,10 +11,10 @@ from polanon import Anonymizer, default_guards
 
 anonymizer = Anonymizer(default_guards(with_ner=False))  # default_guards() also needs spaCy and pl_core_news_md
 masked = anonymizer.anonymize_sync("Faktura dla Jana Kowalskiego, PESEL 50810112354.")
-masked.anonymized  # "Faktura dla <OSOBA_1>, PESEL <PESEL_1>."
+masked.anonymized  # "Faktura dla <OSOBA_1:dopełniacz>, PESEL <PESEL_1>."
 
-answer = "Korekta dla <OSOBA_1> jest gotowa."  # the model's reply
-Anonymizer.restore(answer, masked.mapping)  # "Korekta dla Jana Kowalskiego jest gotowa."
+answer = "Korekta dla <OSOBA_1:dopełniacz> jest gotowa. Klient: <OSOBA_1>"  # the model's reply
+Anonymizer.restore(answer, masked.mapping)  # "Korekta dla Jana Kowalskiego jest gotowa. Klient: Jan Kowalski"
 
 restorer = Anonymizer.stream_restorer(masked.mapping)  # for a streamed reply
 # for chunk in stream: print(restorer.feed(chunk), end="")

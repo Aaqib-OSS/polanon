@@ -164,21 +164,24 @@ def test_tool_arguments_and_answers_are_restored():
 
 
 def test_a_person_comes_back_in_the_case_the_model_asks_for():
-    """ "pracownika Jana Kowalskiego" came back as "Szanowny Panie Jana Kowalskiego"."""
+    """ "pracownika Jana Kowalskiego" came back as "Szanowny Panie Jana Kowalskiego", and as
+    "Podpisał: Jana Kowalskiego" under the letter, where the model wrote the token alone."""
     turn = anonymizer.turn()
-    turn.mask("Wniosek pracownika Jana Kowalskiego, tel. 600 100 200.")
+    masked = turn.mask("Wniosek pracownika Jana Kowalskiego, tel. 600 100 200.")
+    assert masked == "Wniosek pracownika <OSOBA_1:dopełniacz>, tel. <TELEFON_1>."
     answer = (
         "Szanowny Panie <OSOBA_1:wołacz>, wniosek <OSOBA_1:dopełniacz> przyjęto. "
-        "Telefon <TELEFON_1:mianownik>, a <OSOBA_1> to jak w tekście."
+        "Telefon <TELEFON_1:mianownik>. Podpisał: <OSOBA_1>"
     )
     assert turn.restore(answer) == (
         "Szanowny Panie Janie Kowalski, wniosek Jana Kowalskiego przyjęto. "
-        "Telefon 600 100 200, a Jana Kowalskiego to jak w tekście."
+        "Telefon 600 100 200. Podpisał: Jan Kowalski"
     )
-    arguments = {"employee": "<OSOBA_1:mianownik>", "case": "<OSOBA_1:przypadek>"}
+    arguments = {"employee": "<OSOBA_1>", "again": "<OSOBA_1:mianownik>", "case": "<OSOBA_1:xyz>"}
     assert turn.restore_data(arguments) == {
         "employee": "Jan Kowalski",
-        "case": "Jana Kowalskiego",
+        "again": "Jan Kowalski",
+        "case": "Jan Kowalski",
     }
     assert Anonymizer.restore(answer, turn.mapping) == turn.restore(answer)
     assert turn.restore("Kto to <OSOBA_9:wołacz>?") == "Kto to <OSOBA_9:wołacz>?"
@@ -454,7 +457,7 @@ def test_a_block_that_cannot_be_masked_is_refused_unless_it_may_be_left_out():
     [masked] = anonymizer.turn(unknown_blocks="drop").mask_messages([message])
     assert masked["content"] == [
         {"type": "tool_result", "tool_use_id": "toolu_02", "content": []},
-        {"type": "text", "text": "Co jest na zdjęciu <OSOBA_1>?"},
+        {"type": "text", "text": "Co jest na zdjęciu <OSOBA_1:dopełniacz>?"},
     ]
 
 
@@ -472,7 +475,7 @@ def test_a_block_that_cannot_be_masked_goes_as_it_is_when_the_turn_keeps_it():
     [masked] = anonymizer.turn(unknown_blocks="keep").mask_messages([message])
     assert masked["content"] == [
         {"type": "tool_result", "tool_use_id": "toolu_02", "content": [image]},
-        {"type": "text", "text": "Co jest na zdjęciu <OSOBA_1>?"},
+        {"type": "text", "text": "Co jest na zdjęciu <OSOBA_1:dopełniacz>?"},
     ]
     call = {"id": "c9", "type": "custom", "custom": {"name": "sql", "input": "SELECT 1"}}
     history = [{"role": "assistant", "content": None, "tool_calls": [call]}]

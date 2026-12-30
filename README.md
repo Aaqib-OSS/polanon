@@ -51,15 +51,16 @@ result = anonymizer.anonymize_sync(
     "konto PL61109010140000071219812874, mail jan.kowalski@example.com."
 )
 print(result.anonymized)
-# Proszę o korektę faktury dla <OSOBA_1>, PESEL <PESEL_1>, konto <IBAN_1>, mail <EMAIL_1>.
+# Proszę o korektę faktury dla <OSOBA_1:dopełniacz>, PESEL <PESEL_1>, konto <IBAN_1>, mail <EMAIL_1>.
 
-answer = "Korekta dla <OSOBA_1> (PESEL <PESEL_1>) jest gotowa."  # what the model replied
+answer = "Korekta dla <OSOBA_1:dopełniacz> jest gotowa. Klient: <OSOBA_1>"  # what the model replied
 print(Anonymizer.restore(answer, result.mapping))
-# Korekta dla Jana Kowalskiego (PESEL 50810112354) jest gotowa.
+# Korekta dla Jana Kowalskiego jest gotowa. Klient: Jan Kowalski
 ```
 
-The model only ever sees `<OSOBA_1>`. The mapping that turns it back into a name never leaves your
-process. `anonymize_sync` works in scripts, Django and Flask views, Celery tasks and notebooks; in
+The model only ever sees `<OSOBA_1>`: with the case after a colon where the text declined the name,
+and alone where a name stands in the nominative. The mapping that turns it back into a name never
+leaves your process. `anonymize_sync` works in scripts, Django and Flask views, Celery tasks and notebooks; in
 async code, `await anonymizer.anonymize(...)` does the same work in a worker thread.
 
 ## Quick start
@@ -1301,8 +1302,14 @@ second.anonymized  # "Ten sam PESEL <PESEL_1>"
 mapping = second.mapping  # everything so far, for the next turn
 ```
 
-**A token restores the form it replaced, unless the model names a case.** Masking happens on the
-text as written, so a name masked in the genitive comes back in the genitive. The model may write
+**A person's token alone is the name in the nominative, and a case after the colon declines it.**
+A person the text first names in another case, "faktura dla Jana Kowalskiego", goes out as
+`<OSOBA_1:dopełniacz>`, and the mapping keeps "Jan Kowalski". The masked text still restores letter
+for letter, and a model that writes `<OSOBA_1>` in a field, in a list or under a letter gets "Jan
+Kowalski" there, not "Jana Kowalskiego". A name of one word, one in capitals or in lowercase, and
+one that only the vocative gives ("Dario Nowak" may be Daria called by name, or a man called Dario)
+are kept as the text wrote them, as is every value that is no person, and their token alone restores
+that form; so does a mapping made by 0.6 or older. The model may write
 the case its own sentence needs after a colon, and a person's name comes back declined:
 `Szanowny Panie <OSOBA_1:wołacz>` gives "Szanowny Panie Janie Kowalski" where the text said "Jana
 Kowalskiego". `token_instructions("pl")` asks for it, and every restore understands it, streams and
