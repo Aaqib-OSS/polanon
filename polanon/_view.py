@@ -393,9 +393,22 @@ def _is_the_tokens_own(word: str) -> bool:
     return case_of(word) is not None or word.lower() == SURNAME
 
 
+#: How far a key or a code is looked for on either side of a zero-width space.
+_AS_FAR_AS = 64
+
+
 def _between_words(text: str, index: int, end: int) -> bool:
-    """Return whether `text[index:end]` stands where a lowercase letter meets a capital one."""
-    return index > 0 and end < len(text) and text[index - 1].islower() and text[end].isupper()
+    """Return whether `text[index:end]` stands where a lowercase letter meets a capital one.
+
+    Two words, "Jan" and "Kowalski", and not the two halves of a key: in "ghp_Zx81k" and
+    "Qm20vTr57" a digit or a "_" stands among the letters, and read as a space the character cut
+    the key in two, of which the second went out in clear.
+    """
+    if not (index > 0 and end < len(text) and text[index - 1].islower() and text[end].isupper()):
+        return False
+    before = text[max(0, index - _AS_FAR_AS) : index].split()[-1:]
+    after = text[end : end + _AS_FAR_AS].split()[:1]
+    return not any(char.isdigit() or char == "_" for piece in before + after for char in piece)
 
 
 def read_cluster(cluster: str) -> str:

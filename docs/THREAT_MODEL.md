@@ -225,8 +225,10 @@ tokens reach the provider, and puts the originals back into the answer, also whi
   genitive "Tychów".
 - **A country named often, and what is the same on every machine.** Poland, its neighbours and some
   twenty other countries go out as written where the language model reads a place or an organisation:
-  "W Niemczech obowiązuje inna stawka" is about a law. So do the masks of a subnet, 127.0.0.1 and
-  0.0.0.0. Next to other facts a country still narrows down who somebody is; put it on the denylist, or
+  "W Niemczech obowiązuje inna stawka" is about a law. So do the masks of a subnet, 127.0.0.1,
+  0.0.0.0, the addresses of the three networks set aside for manuals (192.0.2.0/24, 198.51.100.0/24
+  and 203.0.113.0/24), a number of nine digits or more that are all zeros, and four numbers after
+  "wersja", "version" or "semver". Next to other facts a country still narrows down who somebody is; put it on the denylist, or
   use the guard's `mode="paranoid"`, where that matters.
 - **The provider's side.** Masked text and its context are still processed and probably logged by
   the provider, and message sizes and timing are visible to it.

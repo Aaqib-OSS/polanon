@@ -76,6 +76,16 @@ def pesel_with_its_zeros(digits: str, *, labelled: bool) -> str:
     return digits
 
 
+#: A number of zeros alone in any groups, "000-000-0000": it fills a form or a manual, passes the
+#: checksum of a NIP, a REGON and a card, and is nobody's.
+_OF_ZEROS = re.compile(r"[ ().:/-]*(?:0[ ().:/-]*){9,}")
+
+
+def is_of_zeros(value: str) -> bool:
+    """Whether a number has nine digits or more and every one is a zero."""
+    return _OF_ZEROS.fullmatch(value) is not None
+
+
 def is_valid_nip(s: str) -> bool:
     """Return True for a 10-digit Polish tax identifier with a valid checksum.
 
@@ -572,6 +582,12 @@ _EMAIL_LABEL = r"[\w\-]+"
 _EMAIL_TLD = r"[^\W\d_]{2,}"
 _EMAIL_AT = r"\s*[\[({]\s*(?i:at|małpa|malpa)\s*[\])}]\s*"
 _EMAIL_DOT = r"(?:\.|\s*[\[({]\s*(?i:dot|kropka)\s*[\])}]\s*)"
+#: A phone as North America groups one, with no label: "415-555-0133", "(415) 555-0133". Neither the
+#: area code nor the exchange starts with 0 or 1 there.
+NORTH_AMERICAN_PHONE = re.compile(
+    r"(?<![\w.,/+-])(?:1[ .-])?(?:\([2-9]\d{2}\)[ ]?[2-9]\d{2}[.-]|[2-9]\d{2}-[2-9]\d{2}-"
+    r"|[2-9]\d{2}\.[2-9]\d{2}\.)\d{4}(?![\w/]|[.,-]\d)"
+)
 
 #: An e-mail address with its "@" written out in brackets, and optionally its dots too.
 OBFUSCATED_EMAIL_PATTERN = re.compile(
@@ -1341,6 +1357,7 @@ PATTERNS: list[Rule] = [
         ),
         None,
     ),
+    ("PHONE", _where(r"\d{3}[-.]\d{4}(?!\d)", NORTH_AMERICAN_PHONE), None),  # see _locate_phone
     ("POSTAL_CODE", re.compile(rf"\b\d{{2}}-\d{{3}}\b{_NOT_A_RANGE}"), None),
     # Glued to a word with "_" too, "log_10.1.2.3.txt", but not a version, "1.2.3.4rc1".
     (
@@ -1706,6 +1723,17 @@ def _locate_pl_id(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     return [match.span()]
 
 
+def _is_a_fraction(text: str, match: re.Match[str]) -> bool:
+    """Whether the digits are the fraction of a number, as in "pi 3.1415926535".
+
+    At the start of a line "1.5260001246" may be the first item of a list, and "2.270803624E9" is
+    how a spreadsheet writes a PESEL that lost its zero.
+    """
+    if not match.group().isdigit() or text[match.end() : match.end() + 1] in ("E", "e"):
+        return False
+    return _WHOLE_PART.search(text, max(0, match.start() - 12), match.start()) is not None
+
+
 def _locate_nip(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     """Return a NIP: right after a NIP label always, elsewhere only with its checksum.
 
@@ -1716,6 +1744,8 @@ def _locate_nip(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
         return [match.span()]
     if _follows(_KRS_LABEL, text, match):
         return []  # one ten-digit KRS number in eleven passes the NIP checksum
+    if _is_a_fraction(text, match):
+        return []
     return [match.span()] if is_valid_nip(match.group()) else []
 
 
@@ -1804,7 +1834,7 @@ def _locate_regon(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     after "tel." would otherwise be labelled REGON. With "REGON" or no label the
     checksum still wins.
     """
-    if not is_valid_regon(match.group()):
+    if not is_valid_regon(match.group()) or _is_a_fraction(text, match):
         return []
     if _follows(_PHONE_LABEL, text, match):
         return []
@@ -1844,6 +1874,12 @@ def _locate_phone(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     Any nine digits are taken for a phone, so "Budżet: 123 456 789 zł" lost its amount. A number
     after a phone label, with a country code, or grouped as only phones are stays a phone.
     """
+    if match.re is NORTH_AMERICAN_PHONE:
+        # "526-000-0005" is a NIP as well, and "nr zamówienia 415-555-0133" an order.
+        other = is_valid_nip(match.group()) or _follows(_NUMBERED_THING, text, match)
+        return [] if other or _follows(_PRODUCT_LABEL, text, match) else [match.span()]
+    if _is_a_fraction(text, match):
+        return []
     if (
         _AMOUNT_SHAPE.fullmatch(match.group())
         and _COUNTED_AFTER.match(text, match.end())
@@ -1860,10 +1896,22 @@ def _locate_phone(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     return [match.span()]
 
 
+#: What is numbered in the groups of a phone as well: "nr zamówienia: 415-555-0133".
+_NUMBERED_THING = re.compile(
+    r"(?i)(?:zam[oó]wieni|faktur|ofert|aukcj|przesył|paczk|zgłosze|umow|polis|transakcj|reklamacj"
+    r"|identyfikator|order|invoice|ticket|tracking|parcel|shipment|transaction|serial|case)\w*"
+    r"[\"']?(?:\s+(?:nr|numer\w*|no|number|id)\.?)?\s*[:=(#-]?\s*[\"']?\Z"
+)
+
+#: The whole part of a decimal number and its dot, with something before it on its line.
+_WHOLE_PART = re.compile(r"[^\s\d.,][ \t]*(?<![^\s(=:*+/-])\d{1,3}\.\Z")
+
 #: Words that end right before the number of a chapter or a version: "zgodnie z rozdziałem 1.2.3.4".
 _SECTION_LABEL = re.compile(
     r"(?i)(?:(?<!\w)(?:rozdzia[łl]\w*|rozdz\.|podrozdzia[łl]\w*|sekcj\w+|section|chapter|punk(?:t|tu|cie|tem)"
-    r"|pkt\.?|ust\.|paragraf\w*|wersj\w+|version|wer\.|ver\.)|§)(?:[ ](?:nr|numer))?[ ]?\Z"
+    r"|pkt\.?|ust\.|paragraf\w*|wersj\w+|version|wer\.|ver\.?|semver)|§)"
+    r"(?:[ ](?:nr|numer))?[ ]?\Z"
+    r"|(?i:(?<!\w)(?:wersj[aięą]|version|semver)[ ]?[:=]{1,2}[ ]?\Z)"
 )
 #: The masks of a subnet, 255.0.0.0 to 255.255.255.255, are the same in every network.
 _NETMASKS = frozenset(
@@ -1871,16 +1919,24 @@ _NETMASKS = frozenset(
 )
 
 
+#: What points to nobody: the same on every machine, or in the networks set aside for documentation
+#: (RFC 5737), where no machine has an address.
+_POINTS_TO_NOBODY = re.compile(
+    r"127\.0\.0\.1|0\.0\.0\.0|(?:192\.0\.2|198\.51\.100|203\.0\.113)\.\d{1,3}"
+)
+
+
 def _locate_ip(text: str, match: re.Match[str]) -> list[tuple[int, int]]:
     """Return an IP address unless it is the same on every machine or the number of a chapter.
 
-    The mask of a subnet, 127.0.0.1 and 0.0.0.0 point to nobody, and without them a model cannot
-    read a configuration. Any other four numbers are an address, but for "rozdział 1.2.3.4".
+    The mask of a subnet, 127.0.0.1, 0.0.0.0 and the addresses reserved for manuals point to
+    nobody, and without them a model cannot read a configuration. Any other four numbers are an
+    address, but for "rozdział 1.2.3.4".
     """
     value = match.group()
     if match.re is IPV6_PATTERN:
         return [match.span()] if is_valid_ipv6(value) else []
-    if not is_valid_ipv4(value) or value in _NETMASKS or value in ("127.0.0.1", "0.0.0.0"):  # noqa: S104
+    if not is_valid_ipv4(value) or value in _NETMASKS or _POINTS_TO_NOBODY.fullmatch(value):
         return []
     return [] if _follows(_SECTION_LABEL, text, match) else [match.span()]
 
@@ -2336,7 +2392,9 @@ class RegexGuard(Guard):
             if entity_type in enabled
         ]
         # A label may name what a pattern above finds too, "KRS: 0000123456": one value, one span.
-        spans = list(dict.fromkeys(spans))
+        spans = [
+            span for span in dict.fromkeys(spans) if not is_of_zeros(text[span.start : span.end])
+        ]
         return _hashes.without_pieces_of_hashes(text, spans + not_found_yet(found, spans))
 
 

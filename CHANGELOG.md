@@ -25,8 +25,46 @@ No value 0.6.0 masked there is left, and on KPWr the numbers stay, 1,392 and 1,5
   wrote them, and a mapping an older version made restores as it did. The note of
   `token_instructions()` asks for the nominative in fields, lists and signatures as well as in tool
   arguments.
+- **Four kinds of numbers that are nobody's stay readable.** An address in the networks set aside
+  for manuals, 192.0.2.0/24, 198.51.100.0/24 and 203.0.113.0/24 (RFC 5737), where no machine has
+  one: "docs use 203.0.113.250" went out as an IP address, beside 127.0.0.1 and 0.0.0.0, which
+  stayed already. A number of nine digits or more that are all zeros, "000-000-0000" or
+  "(000) 000-0000" in a form or a manual: it passes the checksum of a NIP, a REGON and a card, and
+  was masked as one. The digits after a decimal point, "Liczba pi to 3.1415926535", which were a
+  phone or a NIP; "1.5260001246" at the start of a line may number a list and is read as before.
+  And four numbers after "semver", or after "version", "wersja" or "semver" with a colon or an
+  equals sign, "version: 11.22.33.44", as after "wersja 1.2.3.4" before. The address next to
+  these is masked as it was: "host 203.0.114.9", "release 11.22.33.44", "tel. 000 000 001".
 
 ### Fixed
+
+- **A zero-width space inside a key no longer cuts it in two.** Between a lowercase letter and a
+  capital the character is read as a space, since a text copied from a PDF has it between two
+  words, "Jan" and "Kowalski". In "ghp_Zx81k" and "Qm20vTr57LpWn93sYbH" with one between them it
+  did the same, and the second half went out in clear, written as the character or as `&#8203;`:
+  at 15 of 128 places in five keys of GitHub, OpenAI, Stripe, Slack and AWS. Where a digit or a
+  "_" stands in the run of characters on either side, the two are one value now.
+- **A key with the prefix of a provider is masked where it is joined to a name, cut short or
+  written in pieces.** "STAGING_sk_live_9fQ2mZ7xK1vB4nT8" and "old_ghp_Zx81kQm20vTr57LpWn93sYbH" went
+  out in clear, because a "_" before the prefix read as the middle of a word. So did a key of
+  Stripe with a "_" inside or shorter than sixteen characters, "sk_test_acme_shop_77b2", an AWS key
+  of another length than twenty, "AKIAQ7ZT3MNB", a key that starts "sk-" with hyphens inside,
+  "sk-lf-1b2c3d4e-55aa-4b1c-9f00", a JWT without a signature, "eyJhbGciOiJub25lIn0.eyJ1aWQiOjQyfQ.",
+  and a key put together with "+", `"ghp_" + "Zx81kQm20vTr57LpWn93sYbH"`, which is one token from
+  its first piece to its last now. "sk_live_key" in a manual and the name of a style,
+  "sk-folding-cube-container-wide", stay.
+- **A key or a token named in words is masked, and so is what follows `AWS_ACCESS_KEY_ID`.** "the
+  API key is acme_tok_5521_ql", "secret key: acme_tok_5521_ql", "klucz API acme_tok_5521_ql" and
+  "token acme_tok_5521_ql expired" went out in clear: a value was looked for after "api_key=" and
+  the like, with a colon or an equals sign. After the words it has to hold letters and digits both,
+  so "The API key format is documented" stays. `AWS_ACCESS_KEY_ID=`, `"accessKeyId":`,
+  `passphrase=` and `passcode=` are labels of a secret as well.
+- **A phone number grouped as North America writes one needs no word for a phone.**
+  "ring 415-555-0133 ext 7", "(415) 555-0133", "415.555.0133" and "1-415-555-0133" went out in
+  clear. Three digits, three and four with hyphens or dots, or with the first three in brackets,
+  are a phone now where neither group of three starts with 0 or 1. The same digits that pass the
+  checksum of a NIP stay a NIP, and after a word for an order, an invoice, a parcel or a part,
+  "Zamówienie nr 415-555-0133", they stay as written.
 
 - **A phone number grouped as another country writes it is masked after words that say it is one.**
   "pod numerem telefonu 0123.45678901", "zadzwoń pod numer (123).4567890", "SMS na numer 0123
