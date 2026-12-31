@@ -5,7 +5,13 @@ All notable changes to this project are recorded here. The format follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html); until 1.0, the second number goes up
 only for a change that breaks something, as CONTRIBUTING.md describes.
 
-## [Unreleased]
+## [0.7.0] - 2026-12-31
+
+The second number goes up because masked text changes: a person first named in another case goes
+out with the case after the token's number, and a few numbers that are nobody's are no longer
+masked; "Changed" lists both. No call, option or file is refused that 0.6.0 took. More is masked:
+phone numbers as other countries group them, keys joined to a name or written in pieces, and a key
+with a zero-width space inside.
 
 On the 1,000 texts of OpenPII that polanon was never tuned on, with the spaCy model, 4,048 of 5,255
 values are masked whole where 0.6.0 masked 3,923, and 282 spans fall outside the annotated values
@@ -35,6 +41,12 @@ No value 0.6.0 masked there is left, and on KPWr the numbers stay, 1,392 and 1,5
   And four numbers after "semver", or after "version", "wersja" or "semver" with a colon or an
   equals sign, "version: 11.22.33.44", as after "wersja 1.2.3.4" before. The address next to
   these is masked as it was: "host 203.0.114.9", "release 11.22.33.44", "tel. 000 000 001".
+
+### Added
+
+- **The README says at its top what is protected and what is not**, with where the evidence for
+  each claim is and how to repeat it, and `examples/redact_offline.py` is masking as one function,
+  `redact(text)`, on the rules alone.
 
 ### Fixed
 

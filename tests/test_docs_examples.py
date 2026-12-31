@@ -559,6 +559,10 @@ OUTCOMES = {
     "office_offline.py": ("docx", "Jan Kowalski (PESEL 50810112354) ma do zapłaty 2 raty"),
     "openai_chat.py": ("openai", "Gotowe: jan.kowalski@example.com, Jan Kowalski, "),
     "own_guard_offline.py": (None, "Sprzęt INW-204417-8 był naprawiany 2 razy."),
+    "redact_offline.py": (
+        None,
+        "<OSOBA_1>, PESEL <PESEL_1>, tel. <TELEFON_1>, password=<SEKRET_1>",
+    ),
     "refusal_offline.py": (None, "refused: masking the text failed with ConnectionError"),
     "rag_offline.py": (None, "Pełnomocnikiem Jan Kowalski jest Anna Nowak, tel. 600 100 200."),
     "streaming_offline.py": (None, "Szanowny Panie Janie Kowalski, umowa dla PESEL 50810112354"),

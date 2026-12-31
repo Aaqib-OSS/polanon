@@ -155,6 +155,7 @@ Names for `enabled=` and `--skip`, with the token's label where it differs; all 
 
 ## Examples
 
+- [One function, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/redact_offline.py): `redact(text)` on the rules alone, with the mapping dropped, so nothing is restored
 - [A turn with a tool, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/tools_offline.py): runs with nothing but polanon, and prints what the model received and what the reader gets
 - [A stream, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/streaming_offline.py): what the reader is shown for each fragment
 - [Refusing, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/refusal_offline.py): sends nothing when a detector fails, looks for leaked values before the call, and holds back an answer with invented tokens or new personal data

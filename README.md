@@ -22,7 +22,7 @@ and every call is masked before it leaves:
 export POLANON_UPSTREAM_KEY=sk-...                 # your provider's key
 export POLANON_GATEWAY_KEY=$(openssl rand -hex 16)  # the key your tools will send
 docker run --rm -p 127.0.0.1:8787:8787 -e POLANON_UPSTREAM_KEY -e POLANON_GATEWAY_KEY \
-    ghcr.io/boromat/polanon-gateway:0.6 --upstream https://api.openai.com/v1
+    ghcr.io/boromat/polanon-gateway:0.7 --upstream https://api.openai.com/v1
 ```
 
 Then give the tool `http://127.0.0.1:8787/v1` as its base URL and the value of
@@ -62,6 +62,71 @@ The model only ever sees `<OSOBA_1>`: with the case after a colon where the text
 and alone where a name stands in the nominative. The mapping that turns it back into a name never
 leaves your process. `anonymize_sync` works in scripts, Django and Flask views, Celery tasks and notebooks; in
 async code, `await anonymizer.anonymize(...)` does the same work in a worker thread.
+
+## What it protects, and what it does not
+
+PolAnon masks personal data and secrets on your machine, for anyone who sends documents, chats or an
+agent's calls to a language model: the provider gets tokens, and the answer is restored locally.
+This is pseudonymisation, not anonymisation: whoever holds the mapping can undo it.
+
+| Where the evidence is | In short |
+|---|---|
+| Effectiveness | On 5,255 values of [public Polish data it was never tuned on](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#on-data-polanon-was-never-tuned-on), masked whole: 60% by the rules alone, 77% with the spaCy model, 96% with the arbiter and the judge; Presidio 66% |
+| Tests and attempts to get around it | First results on texts by a language model that had not seen the rules, with the spaCy model: [189 of 256](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#numbers-of-people-cards-meters-and-other-countries), [146 of 172](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#claims-cards-plates-and-streets-without-a-number), [279 of 322](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#company-paperwork-and-papers-from-abroad) and [213 of 278](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#letters-chats-reports-and-the-numbers-of-trade) values. [CI](https://github.com/boromat/polanon/blob/main/.github/workflows/ci.yml) runs the tests on Linux and Windows |
+| Use in practice | [Three applications](#used-by) built on it, and [the gateway](#a-gateway-for-any-openai-compatible-tool) for tools you do not write; in [nine invented calls of an AI agent](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#an-ai-agents-calls) 2 of 284 marked occurrences leaked with the spaCy model |
+| Repeating it and reusing it | 68 invented [texts](https://github.com/boromat/polanon/tree/main/benchmarks/samples) with their [annotations](https://github.com/boromat/polanon/tree/main/benchmarks/gold), [the scripts](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#running-it), [examples to run](#examples-to-run); MIT license |
+| Limits | The [threat model](https://github.com/boromat/polanon/blob/main/docs/THREAT_MODEL.md#what-is-not-protected), and [what the benchmark does not prove](https://github.com/boromat/polanon/blob/main/benchmarks/README.md) |
+
+**Protected.** API keys and tokens in known formats, also joined to a name with "_" or written in
+pieces joined with "+"; keys and tokens named in words or by a label; JWTs, signed or not; private
+keys; passwords after a label. Payment cards and IBANs with a valid checksum, IPv4 and IPv6
+addresses, e-mail addresses, Polish and international phone numbers, North American ones also without
+a label. PESEL, NIP, REGON and Polish ID cards, and other countries' national numbers after their
+label. Listed Polish first names with their surnames; with the spaCy model, more people, places and
+organisations in Polish text. Escapes, HTML entities and zero-width characters inside a value do not
+hide it. The whole list is in [What it detects](#what-it-detects).
+
+**Not protected.** Secrets split by spaces or line breaks; secrets reversed or base64-encoded, with no
+label; numbers that fail their checksum and have no label; names no rule or model knows; people
+identified by context alone. Images: the gateway refuses them by default, and only
+[documents](#documents-pdf-docx-xlsx-and-scans) are read by OCR, with the `ocr` extra. Left readable
+on purpose: dates other than birth dates, invoice numbers, subnet masks, 127.0.0.1 and 0.0.0.0, the
+addresses reserved for documentation (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), numbers of
+zeros alone with no label, and version numbers written as such, "v1.2.3". PolAnon does not allow or
+block an agent's tool calls: the gateway puts the real values back into a tool's arguments, and where
+the tool then sends them is the application's decision.
+
+**Try it.** `pip install polanon`, then, with invented data:
+
+```console
+$ polanon "Jan Kowalski, PESEL 50810112354, jan.kowalski@example.com"
+<OSOBA_1>, PESEL <PESEL_1>, <EMAIL_1>
+{
+  "<OSOBA_1>": "Jan Kowalski",
+  "<PESEL_1>": "50810112354",
+  "<EMAIL_1>": "jan.kowalski@example.com"
+}
+```
+
+**As one function**, [`examples/redact_offline.py`](https://github.com/boromat/polanon/blob/main/examples/redact_offline.py):
+the rules alone, with no model to download, ready in a second or two:
+
+```python
+from polanon import mask
+
+
+def redact(text: str) -> str:
+    return mask(text, with_ner=False).anonymized
+
+
+redact("Jan Kowalski, PESEL 50810112354")  # "<OSOBA_1>, PESEL <PESEL_1>"
+```
+
+**Repeat it from a clone.** `pip install -e ".[dev,ner]"` and
+`python -m spacy download pl_core_news_md`, then `pytest` for the tests, `python benchmarks/run.py --ner`
+for the sample documents, `python benchmarks/run_agent.py --ner` for the agent's calls and
+`python benchmarks/run_external.py` for the public data, which it downloads. Presidio and the judge
+need [a few commands more](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#running-it).
 
 ## Quick start
 
@@ -122,6 +187,7 @@ What the reader gets:
 
 | What next | Where |
 |---|---|
+| What it protects, the evidence and the limits | [What it protects, and what it does not](#what-it-protects-and-what-it-does-not) |
 | Places, and names no rule can see | the `ner` extra, in [Install](#install) |
 | Claude, GPT or a local model, streamed | [With Claude, GPT or a local model](#with-claude-gpt-or-a-local-model) |
 | A script for your case | [Examples to run](#examples-to-run) |
@@ -242,7 +308,7 @@ and the restored answer matter as much as the numbers.
 | A [gateway](#a-gateway-for-any-openai-compatible-tool) for tools that use the OpenAI API | `pip install "polanon[gateway,ner]"` |
 | Text out of PDF, DOCX and XLSX files, and [masked copies](#documents-pdf-docx-xlsx-and-scans) of them | `pip install "polanon[docs]"` |
 | Scans and photos too, read by OCR | `pip install "polanon[docs,ocr]"` and tesseract with its Polish data |
-| The gateway as a Docker image, with the spaCy model inside | `docker pull ghcr.io/boromat/polanon-gateway:0.6` |
+| The gateway as a Docker image, with the spaCy model inside | `docker pull ghcr.io/boromat/polanon-gateway:0.7` |
 
 Then use `default_guards()` with the model, or `default_guards(with_ner=False)` without it.
 Another spaCy model is one argument away: `default_guards(spacy_model="pl_core_news_lg")`, or a
@@ -487,6 +553,7 @@ them, with stand-ins for the paid services:
 
 | Case | Script | Needs beyond `polanon` |
 |---|---|---|
+| Masking as one function, `redact(text)` | [`redact_offline.py`](https://github.com/boromat/polanon/blob/main/examples/redact_offline.py) | nothing |
 | A chat turn with a tool | [`tools_offline.py`](https://github.com/boromat/polanon/blob/main/examples/tools_offline.py) | nothing |
 | An answer restored while it streams | [`streaming_offline.py`](https://github.com/boromat/polanon/blob/main/examples/streaming_offline.py) | nothing |
 | A call refused when the masking fails, an answer checked before it is shown | [`refusal_offline.py`](https://github.com/boromat/polanon/blob/main/examples/refusal_offline.py) | nothing |
@@ -856,7 +923,7 @@ Or in Docker, with the spaCy model inside, on Intel and ARM machines alike:
 
 ```bash
 docker run --rm -p 127.0.0.1:8787:8787 -e POLANON_UPSTREAM_KEY -e POLANON_GATEWAY_KEY \
-    ghcr.io/boromat/polanon-gateway:0.6 --upstream https://api.openai.com/v1
+    ghcr.io/boromat/polanon-gateway:0.7 --upstream https://api.openai.com/v1
 ```
 
 Inside a container the gateway listens on every interface, so it starts only with
@@ -865,7 +932,7 @@ Inside a container the gateway listens on every interface, so it starts only wit
 keeps the port on this machine. Every option of `polanon-gateway` goes after the image's
 name. A model on the same machine, such as Ollama, is `--upstream
 http://host.docker.internal:11434/v1`, on Linux with `--add-host=host.docker.internal:host-gateway`.
-The image is tagged with the version, such as `0.6.0`, the minor version, `0.6`, and `latest`.
+The image is tagged with the version, such as `0.7.0`, the minor version, `0.7`, and `latest`.
 
 | Tool | Where the base URL goes |
 |---|---|
