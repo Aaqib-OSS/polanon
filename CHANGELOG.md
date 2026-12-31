@@ -5,6 +5,23 @@ All notable changes to this project are recorded here. The format follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html); until 1.0, the second number goes up
 only for a change that breaks something, as CONTRIBUTING.md describes.
 
+## [0.7.1] - 2026-12-31
+
+One fix, for a text that is sent again.
+
+### Fixed
+
+- **A text sent again has a person's whole name masked in whatever case it stands.** 0.7.0 keeps a
+  person in the nominative, "Piotr Wiśniewski" for a text that wrote "zawarta z Piotrem
+  Wiśniewskim". `mask_known_values`, which hides in an earlier text the values a conversation
+  already knows, looked for the name as the mapping holds it and for the surname in its cases, so
+  that very sentence came back as "zawarta z Piotrem `<OSOBA_1:nazwisko:narzędnik>`", the first
+  name readable. Before 0.7.0 the same happened to every form but the one first seen. The whole
+  name is found in each case the rules decline it into and written as the masking writes it,
+  "zawarta z `<OSOBA_1:narzędnik>`"; a stable token carries no case, as before. Masking itself
+  was not affected: there the guards read the name. A first name alone, "Marka" beside "Marek",
+  gets no forms.
+
 ## [0.7.0] - 2026-12-31
 
 The second number goes up because masked text changes: a person first named in another case goes
