@@ -10,9 +10,16 @@
 your network, send only tokens to the model, and put the originals back into its answer, even
 while it streams. Pure Python: the standard library is the whole core.
 
+**Not a developer?** Use [PolAnon in your browser](https://boromat.pl/en/polanon/): free, nothing to
+install, no account. Paste a text or add Word, Excel, PDF, CSV, TXT or JSON files, copy or download
+the masked version, and paste the AI's answer back to see the real data in it. The masking runs on
+your own device and your text is not sent anywhere. It does not read scans or photos, and it runs the
+rules alone, without the language model: on public Polish text they mask 60% of values whole, against
+77% with the spaCy model. Read the result before you send it, and hide by hand what the rules missed.
+
 [Written about us](https://github.com/boromat/polanon#written-about)
 
-<p align="center"><a href="https://boromat.pl/en/demo/"><img src="https://raw.githubusercontent.com/boromat/polanon/main/docs/try-demo.svg" alt="Try polanon in your browser"></a></p>
+<p align="center"><a href="https://boromat.pl/en/polanon/"><img src="https://raw.githubusercontent.com/boromat/polanon/main/docs/try-demo.svg" alt="Try polanon in your browser"></a></p>
 
 **Without writing code**, with the gateway in Docker. Claude Code, n8n, Open WebUI, LibreChat,
 Hermes Agent and any other tool that speaks the OpenAI or Anthropic API keep working as they did,

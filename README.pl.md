@@ -11,9 +11,17 @@ Zamaskuj dane osobowe, zanim prompt opuści twoją sieć, wyślij do modelu same
 wstaw z powrotem do jego odpowiedzi, nawet wtedy, gdy przychodzi strumieniowo. Czysty Python: rdzeń
 nie potrzebuje niczego poza biblioteką standardową.
 
+**Nie programujesz?** Użyj [PolAnon w przeglądarce](https://boromat.pl/polanon/): za darmo, bez
+instalacji i bez konta. Wklej tekst albo dodaj pliki Word, Excel, PDF, CSV, TXT lub JSON, skopiuj
+albo pobierz zamaskowaną wersję, a potem wklej odpowiedź AI, żeby zobaczyć w niej prawdziwe dane.
+Maskowanie działa na twoim urządzeniu, a tekst nie jest nigdzie wysyłany. Narzędzie nie czyta skanów
+ani zdjęć i używa samych reguł, bez modelu językowego: na publicznych polskich tekstach maskują one
+w całości 60% wartości, a z modelem spaCy 77%. Przeczytaj wynik, zanim go wyślesz, i ukryj ręcznie
+to, co reguły pominęły.
+
 [Pisali o nas](#pisali-o-polanon)
 
-<p align="center"><a href="https://boromat.pl/demo/"><img src="https://raw.githubusercontent.com/boromat/polanon/main/docs/try-demo.pl.svg" alt="Wypróbuj polanon w przeglądarce"></a></p>
+<p align="center"><a href="https://boromat.pl/polanon/"><img src="https://raw.githubusercontent.com/boromat/polanon/main/docs/try-demo.pl.svg" alt="Wypróbuj polanon w przeglądarce"></a></p>
 
 **Bez pisania kodu**, z bramką w Dockerze. Claude Code, n8n, Open WebUI, LibreChat, Hermes Agent
 i każde inne narzędzie, które mówi API OpenAI albo Anthropic, działają jak dotąd, a każde
