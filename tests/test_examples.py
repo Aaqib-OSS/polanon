@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from polanon import TOKEN_PATTERN, Anonymizer, Guard
+from polanon import CASED_TOKEN_PATTERN, TOKEN_PATTERN, Anonymizer, Guard
 
 anthropic = pytest.importorskip("anthropic")
 openai = pytest.importorskip("openai")
@@ -31,6 +31,8 @@ RAW_VALUES = ("Jana Kowalskiego", "50810112354", "jan.kowalski@example.com")
 RESTORED = "Gotowe dla " + ", ".join(RAW_VALUES)
 CUT_SHORT = ". Pozdrawiam, <OSO"
 TOKEN = re.compile(TOKEN_PATTERN)
+#: A token as the masked text writes it, a person's with its case: "<OSOBA_1:dopełniacz>".
+AS_WRITTEN = re.compile(CASED_TOKEN_PATTERN)
 
 
 def _load(name):
@@ -46,7 +48,8 @@ def _pieces(text, size=3):
 
 
 class FakeProvider:
-    """Records each request and replies "Gotowe dla" followed by the tokens of the last message.
+    """Records each request and replies "Gotowe dla" followed by the tokens of the last message,
+    copied as the message writes them.
 
     The reply ends in a token cut short, as an answer stopped by its length limit does, so a
     streaming recipe that never flushes its restorer loses the end of it.
@@ -61,8 +64,8 @@ class FakeProvider:
         body = request.content.decode()
         self.bodies.append(body)
         payload = json.loads(body)
-        last = json.dumps(payload["messages"][-1])
-        tokens = dict.fromkeys(match.group(0) for match in TOKEN.finditer(last))
+        last = json.dumps(payload["messages"][-1], ensure_ascii=False)
+        tokens = dict.fromkeys(match.group(0) for match in AS_WRITTEN.finditer(last))
         answer = "Gotowe dla " + ", ".join(tokens) + CUT_SHORT
         if payload.get("stream"):
             headers = {"content-type": "text/event-stream"}
