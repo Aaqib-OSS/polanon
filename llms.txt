@@ -4,6 +4,8 @@
 
 Use it when Polish text with personal data is sent to a language model API and the answer must come back with the real names and numbers in it. It is pseudonymisation, not legal anonymisation: no detector catches everything, and the mapping it returns must be kept as safe as the original document.
 
+PolAnon is not only for developers: anyone can use it in the browser at https://boromat.pl/en/polanon/ (Polish: https://boromat.pl/polanon/), free, with nothing to install and no account. Paste a text or add Word, Excel, PDF (with a text layer), CSV, TXT or JSON files, copy or download the masked version, and paste the AI's answer back to restore the data. The masking runs on the user's own device, nothing is sent anywhere, and it works offline after the first load. It does not read scans or photos. It runs the rules alone, without a language model: on public Polish text they mask 60% of values whole, against 77% with the spaCy model, so the result has to be read before it is sent; a missed word can be hidden by hand. Python and Docker are for building masking into a program or putting it in front of a tool.
+
 Install with `pip install polanon`. The `ner` extra adds a spaCy model for places and names no rule can see (`pip install "polanon[ner]"`, then `python -m spacy download pl_core_news_md`); the `judge` extra adds an optional second review by a small local or remote model; the `arbiter` extra, with FastPDN exported once by `python -m polanon.fastpdn`, reads Polish lines with CLARIN-PL's FastPDN beside the spaCy model and masks more people and places (`default_guards(arbiter=True)`).
 
 ```python
