@@ -19,6 +19,7 @@ from bisect import bisect_right
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import lru_cache
+from types import MappingProxyType
 from typing import Any, TypeVar
 
 from polanon._canonical import canonical
@@ -666,6 +667,8 @@ def _values_with_parts(
         own = known_parts(value, entity_type, trusted=False) + person_parts(value, entity_type)
         values += [(part, whose) for part in own]
         if entity_type == "PERSON":
+            values += [(form, whose) for form in _whole_name_in_cases(value.strip())]
+        if entity_type == "PERSON":
             people.setdefault(value.strip(), whose)
         if entity_type in ("PERSON", "EMAIL"):
             for part in own:
@@ -678,18 +681,41 @@ def _values_with_parts(
     return NeedleIndex(needles(values)), forms, opening, surnames_of(people)
 
 
+@lru_cache(maxsize=1024)
+def _whole_name_in_cases(value: str) -> Mapping[str, str]:
+    """Return a person's whole name in the other cases, each form with the name of its case.
+
+    The mapping holds "Piotr Wiśniewski" for a person a text first named as "Piotrem Wiśniewskim",
+    so a text sent again has the name in a case the mapping does not hold. Only a name of two
+    words or more that the rules decline for sure has forms here: a first name alone, "Marka" of
+    "Marek", is a word of the language too. Of two cases written alike the first is kept.
+    """
+    forms: dict[str, str] = {}
+    if " " in value:
+        for case_name in CASE_NAMES:
+            form = inflected(value, "PERSON", case_name)
+            if form is not None and form != value:
+                forms.setdefault(form, case_name)
+    return MappingProxyType(forms)
+
+
 def _token_of_a_part(token: str, written: str, mapping: Mapping[str, str]) -> str:
     """Return the token to write for `written`, a value of `token` or a part of that value.
 
-    A person's surname alone is ``<OSOBA_1:nazwisko:celownik>``, as :class:`_TokenAllocator` writes
-    it, where the name kept for the person tells its case, and the person's own token elsewhere. A
-    stable token, told by a number longer than the counter gives, carries no case.
+    A person's whole name in another case is ``<OSOBA_1:narzędnik>``, and the surname alone is
+    ``<OSOBA_1:nazwisko:celownik>``, as :class:`_TokenAllocator` writes them, where the name kept
+    for the person tells the case, and the person's own token elsewhere. A stable token, told by a
+    number longer than the counter gives, carries no case.
     """
     match = TOKEN_RE.fullmatch(token)
     if match is None or type_of(token) != "PERSON" or len(match["n"]) > _COUNTED_DIGITS:
         return token
-    keys = token_keys(written, "PERSON")
     value = mapping.get(token, token)
+    spelled = " ".join(written.split()).casefold()
+    for form, case_name in _whole_name_in_cases(value.strip()).items():
+        if form.casefold() == spelled:
+            return f"{token[:-1]}:{case_name}>"
+    keys = token_keys(written, "PERSON")
     if not set(keys).isdisjoint(token_keys(value, "PERSON")):
         return token
     forms = surname_cases(value)
@@ -1052,6 +1078,7 @@ def forget() -> None:
     _latest = []
     _latest_held = []
     _values_with_parts.cache_clear()
+    _whole_name_in_cases.cache_clear()
 
 
 def _mask_stage1(
