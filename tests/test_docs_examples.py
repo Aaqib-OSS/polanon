@@ -547,17 +547,22 @@ def test_a_javascript_client_masks_and_restores_through_the_gateway(page, code, 
 
 # --- the scripts of examples/ ---
 
-#: What each script needs installed, and the last of what the reader is shown.
+#: What each script needs installed, and the last of what the reader is shown. The stand-in
+#: writes each token alone, so a person asked about in another case comes back in the nominative.
 OUTCOMES = {
-    "anthropic_chat.py": ("anthropic", "Gotowe: jan.kowalski@example.com, Jana Kowalskiego, "),
+    "anthropic_chat.py": ("anthropic", "Gotowe: jan.kowalski@example.com, Jan Kowalski, "),
     "documents_offline.py": (None, "to 1230,50 zł. Odpowiedź proszę wysłać na jan.kowalski@"),
     "haystack_openai.py": ("haystack", "Gotowe: "),
     "haystack_rag.py": ("haystack", "Pełnomocnikiem jest Anna Nowak."),
     "json_offline.py": (None, 'firma: Spółdzielnia "Zorza"'),
     "mask_file_offline.py": (None, "Szanowny Panie Janie Kowalski, zgadzamy się na raty."),
     "office_offline.py": ("docx", "Jan Kowalski (PESEL 50810112354) ma do zapłaty 2 raty"),
-    "openai_chat.py": ("openai", "Gotowe: jan.kowalski@example.com, Jana Kowalskiego, "),
+    "openai_chat.py": ("openai", "Gotowe: jan.kowalski@example.com, Jan Kowalski, "),
     "own_guard_offline.py": (None, "Sprzęt INW-204417-8 był naprawiany 2 razy."),
+    "redact_offline.py": (
+        None,
+        "<OSOBA_1>, PESEL <PESEL_1>, tel. <TELEFON_1>, password=<SEKRET_1>",
+    ),
     "refusal_offline.py": (None, "refused: masking the text failed with ConnectionError"),
     "rag_offline.py": (None, "Pełnomocnikiem Jan Kowalski jest Anna Nowak, tel. 600 100 200."),
     "streaming_offline.py": (None, "Szanowny Panie Janie Kowalski, umowa dla PESEL 50810112354"),

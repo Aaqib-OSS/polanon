@@ -268,11 +268,11 @@ def test_a_value_split_across_runs_goes_into_the_first_runs_formatting(tmp_path,
     ]
     assert runs == [
         ("Umowę zawarto z ", None, None, None),
-        ("<OSOBA_1>", True, None, None),
+        ("<OSOBA_1:narzędnik>", True, None, None),
         ("", None, True, None),
         (", PESEL <PESEL_1>.", None, None, True),
     ]
-    assert result.mapping == {"<OSOBA_1>": "Janem Kowalskim", "<PESEL_1>": PESEL}
+    assert result.mapping == {"<OSOBA_1>": "Jan Kowalski", "<PESEL_1>": PESEL}
 
 
 def test_a_value_recognised_late_in_a_document_is_masked_before_it_too(tmp_path, anonymizer):
@@ -350,11 +350,11 @@ def test_every_part_of_a_document_that_holds_text_is_masked(tmp_path, anonymizer
     from docx import Document
 
     masked = Document(target)
-    assert masked.tables[0].rows[0].cells[1].text == "<OSOBA_1:mianownik>"
+    assert masked.tables[0].rows[0].cells[1].text == "<OSOBA_1>"
     assert masked.sections[0].header.paragraphs[0].text.startswith("Sprawa <OSOBA_1:dopełniacz>")
     assert masked.sections[0].footer.paragraphs[0].text == "Kontakt: <EMAIL_1>"
     assert masked.core_properties.author == ""
-    assert masked.core_properties.title == "Umowa z <OSOBA_1>"
+    assert masked.core_properties.title == "Umowa z <OSOBA_1:narzędnik>"
     assert "mailto:%3CEMAIL_1%3E" in archive
     assert set(result.mapping) == {"<OSOBA_1>", "<PESEL_1>", "<NIP_1>", "<EMAIL_1>"}
 

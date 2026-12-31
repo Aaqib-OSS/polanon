@@ -8,6 +8,7 @@ from polanon.guards.ner import (
     LABEL_MAP,
     NerGuard,
     _code_identifier,
+    _is_a_month_with_its_day,
     _is_only_labels,
     _without_labels_of_values,
 )
@@ -960,6 +961,56 @@ def test_a_heading_made_only_of_form_words_is_not_a_name(guard):
 def test_a_span_of_academic_titles_alone_is_dropped(fragment, only_titles):
     """The Polish model tagged the "n." of "dr n. med." as a person, and it went out as a token."""
     assert _is_only_labels(fragment) is only_titles
+
+
+@pytest.mark.parametrize(
+    ("fragment", "only_labels"),
+    [
+        # The fields of a form and the head of a message.
+        ("Subject", True),
+        ("Tax ID", True),
+        ("Miasto", True),
+        ("Employee Name", True),
+        # A word processor's hyphen is the keyboard's.
+        ("E\u2011mail", True),
+        ("e\u2010mail", True),
+        # How a letter opens.
+        ("Szanowny", True),
+        ("Sz.", True),
+        ("Dear", True),
+        ("Szanowny Jan", False),
+        # What a form writes for a person's sex.
+        ("Mężczyzna", True),
+        ("Kobieta", True),
+        ("Female", True),
+        ("Kobieta Pracująca", False),
+        # A letter alone may be all a text gives of a person: "bracia K.".
+        ("K.", False),
+        ("J. K.", False),
+        ("Super", True),
+        ("Super Express", False),
+    ],
+)
+def test_a_field_s_name_a_greeting_and_a_word_for_sex_are_labels(fragment, only_labels):
+    """ "E\u2011mail:", "Subject:" and "Szanowny" went out as companies, "Mężczyzna" as a
+    person."""
+    assert _is_only_labels(fragment) is only_labels
+
+
+@pytest.mark.parametrize(
+    ("text", "span", "is_a_date"),
+    [
+        ("do August 28, 1986, aby", "August", True),
+        ("w dniu August 22, 1981.", "August 22", True),
+        ("z datą August/46 i adresem", "August/46", True),
+        ("August Kowalski podpisał umowę", "August", False),
+        ("Przyszedł August, a po nim", "August", False),
+        ("spotkanie z April Nowak 12 maja", "April", False),
+    ],
+)
+def test_an_english_month_with_its_day_is_no_person(text, span, is_a_date):
+    start = text.index(span)
+    assert _is_a_month_with_its_day(text, start, start + len(span)) is is_a_date
 
 
 def test_a_label_in_quotation_marks_is_a_label_too():

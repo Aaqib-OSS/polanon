@@ -115,8 +115,8 @@ _INSTRUCTIONS = {
         "imienia. "
         "Do tokenu osoby dopisz po dwukropku przypadek, w jakim osoba stoi w Twoim zdaniu, "
         "a imię i nazwisko wrócą odmienione: „Szanowny Panie <OSOBA_1:wołacz>”, „wniosek "
-        "<OSOBA_1:dopełniacz>”, „rozmawiałem z <OSOBA_1:narzędnik>”. W argumentach narzędzi "
-        "pisz <OSOBA_1:mianownik>. "
+        "<OSOBA_1:dopełniacz>”, „rozmawiałem z <OSOBA_1:narzędnik>”. W argumentach narzędzi, "
+        "w polach, na listach i w podpisach pisz <OSOBA_1:mianownik>. "
         "Nie twórz nowych tokenów i nie zgaduj, co się pod nimi kryje."
     ),
     "en": (
@@ -126,7 +126,9 @@ _INSTRUCTIONS = {
         "same person as the token without it. One that carries the word nazwisko after the colon "
         "stands for that person's surname alone. When you pass one to a tool or quote it in your "
         "answer, copy it exactly as written: do not inflect it, change its letters or put "
-        "spaces inside. Do not create new tokens, and never guess the value behind one."
+        "spaces inside. Where a person's name stands alone, as in a tool argument, a field, a "
+        "list or a signature, write the token without a case. Do not create new tokens, and "
+        "never guess the value behind one."
     ),
 }
 

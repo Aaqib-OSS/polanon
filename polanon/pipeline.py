@@ -23,7 +23,13 @@ from typing import Any, TypeVar
 
 from polanon._canonical import canonical
 from polanon._detection import detect
-from polanon._inflection import CASE_NAMES, case_of, inflected, surname_cases
+from polanon._inflection import (
+    CASE_NAMES,
+    case_of,
+    inflected,
+    surname_cases,
+    surname_forms,
+)
 from polanon._known_parts import (
     form_keys,
     known_parts,
@@ -111,6 +117,12 @@ class _TokenAllocator:
     so restoring the masked text gives the text back; any other form keeps a token of its own. A
     stable token carries no case, since it is what an index searches for.
 
+    A person first named in another case is kept in the nominative, and that first form takes the
+    case as the later ones do: "wniosek Jana Kowalskiego" is ``<OSOBA_1:dopełniacz>`` and the
+    mapping keeps "Jan Kowalski". Before, the mapping kept the form seen first, and a model that
+    wrote ``<OSOBA_1>`` in a field or under a letter got the genitive there. See
+    :meth:`_base_form` for the names that are still kept as the text wrote them.
+
     A person's surname written alone, "Kowalskiemu" after "Jan Kowalski", takes the person's token
     with "nazwisko" and the surname's case: ``<OSOBA_1:nazwisko:celownik>``, or
     ``<OSOBA_1:nazwisko>`` for the surname as the kept form writes it. Before, it went out as a
@@ -189,6 +201,17 @@ class _TokenAllocator:
                 number += 1
                 token = token_for(entity_type, number)
             self._held.counters[label] = number
+        base = self._base_form(value, entity_type)
+        if base is not None:
+            # The token stands for the person, so for the name's base form, and the text's own
+            # form is that token with its case: the model then writes "<OSOBA_1>" where its
+            # sentence needs the nominative, and gets it.
+            kept, case_name = base
+            for key in token_keys(kept, entity_type):
+                self._held.by_value.setdefault(key, token)
+            self._mapping[token] = kept
+            self._held.know_person(token, kept)
+            return f"{token[:-1]}:{case_name}>"
         for key in keys:
             self._held.by_value.setdefault(key, token)
         if self._mapping.get(token) == token:
@@ -199,6 +222,30 @@ class _TokenAllocator:
         if self._pseudonyms is None and entity_type == "PERSON":
             self._held.know_person(token, self._mapping[token])
         return token
+
+    def _base_form(self, value: str, entity_type: str) -> tuple[str, str] | None:
+        """Return the nominative of a person first named in another case, and that case, or None.
+
+        Only for a first name with a surname that the rules decline for sure, and only where
+        declining the nominative gives exactly the text's spelling, so that restoring the masked
+        text gives the text back. Any other name is kept as the text wrote it, as is one with a
+        stable token. So is a name of one word: "Nino" reads as "Nina" called by name, and a
+        token that gave "Nina" back would rename the person. So is a name in capitals or in
+        lowercase: "Anna Nowak" further on would take the token of "ANNA NOWAK", the nominative
+        of "ANNĄ NOWAK", and come back in capitals. So is one that only the vocative gives:
+        "Dario Nowak" reads as "Daria Nowak" called by name, and may be a man called Dario.
+        """
+        if self._pseudonyms is not None or entity_type != "PERSON" or not surname_forms(value):
+            return None
+        if any(word.isupper() or word.islower() for word in value.split()):
+            return None
+        nominative = inflected(value, entity_type, "mianownik")
+        if nominative is None or nominative == value:
+            return None
+        for case_name in CASE_NAMES:
+            if case_name != "wołacz" and inflected(nominative, entity_type, case_name) == value:
+                return nominative, case_name
+        return None
 
     def expect(self, values: Iterable[str]) -> None:
         """Note the people a text names, in reading order, before their tokens are handed out.

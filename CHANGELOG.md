@@ -5,6 +5,96 @@ All notable changes to this project are recorded here. The format follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html); until 1.0, the second number goes up
 only for a change that breaks something, as CONTRIBUTING.md describes.
 
+## [0.7.0] - 2026-12-31
+
+The second number goes up because masked text changes: a person first named in another case goes
+out with the case after the token's number, and a few numbers that are nobody's are no longer
+masked; "Changed" lists both. No call, option or file is refused that 0.6.0 took. More is masked:
+phone numbers as other countries group them, keys joined to a name or written in pieces, and a key
+with a zero-width space inside.
+
+On the 1,000 texts of OpenPII that polanon was never tuned on, with the spaCy model, 4,048 of 5,255
+values are masked whole where 0.6.0 masked 3,923, and 282 spans fall outside the annotated values
+where there were 342; with the arbiter 4,269 and 260, with the arbiter and the judge 5,030 and 274.
+No value 0.6.0 masked there is left, and on KPWr the numbers stay, 1,392 and 1,502 of 1,557.
+
+### Changed
+
+- **A person first named in another case is kept in the nominative, and the token alone gives it
+  back.** "Umowa najmu zawarta z Piotrem Wiśniewskim" went out as "zawarta z `<OSOBA_1>`" and the
+  mapping kept "Piotrem Wiśniewskim", so a model that wrote the token alone in a field, in a list or
+  under a letter, `{"najemca": "<OSOBA_1>"}`, got the instrumental there. The name goes out as
+  `<OSOBA_1:narzędnik>` now and the mapping keeps "Piotr Wiśniewski": the masked text restores letter
+  for letter as before, and `<OSOBA_1>` alone is the nominative. This changes masked text and the
+  values of a mapping for a first name with a surname that the rules decline for sure. A name of one
+  word, one in capitals or in lowercase and one that only the vocative gives are kept as the text
+  wrote them, and a mapping an older version made restores as it did. The note of
+  `token_instructions()` asks for the nominative in fields, lists and signatures as well as in tool
+  arguments.
+- **Four kinds of numbers that are nobody's stay readable.** An address in the networks set aside
+  for manuals, 192.0.2.0/24, 198.51.100.0/24 and 203.0.113.0/24 (RFC 5737), where no machine has
+  one: "docs use 203.0.113.250" went out as an IP address, beside 127.0.0.1 and 0.0.0.0, which
+  stayed already. A number of nine digits or more that are all zeros, "000-000-0000" or
+  "(000) 000-0000" in a form or a manual: it passes the checksum of a NIP, a REGON and a card, and
+  was masked as one. The digits after a decimal point, "Liczba pi to 3.1415926535", which were a
+  phone or a NIP; "1.5260001246" at the start of a line may number a list and is read as before.
+  And four numbers after "semver", or after "version", "wersja" or "semver" with a colon or an
+  equals sign, "version: 11.22.33.44", as after "wersja 1.2.3.4" before. The address next to
+  these is masked as it was: "host 203.0.114.9", "release 11.22.33.44", "tel. 000 000 001".
+
+### Added
+
+- **The README says at its top what is protected and what is not**, with where the evidence for
+  each claim is and how to repeat it, and `examples/redact_offline.py` is masking as one function,
+  `redact(text)`, on the rules alone.
+
+### Fixed
+
+- **A zero-width space inside a key no longer cuts it in two.** Between a lowercase letter and a
+  capital the character is read as a space, since a text copied from a PDF has it between two
+  words, "Jan" and "Kowalski". In "ghp_Zx81k" and "Qm20vTr57LpWn93sYbH" with one between them it
+  did the same, and the second half went out in clear, written as the character or as `&#8203;`:
+  at 15 of 128 places in five keys of GitHub, OpenAI, Stripe, Slack and AWS. Where a digit or a
+  "_" stands in the run of characters on either side, the two are one value now.
+- **A key with the prefix of a provider is masked where it is joined to a name, cut short or
+  written in pieces.** "STAGING_sk_live_9fQ2mZ7xK1vB4nT8" and "old_ghp_Zx81kQm20vTr57LpWn93sYbH" went
+  out in clear, because a "_" before the prefix read as the middle of a word. So did a key of
+  Stripe with a "_" inside or shorter than sixteen characters, "sk_test_acme_shop_77b2", an AWS key
+  of another length than twenty, "AKIAQ7ZT3MNB", a key that starts "sk-" with hyphens inside,
+  "sk-lf-1b2c3d4e-55aa-4b1c-9f00", a JWT without a signature, "eyJhbGciOiJub25lIn0.eyJ1aWQiOjQyfQ.",
+  and a key put together with "+", `"ghp_" + "Zx81kQm20vTr57LpWn93sYbH"`, which is one token from
+  its first piece to its last now. "sk_live_key" in a manual and the name of a style,
+  "sk-folding-cube-container-wide", stay.
+- **A key or a token named in words is masked, and so is what follows `AWS_ACCESS_KEY_ID`.** "the
+  API key is acme_tok_5521_ql", "secret key: acme_tok_5521_ql", "klucz API acme_tok_5521_ql" and
+  "token acme_tok_5521_ql expired" went out in clear: a value was looked for after "api_key=" and
+  the like, with a colon or an equals sign. After the words it has to hold letters and digits both,
+  so "The API key format is documented" stays. `AWS_ACCESS_KEY_ID=`, `"accessKeyId":`,
+  `passphrase=` and `passcode=` are labels of a secret as well.
+- **A phone number grouped as North America writes one needs no word for a phone.**
+  "ring 415-555-0133 ext 7", "(415) 555-0133", "415.555.0133" and "1-415-555-0133" went out in
+  clear. Three digits, three and four with hyphens or dots, or with the first three in brackets,
+  are a phone now where neither group of three starts with 0 or 1. The same digits that pass the
+  checksum of a NIP stay a NIP, and after a word for an order, an invoice, a parcel or a part,
+  "Zamówienie nr 415-555-0133", they stay as written.
+
+- **A phone number grouped as another country writes it is masked after words that say it is one.**
+  "pod numerem telefonu 0123.45678901", "zadzwoń pod numer (123).4567890", "SMS na numer 0123
+  45678901" and "call us at (12).3456.7890" went out in clear: a dot between the groups, a prefix in
+  brackets and groups of other lengths are no shape a rule reads as a phone on its own, since a
+  date, an amount and an invoice's number are written with them too. Right after a word for a phone
+  or for calling, a number of nine to fifteen digits is one now. After "pod numerem", "na numer"
+  and "Kontakt:", which an entry of a register or an account follows as well, it is one only where
+  it opens as a phone does, with a zero, a plus or a bracket, and has its groups apart. A date, an
+  amount and digits written together without the prefix of a country stay. On OpenPII's test part
+  388 of 437 phone numbers are masked whole where 0.6.0 masked 263.
+- **With the spaCy model, the name of a form's field, a greeting and a word for a person's sex are
+  no company and no person.** "E‑mail:" written with a word processor's hyphen, "Subject:", "Tax
+  ID:" and "Miasto:" before their values, "Szanowny" and "Dear" at the head of a letter, "Mężczyzna"
+  and "Kobieta" where a form says who a person is, and an English month with its day, "August 22",
+  went out as tokens. On OpenPII's test part 282 spans fall outside the annotated values where 0.6.0
+  had 342, and 260 instead of 301 with the arbiter; in `mode="paranoid"`, 569 instead of 899.
+
 ## [0.6.0] - 2026-12-28
 
 The second number goes up because some calls, options and files 0.5.2 took are refused now, and some

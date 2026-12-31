@@ -29,14 +29,14 @@ CLASSES = ("p1", "p2", "p3", "pre")
 
 #: OpenPII's held-out part, 5,255 values: masked whole, and spans over nothing annotated.
 VALUES = 5255
-WHOLE = (3923, 4144, 4992, 3456)
-FALSE_ALARMS = (342, 301, 302, 2640)
+WHOLE = (4048, 4269, 5030, 3456)
+FALSE_ALARMS = (282, 260, 274, 2640)
 
 #: (label key, annotated, masked whole per series) on OpenPII's held-out part.
 BY_TYPE = [
     ("postcodes", 300, (295, 295, 296, 1)),
     ("addresses", 701, (481, 501, 596, 231)),
-    ("phones", 437, (263, 263, 364, 149)),
+    ("phones", 437, (388, 388, 402, 149)),
     ("people", 1558, (1300, 1471, 1523, 1087)),
     ("places", 503, (426, 456, 463, 408)),
     ("licences", 189, (99, 99, 189, 168)),

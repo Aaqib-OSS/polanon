@@ -20,26 +20,44 @@ from polanon.types import Span
 #: OpenPGP, whose header reads "PGP PRIVATE KEY BLOCK".
 _PRIVATE_KEY = r"(?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----"
 
+#: Where a key with a known prefix starts: at a word, or after a "_" that joins it to a name before
+#: it, "staging_sk_live_...", "old_ghp_...". ``\b`` takes the "_" for the middle of a word.
+_KEY_STARTS = r"(?<![^\W_])"
+
 #: Patterns whose whole match is the secret.
 _WHOLE_MATCH: tuple[re.Pattern[str], ...] = (
-    re.compile(r"\bsk-ant-[A-Za-z0-9_-]{20,}"),
-    re.compile(r"\bsk-or-[A-Za-z0-9_-]{20,}"),
+    re.compile(_KEY_STARTS + r"sk-ant-[A-Za-z0-9_-]{20,}"),
+    re.compile(_KEY_STARTS + r"sk-or-[A-Za-z0-9_-]{20,}"),
     # OpenAI project, service-account and admin keys: a second prefix, then "-" and "_" inside.
-    re.compile(r"\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}"),
-    re.compile(r"\bsk-[A-Za-z0-9]{20,}"),
-    re.compile(r"\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,}"),  # Stripe secret and restricted keys
-    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
-    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{22,}"),  # GitHub fine-grained tokens
-    re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}"),  # GitLab personal access tokens
-    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(_KEY_STARTS + r"sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}"),
+    re.compile(_KEY_STARTS + r"sk-[A-Za-z0-9]{20,}"),
+    # The same with "-" and "_" inside, as many a provider writes them, "sk-lf-1b2c...". The digit
+    # tells one from the name of a style, "sk-folding-cube-container".
+    re.compile(_KEY_STARTS + r"sk-(?=[A-Za-z_-]{0,40}\d)[A-Za-z0-9_-]{20,}"),
+    # Stripe secret and restricted keys. Nothing else is called "sk_live_", so one cut short or
+    # with a "_" inside is a key too; "sk_live_key" in a manual, short and without a digit, is not.
+    re.compile(
+        _KEY_STARTS + r"[rs]k_(?:live|test)_"
+        r"(?:[A-Za-z0-9_-]{8,}|(?=[A-Za-z_-]{0,7}\d)[A-Za-z0-9_-]{3,7})"
+    ),
+    re.compile(_KEY_STARTS + r"gh[pousr]_[A-Za-z0-9]{20,}"),
+    re.compile(_KEY_STARTS + r"github_pat_[A-Za-z0-9_]{22,}"),  # GitHub fine-grained tokens
+    re.compile(_KEY_STARTS + r"glpat-[A-Za-z0-9_-]{20,}"),  # GitLab personal access tokens
+    re.compile(_KEY_STARTS + r"xox[baprs]-[A-Za-z0-9-]{10,}"),
     re.compile(r"https://hooks\.slack\.com/services/[A-Za-z0-9/_-]+"),
-    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),  # AWS keys, the temporary ones too
-    re.compile(r"\bnpm_[A-Za-z0-9]{36,}"),
-    re.compile(r"\bhf_[A-Za-z0-9]{30,}"),  # Hugging Face
-    re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),
+    re.compile(_KEY_STARTS + r"(?:AKIA|ASIA)[0-9A-Z]{16}\b"),  # AWS keys, the temporary ones too
+    # A permanent one cut short or with a character too many; "ASIA" opens ordinary names.
+    re.compile(_KEY_STARTS + r"AKIA(?=[A-Z]{0,20}\d)[0-9A-Z]{8,24}(?![A-Za-z0-9])"),
+    re.compile(_KEY_STARTS + r"npm_[A-Za-z0-9]{36,}"),
+    re.compile(_KEY_STARTS + r"hf_[A-Za-z0-9]{30,}"),  # Hugging Face
+    re.compile(_KEY_STARTS + r"AIza[0-9A-Za-z_-]{35}\b"),
     # A JWT starts where a base64url run starts: "\b" also let a match start after every "-" in a
     # long "eyJ-eyJ-..." run, and each start scanned to the end of the run, quadratically.
     re.compile(r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
+    # One without a signature, "alg": "none", ends in a dot or has two parts alone.
+    re.compile(
+        r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*)?"
+    ),
     # A block never holds a second BEGIN, and stopping there keeps a paste of many headers without
     # an END from rescanning the rest of the text once per header.
     re.compile(
@@ -52,6 +70,12 @@ _WHOLE_MATCH: tuple[re.Pattern[str], ...] = (
         r"(?:\r?\n(?:[A-Za-z][A-Za-z-]*: [^\r\n]*|[A-Za-z0-9+/=]+[ \t]*|[ \t]*)(?=\r?\n|\Z))*"
     ),
 )
+
+#: Pieces of a text joined with "+", in quotes or without: ``"ghp_" + "Zx81..."``.
+_JOINED_PIECES = re.compile(
+    r"(?<![\w-])[\w-]{1,200}+[\"'`]?(?:\s{0,20}\+\s{0,20}[\"'`]?[\w-]{1,200}+[\"'`]?){1,50}"
+)
+_JOINT = re.compile(r"[\"'`\s+]+")
 
 #: Credentials written into a URL: ``postgres://user:password@host``. The host is often a bare
 #: service name or an address, which no e-mail rule recognises.
@@ -101,10 +125,21 @@ _VALUE = (
 _ASSIGNMENT = re.compile(
     r"(?i)(?<![A-Za-z0-9])"
     rf"(?:(?:{_CREDENTIAL_LABELS})(?:\s+(?:do|dla|od)\s+[\w-]{{1,20}})?"
-    r"|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret"
+    r"|pwd|passphrase|passcode|secret|token|api[_-]?key|access[_-]?key(?:[_-]?id)?|client[_-]?secret"
     r"|(?<=[_-])key|(?<=[_-])pass"
     r"|klucz|login|u[żz]ytkownik)"
     r"(?:\s+to)?\s*[:=]\s*" + _VALUE.format(stop="", shortest=4)
+)
+
+#: A key or a token named in words, with a colon or without: "API key: ...", "the secret key is
+#: ...", "klucz API ...", "token ... expired". What follows may as well be the rest of the
+#: sentence, "API key format", so only letters and digits together count: see :func:`_is_random`.
+_KEY_IN_WORDS = re.compile(
+    r"(?i)(?<![A-Za-z0-9])(?:(?:api|access|secret|private|signing|encryption|auth)[ _-]?key"
+    r"|(?:api|access|auth|bearer|refresh|session)[ _-]token|token"
+    r"|klucz\w{0,3}[ ](?:api|dost[ęe]pu))"
+    r"(?:[ \t]+(?:is|to|was))?[ \t]*[:=]?[ \t]*[\"'`]?"
+    r"(?P<value>[A-Za-z0-9](?:[A-Za-z0-9_~+/=-]|\.(?=[A-Za-z0-9_])){9,500}+)(?=[.,;:!?)\]\"'`]{0,2}(?:\s|\Z))"
 )
 
 #: Which password it is: "hasło tymczasowe Zima2026!".
@@ -299,6 +334,11 @@ def _looks_like_a_secret_said_at_length(value: str) -> bool:
     )
 
 
+def _is_random(value: str) -> bool:
+    """Whether a value after "API key" has letters and digits, as no word of the sentence has."""
+    return any(map(str.isdigit, value)) and any(map(str.isalpha, value))
+
+
 def _looks_like_a_labelled_secret(value: str) -> bool:
     """Whether what follows "hasło" is one, not a remark in brackets, "hasło (tymczasowe)"."""
     return _looks_like_a_secret(value) and re.match(r"\([^\W\d_]+\Z", value) is None
@@ -398,6 +438,8 @@ def credential_kind(key: str) -> str | None:
     words = key_words(key)
     if len(words) > 1 and words[-1] in ("value", "wartosc"):
         words = words[:-1]
+    if words[-3:] == ["access", "key", "id"]:
+        words = words[:-1]  # an AWS key has two halves, and this one is masked anywhere else too
     if says_about_a_value(words):
         return None
     name = "".join(words)
@@ -457,6 +499,7 @@ _VALUE_RULES: tuple[tuple[re.Pattern[str], float, Callable[[str], bool] | None],
     (_ASSIGNMENT, 0.9, None),
     (_NAMED_ASSIGNMENT, 0.9, _looks_like_a_named_secret),
     (_PIN, 0.9, None),
+    (_KEY_IN_WORDS, 0.88, _is_random),
     (_LABELLED, 0.88, _looks_like_a_labelled_secret),
     (_SAID, 0.88, _looks_like_a_said_secret),
     (_SAID_AT_LENGTH, 0.88, _looks_like_a_secret_said_at_length),
@@ -469,16 +512,17 @@ _LOOKED_FOR_FIRST: dict[re.Pattern[str], Needed] = {
     **{
         pattern: words
         for start, words in (
-            (r"\bsk-", ("sk-",)),
-            (r"\b[rs]k_", ("k_live_", "k_test_")),
-            (r"\bgh[pousr]_", ("ghp_", "gho_", "ghu_", "ghs_", "ghr_")),
-            (r"\bgithub_pat_", ("github_pat_",)),
-            (r"\bglpat-", ("glpat-",)),
-            (r"\bxox", ("xox",)),
-            (r"\b(?:AKIA|ASIA)", ("akia", "asia")),
-            (r"\bnpm_", ("npm_",)),
-            (r"\bhf_", ("hf_",)),
-            (r"\bAIza", ("aiza",)),
+            (_KEY_STARTS + "sk-", ("sk-",)),
+            (_KEY_STARTS + "[rs]k_", ("k_live_", "k_test_")),
+            (_KEY_STARTS + "gh[pousr]_", ("ghp_", "gho_", "ghu_", "ghs_", "ghr_")),
+            (_KEY_STARTS + "github_pat_", ("github_pat_",)),
+            (_KEY_STARTS + "glpat-", ("glpat-",)),
+            (_KEY_STARTS + "xox", ("xox",)),
+            (_KEY_STARTS + "(?:AKIA|ASIA)", ("akia", "asia")),
+            (_KEY_STARTS + "AKIA", ("akia",)),
+            (_KEY_STARTS + "npm_", ("npm_",)),
+            (_KEY_STARTS + "hf_", ("hf_",)),
+            (_KEY_STARTS + "AIza", ("aiza",)),
             (r"(?<![A-Za-z0-9_-])eyJ", ("eyj",)),
         )
         for pattern in _WHOLE_MATCH
@@ -497,6 +541,7 @@ _LOOKED_FOR_FIRST: dict[re.Pattern[str], Needed] = {
     ),
     _NAMED_ASSIGNMENT: (*_PASSWORDS, "passwd", "pin"),
     _PIN: ("pin",),
+    _KEY_IN_WORDS: ("key", "token", "klucz"),
     _LABELLED: (*_PASSWORDS, "pin"),
     _SAID: (*_PASSWORDS, "pass"),
     _SAID_AT_LENGTH: _PASSWORDS,
@@ -527,6 +572,16 @@ def _keyed_credentials(text: str) -> Iterator[tuple[int, int]]:
             start, end = _value_span(one)
             if _is_the_credential(kind, text[start:end]):
                 yield start, end
+
+
+def _keys_in_pieces(text: str) -> Iterator[tuple[int, int]]:
+    """The extent of every key written in pieces, ``"sk_li" + "ve_4f9a..."``, from first to last."""
+    if "+" not in text:
+        return
+    for match in _JOINED_PIECES.finditer(text):
+        whole = _JOINT.sub("", match.group())
+        if any(pattern.search(whole) for pattern in _WHOLE_MATCH):
+            yield match.start(), match.start() + len(match.group().rstrip("\"'`"))
 
 
 #: A phrase in quotes that names a button or a message: "Nie pamiętam hasła".
@@ -624,6 +679,9 @@ class SecretsGuard(Guard):
             if may_hold(_LOOKED_FOR_FIRST.get(pattern), text, lowercase, words)
             for m in pattern.finditer(text)
         ]
+        spans.extend(
+            Span(start, end, "SECRET", 1.0, self.name) for start, end in _keys_in_pieces(text)
+        )
         for pattern, score, plausible in _VALUE_RULES:
             if not may_hold(_LOOKED_FOR_FIRST.get(pattern), text, lowercase, words):
                 continue

@@ -11,10 +11,10 @@ from polanon import Anonymizer, default_guards
 
 anonymizer = Anonymizer(default_guards(with_ner=False))  # default_guards() also needs spaCy and pl_core_news_md
 masked = anonymizer.anonymize_sync("Faktura dla Jana Kowalskiego, PESEL 50810112354.")
-masked.anonymized  # "Faktura dla <OSOBA_1>, PESEL <PESEL_1>."
+masked.anonymized  # "Faktura dla <OSOBA_1:dopełniacz>, PESEL <PESEL_1>."
 
-answer = "Korekta dla <OSOBA_1> jest gotowa."  # the model's reply
-Anonymizer.restore(answer, masked.mapping)  # "Korekta dla Jana Kowalskiego jest gotowa."
+answer = "Korekta dla <OSOBA_1:dopełniacz> jest gotowa. Klient: <OSOBA_1>"  # the model's reply
+Anonymizer.restore(answer, masked.mapping)  # "Korekta dla Jana Kowalskiego jest gotowa. Klient: Jan Kowalski"
 
 restorer = Anonymizer.stream_restorer(masked.mapping)  # for a streamed reply
 # for chunk in stream: print(restorer.feed(chunk), end="")
@@ -155,6 +155,7 @@ Names for `enabled=` and `--skip`, with the token's label where it differs; all 
 
 ## Examples
 
+- [One function, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/redact_offline.py): `redact(text)` on the rules alone, with the mapping dropped, so nothing is restored
 - [A turn with a tool, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/tools_offline.py): runs with nothing but polanon, and prints what the model received and what the reader gets
 - [A stream, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/streaming_offline.py): what the reader is shown for each fragment
 - [Refusing, offline](https://raw.githubusercontent.com/boromat/polanon/main/examples/refusal_offline.py): sends nothing when a detector fails, looks for leaked values before the call, and holds back an answer with invented tokens or new personal data

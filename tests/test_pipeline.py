@@ -95,9 +95,9 @@ async def test_existing_tokens_in_the_input_are_left_alone():
         ),
         (
             "Rozmawiałam z Anną Nowak w sprawie Anny Nowak, a potem Anna Nowak wyszła.",
-            "Rozmawiałam z <OSOBA_1> w sprawie <OSOBA_1:dopełniacz>, "
-            "a potem <OSOBA_1:mianownik> wyszła.",
-            {"<OSOBA_1>": "Anną Nowak"},
+            "Rozmawiałam z <OSOBA_1:narzędnik> w sprawie <OSOBA_1:dopełniacz>, "
+            "a potem <OSOBA_1> wyszła.",
+            {"<OSOBA_1>": "Anna Nowak"},
         ),
     ],
 )
@@ -113,6 +113,87 @@ def test_a_person_named_in_another_case_keeps_the_number_and_carries_the_case(
     assert result.anonymized == anonymized
     assert result.mapping == mapping
     assert result.entity_counts == {"PERSON": 3}
+    assert Anonymizer.restore(result.anonymized, result.mapping) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "anonymized", "name"),
+    [
+        (
+            "Umowa najmu zawarta z Piotrem Wiśniewskim.",
+            "Umowa najmu zawarta z <OSOBA_1:narzędnik>.",
+            "Piotr Wiśniewski",
+        ),
+        ("Odpisz Janowi Kowalskiemu.", "Odpisz <OSOBA_1:celownik>.", "Jan Kowalski"),
+        ("Pozew przeciwko Annie Nowak.", "Pozew przeciwko <OSOBA_1:celownik>.", "Anna Nowak"),
+        (
+            "Rozmawiałam o Marii Kowalskiej.",
+            "Rozmawiałam o <OSOBA_1:dopełniacz>.",
+            "Maria Kowalska",
+        ),
+    ],
+)
+def test_a_person_first_named_in_another_case_is_kept_in_the_nominative(text, anonymized, name):
+    """The mapping kept the form seen first, so the token a model wrote alone, in a field, in a
+    list or under a letter, came back as "Piotrem Wiśniewskim". The first form takes its case as
+    the later ones do, the token alone is the nominative, and the text comes back as written."""
+    anonymizer = Anonymizer(default_guards(with_ner=False))
+    result = anonymizer.anonymize_sync(text)
+
+    assert result.anonymized == anonymized
+    assert result.mapping == {"<OSOBA_1>": name}
+    assert Anonymizer.restore(result.anonymized, result.mapping) == text
+    field = Anonymizer.restore('{"najemca": "<OSOBA_1>"}', result.mapping)
+    assert field == f'{{"najemca": "{name}"}}'
+    again = anonymizer.anonymize_sync(text, result.mapping)
+    assert (again.anonymized, again.mapping) == (anonymized, result.mapping)
+
+
+@pytest.mark.parametrize(
+    ("text", "anonymized", "kept"),
+    [
+        # One word: "Mario" reads as "Maria" called by name, and may be a man called Mario.
+        (
+            "Szanowna Pani Elżbieto, dziękuję za ofertę.",
+            "Szanowna Pani <OSOBA_1>, dziękuję za ofertę.",
+            "Elżbieto",
+        ),
+        # Capitals: "Jan Kowalski" further on would come back as "JAN KOWALSKI".
+        ("POZEW przeciwko JANOWI KOWALSKIEMU", "POZEW przeciwko <OSOBA_1>", "JANOWI KOWALSKIEMU"),
+        # Only the vocative gives it, from "Daria Nowak".
+        ("Dzwonił Dario Nowak.", "Dzwonił <OSOBA_1>.", "Dario Nowak"),
+    ],
+)
+def test_a_name_whose_nominative_is_not_sure_is_kept_as_the_text_wrote_it(text, anonymized, kept):
+    result = Anonymizer(default_guards(with_ner=False)).anonymize_sync(text)
+
+    assert result.anonymized == anonymized
+    assert result.mapping == {"<OSOBA_1>": kept}
+    assert Anonymizer.restore(result.anonymized, result.mapping) == text
+
+
+def test_a_surname_written_before_its_person_is_named_in_another_case_finds_the_person():
+    text = "Wiśniewskiemu wysłano aneks do umowy z Piotrem Wiśniewskim."
+    result = Anonymizer(default_guards(with_ner=False)).anonymize_sync(text)
+
+    assert result.anonymized == (
+        "<OSOBA_1:nazwisko:celownik> wysłano aneks do umowy z <OSOBA_1:narzędnik>."
+    )
+    assert result.mapping == {
+        "<OSOBA_1>": "Piotr Wiśniewski",
+        "<OSOBA_1:nazwisko:celownik>": "Wiśniewskiemu",
+    }
+    assert Anonymizer.restore(result.anonymized, result.mapping) == text
+
+
+def test_a_mapping_that_keeps_the_form_seen_first_masks_and_restores_as_it_did():
+    """A conversation an older version began: its token stays the form it was given for."""
+    mapping = {"<OSOBA_1>": "Piotrem Wiśniewskim"}
+    text = "Umowa z Piotrem Wiśniewskim, podpisał Piotr Wiśniewski."
+    result = Anonymizer(default_guards(with_ner=False)).anonymize_sync(text, mapping)
+
+    assert result.anonymized == "Umowa z <OSOBA_1>, podpisał <OSOBA_1:mianownik>."
+    assert result.mapping == mapping
     assert Anonymizer.restore(result.anonymized, result.mapping) == text
 
 
@@ -173,8 +254,9 @@ def test_a_token_with_a_case_in_the_input_is_left_alone_and_its_number_is_not_gi
         ),
         (
             "rozmawiałam z panią Zofią Wróblewską, ona mówi że Wróblewskiej nie było",
-            "rozmawiałam z panią <OSOBA_1>, ona mówi że <OSOBA_1:nazwisko:dopełniacz> nie było",
-            {"<OSOBA_1>": "Zofią Wróblewską", "<OSOBA_1:nazwisko:dopełniacz>": "Wróblewskiej"},
+            "rozmawiałam z panią <OSOBA_1:narzędnik>, ona mówi że "
+            "<OSOBA_1:nazwisko:dopełniacz> nie było",
+            {"<OSOBA_1>": "Zofia Wróblewska", "<OSOBA_1:nazwisko:dopełniacz>": "Wróblewskiej"},
         ),
         (
             "Jan Nowak dzwonił. Nowak prosi o kontakt, przekaż Nowakowi ofertę.",

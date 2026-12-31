@@ -63,18 +63,18 @@ def test_what_somebody_is_of_is_not_who_they_are(text):
 
 
 @pytest.mark.parametrize(
-    ("text", "name"),
+    ("text", "name", "token"),
     [
-        ("Świadek Sędzimir Ogórkowicz zeznał.", "Sędzimir Ogórkowicz"),
-        ("Jest klientem Zenobiuszem Kartaczem.", "Zenobiuszem Kartaczem"),
-        ("umowa klienta Zenobiusza Kartacza", "Zenobiusza Kartacza"),
-        ("pełnomocnik Jana Kowalskiego", "Jana Kowalskiego"),
-        ("Pacjent Andrzej Maciej", "Andrzej Maciej"),
-        ("Kierowca Zenobiusz Kartacz", "Zenobiusz Kartacz"),
+        ("Świadek Sędzimir Ogórkowicz zeznał.", "Sędzimir Ogórkowicz", "<OSOBA_1>"),
+        ("Jest klientem Zenobiuszem Kartaczem.", "Zenobiuszem Kartaczem", "<OSOBA_1>"),
+        ("umowa klienta Zenobiusza Kartacza", "Zenobiusza Kartacza", "<OSOBA_1>"),
+        ("pełnomocnik Jana Kowalskiego", "Jana Kowalskiego", "<OSOBA_1:dopełniacz>"),
+        ("Pacjent Andrzej Maciej", "Andrzej Maciej", "<OSOBA_1>"),
+        ("Kierowca Zenobiusz Kartacz", "Zenobiusz Kartacz", "<OSOBA_1>"),
     ],
 )
-def test_who_somebody_is_is_still_masked(text, name):
-    assert masked(text) == text.replace(name, "<OSOBA_1>")
+def test_who_somebody_is_is_still_masked(text, name, token):
+    assert masked(text) == text.replace(name, token)
 
 
 @pytest.mark.parametrize(

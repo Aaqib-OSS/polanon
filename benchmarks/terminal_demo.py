@@ -82,13 +82,16 @@ def _scenes(language: str) -> list[list[Line]]:
         ),
         (True, [("    ", "c"), ('109010140000071219812874."', "s"), (")", "c")]),
         (True, [(">>> ", "p"), ("masked.anonymized", "c")]),
-        (False, _tokens("'Zwrot dla <OSOBA_1>, PESEL <PESEL_1>, na konto <IBAN_1>.'", "s")),
+        (
+            False,
+            _tokens("'Zwrot dla <OSOBA_1:dopełniacz>, PESEL <PESEL_1>, na konto <IBAN_1>.'", "s"),
+        ),
         (
             True,
             [
                 (">>> ", "p"),
                 ("answer = ", "c"),
-                ('"Zwrot dla <OSOBA_1> zatwierdzony."', "s"),
+                ('"Zwrot dla <OSOBA_1:dopełniacz> zatwierdzony."', "s"),
                 ("  # " + ("what the model replied" if en else "tak odpowiedział model"), "m"),
             ],
         ),
@@ -175,7 +178,9 @@ def _scenes(language: str) -> list[list[Line]]:
         (
             False,
             _tokens(
-                "Odpisz <OSOBA_1>, PESEL <PESEL_1>, tel. <TELEFON_1>, że korekta jest gotowa.", "w"
+                "Odpisz <OSOBA_1:celownik>, PESEL <PESEL_1>, tel. <TELEFON_1>, "
+                "że korekta jest gotowa.",
+                "w",
             ),
         ),
         (
@@ -198,11 +203,11 @@ def _scenes(language: str) -> list[list[Line]]:
     # polanon with spaCy's model, then with the arbiter, then with the arbiter and the judge;
     # Presidio last. The best of each row is green.
     rows = [
-        ("values masked whole" if en else "zamaskowane w całości", "75%", "79%", "95%", "66%"),
-        ("false alarms" if en else "fałszywe alarmy", "342", "301", "302", alarms),
+        ("values masked whole" if en else "zamaskowane w całości", "77%", "81%", "96%", "66%"),
+        ("false alarms" if en else "fałszywe alarmy", "282", "260", "274", alarms),
         ("postcodes" if en else "kody pocztowe", "98%", "98%", "99%", "0%"),
         ("street addresses" if en else "adresy", "69%", "71%", "85%", "33%"),
-        ("phone numbers" if en else "telefony", "60%", "60%", "83%", "34%"),
+        ("phone numbers" if en else "telefony", "89%", "89%", "92%", "34%"),
     ]
     widths = (9, 10, 9, 11)
     names = ("polanon", "+arbiter", "+judge" if en else "+sędzia", "Presidio")

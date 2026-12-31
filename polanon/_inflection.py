@@ -1,9 +1,10 @@
 """A person's name in the grammatical case a model asks for, as in ``<OSOBA_1:wołacz>``.
 
-A token stands for a value as the text wrote it: ``<OSOBA_1>`` is "Jana Kowalskiego" when the text
-said "wniosek Jana Kowalskiego". The model puts the token in a sentence of its own, where another
-case may be needed, so it may write the case after a colon, and the name is declined: "Szanowny
-Panie <OSOBA_1:wołacz>" comes back as "Szanowny Panie Janie Kowalski".
+A person's token stands for the name in the nominative where the rules can tell it: "wniosek Jana
+Kowalskiego" goes out as "wniosek <OSOBA_1:dopełniacz>", and ``<OSOBA_1>`` is "Jan Kowalski". Any
+other value's token stands for it as the text wrote it. The model puts the token in a sentence of
+its own, where another case may be needed, so it may write the case after a colon, and the name is
+declined: "Szanowny Panie <OSOBA_1:wołacz>" comes back as "Szanowny Panie Janie Kowalski".
 
 Only a name the rules read for sure is declined: one or two words, a first name from the lists
 and a surname of a shape they know (Kowalski, Nowak, Bednarek, Mickiewicz, Duda), agreeing in

@@ -23,7 +23,7 @@ wywołanie jest maskowane, zanim wyjdzie:
 export POLANON_UPSTREAM_KEY=sk-...                 # klucz twojego dostawcy
 export POLANON_GATEWAY_KEY=$(openssl rand -hex 16)  # klucz, który wyślą twoje narzędzia
 docker run --rm -p 127.0.0.1:8787:8787 -e POLANON_UPSTREAM_KEY -e POLANON_GATEWAY_KEY \
-    ghcr.io/boromat/polanon-gateway:0.6 --upstream https://api.openai.com/v1
+    ghcr.io/boromat/polanon-gateway:0.7 --upstream https://api.openai.com/v1
 ```
 
 Potem ustaw w narzędziu adres bazowy `http://127.0.0.1:8787/v1`, a jako klucz API wartość
@@ -51,17 +51,84 @@ result = anonymizer.anonymize_sync(
     "konto PL61109010140000071219812874, mail jan.kowalski@example.com."
 )
 print(result.anonymized)
-# Proszę o korektę faktury dla <OSOBA_1>, PESEL <PESEL_1>, konto <IBAN_1>, mail <EMAIL_1>.
+# Proszę o korektę faktury dla <OSOBA_1:dopełniacz>, PESEL <PESEL_1>, konto <IBAN_1>, mail <EMAIL_1>.
 
-answer = "Korekta dla <OSOBA_1> (PESEL <PESEL_1>) jest gotowa."  # tak odpowiedział model
+answer = "Korekta dla <OSOBA_1:dopełniacz> jest gotowa. Klient: <OSOBA_1>"  # tak odpowiedział model
 print(Anonymizer.restore(answer, result.mapping))
-# Korekta dla Jana Kowalskiego (PESEL 50810112354) jest gotowa.
+# Korekta dla Jana Kowalskiego jest gotowa. Klient: Jan Kowalski
 ```
 
-Model widzi wyłącznie `<OSOBA_1>`. Mapowanie, które zamienia ten token z powrotem na imię
-i nazwisko, nigdy nie opuszcza twojego procesu. `anonymize_sync` działa w skryptach, widokach Django
+Model widzi wyłącznie `<OSOBA_1>`: z przypadkiem po dwukropku tam, gdzie tekst odmienił imię
+i nazwisko, a sam token tam, gdzie stoją w mianowniku. Mapowanie, które zamienia ten token
+z powrotem na imię i nazwisko, nigdy nie opuszcza twojego procesu. `anonymize_sync` działa w skryptach, widokach Django
 i Flaska, zadaniach Celery i notatnikach; w kodzie asynchronicznym `await anonymizer.anonymize(...)`
 wykonuje tę samą pracę w wątku roboczym.
+
+## Co chroni, a czego nie
+
+PolAnon maskuje dane osobowe i sekrety na twoim komputerze, dla każdego, kto wysyła do modelu
+językowego dokumenty, rozmowy albo wywołania agenta: dostawca dostaje tokeny, a odpowiedź jest
+przywracana lokalnie. To pseudonimizacja, a nie anonimizacja: kto ma mapowanie, może ją cofnąć.
+
+| Gdzie są dowody | W skrócie |
+|---|---|
+| Skuteczność | Z 5255 wartości w [publicznych polskich danych, na których nie był strojony](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#on-data-polanon-was-never-tuned-on), zamaskowane w całości: 60% samymi regułami, 77% z modelem spaCy, 96% z arbitrem i sędzią; Presidio 66% |
+| Testy i próby obejścia | Pierwsze wyniki na tekstach modelu językowego, który nie widział reguł, z modelem spaCy: [189 z 256](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#numbers-of-people-cards-meters-and-other-countries), [146 z 172](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#claims-cards-plates-and-streets-without-a-number), [279 z 322](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#company-paperwork-and-papers-from-abroad) i [213 z 278](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#letters-chats-reports-and-the-numbers-of-trade) wartości. [CI](https://github.com/boromat/polanon/blob/main/.github/workflows/ci.yml) uruchamia testy na Linuksie i Windowsie |
+| Użycie w praktyce | [Trzy aplikacje](#kto-korzysta-z-polanon), które na nim działają, i [bramka](#bramka-dla-każdego-narzędzia-zgodnego-z-api-openai) dla narzędzi, których nie piszesz samodzielnie; w [dziewięciu zmyślonych wywołaniach agenta AI](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#an-ai-agents-calls) z modelem spaCy wyciekły 2 z 284 oznaczonych wystąpień |
+| Powtórzenie i ponowne użycie | 68 zmyślonych [tekstów](https://github.com/boromat/polanon/tree/main/benchmarks/samples) z [adnotacjami](https://github.com/boromat/polanon/tree/main/benchmarks/gold), [skrypty](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#running-it), [przykłady do uruchomienia](#przykłady-do-uruchomienia); licencja MIT |
+| Ograniczenia | [Model zagrożeń](https://github.com/boromat/polanon/blob/main/docs/THREAT_MODEL.md#what-is-not-protected) i to, [czego benchmark nie dowodzi](https://github.com/boromat/polanon/blob/main/benchmarks/README.md) |
+
+**Chronione.** Klucze API i tokeny w znanych formatach, także doklejone do nazwy znakiem „_” albo
+zapisane w kawałkach łączonych znakiem „+”; klucze i tokeny nazwane słowami albo etykietą; tokeny
+JWT, podpisane i niepodpisane; klucze prywatne; hasła po etykiecie. Karty płatnicze i numery IBAN
+z poprawną sumą kontrolną, adresy IPv4 i IPv6, adresy e-mail, polskie i międzynarodowe numery
+telefonów, północnoamerykańskie także bez etykiety. PESEL, NIP, REGON i polskie dowody osobiste oraz
+krajowe numery z innych państw po ich etykiecie. Polskie imiona z listy razem z nazwiskami, a z modelem
+spaCy także inne osoby, miejsca i organizacje w polskim tekście. Sekwencje ucieczki, encje HTML i znaki
+zerowej szerokości w środku wartości jej nie ukryją. Cała lista jest w rozdziale
+[Co wykrywa](#co-wykrywa).
+
+**Niechronione.** Sekrety rozdzielone spacjami albo końcami wierszy; sekrety zapisane od tyłu albo
+w base64, bez etykiety; numery z błędną sumą kontrolną i bez etykiety; nazwy, których nie zna żadna
+reguła ani model; osoby rozpoznawalne tylko z kontekstu. Obrazy: bramka domyślnie je odrzuca, a OCR,
+z dodatkiem `ocr`, czyta tylko [dokumenty](#dokumenty-pdf-docx-xlsx-i-skany). Celowo zostają czytelne:
+daty inne niż daty urodzenia, numery faktur, maski podsieci, 127.0.0.1 i 0.0.0.0, adresy zarezerwowane
+dla dokumentacji (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), numery z samych zer bez etykiety
+i numery wersji zapisane jako wersje, „v1.2.3”. PolAnon nie zezwala na wywołania narzędzi przez agenta
+ani ich nie blokuje: bramka wstawia prawdziwe wartości z powrotem do argumentów narzędzia, a o tym,
+dokąd narzędzie je potem wyśle, decyduje aplikacja.
+
+**Wypróbuj.** `pip install polanon`, a potem, na zmyślonych danych:
+
+```console
+$ polanon "Jan Kowalski, PESEL 50810112354, jan.kowalski@example.com"
+<OSOBA_1>, PESEL <PESEL_1>, <EMAIL_1>
+{
+  "<OSOBA_1>": "Jan Kowalski",
+  "<PESEL_1>": "50810112354",
+  "<EMAIL_1>": "jan.kowalski@example.com"
+}
+```
+
+**Jako jedna funkcja**, [`examples/redact_offline.py`](https://github.com/boromat/polanon/blob/main/examples/redact_offline.py):
+same reguły, bez pobierania modelu, gotowe po sekundzie lub dwóch:
+
+```python
+from polanon import mask
+
+
+def redact(text: str) -> str:
+    return mask(text, with_ner=False).anonymized
+
+
+redact("Jan Kowalski, PESEL 50810112354")  # "<OSOBA_1>, PESEL <PESEL_1>"
+```
+
+**Powtórz z klonu repozytorium.** `pip install -e ".[dev,ner]"`
+i `python -m spacy download pl_core_news_md`, a potem `pytest` dla testów,
+`python benchmarks/run.py --ner` dla przykładowych dokumentów, `python benchmarks/run_agent.py --ner`
+dla wywołań agenta i `python benchmarks/run_external.py` dla danych publicznych, które skrypt pobiera.
+Presidio i sędzia wymagają [kilku poleceń więcej](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#running-it).
 
 ## Szybki start
 
@@ -123,6 +190,7 @@ What the reader gets:
 
 | Co dalej | Gdzie |
 |---|---|
+| Co chroni, gdzie są dowody i jakie są ograniczenia | [Co chroni, a czego nie](#co-chroni-a-czego-nie) |
 | Miejsca oraz nazwy, których nie wychwyci żadna reguła | dodatek `ner`, w rozdziale [Instalacja](#instalacja) |
 | Claude, GPT albo model lokalny, strumieniowo | [Z Claude'em, GPT albo modelem lokalnym](#z-claudeem-gpt-albo-modelem-lokalnym) |
 | Skrypt dla twojego przypadku | [Przykłady do uruchomienia](#przykłady-do-uruchomienia) |
@@ -210,22 +278,22 @@ pocztowe.
 | Polskie identyfikatory z sumą kontrolną | PESEL, NIP, REGON, dowód osobisty, IBAN, karty płatnicze | PESEL; IBAN i karty płatnicze w wersji ogólnej | PESEL, NIP, REGON, IBAN, karty płatnicze; dowód osobisty i paszport tylko według wzorca | Brak; IBAN i karty płatnicze w wersji ogólnej |
 | Polskie imiona i nazwiska w każdym przypadku gramatycznym | Dla imion z listy i zgodnych z nimi nazwisk, bez modelu językowego; resztę dokłada spaCy | Z polskim modelem spaCy i zmapowaną etykietą `persName` | Nie są wykrywane | Nie są wykrywane; jego README sugeruje dodanie modelu NER |
 | Czego potrzebuje rdzeń | Niczego poza biblioteką standardową | spaCy, numpy, pydantic i kilku innych pakietów; modelu językowego tylko do imion i nazwisk oraz miejsc | pii-core i typer | Niczego poza biblioteką standardową |
-| Na polskich danych, na których żadne nie było strojone ([OpenPII, KPWr](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#on-data-polanon-was-never-tuned-on)) | 75% z 5255 wartości zamaskowanych w całości z `pl_core_news_md`, 342 fałszywe alarmy; z [arbitrem](#więcej-nazw-arbiter) 79% przy 301; z arbitrem i [jej sędzią](#druga-opinia-sędzia) 95% przy 302; 90% osób w prawdziwych tekstach, 98% z arbitrem i sędzią | 66%, 2640 fałszywych alarmów; 90% osób (presidio-analyzer 2.2.366, ten sam model) | Nie mierzono | Nie mierzono |
+| Na polskich danych, na których żadne nie było strojone ([OpenPII, KPWr](https://github.com/boromat/polanon/blob/main/benchmarks/README.md#on-data-polanon-was-never-tuned-on)) | 77% z 5255 wartości zamaskowanych w całości z `pl_core_news_md`, 282 fałszywe alarmy; z [arbitrem](#więcej-nazw-arbiter) 81% przy 260; z arbitrem i [jej sędzią](#druga-opinia-sędzia) 96% przy 274; 90% osób w prawdziwych tekstach, 98% z arbitrem i sędzią | 66%, 2640 fałszywych alarmów; 90% osób (presidio-analyzer 2.2.366, ten sam model) | Nie mierzono | Nie mierzono |
 | Na własnych [przykładowych dokumentach](https://github.com/boromat/polanon/blob/main/benchmarks/README.md) biblioteki polanon, na których była strojona | 99% zamaskowanych w całości z `pl_core_news_md`, 96% przy samych regułach | 67% z tym samym modelem | Nie mierzono | Nie mierzono |
 | Licencja | MIT | MIT | Apache-2.0 | MIT |
 
 Porównanie na podstawie własnej dokumentacji i kodu źródłowego każdego z projektów, stan na
-3 listopada 2026 r.; pomiary z 17 listopada 2026 r., powtórzone 28 grudnia 2026 r. dla polanonu
-0.6.0, z jego sędzią. Uruchomiono tylko Presidio, skryptami z `benchmarks/`.
+3 listopada 2026 r.; pomiary z 17 listopada 2026 r., powtórzone 30 grudnia 2026 r. dla polanonu
+po wydaniu 0.6.0, z jego sędzią. Uruchomiono tylko Presidio, skryptami z `benchmarks/`.
 Trzynaście własnych dokumentów biblioteki polanon nie jest neutralnym terenem:
 napisał je jej autor i dostrajał na nich reguły, a Presidio dostał tylko polski model, także do
 trzech faktur z zagranicy. Neutralne są polskie wiersze OpenPII od ai4privacy i KPWr od CLARIN-PL:
-na mierzonych częściach polanon nigdy nie był strojony, a różnica maleje tam do dziewięciu punktów
-i ponad siedmiu razy mniej fałszywych alarmów, z remisem na osobach, gdzie pracuje ten sam model spaCy.
+na mierzonych częściach polanon nigdy nie był strojony, a różnica maleje tam do jedenastu punktów
+i ponad dziewięciu razy mniej fałszywych alarmów, z remisem na osobach, gdzie pracuje ten sam model spaCy.
 Presidio wygrywa na losowych kodach bez etykiety, które czyta wzorcami o niskiej pewności,
 oznaczającymi też kody produktów i numery zamówień. Własny sędzia polanon, model czytający
 zamaskowany tekst na twoim komputerze, rozpoznaje takie kody po kontekście: z arbitrem i sędzią
-polanon maskuje 95% tych wartości przy 256 fałszywych alarmach i 98% osób, kosztem ok. 1,3 s więcej
+polanon maskuje 96% tych wartości przy 274 fałszywych alarmach i 98% osób, kosztem ok. 1,3 s więcej
 na tekst na sześciu rdzeniach CPU. Każde z tych narzędzi ma swoje miejsce. Presidio
 służy do wielu języków, danych ustrukturyzowanych i integracji z Azure, pii-veil do polskich
 identyfikatorów na licencji Apache-2.0, gdy imiona i nazwiska nie mają znaczenia, a piimask do
@@ -248,7 +316,7 @@ odpowiedź liczą się tak samo jak numery.
 | [Bramka](#bramka-dla-każdego-narzędzia-zgodnego-z-api-openai) dla narzędzi korzystających z API OpenAI | `pip install "polanon[gateway,ner]"` |
 | Tekst z plików PDF, DOCX i XLSX oraz ich [zamaskowane kopie](#dokumenty-pdf-docx-xlsx-i-skany) | `pip install "polanon[docs]"` |
 | Do tego skany i zdjęcia, odczytywane przez OCR | `pip install "polanon[docs,ocr]"` oraz tesseract z polskimi danymi |
-| Bramka jako obraz Dockera, z modelem spaCy w środku | `docker pull ghcr.io/boromat/polanon-gateway:0.6` |
+| Bramka jako obraz Dockera, z modelem spaCy w środku | `docker pull ghcr.io/boromat/polanon-gateway:0.7` |
 
 Następnie użyj `default_guards()` z modelem albo `default_guards(with_ner=False)` bez niego.
 Inny model spaCy to kwestia jednego argumentu: `default_guards(spacy_model="pl_core_news_lg")`, albo
@@ -499,6 +567,7 @@ z atrapami płatnych usług:
 
 | Przypadek | Skrypt | Czego trzeba poza `polanon` |
 |---|---|---|
+| Maskowanie jako jedna funkcja, `redact(text)` | [`redact_offline.py`](https://github.com/boromat/polanon/blob/main/examples/redact_offline.py) | nic |
 | Tura rozmowy z narzędziem | [`tools_offline.py`](https://github.com/boromat/polanon/blob/main/examples/tools_offline.py) | nic |
 | Odpowiedź przywracana w trakcie strumieniowania | [`streaming_offline.py`](https://github.com/boromat/polanon/blob/main/examples/streaming_offline.py) | nic |
 | Odmowa wysłania, gdy maskowanie zawiedzie, i sprawdzenie odpowiedzi przed pokazaniem | [`refusal_offline.py`](https://github.com/boromat/polanon/blob/main/examples/refusal_offline.py) | nic |
@@ -876,7 +945,7 @@ Albo w Dockerze, z modelem spaCy w środku, tak samo na komputerach z procesorem
 
 ```bash
 docker run --rm -p 127.0.0.1:8787:8787 -e POLANON_UPSTREAM_KEY -e POLANON_GATEWAY_KEY \
-    ghcr.io/boromat/polanon-gateway:0.6 --upstream https://api.openai.com/v1
+    ghcr.io/boromat/polanon-gateway:0.7 --upstream https://api.openai.com/v1
 ```
 
 W kontenerze bramka słucha na wszystkich interfejsach, więc startuje tylko
@@ -885,8 +954,8 @@ i potrzebuje `POLANON_UPSTREAM_KEY`, klucza dostawcy, który wysyła zamiast nie
 `-p 127.0.0.1:8787:8787` zostawia port na tym komputerze. Każda opcja `polanon-gateway` idzie
 po nazwie obrazu. Model na tym samym komputerze, na przykład Ollama, to `--upstream
 http://host.docker.internal:11434/v1`, a na Linuksie dodatkowo
-`--add-host=host.docker.internal:host-gateway`. Obraz ma tagi z wersją, na przykład `0.6.0`,
-z wersją pomniejszą, `0.6`, i `latest`.
+`--add-host=host.docker.internal:host-gateway`. Obraz ma tagi z wersją, na przykład `0.7.0`,
+z wersją pomniejszą, `0.7`, i `latest`.
 
 | Narzędzie | Gdzie wpisać adres bazowy |
 |---|---|
@@ -1331,9 +1400,16 @@ second.anonymized  # "Ten sam PESEL <PESEL_1>"
 mapping = second.mapping  # wszystko do tej pory, na kolejną turę rozmowy
 ```
 
-**Token przywraca formę, którą zastąpił, chyba że model poda przypadek.** Maskowanie działa na
-tekście w takiej postaci, w jakiej jest zapisany, więc imię i nazwisko zamaskowane w dopełniaczu
-wraca w dopełniaczu. Model może dopisać po dwukropku przypadek, którego wymaga jego zdanie, a imię
+**Sam token osoby to imię i nazwisko w mianowniku, a przypadek po dwukropku je odmienia.** Osoba,
+którą tekst najpierw wymienia w innym przypadku, „faktura dla Jana Kowalskiego”, idzie jako
+`<OSOBA_1:dopełniacz>`, a mapowanie trzyma „Jan Kowalski”. Zamaskowany tekst nadal wraca litera
+w literę, a model, który wpisze `<OSOBA_1>` w pole, na listę albo pod pismem, dostaje tam „Jan
+Kowalski”, a nie „Jana Kowalskiego”. Imię albo nazwisko z jednego słowa, zapisane wielkimi albo
+małymi literami i takie, które daje tylko wołacz („Dario Nowak” to może być Daria w wołaczu albo
+mężczyzna o imieniu Dario), zostają w mapowaniu tak, jak zapisał je tekst, podobnie jak każda
+wartość, która nie jest osobą, i sam ich token przywraca tę formę; tak samo działa mapowanie
+zrobione przez wersję 0.6 albo starszą. Model może dopisać po dwukropku przypadek, którego wymaga
+jego zdanie, a imię
 i nazwisko wróci odmienione: `Szanowny Panie <OSOBA_1:wołacz>` daje „Szanowny Panie Janie
 Kowalski” tam, gdzie tekst mówił „Jana Kowalskiego”. Prosi o to `token_instructions("pl")`,
 a rozumie to każde przywracanie, także strumień i bramka. Odmieniane są imiona i nazwiska z jednego
@@ -1587,8 +1663,8 @@ nie jest polska, czyli angielski tekst, kod albo JSON, rozstrzyga się tak jak u
 
 | Benchmark | Strażnik spaCy | Arbiter |
 |---|---:|---:|
-| OpenPII, część testowa: wartości zamaskowane w całości, z 5 255 | 3 923 | **4 144** |
-| to samo: fragmenty poza wartościami | 342 | **301** |
+| OpenPII, część testowa: wartości zamaskowane w całości, z 5 255 | 4 048 | **4 269** |
+| to samo: fragmenty poza wartościami | 282 | **260** |
 | OpenPII, część odłożona do samego końca, zmierzona raz, na 0.4.5: wartości w całości | 4 916 | **5 229** |
 | to samo: fragmenty poza wartościami | 401 | **346** |
 | KPWr, część testowa: osoby, miasta, ulice i firmy w całości, z 1 557 | 1 392 | 1 502 |

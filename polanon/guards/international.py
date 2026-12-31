@@ -36,6 +36,7 @@ from polanon.guards import (
 )
 from polanon.guards._first_look import Needed, distinct_words, lowered, may_hold, near
 from polanon.guards.base import Guard, check_detect
+from polanon.guards.recognizers_pl import is_of_zeros
 from polanon.types import Span
 
 #: A test of one match: a validator of the value, or a look at the text around it.
@@ -1112,6 +1113,7 @@ class InternationalGuard(Guard):
                 )
                 towns.update(place for place in places if place is not None)
         spans.extend(Span(start, end, "LOCATION", 1.0, self.name) for start, end in sorted(towns))
+        spans = [span for span in spans if not is_of_zeros(text[span.start : span.end])]
         if "PERSON" in enabled:
             spans.extend(
                 Span(start, end, "PERSON", 0.9, self.name)
